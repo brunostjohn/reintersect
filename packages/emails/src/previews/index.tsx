@@ -51,12 +51,12 @@ export const EMAIL_PREVIEWS: readonly EmailPreview[] = [
   },
   {
     name: "CallInvite",
-    subject: "Ada Lovelace invited you to a call: Onboarding walkthrough",
+    subject: "Ada Lovelace invited you to a meeting: Onboarding walkthrough",
     render: (assetOrigin) => <CallInvitePreview assetOrigin={assetOrigin} />,
   },
   {
     name: "CallInviteLive",
-    subject: "Ada Lovelace invited you to a call happening now",
+    subject: "Ada Lovelace invited you to a meeting happening now",
     render: (assetOrigin) => <CallInviteLivePreview assetOrigin={assetOrigin} />,
   },
   {
@@ -71,7 +71,7 @@ export const EMAIL_PREVIEWS: readonly EmailPreview[] = [
   },
   {
     name: "CallReminder",
-    subject: "Starting in 10 minutes: your call with Acme",
+    subject: "Starting in 10 minutes: your meeting with Acme",
     render: (assetOrigin) => <CallReminderPreview assetOrigin={assetOrigin} />,
   },
   {

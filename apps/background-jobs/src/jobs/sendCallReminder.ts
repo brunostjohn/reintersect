@@ -204,6 +204,7 @@ export const SendCallReminder = implementJob(SendCallReminderDefinition, {
                 workspace,
                 startsAtLabel: recipientCallTime({ at: scheduledFor, timeZone }),
                 sender,
+                noun: "meeting",
                 assetOrigin: shareUrl,
               }),
             });
@@ -212,7 +213,7 @@ export const SendCallReminder = implementJob(SendCallReminderDefinition, {
               .send({
                 from: CALL_EMAIL_SENDER,
                 to: invite.email,
-                subject: `Starting in 10 minutes: ${callTitle ?? `your call with ${workspace.name}`}`,
+                subject: `Starting in 10 minutes: ${callTitle ?? `your meeting with ${workspace.name}`}`,
                 html,
                 text,
               })

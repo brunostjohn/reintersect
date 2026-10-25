@@ -57,6 +57,7 @@ const MemberLiveCallScreen = ({ location, source, mirrorPending }: MemberLiveCal
   if (joined) {
     return (
       <CallStage
+        noun="meeting"
         title={data.title}
         circleEmoji={data.circleEmoji}
         snapshot={session.snapshot}
@@ -95,7 +96,7 @@ const MemberLiveCallScreen = ({ location, source, mirrorPending }: MemberLiveCal
           />
         </View>
         {data.missing && !mirrorPending ? (
-          <NotFoundState message={m.calls_stage_member_page_missing()} />
+          <NotFoundState message={m.calls_stage_member_page_missing({ noun: "meeting" })} />
         ) : null}
       </View>
     );

@@ -1,5 +1,7 @@
+import type { VoiceTopicLinkView } from "$lib/components/circleChat/tray/types";
 import type {
   AnchorSource,
+  CallParticipantSource,
   CallSource,
   MessageSource,
   PaneEventSource,
@@ -17,11 +19,16 @@ import type {
   InlineReplyTarget,
   RelatedConversation,
 } from "./types";
+import { conversationTitleText } from "@reintersect/effect/clientUtils";
 import { plainTextFromContent, QUOTE_NODE_TYPE } from "@reintersect/tiptap/isomorphic";
+import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
+import { needsLabel } from "@reintersect/voice";
 import { postCounts } from "@reintersect/zero/helpers";
-import { Array, Match, Option, pipe, Schema } from "effect";
+import { Array, Match, Option, Predicate, pipe, Schema } from "effect";
+import { recapSettled } from "$lib/components/calls/recap/recapVoices";
 import { invokedByOf } from "$lib/components/circleChat/apps/invocations/invokedBy";
 import { hostedIntegrationBlocksOf } from "$lib/components/editor/adapters/integrationBlockRows";
+import { externalWaitViews, withExternalWaitAuthors } from "$lib/components/persons/personCardView";
 import { groupReactionActors, teamReactionActor } from "$lib/components/reactions/reactionActors";
 import { isGifContent, messageContent, trayItems, uploadOrder, withoutUploads } from "./rowContent";
 import {
@@ -66,26 +73,31 @@ export const streamLabel = (card: StreamCardSource, context: RowContext) =>
   conversationLabel({
     ...context,
     card,
-    waitingOn: membersWhere({
-      members: card.members ?? [],
-      keep: (member) => member.waitingOn,
-      viewerId: context.viewerId,
-    }),
+    waitingOn: withExternalWaitAuthors(
+      membersWhere({
+        members: card.members ?? [],
+        keep: (member) => member.waitingOn,
+        viewerId: context.viewerId,
+      }),
+      externalWaitViews(card.externalWaits ?? []),
+    ),
     latest: card.statusChanges?.[0],
   });
 
 export interface MessageCards {
   readonly conversation: ConversationLabel | null;
   readonly related: RelatedConversation | null;
+  readonly topics?: ReadonlyArray<VoiceTopicLinkView> | undefined;
 }
 
 export const withMessageCards = (
   row: ChatMessageRow,
-  { conversation, related }: MessageCards,
+  { conversation, related, topics }: MessageCards,
 ): ChatMessageRow => ({
   ...row,
   conversation,
   proactive: row.proactive === null ? null : { ...row.proactive, related },
+  memoTopics: topics,
 });
 
 interface MessageRowOptions extends RowContext {
@@ -117,7 +129,11 @@ export const messageRow = (
     plainText: plainTextFromContent(body),
     isGif: isGifContent(content),
     replyTo: replyTarget(message, context.viewerId),
-    attachments: trayItems({ attachments: message.attachments, content }),
+    attachments: trayItems({
+      attachments: message.attachments,
+      content,
+      voiceMemos: message.voiceMemos,
+    }),
     reactions: groupReactionActors(message.reactions, teamReactionActor),
     filing: filingState(message),
     conversation: null,
@@ -190,20 +206,68 @@ export const callHeadline = ({
     Option.getOrNull,
   );
 
+const humanKey = ({ id, memberId, personId }: CallParticipantSource) => memberId ?? personId ?? id;
+
+const humanCount = ({ participants }: Pick<CallSource, "participants">) => {
+  const heardDevices = new Set(
+    Array.filterMap(participants, ({ kind, deviceParticipantId }) =>
+      kind === "voice" ? Option.fromNullable(deviceParticipantId) : Option.none(),
+    ),
+  );
+
+  return Array.dedupe(
+    Array.filterMap(participants, (participant) =>
+      participant.kind === "agent" || heardDevices.has(participant.id)
+        ? Option.none()
+        : Option.some(humanKey(participant)),
+    ),
+  ).length;
+};
+
+const unnamedVoicesFor = (
+  { participants, processingStatus }: Pick<CallSource, "participants" | "processingStatus">,
+  viewerId: string,
+) =>
+  recapSettled(processingStatus) &&
+  Array.some(
+    participants,
+    ({ memberId, firstJoinedAt }) =>
+      memberId === viewerId && Predicate.isNotNullable(firstJoinedAt),
+  )
+    ? Array.filter(
+        participants,
+        ({ kind, voiceResolution }) => kind === "voice" && needsLabel(voiceResolution ?? null),
+      ).length
+    : 0;
+
+const decodeTitle = Schema.decodeUnknownOption(JsonContentSchema);
+
+const meetingName = ({ post, title }: Pick<CallSource, "post" | "title">) =>
+  pipe(
+    conversationTitleText({
+      written: Option.getOrUndefined(Option.map(decodeTitle(post?.title), plainTextFromContent)),
+      machine: post?.aiGeneratedTitle,
+    }),
+    Option.orElse(() => conversationTitleText({ written: title, machine: undefined })),
+    Option.getOrNull,
+  );
+
 export const callCard = (
   call: CallSource & { readonly postId: string },
   viewerId: string,
 ): CallCard => ({
   callId: call.id,
   postId: call.postId,
-  title: call.title,
+  title: meetingName(call),
   status: call.status,
   scheduledFor: call.scheduledFor,
   startedAt: call.startedAt,
   durationSeconds: call.durationSeconds,
   nobodyJoined: call.endReason === "neverJoined",
   startedBy: memberAuthor(call.createdBy, { memberId: call.createdById, viewerId }),
-  participantCount: call.participants.length,
+  participantCount: humanCount(call),
+  inRoom: call.origin === "room",
+  unnamedVoices: unnamedVoicesFor(call, viewerId),
   headline: callHeadline(call),
   topics: [],
 });

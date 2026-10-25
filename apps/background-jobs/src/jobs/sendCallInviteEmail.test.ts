@@ -180,7 +180,7 @@ describe("SendCallInviteEmail", () => {
       expect(sent[0]?.payload).toMatchObject({
         from: "Reintersect <hello@reintersect.com>",
         to: "guest@example.com",
-        subject: "Ada Lovelace invited you to a call with Acme",
+        subject: "Ada Lovelace invited you to a meeting with Acme",
         attachments: [
           {
             filename: "invite.ics",
@@ -201,13 +201,15 @@ describe("SendCallInviteEmail", () => {
       expect(ics).toContain(
         'ATTENDEE;RSVP=TRUE;ROLE="REQ-PARTICIPANT";PARTSTAT="NEEDS-ACTION";CN="guest@example.com":mailto:guest@example.com',
       );
-      expect(ics).toContain("SUMMARY:Call with Acme");
+      expect(ics).toContain("SUMMARY:Meeting with Acme");
       expect(ics).not.toContain("Pricing page");
       expect(payload.html).not.toContain("Pricing page");
       expect(payload.html).not.toContain("Product");
       expect(payload.html).not.toContain("🚀");
       expect(ics).toContain("SEQUENCE:0");
-      expect(ics).toMatch(/DESCRIPTION:.*Join the call: https?:\/\/.*\/call\/share-token\?invite=/);
+      expect(ics).toMatch(
+        /DESCRIPTION:.*Join the meeting: https?:\/\/.*\/call\/share-token\?invite=/,
+      );
       const going = rsvpLink(rsvpHref(payload.html, "going"));
       const [page, paths] = yield* runRedisCommand((redis) =>
         Promise.all([
@@ -217,7 +219,7 @@ describe("SendCallInviteEmail", () => {
       );
 
       expect(payload.text).toContain("Ada Lovelace invited you to");
-      expect(payload.text).toContain("Join the call");
+      expect(payload.text).toContain("Join the meeting");
       expect(
         Array.from(["going", "maybe", "declined"] as const, (choice) =>
           rsvpLink(rsvpHref(payload.html, choice)),
@@ -268,7 +270,7 @@ describe("SendCallInviteEmail", () => {
       const sent = yield* resend.getSentEmails;
 
       expect(sent[0]?.payload).toMatchObject({
-        subject: "Ada Lovelace invited you to a call: Pricing review",
+        subject: "Ada Lovelace invited you to a meeting: Pricing review",
         attachments: [{ content: expect.stringContaining("SUMMARY:Pricing review") }],
       });
     }).pipe(Effect.provide(layer));
@@ -294,7 +296,7 @@ describe("SendCallInviteEmail", () => {
 
       expect(sent).toHaveLength(1);
       expect(sent[0]?.payload).toMatchObject({
-        subject: "Ada Lovelace invited you to a call happening now",
+        subject: "Ada Lovelace invited you to a meeting happening now",
       });
       expect(payload.attachments).toStrictEqual([]);
       expect(links).toContainEqual(
@@ -326,7 +328,7 @@ describe("SendCallInviteEmail", () => {
 
       expect(sent).toHaveLength(1);
       expect(sent[0]?.payload).toMatchObject({
-        subject: "Cancelled: call with Acme",
+        subject: "Cancelled: meeting with Acme",
         attachments: [
           {
             contentType: "text/calendar; method=CANCEL",
@@ -408,7 +410,7 @@ describe("SendCallInviteEmail moved", () => {
       expect(sent).toHaveLength(1);
       expect(sent[0]?.payload).toMatchObject({
         to: "guest@example.com",
-        subject: "Moved: call with Acme",
+        subject: "Moved: meeting with Acme",
         attachments: [{ contentType: "text/calendar; method=REQUEST" }],
       });
       expect(ics).toContain(`UID:${CALL_ID}@reintersect.com`);

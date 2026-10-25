@@ -35,13 +35,18 @@ BEGIN
   END IF;
 
   IF TG_OP = 'DELETE' THEN
-    IF NOT EXISTS (SELECT 1 FROM "Actor" WHERE "id" = OLD."authorId")
+    IF OLD."uploadStaged"
+      OR NOT EXISTS (SELECT 1 FROM "Actor" WHERE "id" = OLD."authorId")
       OR NOT EXISTS (SELECT 1 FROM "Team" WHERE "id" = OLD."teamId") THEN
       RETURN NULL;
     END IF;
 
     PERFORM connect_enqueue_chat_message(OLD."teamId", OLD."id", 'delete');
 
+    RETURN NULL;
+  END IF;
+
+  IF OLD."uploadStaged" OR NEW."uploadStaged" THEN
     RETURN NULL;
   END IF;
 

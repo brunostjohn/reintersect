@@ -1,0 +1,74 @@
+{
+  "description": "a rambling memo full of fillers that moves the review from Tuesday to Wednesday and asks an absent teammate for numbers",
+  "slice": "rambling",
+  "circleName": "Design",
+  "durationMs": 52000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Ben Carter"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Um okay so, uh, this is like, the thing about the, um, the onboarding flow."
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "So basically, you know, people are dropping off at the, uh, the workspace step, like a lot."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "I was thinking we, um, we do the review Tuesday, actually no, wait, Tuesday's the offsite, so Wednesday."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "Yeah, Wednesday. I'll, uh, I'll book the room for the Wednesday review."
+    },
+    {
+      "seq": 4,
+      "speaker": 0,
+      "text": "And, um, Jess, if you hear this, can you, like, pull the drop-off numbers before then?"
+    },
+    {
+      "seq": 5,
+      "speaker": 0,
+      "text": "Okay, uh, that's, yeah, that's it I think."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "action",
+        "owner": 0,
+        "keywords": ["Wednesday"]
+      },
+      {
+        "kind": "ask",
+        "addressee": null,
+        "keywords": ["drop-off", "drop off"]
+      },
+      {
+        "kind": "note",
+        "keywords": ["workspace step"],
+        "optional": true
+      },
+      {
+        "kind": "agreement",
+        "keywords": ["Wednesday"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    },
+    "mustNot": ["review on Tuesday", "Tuesday review"]
+  }
+}

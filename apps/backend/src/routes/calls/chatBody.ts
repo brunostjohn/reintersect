@@ -19,7 +19,13 @@ import { Effect, Schema } from "effect";
 import { verifyCallQuote } from "#mutations/server/callQuoteValidation";
 
 const CALL_CHAT_CONTENT_TYPE = "comments";
-const UNSUPPORTED_NODES = ["image", "file", INTEGRATION_BLOCK, ...TABLE_NODE_TYPES] as const;
+const UNSUPPORTED_NODES = [
+  "image",
+  "file",
+  "voiceMemo",
+  INTEGRATION_BLOCK,
+  ...TABLE_NODE_TYPES,
+] as const;
 
 const invalid = () => new CallChatMessageInvalidError({ reason: "invalid" });
 

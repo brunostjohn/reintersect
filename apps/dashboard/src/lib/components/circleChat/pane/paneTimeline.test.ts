@@ -156,6 +156,7 @@ describe("pane events", () => {
     expect(paneEventView(reply)).toBe("message");
     expect(paneEventView({ ...reply, reply: undefined })).toBe("missingMessage");
     expect(paneEventView({ ...activity, kind: "callTopic" })).toBe("callTopic");
+    expect(paneEventView({ ...activity, kind: "voiceMemoTopic" })).toBe("memoTopic");
     expect(paneEventView({ ...activity, kind: "postResolved", decisionId: "d-1" })).toBe(
       "decision",
     );

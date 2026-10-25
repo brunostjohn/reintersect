@@ -1,7 +1,6 @@
 import type { ChatSurface } from "./types";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
-import { createUlid } from "@reintersect/database/ulid";
 import { mutators, queries } from "@reintersect/zero";
 import { Array } from "effect";
 import { analytics } from "$lib/analytics";
@@ -17,6 +16,7 @@ import { provideRosterMentions } from "$lib/mentions/rosterMentionScope.svelte";
 import { commentEditKey } from "$lib/stores/editDrafts.svelte";
 import { chatExtraMenuItems } from "./ChatSurfaceMenus.svelte";
 import { useCircleChatReintersect } from "./circleReintersect.svelte";
+import { circleSendArgs } from "./sendArgs";
 
 export interface CircleChatSurfaceOptions {
   readonly teamId: () => string;
@@ -41,6 +41,9 @@ export const createCircleChatSurface = ({
       ? undefined
       : { kind: "circle" as const, circleId: teamId(), conversationId: postId() };
   },
+  get stagedTarget() {
+    return { kind: "circle" as const, teamId: teamId(), postId: postId() };
+  },
   quotes: true,
   editKey: commentEditKey,
   copyLink: ({ messageId }) => copyMessageLink({ teamSlug: teamSlug(), messageId }),
@@ -62,27 +65,26 @@ export const createCircleChatSurface = ({
         writable.current && (author.isViewer || permissions.hasRole(["owner", "admin"])),
     };
   },
-  useSend: ({ onServerFailure, onServerSettled }) => {
+  useSend: ({ onServerFailure, onServerSettled, onFailure, quietFailure = false }) => {
     const send = useZeroMutation(() => ({
       mutator: mutators.circleChat.send,
-      errorMessage: m.circle_chat_composer_send_failed(),
-      onServerFailure: (_failure, { id }) => onServerFailure(id),
+      errorMessage: quietFailure ? undefined : m.circle_chat_composer_send_failed(),
+      onError: (_failure, { id }) => onFailure?.(id),
+      onServerFailure: (_failure, { id }) => onServerFailure?.(id),
       onServerSettled: (_outcome, { id }) => onServerSettled(id),
     }));
 
-    return ({ id, content, createdAt, replyTo }) => {
-      const pane = postId();
-
-      void send.mutate({
-        teamId: teamId(),
-        id,
-        eventId: createUlid(createdAt),
-        createdAt,
-        content,
-        replyToMessageId: replyTo?.messageId,
-        ...(pane === undefined ? {} : { postId: pane, postSubscriberId: createId() }),
-      });
-    };
+    return ({ id, content, createdAt, replyTo }) =>
+      void send.mutate(
+        circleSendArgs({
+          teamId: teamId(),
+          postId: postId(),
+          id,
+          createdAt,
+          content,
+          replyToMessageId: replyTo?.messageId,
+        }),
+      );
   },
   useEdit: ({ onSaved }) => {
     const edit = useZeroMutation(() => ({

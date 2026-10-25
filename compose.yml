@@ -5,7 +5,7 @@ services:
       - redis-data:/data
 
   postgres:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     volumes:
       - postgres-data:/var/lib/postgresql/data
     environment:

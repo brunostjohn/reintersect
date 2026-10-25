@@ -53,6 +53,7 @@ export interface LoadAgentMessagesOptions {
   readonly viewer: Option.Option<TurnUser>;
   readonly budget: AgentMessageBudget;
   readonly replyScope?: AgentMessageReplyScope;
+  readonly organizationId?: string;
 }
 
 export interface AgentMessageReaction {
@@ -92,6 +93,7 @@ export interface AgentMessageData {
   readonly replyTargets: HashMap.HashMap<string, AgentMessageReplyTarget>;
   readonly notes: SurfacedNotes;
   readonly oneLiners: HashMap.HashMap<string, string>;
+  readonly voiceMemos: HashMap.HashMap<string, string>;
 }
 
 export interface AgentMessageAccess {

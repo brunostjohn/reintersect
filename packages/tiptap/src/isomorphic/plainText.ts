@@ -1,5 +1,7 @@
 import { decodeHtmlEntities, type JSONContent } from "@tiptap/core";
+import { HashMap, Option } from "effect";
 import { INTEGRATION_BLOCK, integrationBlockText } from "#isomorphic/integrationBlock/attrs.ts";
+import { VOICE_MEMO, voiceMemoAttrsOption, voiceMemoText } from "#isomorphic/voiceMemo/attrs.ts";
 import { emojiNameToNative } from "./emoji";
 
 /**
@@ -16,6 +18,15 @@ export const htmlToPlainText = (html: string) =>
 
 const INLINE_LEAF_TYPES = new Set(["text", "hardBreak", "emoji", "mention"]);
 
+const BLOCK_ATOM_TEXT = HashMap.fromIterable<string | undefined, (attrs: unknown) => string>([
+  [INTEGRATION_BLOCK, integrationBlockText],
+  [
+    VOICE_MEMO,
+    (attrs) =>
+      Option.match(voiceMemoAttrsOption(attrs), { onNone: () => "", onSome: voiceMemoText }),
+  ],
+]);
+
 const collectPlainText = (node: JSONContent, ignoredBlocks: ReadonlySet<string>): string => {
   if (ignoredBlocks.has(node.type ?? "")) return "";
   if (node.type === "text") return node.text ?? "";
@@ -28,7 +39,9 @@ const collectPlainText = (node: JSONContent, ignoredBlocks: ReadonlySet<string>)
     const label = node.attrs?.text ?? node.attrs?.id;
     return typeof label === "string" ? `@${label}` : "";
   }
-  if (node.type === INTEGRATION_BLOCK) return integrationBlockText(node.attrs);
+
+  const atomText = HashMap.get(BLOCK_ATOM_TEXT, node.type);
+  if (Option.isSome(atomText)) return atomText.value(node.attrs);
 
   const children = node.content ?? [];
   const separator = children.some((child) => !INLINE_LEAF_TYPES.has(child.type ?? "")) ? " " : "";

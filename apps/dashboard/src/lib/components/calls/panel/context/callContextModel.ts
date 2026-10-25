@@ -1,4 +1,5 @@
 import type { CallRelatedKind } from "@reintersect/backend/schema";
+import type { CallNoun } from "$lib/components/calls/callNoun.svelte";
 import type { CallEcho, CallLiveItem } from "$lib/components/calls/types";
 import type { CallContext, CallContextCommitment, CallContextNextStep } from "./types";
 import CheckCheck from "@lucide/svelte/icons/check-check";
@@ -92,13 +93,13 @@ export const relatedGlyph = (kind: CallRelatedKind) =>
     Match.exhaustive,
   );
 
-export const relatedKindLabel = (kind: CallRelatedKind) =>
+export const relatedKindLabel = (kind: CallRelatedKind, noun: CallNoun) =>
   Match.value(kind).pipe(
     Match.when("decision", () => m.calls_panel_echo_kind_settled()),
     Match.when("commitment", () => m.calls_panel_context_related_kind_commitment()),
     Match.when("conversation", () => m.calls_panel_context_related_kind_conversation()),
     Match.when("reply", () => m.calls_panel_context_related_kind_reply()),
-    Match.when("call", () => m.calls_panel_echo_kind_earlier_call()),
+    Match.when("call", () => m.calls_panel_echo_kind_earlier_call({ noun })),
     Match.exhaustive,
   );
 

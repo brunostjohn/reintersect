@@ -118,10 +118,10 @@
   name="Calls under the post"
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const calls = canvas.getByRole("region", { name: "Calls (5)" });
+    const calls = canvas.getByRole("region", { name: "Meetings (5)" });
     await expect(within(calls).getAllByTestId("connect-viewer-call")).toHaveLength(5);
     await expect(within(calls).getAllByRole("link", { name: "Join" })).toHaveLength(2);
-    await expect(canvas.getByText("started a call")).toBeVisible();
+    await expect(canvas.getByText("started a meeting")).toBeVisible();
   }}
 >
   {@render conversationStory({ conversation: CALLS_CONVERSATION, rows: CALL_THREAD })}

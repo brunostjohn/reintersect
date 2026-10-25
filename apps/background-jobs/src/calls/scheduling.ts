@@ -64,6 +64,16 @@ export interface ScheduleDmCallSettleOptions {
   readonly delayMs: number;
 }
 
+export interface ScheduleRefineSpeakersOptions {
+  readonly callId: string;
+  readonly processingAttempt: number;
+}
+
+export interface ScheduleVoicesNudgeOptions {
+  readonly callId: string;
+  readonly delayMs: number;
+}
+
 export interface ScheduleRecapEmailOptions {
   readonly callInviteId: string;
   readonly sentBy?: { readonly memberId: string; readonly atMs: number };
@@ -84,6 +94,10 @@ export interface CallSchedulingService {
   readonly scheduleDmCallSettle: (options: ScheduleDmCallSettleOptions) => CallSchedulingEffect;
   readonly scheduleNudge: (
     options: ScheduleCallNudgeOptions,
+  ) => Effect.Effect<void, AddNotificationError>;
+  readonly scheduleRefineSpeakers: (options: ScheduleRefineSpeakersOptions) => CallSchedulingEffect;
+  readonly scheduleVoicesNudge: (
+    options: ScheduleVoicesNudgeOptions,
   ) => Effect.Effect<void, AddNotificationError>;
 }
 

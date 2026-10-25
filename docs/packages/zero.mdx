@@ -372,9 +372,36 @@ people's own reactions are untouched, and the backend override captures
 `dm_agent_reaction_removed` after commit.
 
 `message.create` takes an optional `replyToMessageId`, which must be a message in the same pair,
-and writes `kind: "message"`. Create and edit both downgrade a person mention outside the pair to
-plain `@Name` text (`message.mentions.ts`), so a DM can mention only its two people and
-Reintersect; quoted content is left alone. Edit and delete refuse rows whose kind is not
+and writes `kind: "message"`. With `uploadStaged: true` and `stagedUploads` it writes a staged row
+only (text with no upload nodes, the requested `createdAt`), touching neither conversation, and the
+server runs none of the send's effects. `message.publishStaged({ messageId, content, conversationId,
+reverseConversationId })` publishes the caller's staged row: `createdAt` and `publishedAt` become
+the publish time after the pair's newest published message, both conversations are counted as a
+send counts them (the two ids create them when the staged message is the pair's first), and the
+server checks the uploads, validates every quote again and runs `completeDirectMessageSend`
+(`apps/backend/src/dmExtras/sent.ts`, shared with `message.create`) through
+`publishStagedDirectMessage` in `apps/backend/src/stagedMessages/direct.ts`.
+A message sent close behind one of the sender's own staged messages in the same place passes
+`queuedBehind` with that message's id, `uploadStaged: true` and `stagedUploads: []`: both
+`message.create` and `circleChat.send` accept an empty upload list only then, and only when the
+head is the caller's own staged row in the same DM pair (or, in a circle, the same team and
+`postId`). The 20-second window (`STAGED_QUEUE_WINDOW`) is the dashboard's rule; the server
+checks only the head.
+`message.dropStaged({ messageId })` deletes the caller's staged row (`{ dropped }`).
+`message.markStagedFailed({ messageId, failedLocalIds })` and `circleChat.markStagedFailed` with
+the same args set `failed: true` on the listed `stagedUploads` items of the caller's staged row
+and `false` on the rest (`[]` clears every item), under the DM pair lock or the team row lock.
+The shared `markedStagedUploads` helper (`mutations/stagedMessages.ts`) decodes the stored list
+with `StagedUploadsSchema` and returns none when nothing changes, so a repeat writes nothing. A
+missing, published or someone else's row fails with `NoSuchElementException`. The server
+overrides pass straight through, and only `POST /chat/staged/:messageId/failed` calls them.
+Edit, delete,
+reactions and inline replies refuse a staged message with `NotAllowedException`, and
+`latestDirectMessageAt`, `readMessages` and Move to a circle ignore staged rows.
+
+Create and edit both downgrade a person mention outside the pair to plain `@Name` text
+(`message.mentions.ts`), so a DM can mention only its two people and Reintersect; quoted content
+is left alone. Edit and delete refuse rows whose kind is not
 `message`. Sending clears the sender's DM Activity item (`act: "reply"`) and `readMessages` clears
 the reader's (`act: "open"`) in the same transaction.
 
@@ -388,6 +415,41 @@ a message on both sides without unread, and `missed` adds one unread for the cal
 call's row starts at `scheduled` and moves on to `started` when one of the two joins. `systemData`
 is `{ type: "call", phase }` (`DmCallSystemDataSchema`). `calls.startDm` calls it inside its own
 transaction and the missed-call and recap jobs run it through `ServerZero.runMutator`.
+
+### Staged messages
+
+A circle message (`TeamMessageBoardPostComment`) or DM (`MemberChatMessage`) sent while its
+uploads are still in flight is written with `uploadStaged: true` and its placeholders in
+`stagedUploads`, and only its author can read it until it publishes. Two helpers carry that rule
+into every read:
+
+- `visibleComment(ctx)` (`helpers/comment.ts`) keeps a comment when `uploadStaged` is false or its
+  `authorId` is the caller (a member actor shares its member's id).
+- `visibleDirectMessage(ctx)` (`helpers/directMessage.ts`) keeps a DM when `uploadStaged` is false
+  or its `fromMemberId` is the caller.
+
+Both are plain column filters with no join, so they are safe under any relation or `exists`. Every
+comment and DM read in `queries/**` and `helpers/**` applies them: roots, threads (`replies`),
+by-id reads, pane and conversation event replies and `sourceComment`, card `whyMessage` and
+`agreedMessage`, reply hint sources, quoted `replyToMessage` targets, Activity and Home messages,
+citations, reference contexts, link shares, app log comments, call debrief provenance, circle file
+rows, the people list's latest messages, and the voice memo and integration block access gates. The
+author-scoped `replies.authoredByMe`, `authoredInGeneralByMe` and `latestOwnInPost` need no filter.
+
+A staged row has no stream position, so it is never in a timeline. A staged circle message has no
+`circleStreamEntry` or pane event until it publishes, and the DM timelines (`messagesPaginated`,
+`messageCursorsPaginated`, `messagesWithPerson`) read published rows only through
+`publishedDirectMessage`. The author's staged rows come from two dedicated queries instead, which
+the dashboard pins below the latest entry:
+
+| Query | Returns |
+| --- | --- |
+| `circleChat.stagedMessages({ teamId, postId? })` | `CircleStagedMessageRow[]`: the caller's own staged comments in the circle, or only those filed to `postId` for a conversation pane, oldest first (`createdAt`, then `id`), at most 50 (`STAGED_MESSAGES_LIMIT`). Each row carries its columns, including `stagedUploads`, its actor-identity `author` and its `replyToMessage` with that author. Gated on the circle's scalar team check, like the stream. |
+| `people.stagedMessages({ personId })` | `DirectStagedMessageRow[]`: the caller's own staged DMs to `personId`, oldest first, at most 50, with `fromMember` and its user and the pair-filtered `replyToMessage`. Both members must be active, through the same scalar member gates as `directMessagesWith`. |
+
+A row drops out of both queries when it publishes or is dropped. Reply counts, unread state, card
+activity and top commenters come from writer-maintained side tables, so they stay correct only
+because a staged send doesn't touch them and a publish does.
 
 ### DM extras
 
@@ -446,7 +508,11 @@ transaction and the missed-call and recap jobs run it through `ServerZero.runMut
   idempotent on an id the turn row holds: `startDmAgentRun` (`agentRun.ts`) starts the run chat
   owned by the asker, shared `readWrite` with the other person, with `initiatedFromDirectMessageId`;
   `scheduleDmCall` (`agentCall.ts`) plans a 1:1 call with its `scheduled` card (see
-  [Calls: Planned 1:1 calls](/architecture/calls#planned-11-calls)); `dmAgentReact`
+  [Calls: Planned 1:1 calls](/architecture/calls#planned-11-calls); the dashboard reaches the same
+  rules through `calls.scheduleDm` in `calls.dmSchedule.ts`, the same args without `shareToken`,
+  kept out of `calls.dm.ts` to avoid an import cycle through `agentCall.ts`; it first requires an
+  active caller and refuses a `callId` that belongs to another member's or workspace's call with
+  `InvalidArgumentException`, so only the caller's own replay reads `{ created: false }`); `dmAgentReact`
   (`agentReaction.ts`) puts Reintersect's reaction on a person's message in the pair. Each returns
   `{ created }`, which only a test reads (through `runTransaction`); the worker callers treat
   success as "the effect did not fail".
@@ -495,8 +561,10 @@ The row aliases (`DmSharedCircleRow`, `DmWaitingConversationRow`, `DmJointDecisi
 ### Calls
 
 `queries.calls.forPost({ postId, teamId })` lists a conversation's non-cancelled calls, newest
-first, with participants (member and user, and `actor` through `withActorIdentity`, which names an
-`external` participant from a connected workspace), invites, and the creator. `queries.calls.byId({ callId })`
+first, with participants (member and user, `actor` through `withActorIdentity`, which names an
+`external` participant from a connected workspace, and `person` with its member's user, which names
+and pictures a `voice` participant; `withParticipantPeople`, shared with `byId`,
+`upcomingForMember` and `dmOpen`), invites, and the creator. `queries.calls.byId({ callId })`
 returns one call with the same legs plus its `offRecordPeriods` (oldest first, for the recap's gap
 markers), and `queries.calls.forTeam({ teamId })` lists the circle's
 non-cancelled calls for the circle page's live pill and calls count. `forPost` and `forTeam` pin
@@ -531,7 +599,10 @@ limit, start, inclusive? })` pages one transcript version in spoken order, `star
 `transcriptSegment({ …, seq })` resolves a permalink row. `chatMessages({ callId, teamId, dir,
 limit, start, inclusive? })` pages the chat by `createdAt` (cursor `{ id, createdAt }`) with each
 message's `reactions`, and `chatMessage({ …, messageId })` resolves one. `citedSegments({ …, seqs
-})` (at most `CALL_RECAP_CITED_SEGMENTS_MAX` seqs) answers the summary chips' timestamps. Build
+})` (at most `CALL_RECAP_CITED_SEGMENTS_MAX` seqs) answers the summary chips' timestamps.
+`voiceSegments({ …, participantIds })` (at most `CALL_RECAP_VOICES_MAX`, 16, voice participants)
+returns those voices' segments in `seq` order, capped at `CALL_RECAP_VOICE_SEGMENTS_MAX` (400), for
+the recap's labeling quotes. Build
 pages with `getCallRecapTranscriptPageQuery` and `getCallRecapChatPageQuery`;
 `CALL_RECAP_TRANSCRIPT_PAGE_SIZE` is 100 and `CALL_RECAP_CHAT_PAGE_SIZE` is 50.
 `queries.calls.reference({ callId })` backs the call reference card: one call in the caller's
@@ -573,7 +644,8 @@ without `provenance`; render its line without a link. There is no `codingSession
 memories are not written from coding sessions), so pass `codingSession: null` to the label.
 
 `mutators.calls.create` takes client-generated ids: `callId` and one `participantId` per entry in
-`invitees: { participantId, memberId }[]`. An instant call (`mode: "instant"`, `scheduledFor: null`,
+`invitees: { participantId, memberId }[]`. An optional `origin` (`call` by default, or `room` for a
+meeting that records the room, which must be `instant`) is written to `Call.origin`. An instant call (`mode: "instant"`, `scheduledFor: null`,
 no invitations) is inserted as `scheduled` with no start time and becomes live on first join; a
 repeat start returns without inserting while the conversation has a live call, an unstarted
 instant call or a live `ConnectCallMirror` (a call another workspace started, which the dashboard
@@ -632,6 +704,139 @@ off) sync on the organization row, so every member reads them through `queries.o
 with `NotAllowedException`. The client effect returns `{ changed }`, and the backend override
 captures `workspace_calls_settings_changed { setting, enabled }` after commit only when the value
 changed.
+
+### Voices, people and externals
+
+`queries/voice.ts`, `queries/persons.ts` and `queries/externalWaits.ts` read the voice identity
+tables; `mutations/voice.ts`, `mutations/people.ts` and `mutations/personItems.ts` write them. Every
+mutator has a backend override in `apps/backend/src/mutations/server` except `people.dismissMerge`,
+which has nothing to add after commit. `Voiceprint` and `VoiceSpeakerClip` never sync; everything
+else in `voice.prisma` does.
+
+Queries (workspace from `ctx`, never from args):
+
+- `voice.memoForMessage({ commentId })` and `voice.memoForDirectMessage({ memberChatMessageId })`
+  return the message's voice memos (oldest first, at most `VOICE_MEMOS_PER_MESSAGE_MAX`), each with
+  `speakers` by `index` (and their `person` with `member.user`, for photos), every `segment` by
+  `seq` and the `voiceMemoTopic` events. `readableVoiceMemo(ctx)` (`helpers/voiceMemo.ts`) gates a
+  circle memo on the comment's circle (`hasAccess`, so an unfiled chat message works) and a DM memo
+  on the caller being an active side of the message. The conversation pane's events include
+  `voiceMemoTopic` (in `PANE_EVENT_KINDS`) and relate `voiceMemo` behind the same gate, with its
+  `sender.user`, so a memo topic filed into a conversation paints as the memo's topic there. A call
+  card in circle chat relates the call's `post`, so a meeting reads by its conversation's title,
+  then `Call.title`. The pane's status history relates each change's `card.externalWaits` (open
+  and answered, newest first, `externalWaitHistory`), so a past "Waiting on" keeps the outside
+  person it waited on after the wait is answered. The dashboard only opens these for the full transcript
+  sheet: circle chat, pane and DM message bodies already relate `voiceMemos` through
+  `voiceMemoPreviews` (`helpers/voiceMemo.ts`: the same speakers and topic events, segments capped
+  at `VOICE_MEMO_PREVIEW_SEGMENTS_MAX`), so a memo row paints its summary, items and voices on first
+  paint. Topic events carry only `rootPostId`; the "Also in" links read titles per id through
+  `circleChat.relatedCard`, never through a card relation under the event. Both shapes also relate
+  the memo's open `promises` (external-owned `PersonPromise` rows, with `person` and `owedTo.user`),
+  which the memo's action items match by `sourceKey` (`memo:<memoId>:<segmentSeq>`).
+- `people.memberPersons({ memberIds })` returns the live member Persons of the given members in the
+  caller's workspace (at most `MEMBER_PERSONS_MAX` ids), by `normalizedName`, with `member.user`.
+- `voice.unlabeledForCall({ callId })` lists `kind: "voice"` participants whose `voiceResolution` is
+  `pending` or `unknown` (by `voiceIndex`, at most `UNLABELED_VOICES_MAX`), with their `person` and
+  the `device` participant's member, behind `visibleCall`.
+- `people.personById({ personId })` reads one Person in the caller's workspace (`workspacePerson`)
+  with `member` and `mergedInto`. It is not `people.person`, which reads a member.
+- `people.personMetIn({ personId })` reads the same Person with its newest `callParticipants` on
+  ended calls behind `visibleCall` (each with `call.team` and `call.post`) and its newest
+  `memoSpeakers` on memos behind `readableVoiceMemo` (each with `memo.team` and
+  `memo.memberChatMessage`), at most `PERSON_MET_IN_MAX` of each. Callers pass the merge root; the
+  card dedupes per call or memo. The conversation title comes from the post, never the card,
+  because `callParticipant.call` is a many-to-one hop.
+- `people.circleExternals({ teamId })` lists live (`mergedIntoId` null) external Persons heard in the
+  circle: a voice or guest `CallParticipant` on one of its calls, or a `VoiceMemoSpeaker` on one of its
+  memos. `CallCounterpartContact` is excluded from Zero, so contacts only reach this list once a
+  call or memo links them.
+- `people.mergeSuggestions({ personId })` returns undismissed `PersonMergeSuggestion` rows on either
+  side of the person, best score first, with both people.
+- `people.promises({ personId })` lists a Person's `PersonPromise` rows the caller can read: owed to
+  them, in a circle they're in, on a call they can see, or on a memo they can read
+  (`readablePersonPromise`).
+- `people.pairExternalPromises({ partnerId })` lists open `PersonPromise` rows owed to the caller or
+  the DM partner that came from the pair itself: a DM call between them (`dmMemberAId` and
+  `dmMemberBId` are the sorted pair) or a voice memo in a DM message between them. It goes through
+  `readablePersonPromise`, orders by `dueAt`, and carries `person` and `owedTo.user`, for the DM
+  context panel. Promises from circle meetings and memos stay on the Person card
+  (`people.promises`).
+- `conversation.externalWaits({ postId })` lists the open `ConversationExternalWait` rows of a
+  conversation (by `since`) with their `person`, behind the wait's circle.
+- `conversation.externalWaitsForPerson({ personId })` roots on `conversationCard` (so `titleText`
+  is the card's own column, not a card under a many-to-one hop) and returns the readable
+  conversations with an open wait on the person, newest activity first, each with those waits and
+  their `person`.
+- The card helpers `withCardPeople`, `withStreamCard` and `withAnchorCard` relate the card's open
+  `externalWaits` with `person` (`openExternalWaits` in `helpers/externalWait.ts`), so Board, Table,
+  Conversations and the stream label fold outside people into "Waiting on".
+
+Mutators:
+
+- `voice.labelSpeaker({ target, person })` names a voice. `target` is
+  `{ kind: "callParticipant", callId, participantId }` (a `voice` participant only),
+  `{ kind: "callGuest", callId, participantId }` (a guest, see below) or
+  `{ kind: "memoSpeaker", memoId, speakerId }`; `person` is `{ personId }` (followed through
+  `mergedIntoId` to the live root) or `{ newPerson: { id, name, email?, domain? } }`. A new person
+  carries a caller-generated cuid so the optimistic row and the label land together; when the
+  email already belongs to someone in the workspace, that person (its root) is used instead and no
+  row is inserted. Only a memo's sender may name its voices (`NotAllowedException` for anyone
+  else); a call voice can be named by anyone who can see the call. The client locks the target row
+  (`lockCallParticipantRow` or `lockVoiceMemoSpeakerRow`), and the first answer wins: a voice
+  already `labeled` or `confirmed` fails with `AlreadyExistsException { entityName: "voiceLabel" }`,
+  which the UI shows as "Someone already named this voice." `voice.relabelSpeaker` takes the same
+  args and skips that check. Both set `personId`, `labeled` and who and when; on a call voice they
+  also set `memberId` to the chosen Person's member (null for an external), so only accepted voices
+  carry a member. Both then lock the `Call` or `VoiceMemo` row, read its `speakerRevision` and write
+  it back incremented in the same transaction, and return the session with the new revision.
+- A `callGuest` target names a `kind: guest` participant the guest's own entry left without a
+  Person (a link guest who typed a member's email, or an older row). Anything else fails with
+  `NotAllowedException`: "Only a guest can be named this way" for a member, voice or other kind, and
+  "This guest is already linked to a person" for a guest with `emailVerifiedAt` or `enrollsVoice`
+  set, or with a `personId` no label wrote (`voiceLabeledAt` null, such as the backfill's). The
+  first answer wins on `personId` (a guest an earlier label named fails with the same
+  `AlreadyExistsException`), and `relabelSpeaker` can change a labeled guest. It writes only
+  `personId`, `voiceLabeledById` and `voiceLabeledAt`, leaves `voiceResolution` null, and never sets
+  `memberId`, `enrollsVoice` or `emailVerifiedAt`, even when the chosen Person is a member's.
+  Readers that find a member's calls through `CallParticipant.memberId` without checking `kind`
+  (the recap's viewer check, passport co-attendance, member promise re-attribution, the call view's
+  member profiles) would otherwise count the guest as that member, so a guest named after a member
+  stays a guest everywhere. The recap resolves a labeled guest's name and face through `personId`.
+- After commit the override enqueues `reattribute-voice-session` with idempotency key
+  `<kind>:<id>:<speakerRevision>` and `learn-labeled-voice` (`learn:<ownerId>:<speakerRevision>`,
+  5 attempts), which promotes the speaker's clips to `label` voiceprints for the person's root
+  (removing any from the same clips for someone else) and runs `Persons.suggestMerges`, skipping a
+  label a newer relabel replaced; a `callGuest` label skips `learn-labeled-voice`, so a guest's clips
+  never become voiceprints. It also captures `voice_speaker_labeled`, with `speaker` `guest` for a
+  `callGuest` target and `voice` otherwise.
+- `voice.retryTranscription({ memoId })` lets the sender put their own `failed` memo back to
+  `pending`, clearing `failure` and incrementing `attempt`. After commit the override schedules
+  `transcribe-voice-memo` under `voice-memo:<id>:<attempt>`, a key no earlier delivery used.
+- `people.createExternal({ id, name, email?, domain? })` inserts an external Person (or finds the
+  one holding that email); the override runs `Persons.suggestMerges` when it inserted.
+  `people.rename({ personId, name })` renames an external and refreshes `normalizedName` (a member's
+  name comes from their profile) and suggests merges again when it changed.
+- `people.merge({ sourceId, targetId })` resolves both to their roots, keeps a member's Person as the
+  survivor, refuses two members or the same person, and optimistically sets the source's
+  `mergedIntoId` and deletes its suggestions. After commit it enqueues `merge-persons` (key
+  `merge:<sourceId>:<targetId>`, 5 attempts) and captures `person_merged` with the suggestion's
+  reason or `manual`. The job runs `Persons.merge`, which repoints every `personId` (and an accepted
+  room voice's `memberId`) onto the target's root in one transaction, then each affected session gets
+  a `reattribute-voice-session` job. Until it runs, readers resolve the tombstone through
+  `mergedIntoId`.
+- `people.dismissMerge({ id })` stamps `dismissedAt` and `dismissedById`; dismissed pairs are never
+  suggested again. `people.forgetVoice({ personId })` returns the root and a `scope` (`self` for
+  the caller's own member Person, else `other`); only the member can forget a member's voice.
+  `voice.resetOwnVoice({})` only checks for an active member on the client; the override ensures the
+  caller's member Person. Both overrides enqueue `forget-voice` (key `forget:<personId>:<ulid>`,
+  5 attempts), which deletes the voiceprints and their clips and then captures
+  `voice_forgotten { scope }` for the member who asked.
+- `conversation.resolveExternalWait({ id, resolution })` and `personPromise.resolve({ id,
+  resolution })` take `resolution` `manual` ("They answered", "They sent it") or `dismissed`. A wait
+  gets `resolvedAt`, `resolvedById` and `resolution`; a promise also becomes `kept` (manual) or
+  `dropped` (dismissed). Both are idempotent, and the overrides capture
+  `external_wait_resolved { mechanism: "manual", target }` for a manual resolution only.
 
 ### Workspace agent chat sharing
 
@@ -1207,8 +1412,9 @@ remain non-scalar. `executeConversationsChip` is the lighter `memberAgentConvers
 grants through `accessibleNarrowedAgentConversation`, which keeps every share join `flip: false`
 (see [Choosing a join direction](/architecture/zero#choosing-a-join-direction)); the origin chip in the conversation view resolves `initiatedFromPostId` through `posts.reference` via the mention chip. `mutators.ai.executePost` is the single-transaction start described in
 `/architecture/ai`; its optional `focusReplyId` records the reply a run was started from and is
-validated against the post inside the mutator. Its optional `call` (`ExecuteCallWindowSchema`,
-`{ callId, echoId, fromMs, toMs }`) is copied into the `execute` system event's `data` only when set;
+validated against the post inside the mutator. Its optional `call` (`ExecuteCallWindowSchema`: a
+live `{ callId, echoId, fromMs, toMs }` or a recap `{ callId, source: "recap", nextStepIndex,
+fromMs, toMs }`) is copied into the `execute` system event's `data` only when set;
 see [AI: Execute runs started from a call](/architecture/ai#execute-runs-started-from-a-call).
 
 ### Agent lock guards
@@ -2484,10 +2690,12 @@ in the same transaction. Client mutators defined with `defineEffectMutator` rece
 runtime context on the server for this reason; in the browser there is none.
 
 The test harness reuses separate seeded and unseeded PGlite instances within each Vitest module
-context. Zero uses `isolate: false`, so these instances and the imported graph survive across files
-in a worker. Other consumers retain file isolation. Each fixture opens a real transaction and
-rolls it back at release; Prisma, drizzle, and Zero transactions use savepoints inside it. Failed
-statements roll back to their own savepoint so they cannot poison the fixture transaction.
+context. Both load the `vector` extension, which the schema's embedding columns need, and the
+seeded one restores the global setup's snapshot with it. Zero uses `isolate: false`, so these
+instances and the imported graph survive across files in a worker. Other consumers retain file
+isolation. Each fixture opens a real transaction and rolls it back at release; Prisma, drizzle, and
+Zero transactions use savepoints inside it. Failed statements roll back to their own savepoint so
+they cannot poison the fixture transaction.
 
 Every fixture receives a lease-bound PGlite facade. Calls through a released fixture, including
 previously captured methods, fail even after another fixture begins. Release restores instance

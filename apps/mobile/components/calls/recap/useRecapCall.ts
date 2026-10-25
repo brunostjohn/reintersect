@@ -1,13 +1,14 @@
 import type { JSONContent } from "@tiptap/core";
+import type { CallSummary } from "@/components/calls/callSummary";
 import type { CallDetail, CallPerson } from "@/components/calls/types";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { queries } from "@reintersect/zero";
 import { Array, Option } from "effect";
-import { nobodyJoined, summaryHandles } from "@/components/calls/callCardState";
+import { nobodyJoined, probableStepKeys, summaryHandles } from "@/components/calls/callCardState";
 import { callDisplayTitle } from "@/components/calls/callFormat";
-import { recapDeletedLabel, toCallPerson } from "@/components/calls/callPeople";
+import { recapDeletedLabel, toCallPeople } from "@/components/calls/callPeople";
 import { decodeCallSummary, summaryCitedSeqs } from "@/components/calls/callSummary";
 import { useCallsEnabled } from "@/components/calls/useCallsEnabled";
 import { useMyMemberId } from "@/lib/member";
@@ -39,16 +40,18 @@ const recapStatus = ({
   return processingStatus;
 };
 
-const recapPeople = (participants: CallDetail["participants"]) => {
+const recapPeople = (participants: CallDetail["participants"], summary: CallSummary | null) => {
   const people = new Map<string, CallPerson>(
-    Array.map(participants, (participant) => [participant.id, toCallPerson(participant)] as const),
+    Array.map(toCallPeople(participants, participants), (person) => [person.id, person] as const),
   );
   const handles = new Map(
-    Array.filterMap([...summaryHandles(participants)], ([handle, participantId]) =>
-      Option.map(
-        Option.fromNullable(people.get(participantId)),
-        (person) => [handle, person] as const,
-      ),
+    Array.filterMap(
+      [...summaryHandles(participants, summary?.handles)],
+      ([handle, participantId]) =>
+        Option.map(
+          Option.fromNullable(people.get(participantId)),
+          (person) => [handle, person] as const,
+        ),
     ),
   );
 
@@ -115,7 +118,12 @@ export const useRecapCall = (callId: string) => {
     summary,
     transcriptVersion,
     citeTimes: new Map(Array.map(cited ?? [], ({ seq, startMs }) => [seq, startMs] as const)),
-    ...recapPeople(call?.participants ?? []),
+    probable: probableStepKeys({
+      participants: call?.participants ?? [],
+      summary,
+      segments: cited ?? [],
+    }),
+    ...recapPeople(call?.participants ?? [], summary),
     ...(call ? recapDeletion({ call, status, memberId, elevated }) : NO_DELETION),
   };
 };

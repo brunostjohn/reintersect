@@ -43,6 +43,8 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `conversation-engagement` | Every conversation in the circle created by the cutoff stores whether it is engaged, worked out from its whole history. | 4 |
 | `quiet-sweep-restore` | No conversation in the circle is Quiet because the sweep moved it from Done or Decided. | 4 |
 | `github-machine-memories` | No current memory from the pull request rests only on comments or reviews a bot or app wrote, or on the description of a pull request an app opened. | 1 |
+| `person-members` | Every member created by the cutoff has a Person. | 4 |
+| `person-externals` | Every guest, counterpart contact and outside author with a known outside email has a Person. | 4 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`, `circle-chat-unfiled-memory`, which takes
@@ -313,13 +315,15 @@ Before 2026-10-22, a circle chat status change copied the first 200 characters o
 message into `why`. The app never showed that copy: it renders the cited message live from
 `whyMessageId`. The copy outlived edits, so a message edited to remove a secret kept it there, and
 the Connect mirror sent it to peer workspaces. New changes store only an Agreed statement the
-settled task or a call wrote.
+settled task, a call or a voice memo wrote, or the `<name>: <why>` of the oldest open outside wait
+on a card the machine holds waiting for someone outside the workspace.
 
 `status-change-why-copies` sets `why` to null on every status change in the circle created by
-the cutoff, except Agreed changes whose `cardTask` is `settled` or whose `cause` is `call_agreed`.
-It reports `cleared` and `kept` per circle and skips a circle with nothing left to clear as
-`nothing_copied`. It accepts `{}`, writes nothing in preview, and adds no product event. Run it
-once for all workspaces after deploy; rerun any time.
+the cutoff, except Agreed changes whose `cardTask` is `settled` or whose `cause` is `call_agreed` or
+`memo_agreed`. It reports `cleared` and `kept` per circle and skips a circle with nothing left to
+clear as `nothing_copied`. It accepts `{}`, writes nothing in preview, and adds no product event.
+Run it once for all workspaces after deploy. It doesn't recognise outside-wait whys, so any run
+takes a cutoff from before outside waits shipped.
 
 `promise-vague-text` reads every open promise made by the cutoff on its own, without its chat, with
 the same standalone read every new extraction gets (`promises/standalone.ts`, `openai/gpt-6.1-sol`
@@ -693,6 +697,53 @@ The side tables, the ensure statement and the legacy columns are described in
 [Database: Turn state, post counts and app stream activity](/packages/database#turn-state-post-counts-and-app-stream-activity),
 and the rollout order in
 [Deployment](/operations/deployment#turn-state-post-counts-and-app-stream-activity).
+
+### People for members
+
+`person-members` gives every member a `Person` (see
+[Database: Voice and people models](/packages/database#voice-and-people-models)), the identity voice
+memo speakers, meeting voices, external waits and promises point at. New members get theirs on
+demand, so the run only covers members that predate migration `20261222110100_voice_identity`. Run
+it for all workspaces straight after the deploy.
+
+A record is one workspace. Discovery counts the members created at or before the cutoff with no
+Person, as `attributes.missing`. Processing takes up to 500 of them per step through the shared
+`ensureWorkspaceRowsStep`. Each member's Person is `kind: member` with the member's display name
+(`userDisplayName`), `normalizedName` from `normalizeEntityName` (the name fold memory entities and
+call counterparts use) and the account email lowercased. A live external Person in the workspace
+that already has that email becomes the member's Person in place (`kind` set to `member`, `memberId`
+and the names written), so everything that pointed at it keeps pointing at the same row; every other
+member gets a new row through `createMany` with `skipDuplicates`. The metric is `created`, Persons
+created or claimed, and a rerun reports `already_complete`. It is invisible to people and adds no
+product event.
+
+### People for guests and outside authors
+
+`person-externals` links the outside people who predate their live linking to a `Person` by email
+(see [Voice: Identity](/architecture/voice#identity)), so their waits, promises and memories group
+under one human. Run it for all workspaces after the deploy, after `person-members`.
+
+Guests link by the email they gave, to an external Person only: an existing one with that email or
+a new one, never a member's, so a guest whose email belongs to a member stays unlinked. A counterpart
+contact links to a member's Person only when a member's sent invite in the same circle went to that
+email; any other contact email links to an external Person or stays unlinked. The backfill never
+sets `CallParticipant.enrollsVoice` or `emailVerifiedAt`, so a guest it links never enrolls
+voiceprints and gets no greeter history.
+
+A record is one workspace. Discovery counts, per workspace, the guest `CallParticipant` rows with a
+`guestEmail` and no Person, the `CallCounterpartContact` rows with no Person, imported `Actor` rows
+(through their chat import) and external `Actor` rows (through each Reintersect workspace on their
+connection) with no Person, all created by the cutoff, as `attributes.missing`. Processing walks
+three phases in order, guests, contacts and actors, 100 rows per step with the checkpoint
+`{ phase, after, linked }`. A guest row is linked with `linkExternalPersonByEmail`, and a contact
+row with `linkPersonByEmail` when a sent invite in its circle went to that email (one
+`CallInvite` lookup per page) or `linkExternalPersonByEmail` otherwise; both reuse the Person that
+already has the email, create an external one otherwise and run `suggestMerges`, and the external
+helper answers nothing for a member's email. Actors go through `linkActorPersons`, which skips an actor whose connection spans
+several workspaces or that has no email. Every write is `updateMany` on `personId: null`, so a rerun
+or a live link that raced it changes nothing. The metric is `linked`; a run that linked nothing
+reports `already_complete`, and a worker without the `Persons` service reports
+`persons_unavailable`. It is invisible to people and adds no product event.
 
 ### Encryption key rotation
 

@@ -11,8 +11,12 @@ import { MeilisearchTestLayer, RedisTestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Context, Effect, Layer, Option, Ref, Schema } from "effect";
-import { CircleAgentUnpromptedScheduling } from "#circleAgent/unpromptedTypes";
+import {
+  CIRCLE_AGENT_UNPROMPTED_TURN_JOB_ID,
+  CircleAgentUnpromptedScheduling,
+} from "#circleAgent/unpromptedTypes";
 import { CardTaskModel } from "#circleChat/cards/model";
+import { AddJobError } from "#exports/errors/index";
 import { PROACTIVE_NOW } from "./testFixtures.ts";
 
 export const JUDGE_COST_USD = 0.02;
@@ -26,15 +30,34 @@ export class JudgeCalls extends Context.Tag("@reintersect/background-jobs/test/J
   Ref.Ref<number>
 >() {}
 
-const recordingScheduler = (outcome: UnpromptedScheduleOutcome) =>
+interface RecordingSchedulerOptions {
+  readonly outcome: UnpromptedScheduleOutcome;
+  readonly failingSchedules: number;
+}
+
+const SCHEDULE_REFUSED = new AddJobError({
+  jobId: CIRCLE_AGENT_UNPROMPTED_TURN_JOB_ID,
+  originalError: Option.none(),
+});
+
+const recordingScheduler = ({ outcome, failingSchedules }: RecordingSchedulerOptions) =>
   Layer.unwrapEffect(
     Effect.gen(function* () {
       const calls = yield* Ref.make<ReadonlyArray<ScheduleUnpromptedTurnOptions>>([]);
+      const failuresLeft = yield* Ref.make(failingSchedules);
 
       return Layer.merge(
         Layer.succeed(UnpromptedScheduleRecorder, calls),
         Layer.succeed(CircleAgentUnpromptedScheduling, {
-          schedule: (options) => Ref.update(calls, Array.append(options)).pipe(Effect.as(outcome)),
+          schedule: (options) =>
+            Ref.modify(failuresLeft, (left) => [left > 0, Math.max(0, left - 1)] as const).pipe(
+              Effect.flatMap((refused) =>
+                Effect.if(refused, {
+                  onTrue: () => Effect.fail(SCHEDULE_REFUSED),
+                  onFalse: () => Ref.update(calls, Array.append(options)).pipe(Effect.as(outcome)),
+                }),
+              ),
+            ),
         }),
       );
     }),
@@ -66,16 +89,21 @@ const answeringJudge = (answer: unknown) =>
 export interface DetectLayerOptions {
   readonly judgeAnswer?: unknown;
   readonly outcome?: UnpromptedScheduleOutcome;
+  readonly failingSchedules?: number;
 }
 
-export const detectTestLayer = ({ judgeAnswer = {}, outcome = "scheduled" }: DetectLayerOptions) =>
+export const detectTestLayer = ({
+  judgeAnswer = {},
+  outcome = "scheduled",
+  failingSchedules = 0,
+}: DetectLayerOptions) =>
   Layer.mergeAll(
     createAllDbsLayer({ seed: true }),
     MeilisearchTestLayer,
     RedisTestLayer,
     AiObservabilityDisabled,
     answeringJudge(judgeAnswer),
-    recordingScheduler(outcome),
+    recordingScheduler({ outcome, failingSchedules }),
   );
 
 export const withConfig = (entries: ReadonlyArray<readonly [string, string]>) =>
@@ -233,9 +261,16 @@ export interface CallHitFixture {
   readonly speakerMemberId: string | null;
   readonly score: number;
   readonly seq?: number;
+  readonly speakerProbable?: boolean;
 }
 
-export const callHit = ({ circleId, speakerMemberId, score, seq = 1 }: CallHitFixture) => ({
+export const callHit = ({
+  circleId,
+  speakerMemberId,
+  score,
+  seq = 1,
+  speakerProbable = false,
+}: CallHitFixture) => ({
   id: `callturn_call-recall_${seq}`,
   circleIds: [circleId],
   kind: "turn",
@@ -245,6 +280,7 @@ export const callHit = ({ circleId, speakerMemberId, score, seq = 1 }: CallHitFi
   title: "Weekly sync",
   text: "We moved the export job to the new queue last Tuesday.",
   speakerName: "Someone on the call",
+  speakerProbable,
   speakerMemberId,
   segmentSeq: seq,
   messageId: null,

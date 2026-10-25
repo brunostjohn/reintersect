@@ -84,7 +84,14 @@ replayed onto a mirror. `ConnectCallMirrorPerson` in `packages/database/src/conn
 `ConnectCallMirror.people`: `key`, `identity` (the origin participant's LiveKit identity, so the
 peer's doorway faces fly to the matching stage tiles; `null` in a snapshot written before it
 existed), `kind` (`local`, `external` or `guest`), `actorId`, `name`, `workspaceName`, `avatarUrl`,
-`present`, `joined`, `invited`, `rsvp` and `handle`.
+`present`, `joined`, `invited`, `rsvp`, `handle` and `probable`. `probable` is true for a person
+the mirror credits only through a guessed room voice (a `voice` row whose resolution is `auto`,
+`isProbableResolution` from `@reintersect/voice`); a member who also holds their own seat is never
+probable. It is optional because snapshots written before it lack it, and the dashboard and mobile
+decoders default it to `false`. The mirrored recap marks what such a person owns "Probably
+{name}" (`mirrorProbableRefs` in the dashboard's `calls/callMirror.ts`, the next-step set in
+mobile's `recap/mirrorRecap.ts`), judging each summary handle by its mirror people alone, since a
+mirror has no transcript.
 
 ## Feature flag
 
@@ -508,7 +515,11 @@ load the connection with `loadApplyConnection` and run in `inApplyTransaction`:
    their shortcode, and image, file, video and video moment nodes point at the target's own copy of
    the upload (see **Files** below), so the peer's dashboard renders its gallery, file card, player
    and moments natively. A node with no copy becomes plain text: its title, alt text or label. A
-   Reintersect mirror never links to the read-only viewer. A document that fails validation falls
+   voice memo is never copied: it becomes the line "Voice memo (m:ss) · headline" from
+   `documentVoiceMemoStandIns` (`voiceMemos/headlines.ts`), or "Voice memo (m:ss)" until the
+   memo's summary has a headline, with no link, because a member of another workspace can't open
+   the origin's message or sign in to the read-only viewer. A Reintersect mirror never links to the
+   read-only viewer. A document that fails validation falls
    back to the plain text of the sanitized document, and to an empty paragraph when even that
    fails.
 7. Write through `CircleTimelineWriter` (`src/circleTimeline/writer.ts`: `createConversation`,
@@ -933,8 +944,11 @@ app ever receives the literal `(empty)`:
    can open into its title as a link, and `standInDocument` replaces every block the other app has
    no case for with one line that names it and links back: "A collapsed section", "An agent run",
    "A decision draft", "An agent chat", or "Something that only shows in Reintersect", each
-   followed by "View in Reintersect". A message left with nothing to show becomes "A message that
-   only shows in Reintersect." with the same link. On Discord one unbroken run over 600 code
+   followed by "View in Reintersect". A voice memo reads "Voice memo (m:ss) · headline", or "Voice
+   memo (m:ss)" before its summary has a headline. Both render paths pass `standInDocument` the
+   source circle's `documentVoiceMemoStandIns` (`voiceMemos/headlines.ts`). The audio never
+   crosses. A message left with nothing to show becomes "A message that only shows in
+   Reintersect." with the same link. On Discord one unbroken run over 600 code
    points is cut with an ellipsis, which was the other source of `(empty)`.
 3. `renderWithinBudget` cuts a message that is over the platform's size at a block, then at the
    end of a sentence (a word boundary only for the opening block), and appends "Continues in

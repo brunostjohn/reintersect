@@ -76,6 +76,7 @@ export interface AgentRenderLookups {
   readonly poll: (pollKey: string) => Option.Option<PollView>;
   readonly asset: (ref: AgentAssetRef) => Option.Option<AssetView>;
   readonly quoteSource: (ref: QuoteSourceRef) => Option.Option<QuoteSourceView>;
+  readonly voiceMemo: (fileUploadId: string) => Option.Option<string>;
 }
 
 export interface AgentRenderOptions {

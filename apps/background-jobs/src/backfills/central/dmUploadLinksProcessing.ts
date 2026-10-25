@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { PUBLISHED_DM } from "#lib/publishedMessages";
 import { unlinkedDmUploadsWhere } from "./dmUploadLinksDiscovery";
 import { workspaceFilter } from "./mediaDiscovery";
 
@@ -57,6 +58,7 @@ const linkBatch = Effect.fn("backfills.dmUploadLinks.linkBatch")(function* ({
   });
   const messages = yield* db.memberChatMessage.findMany({
     where: {
+      ...PUBLISHED_DM,
       id: { in: Array.filterMap(uploads, ({ locationId }) => Option.fromNullable(locationId)) },
       kind: "message",
     },

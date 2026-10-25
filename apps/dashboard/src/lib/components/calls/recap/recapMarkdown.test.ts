@@ -1,3 +1,4 @@
+import { CALL_SUMMARY_REINTERSECT_OWNER } from "@reintersect/calls";
 import { RECAP_SUMMARY_FIXTURES, recapCallFixture } from "@reintersect/recap-svelte/fixtures";
 import { formatRecapDue } from "@reintersect/recap-svelte/time";
 import { describe, expect, it } from "vitest";
@@ -45,6 +46,19 @@ describe("recapMarkdown", () => {
     );
   });
 
+  it("says probably for a person heard only as a guessed voice", () => {
+    const markdown = recapMarkdown({
+      call: recapCallFixture({ probableRefs: ["n1", "t1.i1"] }),
+      transcript: undefined,
+    });
+
+    expect(markdown).toContain(
+      `- [ ] Send the partner brief. (Probably Priya Shah, ${due("2026-09-25")})`,
+    );
+    expect(markdown).toContain("  - Priya sends it over by Friday. (Probably Priya Shah)");
+    expect(markdown).toContain(`(Sam Okafor, ${due("2026-09-24")})`);
+  });
+
   it("splits an external call's next steps into theirs, yours and unassigned", () => {
     const markdown = recapMarkdown({
       call: recapCallFixture({ summary: RECAP_SUMMARY_FIXTURES.pitched }),
@@ -64,6 +78,34 @@ describe("recapMarkdown", () => {
           "- [ ] Book a follow-up with their IT lead.",
         ].join("\n"),
       ].join("\n\n"),
+    );
+  });
+
+  it("names Reintersect on a step the call gave it, with the rest of yours", () => {
+    const { pitched } = RECAP_SUMMARY_FIXTURES;
+    const summary = {
+      ...pitched,
+      nextSteps: [
+        ...pitched.nextSteps,
+        {
+          owner: CALL_SUMMARY_REINTERSECT_OWNER,
+          text: "Draft the pricing sheet.",
+          due: null,
+          cites: ["s5"],
+        },
+      ],
+    };
+    const markdown = recapMarkdown({ call: recapCallFixture({ summary }), transcript: undefined });
+
+    expect(markdown).toContain(
+      [
+        "### Yours",
+        `- [ ] Send pilot pricing for 40 seats. (Ada Lovelace, ${due("2026-09-25")})`,
+        "- [ ] Set up a sandbox workspace for their team. (Sam Okafor)",
+        "- [ ] Draft the pricing sheet. (Reintersect)",
+        "### Unassigned",
+        "- [ ] Book a follow-up with their IT lead.",
+      ].join("\n"),
     );
   });
 

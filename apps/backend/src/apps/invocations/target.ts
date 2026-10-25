@@ -70,6 +70,7 @@ const commentTarget = Effect.fn("appInvocations.commentTarget")(function* (
   const comment = yield* db.teamMessageBoardPostComment.findFirst({
     where: {
       id: commentId,
+      uploadStaged: false,
       OR: [
         { post: { team: actionableCircle(actor) } },
         { postId: null, team: actionableCircle(actor) },
@@ -162,6 +163,7 @@ const dmTarget = Effect.fn("appInvocations.dmTarget")(function* (
   const message = yield* db.memberChatMessage.findFirst({
     where: {
       id: messageId,
+      uploadStaged: false,
       OR: [{ fromMemberId: actor.memberId }, { toMemberId: actor.memberId }],
       fromMember: { organizationId: actor.orgId, deactivated: false },
       toMember: { organizationId: actor.orgId, deactivated: false },

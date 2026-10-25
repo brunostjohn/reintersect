@@ -15,6 +15,7 @@
   import { CALL_RECAP_CHAT_PAGE_SIZE, getCallRecapChatPageQuery, queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { untrack } from "svelte";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import CallChatBody from "$lib/components/calls/panel/CallChatBody.svelte";
   import CallChatReactions from "$lib/components/calls/panel/CallChatReactions.svelte";
   import { useCallChatAnchors } from "$lib/components/calls/panel/callChatSurface.svelte";
@@ -31,6 +32,8 @@
   }
 
   let { callId, teamId, people, pane, controller = $bindable() }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   const chatAnchors = useCallChatAnchors(() => ({ presentation: "member" }));
   const highlight = new RecapHighlight();
@@ -100,7 +103,9 @@
       {/snippet}
 
       {#snippet empty()}
-        <p class="text-[13px] text-muted-foreground">{m.calls_recap_chat_empty()}</p>
+        <p class="text-[13px] text-muted-foreground">
+          {m.calls_recap_chat_empty({ noun: callNoun() })}
+        </p>
       {/snippet}
 
       {#snippet permalinkNotFound()}

@@ -85,6 +85,11 @@ export const recapParams = (hit: CallHit) => {
   return { callId: hit.callId, source: "search" };
 };
 
+const speakerHeading = ({ speakerName, speakerProbable }: CallHit) =>
+  speakerName !== null && speakerProbable
+    ? m.calls_recap_voice_probably({ name: speakerName })
+    : speakerName;
+
 const dateTime = (timestampMs: number) =>
   new Date(timestampMs).toLocaleString(undefined, {
     day: "numeric",
@@ -107,7 +112,7 @@ export const CallResultRow = ({ item: { hit }, context }: CallResultRowProps) =>
   const momentHeading =
     hit.kind === "summary" && hit.summaryKind !== null
       ? SUMMARY_LABELS[hit.summaryKind]()
-      : (hit.speakerName ?? context.agentTitle);
+      : (speakerHeading(hit) ?? context.agentTitle);
 
   return (
     <SearchRow

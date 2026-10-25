@@ -2,7 +2,6 @@ import type {
   CallAgenda,
   CallChatMessage,
   CallChatReactionChange,
-  CallDisconnectReason,
   CallDoIt,
   CallEcho,
   CallHeadline,
@@ -10,10 +9,12 @@ import type {
   CallLiveItem,
   CallMoment,
   CallOffRecord,
-  CallSystemNotice,
   CallTopics,
+  CallTrackVoices,
   CallTranscriptLine,
+  CallVoice,
 } from "$lib/components/calls/types";
+import type { CallDisconnectReason, CallSystemNotice } from "./types";
 import {
   CALL_AGENDA_TOPIC,
   CALL_DO_IT_TOPIC,
@@ -23,6 +24,7 @@ import {
   CALL_LISTENER_TOPIC,
   CALL_MOMENT_TOPIC,
   CALL_RECORD_TOPIC,
+  CALL_SPEAKER_TOPIC,
   CALL_TOPICS_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
   CallAgendaWire,
@@ -36,6 +38,7 @@ import {
   CallLiveItemWire,
   CallMomentWire,
   CallRecordWire,
+  CallSpeakerWire,
   CallTopicsWire,
   CallTranscriptSegmentWire,
 } from "@reintersect/effect/schema";
@@ -58,6 +61,7 @@ export {
   CALL_LISTENER_TOPIC as LISTENER_TOPIC,
   CALL_MOMENT_TOPIC as MOMENT_TOPIC,
   CALL_RECORD_TOPIC as RECORD_TOPIC,
+  CALL_SPEAKER_TOPIC as SPEAKER_TOPIC,
   CALL_TOPICS_TOPIC as TOPICS_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC as TRANSCRIPT_TOPIC,
 };
@@ -160,6 +164,8 @@ const decodeItem = Schema.decodeUnknownOption(Schema.parseJson(CallLiveItemWire)
 
 const decodeTopics = Schema.decodeUnknownOption(Schema.parseJson(CallTopicsWire));
 
+const decodeSpeaker = Schema.decodeUnknownOption(Schema.parseJson(CallSpeakerWire));
+
 const textDecoder = new TextDecoder();
 
 export const decodeChatPayload = (payload: Uint8Array) =>
@@ -179,6 +185,18 @@ export const decodeEchoPayload = (payload: Uint8Array) =>
 
 export const decodeListenerPayload = (payload: Uint8Array): CallListenerState | null =>
   Option.getOrNull(Option.map(decodeListener(textDecoder.decode(payload)), ({ state }) => state));
+
+export const decodeListenerVoicesPayload = (
+  payload: Uint8Array,
+): readonly CallTrackVoices[] | null =>
+  Option.getOrNull(
+    Option.flatMap(decodeListener(textDecoder.decode(payload)), ({ voices }) =>
+      Option.fromNullable(voices),
+    ),
+  );
+
+export const decodeSpeakerPayload = (payload: Uint8Array): CallVoice | null =>
+  Option.getOrNull(decodeSpeaker(textDecoder.decode(payload)));
 
 export const decodeMomentPayload = (payload: Uint8Array): CallMoment | null =>
   Option.getOrNull(decodeMoment(textDecoder.decode(payload)));

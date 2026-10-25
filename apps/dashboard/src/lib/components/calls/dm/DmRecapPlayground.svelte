@@ -21,9 +21,10 @@
   interface Props {
     phase?: Phase;
     transcriptState?: RecapStoryListState;
+    probable?: boolean;
   }
 
-  const { phase = "ready", transcriptState = "ready" }: Props = $props();
+  const { phase = "ready", transcriptState = "ready", probable = false }: Props = $props();
 
   const MINUTE = 60_000;
 
@@ -31,6 +32,27 @@
 
   const PARTNER_ID = "member-kai";
 
+  const ADA = callParticipantFixture({ firstName: "Ada", id: "ada", memberId: VIEWER_ID });
+
+  const KAI = callParticipantFixture({ firstName: "Kai", id: "kai", memberId: PARTNER_ID });
+
+  const GUESSED_NOOR = callParticipantFixture({
+    firstName: "Noor",
+    id: "kai-voice-1",
+    kind: "voice",
+    identity: "voice:kai:0",
+    deviceParticipantId: "kai",
+    voiceIndex: 0,
+    voiceResolution: "auto",
+    personId: "person-noor",
+  });
+
+  const GUESSED_SUMMARY = {
+    ...CALL_SUMMARY_FIXTURE,
+    handles: { m1: [GUESSED_NOOR.id], m2: [ADA.id], m3: [KAI.id] },
+  };
+
+  const summary = $derived(probable ? GUESSED_SUMMARY : CALL_SUMMARY_FIXTURE);
   const record = $derived({
     ...callFixture({
       id: RECAP_STORY_CALL_ID,
@@ -47,14 +69,11 @@
       endedAt: CALL_FIXTURE_NOW - 6 * MINUTE,
       durationSeconds: 24 * 60,
       processingStatus: phase === "summarizing" ? "summarizing" : "ready",
-      summary: phase === "ready" ? CALL_SUMMARY_FIXTURE : null,
+      summary: phase === "ready" ? summary : null,
       summaryAt: phase === "ready" ? CALL_FIXTURE_NOW - 4 * MINUTE : null,
       recapDeletedAt: phase === "deleted" ? CALL_FIXTURE_NOW : null,
       recapDeletedById: phase === "deleted" ? PARTNER_ID : null,
-      participants: [
-        callParticipantFixture({ firstName: "Ada", id: "ada", memberId: VIEWER_ID }),
-        callParticipantFixture({ firstName: "Kai", id: "kai", memberId: PARTNER_ID }),
-      ],
+      participants: probable ? [ADA, KAI, GUESSED_NOOR] : [ADA, KAI],
     }),
     offRecordPeriods: [],
   });

@@ -8,6 +8,7 @@ import type { CallSummaryIssue } from "./types";
 import { Array, Either, Match, Option, pipe } from "effect";
 import {
   CALL_SUMMARY_LIMITS,
+  CALL_SUMMARY_REINTERSECT_OWNER,
   type CallPurpose,
   type CallSummary,
   isCalendarDate,
@@ -127,7 +128,11 @@ const duplicateIssues = (topics: readonly CheckedTopic[]) =>
 
 const nextStepIssues = ({ path, original, text }: CheckedNextStep, references: References) => [
   ...strayIssues(text, `${path}.text`),
-  ...handleIssue({ handle: original.owner, path: `${path}.owner`, handles: references.handles }),
+  ...handleIssue({
+    handle: original.owner === CALL_SUMMARY_REINTERSECT_OWNER ? null : original.owner,
+    path: `${path}.owner`,
+    handles: references.handles,
+  }),
   ...dueIssue(original.due, `${path}.due`),
   ...citeIssues({ cites: original.cites, path, segmentSeqs: references.segmentSeqs }),
 ];

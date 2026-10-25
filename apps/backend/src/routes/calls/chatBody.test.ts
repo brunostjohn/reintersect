@@ -123,6 +123,31 @@ describe("decodeCallChatBody", () => {
     }),
   );
 
+  it.effect("refuses a voice memo", () =>
+    Effect.gen(function* () {
+      const error = yield* decodeCallChatBody(
+        JSON.stringify({
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Listen" }] },
+            {
+              type: "voiceMemo",
+              attrs: {
+                id: "upload",
+                durationMs: 4000,
+                peaks: [],
+                mimeType: "audio/webm",
+                size: 1024,
+              },
+            },
+          ],
+        }),
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({ reason: "invalid" });
+    }),
+  );
+
   it.effect("refuses an app block", () =>
     Effect.gen(function* () {
       const error = yield* decodeCallChatBody(

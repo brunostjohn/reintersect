@@ -29,6 +29,7 @@ const RESIDUAL_CARD_PATHS: ReadonlyArray<string> = [
   "activityItem.card",
   "conversationStatusChange>card",
   "conversationStatusChange.card",
+  "conversationCard.statusChanges.card",
 ];
 
 interface CardHop {

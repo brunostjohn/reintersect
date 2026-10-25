@@ -11,7 +11,10 @@ export type CallMirror = QueryResultType<typeof queries.calls.mirrorsForPost>[nu
 
 export type CallMirrorRecord = NonNullable<QueryResultType<typeof queries.calls.mirrorById>>;
 
-const ConnectCallMirrorPersonSchema: Schema.Schema<ConnectCallMirrorPerson> = Schema.Struct({
+const ConnectCallMirrorPersonSchema: Schema.Schema<
+  Required<ConnectCallMirrorPerson>,
+  ConnectCallMirrorPerson
+> = Schema.Struct({
   key: Schema.String,
   identity: Schema.NullOr(Schema.String),
   kind: Schema.Literal("local", "external", "guest"),
@@ -24,12 +27,15 @@ const ConnectCallMirrorPersonSchema: Schema.Schema<ConnectCallMirrorPerson> = Sc
   invited: Schema.Boolean,
   rsvp: Schema.NullOr(Schema.Literal("going", "maybe", "declined")),
   handle: Schema.NullOr(Schema.String),
+  probable: Schema.optionalWith(Schema.Boolean, { exact: true, default: () => false }),
 });
+
+export type MirrorPerson = typeof ConnectCallMirrorPersonSchema.Type;
 
 const decodePeople = Schema.decodeUnknownOption(Schema.Array(ConnectCallMirrorPersonSchema));
 
 export const mirrorPeople = ({ people }: { people: unknown }) =>
-  Option.getOrElse(decodePeople(people), (): readonly ConnectCallMirrorPerson[] => []);
+  Option.getOrElse(decodePeople(people), (): readonly MirrorPerson[] => []);
 
 export const mirrorPersonName = ({ kind, name, workspaceName }: ConnectCallMirrorPerson) => {
   const shown = name.trim() || m.calls_recap_guest_fallback_name();

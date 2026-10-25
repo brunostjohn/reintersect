@@ -24,6 +24,7 @@ export const ACT_SCENES: Readonly<Record<DetectionAct, ReadonlyArray<ProactiveSc
   incident: ["triage", "who_knows", "call_recall", "follow_up"],
   stuck: ["stuck", "follow_up"],
   unanswered: ["who_knows", "call_recall", "follow_up"],
+  follow_up: ["follow_up"],
 };
 
 const SEARCH_ACTS = HashSet.fromIterable<DetectionAct>([

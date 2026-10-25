@@ -8,6 +8,8 @@ import { getChatMessagePermalink, getReplyPermalink } from "@reintersect/effect/
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option } from "effect";
+import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { formatActorName } from "./lib";
 import {
@@ -88,6 +90,7 @@ export const loadCommentSummaries = Effect.fn("ai.GetRecentActivity.loadComments
   const comments = yield* whenAny(commentIds, (ids) =>
     db.teamMessageBoardPostComment.findMany({
       where: {
+        ...PUBLISHED_COMMENT,
         id: { in: ids },
         OR: [{ post: { team: readable } }, { postId: null, team: readable }],
       },
@@ -102,6 +105,10 @@ export const loadCommentSummaries = Effect.fn("ai.GetRecentActivity.loadComments
     }),
   );
 
+  const voiceMemos = yield* documentVoiceMemoTexts({
+    organizationId: currentUser.orgId,
+    documents: Array.map(comments, ({ content }) => content as JSONContent),
+  });
   const summaries = yield* Effect.forEach(comments, (comment) =>
     Effect.gen(function* () {
       const conversation = yield* Effect.transposeMapOption(
@@ -110,6 +117,7 @@ export const loadCommentSummaries = Effect.fn("ai.GetRecentActivity.loadComments
       );
       const text = yield* convertToPlainText("comments", comment.content as JSONContent, {
         assetMarkers: true,
+        voiceMemos,
       });
       const circle = Option.orElse(
         Option.map(conversation, (post) => post.circle),

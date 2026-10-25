@@ -87,6 +87,12 @@ export const syncDatabase = Effect.fn("devStack.syncDatabase")(function* (
         });
         yield* runCommand({
           command: "pnpm",
+          args: ["--filter", "@reintersect/database", "db:extensions"],
+          cwd: ownedRuntime.cwd,
+          environment,
+        });
+        yield* runCommand({
+          command: "pnpm",
           args: [
             "--filter",
             "@reintersect/database",

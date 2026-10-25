@@ -29,6 +29,7 @@ import {
 import { loadSharedScope } from "#connect/sharedScope";
 import { contentHash, transformForPeer } from "#connect/transform";
 import { CONNECT_PARENT_NOT_SHARED_CODE } from "#connect/types";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const SOURCE_REPLY_SELECT = {
   id: true,
@@ -57,7 +58,7 @@ const loadSourceReply = Effect.fn("connect.loadSourceReply")(function* (commentI
   const db = yield* PrismaService;
 
   const reply = yield* db.teamMessageBoardPostComment.findUnique({
-    where: { id: commentId },
+    where: { id: commentId, ...PUBLISHED_COMMENT },
     select: SOURCE_REPLY_SELECT,
   });
 

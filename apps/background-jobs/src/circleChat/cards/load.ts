@@ -13,6 +13,7 @@ import { DEFAULT_STATUS_SET, isPersonAuthored } from "@reintersect/chat-structur
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Either, HashSet, Option } from "effect";
 import { engagedNow } from "#circleChat/cards/engaged";
+import { loadOpenExternalWaits } from "#circleChat/cards/externalWaits";
 import { loadLastSettledAsk, loadLastStatusHeard } from "#circleChat/cards/log";
 import { CARD_LAST_MESSAGES, CARD_MESSAGE_WINDOW } from "#circleChat/constants";
 import {
@@ -133,30 +134,39 @@ export const loadCardContext = Effect.fn("circleChat.cards.load")(function* ({
 }: LoadCardContextOptions) {
   const db = yield* PrismaService;
 
-  const [row, messageRows, latestChange, references, circleStatuses, lastSettledAsk, lastStatus] =
-    yield* Effect.all(
-      [
-        db.conversationCard
-          .findFirst({
-            where: { id: postId, teamId: circle.teamId, post: { mergedIntoPostId: null } },
-            select: CARD_REFRESH_SELECT,
-          })
-          .pipe(Effect.map(Option.fromNullable)),
-        loadCardMessageRows(postId, CARD_MESSAGE_WINDOW),
-        db.conversationStatusChange
-          .findFirst({
-            where: { postId },
-            orderBy: { createdAt: "desc" },
-            select: { evidenceAt: true },
-          })
-          .pipe(Effect.map(Option.fromNullable)),
-        loadCardReferences([postId]),
-        loadStatusSet(circle.teamId),
-        loadLastSettledAsk(postId),
-        loadLastStatusHeard(postId),
-      ],
-      { concurrency: "unbounded" },
-    );
+  const [
+    row,
+    messageRows,
+    latestChange,
+    references,
+    circleStatuses,
+    lastSettledAsk,
+    lastStatus,
+    externalWaits,
+  ] = yield* Effect.all(
+    [
+      db.conversationCard
+        .findFirst({
+          where: { id: postId, teamId: circle.teamId, post: { mergedIntoPostId: null } },
+          select: CARD_REFRESH_SELECT,
+        })
+        .pipe(Effect.map(Option.fromNullable)),
+      loadCardMessageRows(postId, CARD_MESSAGE_WINDOW),
+      db.conversationStatusChange
+        .findFirst({
+          where: { postId },
+          orderBy: { createdAt: "desc" },
+          select: { evidenceAt: true },
+        })
+        .pipe(Effect.map(Option.fromNullable)),
+      loadCardReferences([postId]),
+      loadStatusSet(circle.teamId),
+      loadLastSettledAsk(postId),
+      loadLastStatusHeard(postId),
+      loadOpenExternalWaits(postId),
+    ],
+    { concurrency: "unbounded" },
+  );
 
   if (Option.isNone(row)) return Either.left<CardRefreshSkipReason>("missing_card");
 
@@ -235,6 +245,7 @@ export const loadCardContext = Effect.fn("circleChat.cards.load")(function* ({
     statusSet: withLoopStatuses(circleStatuses),
     events: eventsOf(row.value),
     privacy: Array.some(messages, ({ source }) => source !== "native"),
+    externalWaits,
   });
 });
 

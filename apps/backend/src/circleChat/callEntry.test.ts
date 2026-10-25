@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { ALL_HANDS_TEAM_ID, PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { Effect } from "effect";
@@ -97,6 +98,30 @@ describe("calls in chat circles", () => {
             select: { kind: true, teamId: true },
           }),
         ).toEqual([{ kind: "call", teamId: ALL_HANDS_TEAM_ID }]);
+      }),
+    ),
+  );
+
+  it.effect("indexes the meeting's conversation in search once it commits", () =>
+    withServer(
+      Effect.gen(function* () {
+        const jobs = yield* BackgroundJobsTest;
+
+        const createdAt = Date.now();
+        const call = { ...instantCall(createId()), title: "Pricing sync" };
+
+        yield* runMutator(circleChatServerMutators.startCall, {
+          args: { teamId: ALL_HANDS_TEAM_ID, entryId: createUlid(createdAt), createdAt, call },
+          ctx: BRUNO_CTX,
+        });
+
+        const scheduled = yield* jobs.getScheduledJobs;
+
+        expect(
+          scheduled.filter(
+            (job) => job.jobId === "sync-post-to-meilisearch" && job.payload.postId === call.postId,
+          ),
+        ).toHaveLength(1);
       }),
     ),
   );

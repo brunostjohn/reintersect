@@ -12,6 +12,7 @@ import {
   modelText,
   SETTLED_PROPOSAL_KINDS,
   SETTLED_PROPOSALS_MAX,
+  StatusOutputSchema,
   TITLE_MAX_LENGTH,
 } from "@reintersect/chat-structuring/contract";
 import { Array, Match, Schema } from "effect";
@@ -22,9 +23,9 @@ export const STRUCTURING_TITLE_PROMPT_VERSION = "2026-10-22.1";
 
 export const STRUCTURING_LINE_PROMPT_VERSION = "2026-10-23.1";
 
-export const STRUCTURING_STATUS_PROMPT_VERSION = "2026-10-22.2";
+export const STRUCTURING_STATUS_PROMPT_VERSION = "2026-10-24.2";
 
-export const STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION = "2026-10-23.1";
+export const STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION = "2026-10-24.3";
 
 export const STRUCTURING_SETTLED_PROMPT_VERSION = "2026-10-22.5";
 
@@ -76,6 +77,28 @@ export const SettledAnswerSchema = Schema.Struct({
   }),
 });
 
+export const StatusAnswerSchema = Schema.Struct({
+  ...StatusOutputSchema.fields,
+  relayed: Schema.Array(
+    Schema.Struct({
+      wait: Schema.String.annotations({ description: "The handle of an outside wait, such as x1" }),
+      messageId: Schema.String.annotations({
+        description: "The id of the message that says it was answered or done",
+      }),
+    }).annotations({ description: "An outside wait a message says was answered or done" }),
+  ).annotations({
+    description: "The outside waits a message says were answered or done, or an empty list",
+  }),
+});
+
+export type StatusAnswer = typeof StatusAnswerSchema.Type;
+
+export interface CardExternalWait {
+  readonly handle: string;
+  readonly name: string;
+  readonly why: string;
+}
+
 export interface CardPromptInput {
   readonly card: ConversationCard;
   readonly messages: ReadonlyArray<ChatMessage>;
@@ -83,6 +106,7 @@ export interface CardPromptInput {
   readonly at: string;
   readonly statuses?: StatusSet;
   readonly events?: ReadonlyArray<ConversationEvent>;
+  readonly externalWaits?: ReadonlyArray<CardExternalWait>;
 }
 
 export const cardTranscript = ({
@@ -121,6 +145,15 @@ const eventLines = (events: ReadonlyArray<ConversationEvent>) =>
 const cardBlock = (input: CardPromptInput, statuses: StatusSet | undefined) =>
   cardText({ card: input.card, label: "C1", at: input.at, people: input.people, statuses });
 
+const externalWaitLines = (waits: ReadonlyArray<CardExternalWait>) =>
+  Array.isNonEmptyReadonlyArray(waits)
+    ? [
+        "",
+        "Waiting on people outside the workspace:",
+        ...Array.map(waits, ({ handle, name, why }) => `- ${handle} ${name}: ${why}`),
+      ]
+    : [];
+
 const withContext = (instructions: ReadonlyArray<string>, input: CardPromptInput) =>
   instructedPromptParts({
     instructions,
@@ -128,6 +161,7 @@ const withContext = (instructions: ReadonlyArray<string>, input: CardPromptInput
       "Conversation card:",
       cardBlock(input, input.statuses),
       ...eventLines(input.events ?? []),
+      ...externalWaitLines(input.externalWaits ?? []),
       "",
       "Messages:",
       cardTranscript(input),
@@ -177,6 +211,9 @@ const REQUEST_CLOSE_DONE_RULES = [
 const REQUEST_CLOSE_EVIDENCE =
   "evidenceMessageIds lists the message ids that show the status: for waiting, the messages that ask each person, or the question to the room; for done, the finished statement and the message acknowledging it, the question, the answer and the asker's close, or the request and the reply saying it's done; for doing, the message saying it. confidence is between 0 and 1.";
 
+const OUTSIDE_WAIT_RULE =
+  "Waiting on people outside the workspace, when it is listed, holds what the team asked someone outside the workspace for and is still waiting on. Those people never go in waitingOn, and that wait is tracked on its own: when nobody in the workspace was asked anything, don't choose waiting for it. relayed lists each of those waits that a message says was answered or done, such as \"Sam sent the questionnaire over\" or \"Dana says the budget is 40k\", with the wait's handle in wait and that message's id in messageId. Saying it is coming, chasing it or asking about it again doesn't count. Otherwise relayed is empty.";
+
 interface StatusRules {
   readonly done: ReadonlyArray<string>;
   readonly evidence: string;
@@ -204,6 +241,10 @@ const statusParts = ({ input, statusSet, rules }: StatusPartsOptions) =>
       ...rules.done,
       "Choose doing when a person says they're working on it right now (working on it, fixing it, on it, PR up). A promise to do it later, or a plan, isn't doing.",
       rules.evidence,
+      ...Array.match(input.externalWaits ?? [], {
+        onEmpty: () => [],
+        onNonEmpty: () => [OUTSIDE_WAIT_RULE],
+      }),
     ],
     { ...withReactionsShown(input), statuses: statusSet },
   );

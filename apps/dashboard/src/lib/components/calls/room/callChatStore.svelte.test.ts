@@ -1,4 +1,5 @@
-import type { CallChatMessage, CallRoomApi } from "$lib/components/calls/types";
+import type { CallChatMessage } from "$lib/components/calls/types";
+import type { CallRoomApi } from "./types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CallChatStore } from "./callChatStore.svelte";
 import { CHAT_REACTION_TOPIC } from "./roomSignals";

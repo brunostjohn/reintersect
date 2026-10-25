@@ -270,6 +270,7 @@ export const dmStoryPromise = ({
   dueNotifiedAt: null,
   overdueNotifiedAt: null,
   confidence: 0.9,
+  probable: false,
   extractorVersion: "story",
   createdAt: message.createdAt,
   updatedAt: message.createdAt,
@@ -740,27 +741,36 @@ interface CirclePromisesOptions {
   readonly teamId: string;
   readonly now: number;
   readonly redated?: boolean;
+  readonly probable?: boolean;
 }
 
-export const circlePromisesViewFor = ({ teamId, now, redated = false }: CirclePromisesOptions) => {
-  const promises = [
-    circleStoryPromise({
-      id: "promise-rollback",
-      owner: DM_STORY_VIEWER,
-      messageId: redated ? CIRCLE_REDATE_MESSAGE_ID : "theo-follow",
-      teamId,
-      text: "Roll the sender name back if it's the culprit",
-      dueAt: now + (redated ? 18 : 4) * HOUR,
-    }),
-    circleStoryPromise({
-      id: "promise-discount",
-      owner: CIRCLE_STORY_KAI,
-      messageId: "kai-pricing",
-      teamId,
-      text: "Put the launch discount on the pricing page",
-      dueAt: now + 4 * DAY,
-    }),
-  ];
+export const circlePromisesViewFor = ({
+  teamId,
+  now,
+  redated = false,
+  probable = false,
+}: CirclePromisesOptions) => {
+  const promises = Array.map(
+    [
+      circleStoryPromise({
+        id: "promise-rollback",
+        owner: DM_STORY_VIEWER,
+        messageId: redated ? CIRCLE_REDATE_MESSAGE_ID : "theo-follow",
+        teamId,
+        text: "Roll the sender name back if it's the culprit",
+        dueAt: now + (redated ? 18 : 4) * HOUR,
+      }),
+      circleStoryPromise({
+        id: "promise-discount",
+        owner: CIRCLE_STORY_KAI,
+        messageId: "kai-pricing",
+        teamId,
+        text: "Put the launch discount on the pricing page",
+        dueAt: now + 4 * DAY,
+      }),
+    ],
+    (row) => ({ ...row, probable }),
+  );
 
   return (queryName: string | undefined): StoryZeroView => ({
     current: queryName === "dmExtras.circlePromises" ? promises : undefined,

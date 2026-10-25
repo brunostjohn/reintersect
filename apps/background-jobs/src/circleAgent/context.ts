@@ -21,9 +21,11 @@ import { promptContextValue } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
 import { Audience } from "#ai/tools/audience";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
+import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
 import { loadCircleAgentNotepad } from "#circleAgent/notepad/load";
 import { loadRunReportForTurn, reportsRun } from "#circleAgent/runReport/context";
 import { newestLiveRun } from "#circleChat/runSteer/liveRuns";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { publicCircleMemoryScopes } from "#memory/publicCircleScopes";
 import { connectedCircleIds } from "#services/connectedCircles";
 import { circleAgentCanPin, loadCircleAgentCapabilities } from "./capabilities";
@@ -119,9 +121,13 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
 
   if (reportsRun(turn) && Option.isNone(run)) return yield* lost("source-missing");
 
+  const voiceMemos = yield* documentVoiceMemoTexts({
+    organizationId: orgId,
+    documents: [document.content],
+  });
   const [plainSource, capabilities, pin, sensitiveValues, asOf, connected] = yield* Effect.all(
     [
-      convertToPlainText(document.type, document.content),
+      convertToPlainText(document.type, document.content, { voiceMemos }),
       loadCircleAgentCapabilities({ organizationId: orgId, userId: member.userId }),
       circleAgentCanPin({ circleId: post.team.id, memberId }),
       resolveSensitiveValues({ personalAvailable: false, user: subject }),
@@ -205,7 +211,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
           }),
         ).pipe(Effect.map(Option.flatten)),
         db.teamMessageBoardPostComment.findMany({
-          where: { postId: turn.postId, author: { kind: "member" } },
+          where: { ...PUBLISHED_COMMENT, postId: turn.postId, author: { kind: "member" } },
           distinct: ["authorId"],
           select: { author: { select: { memberId: true } } },
         }),

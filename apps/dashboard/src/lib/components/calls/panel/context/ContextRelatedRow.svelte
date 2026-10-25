@@ -3,6 +3,7 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { m } from "@reintersect/copy/messages";
   import { mergeProps, useTimestamp } from "@reintersect/ui";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import ContextQuoteCard from "./ContextQuoteCard.svelte";
   import { relatedGlyph, relatedKindLabel } from "./callContextModel";
   import { CONTEXT_GLYPH } from "./contextStyles";
@@ -13,6 +14,8 @@
   }
 
   const { related, onopen }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   const ROW =
     "group flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-[13px] leading-snug transition-colors duration-150 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -40,7 +43,7 @@
       </span>
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]">
-          <span class="sr-only">{relatedKindLabel(related.kind)}:</span>
+          <span class="sr-only">{relatedKindLabel(related.kind, callNoun())}:</span>
           {related.title}
         </span>
         {#if related.quote}

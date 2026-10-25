@@ -45,6 +45,7 @@ const answersFor =
         waitingOnRoom: false,
         evidenceMessageIds: [],
         confidence: 0.7,
+        relayed: [],
       };
     }
     if (task === "settled") return settled;

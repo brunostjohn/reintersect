@@ -2,6 +2,7 @@
   import type { CallOffRecord } from "$lib/components/calls/types";
   import EarOff from "@lucide/svelte/icons/ear-off";
   import { m } from "@reintersect/copy/messages";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import NoticeAction from "./NoticeAction.svelte";
   import NoticeCard from "./NoticeCard.svelte";
 
@@ -14,13 +15,15 @@
 
   const { offRecord, selfName, pending = false, onResume }: Props = $props();
 
+  const callNoun = useCallNoun();
+
   const text = $derived.by(() => {
     const { byName } = offRecord;
 
-    if (byName === null) return m.calls_stage_off_record_notice();
-    if (byName === selfName) return m.calls_stage_off_record_notice_you();
+    if (byName === null) return m.calls_stage_off_record_notice({ noun: callNoun() });
+    if (byName === selfName) return m.calls_stage_off_record_notice_you({ noun: callNoun() });
 
-    return m.calls_stage_off_record_notice_by({ name: byName });
+    return m.calls_stage_off_record_notice_by({ name: byName, noun: callNoun() });
   });
 </script>
 

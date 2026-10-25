@@ -1,5 +1,6 @@
 import type { LiveSchema, Query } from "@reintersect/database/zero";
 import type { WithMemberId } from "./types";
+import { visibleComment } from "./comment";
 import { inAccessibleTeam } from "./post";
 import { hasAccess, withConnectionPeers } from "./team";
 
@@ -11,7 +12,7 @@ export const withActivityItemContext =
       .related("circle", (circle) => withConnectionPeers(hasAccess(ctx)(circle)))
       .related("card", (card) => card.whereExists("team", hasAccess(ctx)).related("circleStatus"))
       .related("message", (message) =>
-        message
+        visibleComment(ctx)(message)
           .where("internal", "=", false)
           .where(({ exists, or }) =>
             or(exists("post", inAccessibleTeam(ctx)), exists("team", hasAccess(ctx))),

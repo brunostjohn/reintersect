@@ -121,6 +121,12 @@ export const orgServerMutators = {
           payload: { memberId: removedMemberId, revokedAt },
           idempotencyKey: `${removedMemberId}-${revokedAt}`,
         }),
+        schedule("forget-removed-member-voice", {
+          payload: { memberId: removedMemberId },
+          idempotencyKey: `${removedMemberId}-${revokedAt}`,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000 },
+        }),
         scheduleUserMembersSync(removedMember.userId),
         invalidatePublicLinks({ links: sharedLinks }),
         session.capture("workspace_member_removed", {

@@ -1,10 +1,11 @@
+import type { CallSummary, ProbableParticipant } from "@reintersect/calls";
 import type { ConnectCallMirrorPerson } from "@reintersect/database/browser";
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import type { CallPerson } from "$lib/components/calls/block/types";
 import type { DoorwayPerson } from "$lib/components/calls/preview/types";
 import type { CallParticipantKind } from "$lib/components/calls/types";
-import { CallSummarySchema } from "@reintersect/calls";
+import { CallSummarySchema, summaryProbableRefs } from "@reintersect/calls";
 import { connectIdentity, type OwnConnectPeer } from "@reintersect/connect-svelte/connectIdentity";
 import { m } from "@reintersect/copy/messages";
 import { CONNECT_RECEIVING_PEER_STATUSES } from "@reintersect/effect/schema/connect";
@@ -15,7 +16,10 @@ export type CallMirror = QueryResultType<typeof queries.calls.mirrorsForPost>[nu
 
 export type CallMirrorRecord = NonNullable<QueryResultType<typeof queries.calls.mirrorById>>;
 
-const ConnectCallMirrorPersonSchema: Schema.Schema<ConnectCallMirrorPerson> = Schema.Struct({
+const ConnectCallMirrorPersonSchema: Schema.Schema<
+  Required<ConnectCallMirrorPerson>,
+  ConnectCallMirrorPerson
+> = Schema.Struct({
   key: Schema.String,
   identity: Schema.NullOr(Schema.String),
   kind: Schema.Literal("local", "external", "guest"),
@@ -28,17 +32,40 @@ const ConnectCallMirrorPersonSchema: Schema.Schema<ConnectCallMirrorPerson> = Sc
   invited: Schema.Boolean,
   rsvp: Schema.NullOr(Schema.Literal("going", "maybe", "declined")),
   handle: Schema.NullOr(Schema.String),
+  probable: Schema.optionalWith(Schema.Boolean, { exact: true, default: () => false }),
 });
+
+export type MirrorPerson = typeof ConnectCallMirrorPersonSchema.Type;
 
 const decodePeople = Schema.decodeUnknownOption(Schema.Array(ConnectCallMirrorPersonSchema));
 
 const decodeSummary = Schema.decodeUnknownOption(CallSummarySchema);
 
 export const mirrorPeople = ({ people }: Pick<CallMirror, "people">) =>
-  Option.getOrElse(decodePeople(people), (): readonly ConnectCallMirrorPerson[] => []);
+  Option.getOrElse(decodePeople(people), (): readonly MirrorPerson[] => []);
 
 export const mirrorSummary = ({ summary }: Pick<CallMirror, "summary">) =>
   Option.getOrNull(decodeSummary(summary));
+
+const probableParticipant = ({ key, probable }: MirrorPerson): ProbableParticipant => ({
+  id: key,
+  kind: probable ? "voice" : "guest",
+  voiceResolution: probable ? "auto" : null,
+});
+
+export const mirrorProbableRefs = (people: readonly MirrorPerson[], summary: CallSummary | null) =>
+  summary === null
+    ? []
+    : summaryProbableRefs({
+        summary,
+        handles: new Map(
+          Array.filterMap(people, ({ key, handle }) =>
+            Option.map(Option.fromNullable(handle), (owned) => [key, owned] as const),
+          ),
+        ),
+        participants: Array.map(people, probableParticipant),
+        segments: [],
+      });
 
 export const mirrorPersonName = ({ kind, name, workspaceName }: ConnectCallMirrorPerson) => {
   const shown = name.trim() || m.calls_recap_guest_fallback_name();

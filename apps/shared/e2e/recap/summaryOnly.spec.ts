@@ -11,7 +11,13 @@ import {
 
 const BACKEND_PROXY_PATH = "/__api";
 
-const PUBLIC_RECAP_FIELDS = ["call", "participants", "summary", "viewerParticipantIds"];
+const PUBLIC_RECAP_FIELDS = [
+  "call",
+  "participants",
+  "probableRefs",
+  "summary",
+  "viewerParticipantIds",
+];
 
 const PUBLIC_CALL_FIELDS = [
   "degraded",

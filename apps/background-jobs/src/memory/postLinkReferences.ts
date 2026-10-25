@@ -7,6 +7,7 @@ import { appUrl, shareUrl } from "@reintersect/effect/utils";
 import { getQuoteSources } from "@reintersect/tiptap/isomorphic";
 import { getLinkHrefs, getMentionedPostIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 type LinkableContent = JSONContent | null | undefined;
 
@@ -65,7 +66,7 @@ export const loadReferencedPostIds = Effect.fn("memory.postLinks.references")(fu
   const quotedReplies = yield* Effect.if(Array.isNonEmptyReadonlyArray(quotedReplyIds), {
     onTrue: () =>
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: quotedReplyIds } },
+        where: { ...PUBLISHED_COMMENT, id: { in: quotedReplyIds } },
         select: { id: true, postId: true },
       }),
     onFalse: () => Effect.succeed([]),

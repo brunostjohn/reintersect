@@ -88,7 +88,7 @@ export const CallReminderNotification = createNotification({
       readKeys: [NotificationKeys.call(callId)],
       subject: callTitle
         ? `${callTitle} starts in 10 minutes`
-        : `Call in ${conversationTitle} starts in 10 minutes`,
+        : `Meeting in ${conversationTitle} starts in 10 minutes`,
       body: Array.join(
         Array.getSomes([
           Option.map(Option.fromNullable(callTitle), () => conversationTitle),

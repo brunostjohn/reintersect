@@ -197,6 +197,7 @@ export const insertDmCallMessage = defineEffectMutator(
       toMemberId,
       createdAt,
       updatedAt: createdAt,
+      uploadStaged: false,
     });
     yield* countCallRow({
       fromMemberId,

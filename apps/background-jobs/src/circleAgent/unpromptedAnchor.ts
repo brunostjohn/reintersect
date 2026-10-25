@@ -11,6 +11,7 @@ import {
 } from "#ai/agentMessages/index";
 import { EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES } from "#ai/execute/budget";
 import { loadPostBrief } from "#ai/execute/postBrief";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { SECTION_SEPARATOR } from "./promptMaterial";
 import { loadCircleAgentThread } from "./transcript";
 import { loadWindowImageIds, messageImageIds } from "./turnImages";
@@ -60,7 +61,10 @@ const threadAnchor = Effect.fn("circleAgent.unprompted.threadAnchor")(function* 
   const brief = yield* postBrief(options);
   const anchorRow = yield* Effect.transposeMapOption(focus, (messageId) =>
     db.teamMessageBoardPostComment
-      .findFirst({ where: { id: messageId, postId }, select: { repliesToId: true } })
+      .findFirst({
+        where: { ...PUBLISHED_COMMENT, id: messageId, postId },
+        select: { repliesToId: true },
+      })
       .pipe(Effect.map(Option.fromNullable)),
   ).pipe(Effect.map(Option.flatten));
   const thread = yield* Effect.transposeMapOption(
@@ -98,7 +102,11 @@ const recentChatAnchor = Effect.fn("circleAgent.unprompted.recentChat")(function
   const db = yield* PrismaService;
 
   const entries = yield* db.circleStreamEntry.findMany({
-    where: { teamId: circleId, kind: "message", message: { is: { createdAt: { lte: asOf } } } },
+    where: {
+      teamId: circleId,
+      kind: "message",
+      message: { is: { ...PUBLISHED_COMMENT, createdAt: { lte: asOf } } },
+    },
     orderBy: { id: "desc" },
     take: EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES,
     select: { message: { select: AGENT_MESSAGE_REPLY_SELECT } },

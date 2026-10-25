@@ -2,15 +2,16 @@ import type { CallGuestUnauthorizedReason, CallRsvpResponse } from "@reintersect
 import type { CallLive } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type {
-  CallCredentials,
-  CallLiveState,
-  CallNudgeOutcome,
   CallPresentPerson,
-  CallPromiseKeepOutcome,
-  CallRoomApi,
   GuestCallState,
   GuestEntryDetails,
+} from "$lib/components/calls/guest/types";
+import type {
+  CallLiveState,
+  CallNudgeOutcome,
+  CallPromiseKeepOutcome,
 } from "$lib/components/calls/types";
+import type { CallCredentials, CallRoomApi, PreconnectApi, PreconnectUpload } from "./types";
 import { FetchHttpClient, HttpApiClient, HttpClient, HttpClientRequest } from "@effect/platform";
 import { Api } from "@reintersect/backend/client";
 import { Effect, Layer, Schedule } from "effect";
@@ -33,6 +34,7 @@ export interface MemberJoinCredentials extends CallCredentials {
   readonly identity: string;
   readonly participantId: string;
   readonly roomName: string;
+  readonly roomDevice?: boolean;
 }
 
 export interface CallLinkInfo {
@@ -46,6 +48,7 @@ export interface CallLinkInfo {
 
 interface MemberCallApiOptions {
   readonly callId: string;
+  readonly roomDevice?: boolean;
 }
 
 interface GuestCallApiOptions {
@@ -69,6 +72,8 @@ const toCallLive = ({
   doIts,
   items,
   topics,
+  voices,
+  speakers,
 }: CallLive): CallLiveState => ({
   listener,
   offRecordSince,
@@ -79,6 +84,8 @@ const toCallLive = ({
   doIts: doIts.map(toCallDoIt),
   items: items.map(toCallLiveItem),
   topics: topics === null ? null : toCallTopics(topics),
+  voices: voices ?? null,
+  speakers: speakers ?? [],
 });
 
 const guestRefused = ({ reason }: { readonly reason: CallGuestUnauthorizedReason }) =>
@@ -115,15 +122,16 @@ const withGuest = <A, E>(
   use: (client: Effect.Effect.Success<ReturnType<typeof guestClient>>) => Effect.Effect<A, E>,
 ) => runGuest(Effect.flatMap(guestClient(credential), use));
 
-export const createMemberCallApi = ({ callId }: MemberCallApiOptions) => {
+export const createMemberCallApi = ({ callId, roomDevice = false }: MemberCallApiOptions) => {
   const path = { callId };
+  const joinParams = roomDevice ? { roomDevice: true } : {};
   const live = () =>
     withMember((calls) => calls.getCallLive({ path }).pipe(Effect.map(toCallLive)));
 
   return {
     join: (): Promise<MemberJoinCredentials> =>
       withMember((calls) =>
-        calls.joinCall({ path }).pipe(
+        calls.joinCall({ path, urlParams: joinParams }).pipe(
           Effect.retry({
             schedule: JOIN_UNCOMMITTED_CALL_SCHEDULE,
             while: (error) => error._tag === "CallNotFoundError",
@@ -198,6 +206,20 @@ export const createMemberCallApi = ({ callId }: MemberCallApiOptions) => {
           }),
         ),
       ).catch((): CallPromiseKeepOutcome => "failed"),
+    preconnect: {
+      start: async () => {
+        await withMember((calls) => calls.startCallPreconnect({ path }));
+      },
+      upload: async ({ pcm, durationMs, rttMs }: PreconnectUpload) => {
+        await withMember((calls) =>
+          calls.uploadCallPreconnect({
+            path,
+            urlParams: { durationMs, rttMs },
+            payload: new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength),
+          }),
+        );
+      },
+    } satisfies PreconnectApi,
     retryProcessing: async () => {
       await withMember((calls) =>
         calls.retryCallProcessing({ path }).pipe(

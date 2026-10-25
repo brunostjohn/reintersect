@@ -10,6 +10,7 @@
   import { cn, mergeProps, useTimestamp } from "@reintersect/ui";
   import { cubicOut } from "svelte/easing";
   import { fade, fly } from "svelte/transition";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import AskToJoinButton from "$lib/components/calls/echo/AskToJoinButton.svelte";
   import DoItButton from "$lib/components/calls/echo/DoItButton.svelte";
   import { echoGlyph, echoKindLabel } from "$lib/components/calls/echo/echoGlyph";
@@ -48,6 +49,8 @@
     ondoit,
     doItBlocked = false,
   }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   const ENTER_MS = 180;
   const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -122,7 +125,8 @@
     <Glyph class="size-3.5 text-muted-foreground" aria-hidden="true" />
   </span>
   <span class="min-w-0 text-pretty">
-    <span class="sr-only">{echoKindLabel(item.kind)}: </span>{item.text}&ensp;{@render meta(item)}
+    <span class="sr-only">{echoKindLabel(item.kind, callNoun())}: </span>
+    {item.text}&ensp;{@render meta(item)}
   </span>
 {/snippet}
 

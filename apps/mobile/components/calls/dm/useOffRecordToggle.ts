@@ -45,7 +45,9 @@ export const useOffRecordToggle = ({ callId, off }: OffRecordToggleOptions) => {
 
     showToast({
       kind: "error",
-      title: offRecord ? m.calls_stage_off_record_failed() : m.calls_stage_on_record_failed(),
+      title: offRecord
+        ? m.calls_stage_off_record_failed({ noun: "call" })
+        : m.calls_stage_on_record_failed({ noun: "call" }),
     });
   };
 

@@ -23,6 +23,7 @@ describe("buildCallDocument", () => {
       text: "Launch plan\nLaunch timing\nThe team agreed to ship on Friday after the review.",
       createdAt: CALL_ORIGIN_MS,
       speakerName: null,
+      speakerProbable: false,
       speakerMemberId: null,
       summaryKind: null,
       segmentSeq: null,

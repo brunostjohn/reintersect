@@ -2,8 +2,10 @@ import { exec } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { Effect } from "effect";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { VECTOR_EXTENSION_SQL } from "./extensions.ts";
 import { introspectAll } from "./introspect.ts";
 import { MEMBER_SORT_NAME } from "./memberSortName.ts";
 import { renderGroup } from "./render.ts";
@@ -25,7 +27,7 @@ INSERT INTO "user" ("id", "name", "firstName", "lastName", "email", "emailVerifi
   ('nobody', ' ', NULL, NULL, 'nobody@example.com', true, now());
 `;
 
-const pglite = new PGlite();
+const pglite = new PGlite({ extensions: { vector } });
 
 const run = (sql: string) => pglite.exec(sql);
 
@@ -65,6 +67,7 @@ beforeAll(async () => {
   );
 
   await pglite.waitReady;
+  await pglite.exec(VECTOR_EXTENSION_SQL);
   await pglite.exec(schemaSql);
   await pglite.exec(renderGroup(MEMBER_SORT_NAME));
   await pglite.exec(ORGANIZATIONS_SQL);

@@ -320,6 +320,10 @@
       "types": "./src/testFixtures/meilisearch.ts",
       "default": "./src/testFixtures/meilisearch.ts"
     },
+    "./test/voice": {
+      "types": "./src/testFixtures/voice.ts",
+      "default": "./src/testFixtures/voice.ts"
+    },
     "./test": {
       "types": "./src/testFixtures/index.ts",
       "default": "./src/testFixtures/index.ts"
@@ -477,6 +481,7 @@
     "@reintersect/api": "workspace:*",
     "@reintersect/calls": "workspace:*",
     "@reintersect/database": "workspace:*",
+    "@reintersect/voice": "workspace:*",
     "@sentry/core": "catalog:",
     "@slack/web-api": "catalog:",
     "@tiptap/core": "catalog:",

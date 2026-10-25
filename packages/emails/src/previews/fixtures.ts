@@ -65,6 +65,7 @@ export const CALL_INVITE: Fixture<typeof CallInviteEmail> = {
     declined: "https://shared.reintersect.com/rsvp/sample?choice=declined",
   },
   googleCalendarUrl: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+  noun: "meeting",
 };
 
 export const CALL_INVITE_LIVE: Fixture<typeof CallInviteEmail> = {
@@ -72,6 +73,7 @@ export const CALL_INVITE_LIVE: Fixture<typeof CallInviteEmail> = {
   inviterName: "Ada Lovelace",
   sender: ADA,
   workspace: ACME,
+  noun: "meeting",
 };
 
 export const CALL_MOVED: Fixture<typeof CallMovedEmail> = {
@@ -85,6 +87,7 @@ export const CALL_MOVED: Fixture<typeof CallMovedEmail> = {
   durationMinutes: 30,
   rsvpUrls: CALL_INVITE.rsvpUrls,
   googleCalendarUrl: CALL_INVITE.googleCalendarUrl,
+  noun: "meeting",
 };
 
 export const CALL_CANCELLED: Fixture<typeof CallCancelledEmail> = {
@@ -93,6 +96,7 @@ export const CALL_CANCELLED: Fixture<typeof CallCancelledEmail> = {
   workspace: ACME,
   callTitle: "Onboarding walkthrough",
   startsAtLabel: "Fri, Oct 2 at 3:00 PM Irish Standard Time",
+  noun: "meeting",
 };
 
 export const CALL_REMINDER: Fixture<typeof CallReminderEmail> = {
@@ -100,6 +104,7 @@ export const CALL_REMINDER: Fixture<typeof CallReminderEmail> = {
   workspace: ACME,
   startsAtLabel: "Fri, Oct 2 at 2:00 PM UTC",
   sender: ADA,
+  noun: "meeting",
 };
 
 export const CALL_RECAP: Fixture<typeof CallRecapEmail> = {
@@ -107,6 +112,7 @@ export const CALL_RECAP: Fixture<typeof CallRecapEmail> = {
   callTitle: "Pilot kickoff",
   workspace: ACME,
   sender: ADA,
+  noun: "meeting",
   headline: "Northwind wants a four-week pilot before they commit",
   overview:
     "Priya's team liked the recap view and wants a pilot with one team. SSO is the blocker for a wider rollout, and they asked for pilot pricing for 40 seats.",

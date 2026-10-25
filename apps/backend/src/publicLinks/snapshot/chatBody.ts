@@ -12,6 +12,7 @@ import {
   textNode,
   textParagraphNode,
   VideoMomentAttrsSchema,
+  VOICE_MEMO,
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Either, HashSet, Match, Option, Predicate, pipe, Schema, String } from "effect";
 
@@ -101,6 +102,9 @@ const bodyNodes =
     Match.value(node.type).pipe(
       Match.withReturnType<ReadonlyArray<JSONContent>>(),
       Match.when(AGENT_BLOCK, () => []),
+      Match.when(VOICE_MEMO, () => [
+        textParagraphNode(m.public_links_viewer_stand_in_voice_memo()),
+      ]),
       Match.when(
         (type) => Array.contains(PLACEHOLDER_NODE_TYPES, type),
         () => [],

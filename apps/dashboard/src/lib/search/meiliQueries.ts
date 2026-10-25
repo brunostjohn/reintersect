@@ -189,6 +189,7 @@ const RETRIEVED_CALL_FIELDS: Record.ReadonlyRecord<
   text: true,
   createdAt: true,
   speakerName: true,
+  speakerProbable: true,
   summaryKind: true,
   segmentSeq: true,
   messageId: true,

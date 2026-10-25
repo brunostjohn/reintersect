@@ -1,17 +1,20 @@
 import type { CallControlVia, FrontendAnalyticsEventProperties } from "$lib/analytics/types";
-import type { CallPopOutMode } from "$lib/components/calls/stage/pip";
+import type { PreparedMicrophone } from "$lib/components/calls/room/roomMicrophone";
 import type {
-  CallCatchUpLine,
   CallCredentials,
   CallDeviceKind,
   CallDisconnectReason,
+  CallPhase,
+  CallRoomApi,
+  CallRoomEvent,
+} from "$lib/components/calls/room/types";
+import type { CallPopOutMode } from "$lib/components/calls/stage/pip";
+import type {
+  CallCatchUpLine,
   CallEchoKind,
   CallMediaChoice,
   CallPanelTab,
-  CallPhase,
   CallProfile,
-  CallRoomApi,
-  CallRoomEvent,
   CallViewerKind,
 } from "$lib/components/calls/types";
 import { m } from "@reintersect/copy/messages";
@@ -20,7 +23,7 @@ import { analytics } from "$lib/analytics";
 import { PreviewMedia } from "$lib/components/calls/preview/previewMedia.svelte";
 import { CallRoom } from "$lib/components/calls/room/callRoom.svelte";
 import { detectCapabilities } from "$lib/components/calls/room/devices";
-import { createLiveKitRoom } from "$lib/components/calls/room/roomFactory";
+import { createLiveKitRoom, createRoomDeviceRoom } from "$lib/components/calls/room/roomFactory";
 import { isLastMember } from "$lib/components/calls/stage/endControl";
 import { loadMediaChoice, saveMediaChoice } from "./savedMediaChoice";
 
@@ -48,10 +51,15 @@ export interface CallSessionOptions {
   readonly memberWorkspace?: () => string | null;
 }
 
+export interface CallSessionCredentials extends CallCredentials {
+  readonly roomDevice?: boolean;
+}
+
 export interface CallSessionConnectOptions {
   readonly choice: CallMediaChoice;
-  readonly fetchCredentials: () => Promise<CallCredentials>;
+  readonly fetchCredentials: () => Promise<CallSessionCredentials>;
   readonly api: CallRoomApi;
+  readonly microphone?: PreparedMicrophone;
 }
 
 const LEFT_VIA: Record<CallDisconnectReason, CallLeftVia> = {
@@ -94,6 +102,7 @@ export class CallSession {
   readonly #preview = new PreviewMedia({ initial: loadMediaChoice() });
   readonly #speakerSelect = detectCapabilities(false).speakerSelect;
   #room = $state.raw<CallRoom | null>(null);
+  #roomDevice = $state<boolean | null>(null);
   #connecting = $state(false);
   #panelOpen = $state(false);
   #panelTab = $state<CallPanelTab>("chat");
@@ -144,6 +153,10 @@ export class CallSession {
     return this.#room;
   }
 
+  get roomDevice() {
+    return this.#roomDevice;
+  }
+
   get preview() {
     return this.#preview;
   }
@@ -176,19 +189,28 @@ export class CallSession {
     this.#shortcut = name;
   };
 
-  async connect({ choice, fetchCredentials, api }: CallSessionConnectOptions) {
-    if (this.#destroyed || this.#connecting || this.#room !== null) return false;
+  async connect({ choice, fetchCredentials, api, microphone }: CallSessionConnectOptions) {
+    if (this.#destroyed || this.#connecting || this.#room !== null) {
+      microphone?.release();
+      return false;
+    }
 
     this.#connecting = true;
-    saveMediaChoice(choice);
 
     try {
       const credentials = await fetchCredentials();
 
       if (this.#destroyed) return false;
 
+      const roomDevice = credentials.roomDevice === true;
+
+      this.#roomDevice = roomDevice;
+
+      if (!roomDevice) saveMediaChoice(choice);
+
       const room = new CallRoom({
-        factory: createLiveKitRoom,
+        factory: roomDevice ? createRoomDeviceRoom : createLiveKitRoom,
+        roomDevice,
         profiles: this.#options.profiles,
         api,
         selfKind: this.#options.participantKind,
@@ -199,7 +221,7 @@ export class CallSession {
 
       this.#room = room;
 
-      const connected = await room.connect({ ...credentials, ...choice }).then(
+      const connected = await room.connect({ ...credentials, ...choice, microphone }).then(
         () => room.phase !== "disconnected",
         () => false,
       );
@@ -228,6 +250,7 @@ export class CallSession {
 
       return true;
     } finally {
+      microphone?.release();
       this.#connecting = false;
     }
   }

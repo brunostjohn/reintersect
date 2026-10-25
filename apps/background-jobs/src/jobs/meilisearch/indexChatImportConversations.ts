@@ -3,6 +3,7 @@ import { MeilisearchService } from "@reintersect/effect/services";
 import { Array, Effect, Option } from "effect";
 import { IndexChatImportConversationsDefinition } from "#jobDefinitions/meilisearch/indexChatImportConversations";
 import { implementJob } from "#lib/jobs/index";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { buildCommentDocument, COMMENT_SEARCH_INCLUDE } from "./commentDocuments";
 import {
   IMPORTED_MESSAGE_SEARCH_SELECT,
@@ -31,7 +32,7 @@ export const indexChatImportConversations = Effect.fn("IndexChatImportConversati
       include: POST_SEARCH_INCLUDE,
     });
     const comments = yield* db.teamMessageBoardPostComment.findMany({
-      where: { postId: { in: Array.fromIterable(postIds) } },
+      where: { postId: { in: Array.fromIterable(postIds) }, ...PUBLISHED_COMMENT },
       include: COMMENT_SEARCH_INCLUDE,
     });
     const promotedMessages = yield* db.chatArchiveMessage.findMany({

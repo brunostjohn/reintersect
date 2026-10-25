@@ -13,6 +13,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { cardDetail } from "$lib/components/circleChat/cardRows";
   import { provideChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
+  import RelatedCardReader from "$lib/components/circleChat/chat/RelatedCardReader.svelte";
   import { pendingLineDeadline } from "$lib/components/circleChat/linePending";
   import ChatSelectionHost from "$lib/components/circleChat/quotes/ChatSelectionHost.svelte";
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
@@ -24,6 +25,7 @@
   import PaneEventList from "./PaneEventList.svelte";
   import PaneHeader from "./PaneHeader.svelte";
   import PaneUnavailable from "./PaneUnavailable.svelte";
+  import { PaneMemoTopics } from "./paneMemoTopics.svelte";
   import { paneAgreement, paneDecision, paneDecisionBody, paneOpening } from "./paneRows";
   import { PaneSettled } from "./paneSettled.svelte";
   import { paneLoadState } from "./paneState";
@@ -102,6 +104,10 @@
   const cardWarm = untrack(() => liveCard !== undefined);
   const eventsReady = $derived(firstPage.complete || firstPage.error !== undefined);
   const eventsWarm = untrack(() => permalink.id !== null || eventsReady);
+  const topics = new PaneMemoTopics({
+    firstEvents: () => firstPage.current ?? [],
+    landed: () => permalink.id !== null || eventsReady || (firstPage.current?.length ?? 0) > 0,
+  });
   const cold = !(cardWarm && eventsWarm);
   const cardRow = $derived(!cardWarm && settled.sliding ? undefined : liveCard);
   const secondaryReady = $derived(cold ? settled.current : settled.framed);
@@ -169,6 +175,10 @@
   });
 </script>
 
+{#each topics.relatedIds as relatedId (relatedId)}
+  <RelatedCardReader reads={topics.reads} postId={relatedId} {context} />
+{/each}
+
 <section
   class="flex h-full min-h-0 w-full min-w-0 flex-col bg-background"
   aria-label={detail?.card.title ?? m.circle_chat_pane_label()}
@@ -215,7 +225,8 @@
                 knownNonEmpty={(detail?.card.messageCount ?? 0) > 0}
                 {eventsWarm}
                 {eventsReady}
-                hold={!eventsWarm && settled.sliding}
+                hold={(!eventsWarm && settled.sliding) || topics.holding}
+                {topics}
                 ready={secondaryReady}
                 {now}
                 {top}

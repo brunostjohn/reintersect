@@ -1,7 +1,7 @@
 import type { CallSummary } from "@reintersect/calls";
 import type { ConnectOp, Prisma } from "@reintersect/database/generatedClient";
 import { describe, expect, it } from "@effect/vitest";
-import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
+import { CALL_SUMMARY_REINTERSECT_OWNER, CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import {
   ACTOR_IDENTITY_SELECT,
   PrismaService,
@@ -589,7 +589,7 @@ describe("renderCallSummarySlackBlocks", () => {
           },
         ],
       },
-      ownerNames: new Map(),
+      ownerNames: { names: new Map(), probableRefs: new Set() },
       recapUrl: "https://share.example.com/recap",
     });
     const text = JSON.stringify(rendering.blocks);
@@ -599,5 +599,48 @@ describe("renderCallSummarySlackBlocks", () => {
     expect(text).toContain("Step 7");
     expect(text).not.toContain("Step 8");
     expect(text).toContain("7 agreed · 10 next steps · 1 topic");
+  });
+
+  it("names a next step owner heard only as a guessed voice as probably them", () => {
+    const rendering = renderCallSummarySlackBlocks({
+      summary: {
+        ...SUMMARY,
+        nextSteps: [
+          { text: "Send the deck", owner: "m1", due: null, cites: ["s1"] },
+          { text: "Book the room", owner: "m1", due: null, cites: ["s2"] },
+        ],
+      },
+      ownerNames: { names: new Map([["m1", "Bruno"]]), probableRefs: new Set(["n0"]) },
+      recapUrl: "https://share.example.com/recap",
+    });
+    const text = JSON.stringify(rendering.blocks);
+
+    expect(text).toContain("• Send the deck · Bruno (probably)");
+    expect(text).toContain("• Book the room · Bruno");
+    expect(text).not.toContain("Book the room · Bruno (probably)");
+  });
+
+  it("names Reintersect as the owner of a step the call gave it", () => {
+    const rendering = renderCallSummarySlackBlocks({
+      summary: {
+        ...SUMMARY,
+        nextSteps: [
+          { text: "Send the deck", owner: "m1", due: null, cites: ["s1"] },
+          {
+            text: "Draft the pricing sheet",
+            owner: CALL_SUMMARY_REINTERSECT_OWNER,
+            due: null,
+            cites: ["s1"],
+          },
+        ],
+      },
+      ownerNames: { names: new Map([["m1", "Bruno"]]), probableRefs: new Set(["n1"]) },
+      recapUrl: "https://share.example.com/recap",
+    });
+    const text = JSON.stringify(rendering.blocks);
+
+    expect(text).toContain("• Send the deck · Bruno");
+    expect(text).toContain("• Draft the pricing sheet · Reintersect");
+    expect(text).not.toContain("Reintersect (probably)");
   });
 });

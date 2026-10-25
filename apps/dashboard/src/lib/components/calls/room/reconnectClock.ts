@@ -1,4 +1,4 @@
-import type { CallRoomEvent } from "$lib/components/calls/types";
+import type { CallRoomEvent } from "./types";
 
 export interface ReconnectClockOptions {
   readonly now: () => number;

@@ -9,6 +9,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { mirrorDetached } from "$lib/components/calls/callMirror";
+  import { provideCallNoun } from "$lib/components/calls/callNoun.svelte";
   import { callPath } from "$lib/components/calls/callPaths";
   import ConnectedCallView from "$lib/components/calls/route/ConnectedCallView.svelte";
   import MemberCallView from "$lib/components/calls/route/MemberCallView.svelte";
@@ -20,6 +21,8 @@
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
 
   const { data }: PageProps = $props();
+
+  provideCallNoun(() => "meeting");
 
   const appShell = useAppShellContext();
   const callsFlag = useFeatureFlag(
@@ -101,7 +104,7 @@
   });
 
   useTitle((titleStore) => {
-    if (title) titleStore.title = m.calls_stage_member_page_title({ title });
+    if (title) titleStore.title = m.calls_stage_member_page_title({ title, noun: "meeting" });
   });
 </script>
 
@@ -116,7 +119,9 @@
     {/key}
   {:else if missing}
     <div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-      <p class="text-sm text-muted-foreground">{m.calls_stage_member_page_missing()}</p>
+      <p class="text-sm text-muted-foreground">
+        {m.calls_stage_member_page_missing({ noun: "meeting" })}
+      </p>
       <a
         href={resolve(`/circles/${teamSlug}/conversation/${postId}`)}
         class={buttonVariants({ variant: "outline", size: "sm" })}

@@ -45,6 +45,7 @@ export const aiExecuteClientMutators = {
         focusReplyId,
         note,
         call,
+        voiceMemo,
       },
       ctx,
     }) {
@@ -144,6 +145,7 @@ export const aiExecuteClientMutators = {
           ...(focusReplyId !== undefined && { focusReplyId }),
           ...(note !== undefined && { note }),
           ...(call !== undefined && { call }),
+          ...(voiceMemo !== undefined && { voiceMemo }),
           model: {
             conversationType,
             modelProvider,

@@ -36,6 +36,30 @@ interface ResolveEntityMemberOptions {
   readonly path: MemoryValidationPath;
 }
 
+interface SourcePersonOptions {
+  readonly context: MemoryResolutionContext;
+  readonly wire: MemoryEntityWire;
+  readonly normalizedName: string;
+}
+
+const knownPersons = (context: MemoryResolutionContext) => [
+  ...Array.filterMap(context.source.people, ({ name, personId }) =>
+    Option.map(Option.fromNullable(personId), (id) => ({ name, personId: id })),
+  ),
+  ...(context.source.identities.outsidePersons ?? []),
+];
+
+const sourcePerson = ({ context, wire, normalizedName }: SourcePersonOptions) =>
+  pipe(
+    Option.liftPredicate(wire, ({ type }) => type === "person"),
+    Option.flatMap(() =>
+      Array.findFirst(knownPersons(context), ({ name }) =>
+        namesTheSamePerson(normalizeEntityName(name), normalizedName),
+      ),
+    ),
+    Option.match({ onNone: () => ({}), onSome: ({ personId }) => ({ personId }) }),
+  );
+
 const resolveEntityMember = ({
   context,
   wire,
@@ -43,12 +67,13 @@ const resolveEntityMember = ({
   normalizedName,
   path,
 }: ResolveEntityMemberOptions): CheckedEntity => {
+  const person = sourcePerson({ context, wire, normalizedName });
   const checked = (
     memberId: string | null,
     issues: ReadonlyArray<MemoryValidationIssue>,
   ): CheckedEntity => ({
     index,
-    entity: { name: wire.name, normalizedName, type: wire.type, memberId, aliases: [] },
+    entity: { name: wire.name, normalizedName, type: wire.type, memberId, ...person, aliases: [] },
     issues,
   });
 

@@ -93,16 +93,20 @@ export const recapItemTag = (item: CallSummaryItem) =>
 interface RecapItemStateOptions {
   readonly item: CallSummaryItem;
   readonly nameOf: (handle: string | null) => string | null;
+  readonly probable: boolean;
 }
 
-export const recapItemState = ({ item, nameOf }: RecapItemStateOptions) =>
+export const recapItemState = ({ item, nameOf, probable }: RecapItemStateOptions) =>
   Match.valueTags(item, {
     point: () => null,
     agreement: () => null,
     question: ({ answer }) => {
       const by = answer === null ? null : nameOf(answer.by);
 
-      return by === null ? null : m.calls_recap_answered_by({ name: by });
+      if (by === null) return null;
+      if (probable) return m.calls_recap_answered_by_probably({ name: by });
+
+      return m.calls_recap_answered_by({ name: by });
     },
     figure: () => null,
     claim: () => null,
@@ -110,5 +114,9 @@ export const recapItemState = ({ item, nameOf }: RecapItemStateOptions) =>
     idea: ({ backed }) => (backed ? m.calls_recap_idea_backed() : null),
     lesson: () => null,
     update: () => null,
-    quote: ({ by }) => nameOf(by),
+    quote: ({ by }) => {
+      const name = nameOf(by);
+
+      return name === null || !probable ? name : m.calls_recap_voice_probably({ name });
+    },
   });

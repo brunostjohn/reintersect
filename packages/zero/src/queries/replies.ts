@@ -9,6 +9,7 @@ import {
   inAccessibleTeam,
   inMyGeneralCircle,
   myCommentSub,
+  visibleComment,
   withActorIdentity,
 } from "#helpers/index";
 
@@ -38,8 +39,7 @@ export const repliesQueries = {
   replyPresenceById: defineQuery(
     Schema.Struct({ id: Schema.String, postId: Schema.String, teamId: Schema.String }),
     ({ args: { id, postId, teamId }, ctx }) =>
-      builder.teamMessageBoardPostComment
-        .where("id", "=", id)
+      visibleComment(ctx)(builder.teamMessageBoardPostComment.where("id", "=", id))
         .whereExists("post", (q) =>
           q.where("id", "=", postId).whereExists("team", hasAccessToTeam(ctx, teamId), {
             scalar: true,
@@ -48,14 +48,13 @@ export const repliesQueries = {
         .one(),
   ),
   replyById: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
-    builder.teamMessageBoardPostComment
-      .where("id", "=", id)
+    visibleComment(ctx)(builder.teamMessageBoardPostComment.where("id", "=", id))
       .whereExists("post", inAccessibleTeam(ctx))
       .related("author", withActorIdentity)
       .related("reactions", commentReactions)
       .related("subscribers", myCommentSub(ctx))
       .related("replies", (q) =>
-        q
+        visibleComment(ctx)(q)
           .related("author", withActorIdentity)
           .orderBy("createdAt", "asc")
           .related("reactions", commentReactions),
@@ -63,15 +62,13 @@ export const repliesQueries = {
       .one(),
   ),
   byline: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
-    builder.teamMessageBoardPostComment
-      .where("id", "=", id)
+    visibleComment(ctx)(builder.teamMessageBoardPostComment.where("id", "=", id))
       .whereExists("post", inAccessibleTeam(ctx))
       .related("author", withActorIdentity)
       .one(),
   ),
   location: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
-    builder.teamMessageBoardPostComment
-      .where("id", "=", id)
+    visibleComment(ctx)(builder.teamMessageBoardPostComment.where("id", "=", id))
       .whereExists("post", inAccessibleTeam(ctx))
       .one(),
   ),

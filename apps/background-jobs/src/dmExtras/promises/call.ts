@@ -14,10 +14,17 @@ import { promiseChunks, scopedPromiseTargets } from "#dmExtras/structure";
 import { UNSCOPED_DM_TASK } from "#dmExtras/taskLog";
 import { timelineOrigin } from "#memory/callTurns";
 import { evaluateOrganizationFlag } from "#memory/flag";
+import {
+  loadCallExternalSpeakers,
+  promiseExternalCounterparts,
+  recordCallPersonPromises,
+  recordPersonCounterparts,
+} from "./callExternals.ts";
 import { applyPromiseChanges } from "./changes.ts";
 import { extractLoggedPromises } from "./extract.ts";
 import { cuedActs } from "./gate.ts";
 import { aliasIdsOf, loadOpenPromises } from "./open.ts";
+import { probableCredit } from "./probable.ts";
 import { settlePromiseTask } from "./taskOutcome.ts";
 import { counterpartsWithout, promiseLineKey, promiseSourceKey, writePromises } from "./write.ts";
 
@@ -98,11 +105,16 @@ export const loadCallMessages = Effect.fn("dmExtras.promises.callMessages")(func
     select: { seq: true, participantId: true, startMs: true, text: true },
   });
 
-  return Array.filterMap(callTurns(callId, segments), (turn) =>
-    Option.map(HashMap.get(speakers, turn.participantId), (memberId) =>
-      turnMessage(turn, memberId, originMs),
+  const turns = callTurns(callId, segments);
+
+  return {
+    turns,
+    messages: Array.filterMap(turns, (turn) =>
+      Option.map(HashMap.get(speakers, turn.participantId), (memberId) =>
+        turnMessage(turn, memberId, originMs),
+      ),
     ),
-  );
+  };
 });
 
 export interface ExtractCallPromisesOptions {
@@ -132,6 +144,7 @@ export const extractCallPromises = Effect.fn("dmExtras.promises.call")(function*
         select: {
           id: true,
           memberId: true,
+          voiceResolution: true,
           member: {
             select: {
               timeZone: true,
@@ -145,6 +158,8 @@ export const extractCallPromises = Effect.fn("dmExtras.promises.call")(function*
 
   if (call === null || call.transcriptVersion !== transcriptVersion) return 0;
 
+  yield* recordCallPersonPromises({ callId, transcriptVersion });
+
   const enabled = yield* evaluateOrganizationFlag({
     flag: CIRCLE_CHAT_FLAG,
     organizationId: call.organizationId,
@@ -154,6 +169,7 @@ export const extractCallPromises = Effect.fn("dmExtras.promises.call")(function*
 
   const speakers = speakerMembers(call.participants);
   const memberIds = HashSet.fromIterable(HashMap.values(speakers));
+  const externals = yield* loadCallExternalSpeakers(callId);
   const people: People = Record.fromEntries(
     Array.filterMap(call.participants, ({ memberId, member }) =>
       Option.flatMap(
@@ -172,7 +188,12 @@ export const extractCallPromises = Effect.fn("dmExtras.promises.call")(function*
     ),
   );
   const originMs = timelineOrigin(call);
-  const messages = yield* loadCallMessages({ callId, transcriptVersion, speakers, originMs });
+  const { messages, turns } = yield* loadCallMessages({
+    callId,
+    transcriptVersion,
+    speakers,
+    originMs,
+  });
   const lineTimes = Record.fromEntries(
     Array.map(
       messages,
@@ -242,9 +263,37 @@ export const extractCallPromises = Effect.fn("dmExtras.promises.call")(function*
           pairMemberAId: call.dmMemberAId,
           pairMemberBId: call.dmMemberBId,
           confidence: promise.confidence,
+          probable: probableCredit({
+            credited: Array.filter(
+              call.participants,
+              ({ memberId }) => memberId === promise.ownerId,
+            ),
+            citedSpeakerId: Option.map(
+              Array.findFirst(turns, ({ id }) => id === promise.messageId),
+              ({ participantId }) => participantId,
+            ),
+          }),
           taskLogId: logId,
         })),
       );
+      const lineOf = HashMap.fromIterable(
+        Array.map(
+          settlement.promises,
+          ({ messageId, ordinal }) =>
+            [promiseSourceKey("call", messageId, ordinal), messageId] as const,
+        ),
+      );
+
+      yield* recordPersonCounterparts(
+        Array.map(created, ({ id, sourceKey }) => ({
+          promiseId: id,
+          personIds: Option.match(HashMap.get(lineOf, sourceKey), {
+            onNone: () => [],
+            onSome: (lineId) => promiseExternalCounterparts({ turns, externals, lineId }),
+          }),
+        })),
+      );
+
       const changes = yield* applyPromiseChanges({
         source: "call",
         stored,

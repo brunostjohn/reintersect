@@ -12,6 +12,7 @@
   import { EndFollow, measureRow, RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { Array, Option, Order } from "effect";
   import { tick } from "svelte";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import { sameAuthor } from "$lib/components/calls/room/callChat";
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import CallChatComposer from "./CallChatComposer.svelte";
@@ -45,6 +46,8 @@
     disabled = false,
     class: className,
   }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   const circleWritable = useCircleWritable();
 
@@ -151,12 +154,12 @@
   >
     {#if rows.length === 0}
       <p class="px-6 pt-10 text-center text-[13px] text-muted-foreground text-balance">
-        {m.calls_panel_chat_empty()}
+        {m.calls_panel_chat_empty({ noun: callNoun() })}
       </p>
     {:else}
       <ol
         bind:this={list}
-        aria-label={m.calls_panel_chat_label()}
+        aria-label={m.calls_panel_chat_label({ noun: callNoun() })}
         class="relative w-full"
         style:height="{virtualizer.totalSize}px"
       >

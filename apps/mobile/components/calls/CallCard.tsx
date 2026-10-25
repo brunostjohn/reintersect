@@ -25,7 +25,7 @@ import {
   callFacts,
   groupCallRsvps,
   recapDeletedLabel,
-  toCallPerson,
+  toCallPeople,
   viewerInvitation,
 } from "@/components/calls/callPeople";
 import { guardMenuPress } from "@/components/menus/menuPressGuard";
@@ -107,7 +107,7 @@ const CallTrailing = ({
           <Pressable
             testID="callCardMenu"
             accessibilityRole="button"
-            accessibilityLabel={m.calls_recap_card_actions_label()}
+            accessibilityLabel={m.calls_recap_card_actions_label({ noun: "meeting" })}
             onPress={claimMenuTouch}
             className="-my-1.5 -mr-1.5 size-9 items-center justify-center rounded-md"
           >
@@ -123,7 +123,7 @@ export const CallCard = (props: CallCardProps) => {
   const { call, title, state, memberId, menu, onOpen, onRsvp } = props;
   const { wide, onLayout } = useWideCard();
   const upcoming = isUpcomingState(state);
-  const items = callMenuItems(menu);
+  const items = callMenuItems(menu, "meeting");
   const rsvpGroups = upcoming ? groupCallRsvps(call) : [];
   const invitation = upcoming ? viewerInvitation(call, memberId) : undefined;
   const recapDeleted =
@@ -150,7 +150,10 @@ export const CallCard = (props: CallCardProps) => {
           state={state}
           nowMs={props.nowMs}
           facts={callFacts(call)}
-          present={call.participants.filter(({ present }) => present).map(toCallPerson)}
+          present={toCallPeople(
+            call.participants.filter(({ present }) => present),
+            call.participants,
+          )}
           recapDeleted={recapDeleted}
           wide={wide}
           footnote={
@@ -171,7 +174,7 @@ export const CallCard = (props: CallCardProps) => {
         {state === "ended_summary" ? (
           <CallSummarySection
             summary={call.summary}
-            joined={joinedParticipants(call.participants).map(toCallPerson)}
+            joined={toCallPeople(joinedParticipants(call.participants), call.participants)}
             degradedGapMinutes={call.degraded ? call.degradedGapMinutes : null}
             onTranscript={menu.onViewTranscript}
           />

@@ -1,12 +1,13 @@
 import type { AgentCallRow } from "./records";
 import type { AgentCallLine } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { displayNameForParticipant } from "@reintersect/effect/calls";
+import { agentDisplayNameForParticipant } from "@reintersect/effect/calls";
 import { Array, Effect, HashMap, Option, pipe, String } from "effect";
 import { promptContextValue } from "#ai/prompts/index";
 import { readableCallChat } from "#calls/chatText";
 import { callTimelineOriginMs } from "#jobs/meilisearch/callTranscriptDocuments";
 import { safeText } from "#memory/callTurns";
+import { numberedParticipants } from "./participants";
 import { agentCallTranscriptVersion } from "./records";
 
 const CALL_LINE_MAX_CHARS = 600;
@@ -31,13 +32,13 @@ type LineCall = Pick<
 const speakerNames = (call: LineCall) =>
   HashMap.fromIterable(
     Array.map(
-      call.participants,
+      numberedParticipants(call),
       (participant) =>
         [
           participant.id,
           participant.kind === "agent"
             ? AGENT_SPEAKER
-            : promptContextValue(displayNameForParticipant(participant)),
+            : promptContextValue(agentDisplayNameForParticipant(participant)),
         ] as const,
     ),
   );

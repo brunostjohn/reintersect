@@ -1,5 +1,6 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { isLiveCallWindow } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
   CredentialOwner,
@@ -8,7 +9,7 @@ import {
 import { defer } from "@reintersect/effect/utils";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
-import { NotAllowedException } from "@reintersect/zero/effect/errors";
+import { InvalidArgumentException, NotAllowedException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeam } from "@reintersect/zero/helpers";
 import { aiExecuteClientMutators, ExecutePostArgsSchema } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
@@ -24,6 +25,7 @@ import {
   requireCallDoItPost,
   shareRunningDoIt,
 } from "./executeCall.ts";
+import { requireVoiceMemoDoIt } from "./executeVoiceMemo.ts";
 
 const EXECUTE_LEDGER_COUNT_LIMIT = 50;
 
@@ -34,7 +36,7 @@ export const aiExecuteServerMutators = {
       note: Schema.optional(AgentUserContentSchema),
     }),
     Effect.fn("ai.executePost.server")(function* ({
-      args: { note, call, conversationType = "reintersect", ...args },
+      args: { note, call, voiceMemo, conversationType = "reintersect", ...args },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -75,6 +77,17 @@ export const aiExecuteServerMutators = {
         Effect.map(Option.getOrUndefined),
       );
 
+      if (call !== undefined && voiceMemo !== undefined) {
+        return yield* new InvalidArgumentException({
+          argumentName: "voiceMemo",
+          message: "Do it takes a call window or a voice memo window, not both.",
+        });
+      }
+
+      yield* Effect.transposeMapOption(Option.fromNullable(voiceMemo), (window) =>
+        requireVoiceMemoDoIt({ window, postId: args.postId, organizationId: ctx.orgId }),
+      );
+
       const callDoIt = yield* Effect.transposeMapOption(Option.fromNullable(call), (window) =>
         requireCallDoItPost({ postId: args.postId, ctx }).pipe(
           Effect.zipRight(
@@ -88,6 +101,12 @@ export const aiExecuteServerMutators = {
           ),
           Effect.map((checked) => ({ ...checked, window })),
         ),
+      );
+      const liveCallDoIt = Option.flatMap(callDoIt, ({ window, ...checked }) =>
+        Option.map(Option.liftPredicate(window, isLiveCallWindow), (live) => ({
+          ...checked,
+          window: live,
+        })),
       );
 
       yield* guardAgentRollout({ conversationType, orgId: ctx.orgId, userId: ctx.userId });
@@ -113,7 +132,7 @@ export const aiExecuteServerMutators = {
       );
 
       yield* aiExecuteClientMutators.executePost.effect({
-        args: { ...args, conversationType, note: validatedNote, call },
+        args: { ...args, conversationType, note: validatedNote, call, voiceMemo },
         ctx,
       });
 
@@ -149,14 +168,14 @@ export const aiExecuteServerMutators = {
       ]);
       const resourceCount = Array.countBy(resourceRows, ({ boundBy }) => boundBy !== "dismissed");
 
-      yield* Option.match(callDoIt, {
+      yield* Option.match(liveCallDoIt, {
         onNone: () => Effect.void,
         onSome: ({ window }) => claimCallDoIt({ window, memberId: ctx.memberId }),
       });
 
       const unlockId = yield* acquireGenerationLock(args.conversationId).pipe(
         Effect.tapError(() =>
-          Option.match(callDoIt, {
+          Option.match(liveCallDoIt, {
             onNone: () => Effect.void,
             onSome: ({ window }) => releaseCallDoIt(window),
           }),
@@ -199,9 +218,10 @@ export const aiExecuteServerMutators = {
           resource_count: resourceCount,
           linked_post_count: HashSet.size(linkedPostIds),
           call_id: call?.callId ?? null,
+          ...(voiceMemo === undefined ? {} : { voice_memo_id: voiceMemo.memoId }),
           agent_kind: conversationType,
         }),
-        ...Option.match(callDoIt, {
+        ...Option.match(liveCallDoIt, {
           onNone: () => [],
           onSome: ({ call: room, name, task, window }) => [
             shareRunningDoIt({

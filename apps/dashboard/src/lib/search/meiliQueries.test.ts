@@ -87,6 +87,7 @@ const CALL_FIELDS = [
   "text",
   "createdAt",
   "speakerName",
+  "speakerProbable",
   "summaryKind",
   "segmentSeq",
   "messageId",

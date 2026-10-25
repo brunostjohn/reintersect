@@ -1,5 +1,6 @@
 import type { AvatarUser } from "@/components/AvatarWrapper";
 import type { CallParticipantView } from "@/components/calls/stage/types";
+import type { CallNoun } from "@/components/calls/types";
 import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
@@ -48,6 +49,7 @@ const MediaState = ({ participant }: { participant: CallParticipantView }) => (
 );
 
 export interface PeopleSheetProps {
+  noun: CallNoun;
   open: boolean;
   participants: readonly CallParticipantView[];
   names: ReadonlyMap<string, string>;
@@ -57,6 +59,7 @@ export interface PeopleSheetProps {
 }
 
 export const PeopleSheet = ({
+  noun,
   open,
   participants,
   names,
@@ -79,7 +82,7 @@ export const PeopleSheet = ({
         recycleItems
         ListHeaderComponent={
           <Text accessibilityRole="header" className="px-4 pb-1 font-semibold text-headline">
-            {m.calls_panel_people_label()}
+            {m.calls_panel_people_label({ noun })}
           </Text>
         }
         ListEmptyComponent={

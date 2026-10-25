@@ -6,21 +6,22 @@ import type {
   CallDeviceKind,
   CallDisconnectReason,
   CallPhase,
+  CallRoomOptions,
   CallRoomView,
   CallSystemNotice,
-} from "$lib/components/calls/types";
-import type { CallRoomOptions } from "./types";
+} from "./types";
 import { CallAway } from "./awayState.svelte";
 import { chatAuthorOf } from "./callChat";
 import { CallChatStore } from "./callChatStore.svelte";
-import { CallLiveStore } from "./callLiveStore.svelte";
+import { CallLiveView } from "./callLiveView.svelte";
 import { CallRoster } from "./callRoster.svelte";
 import { detectCapabilities, EMPTY_DEVICES } from "./devices";
 import { CallLocalMedia } from "./localMedia.svelte";
 import { CallNoiseFilter } from "./noiseFilter.svelte";
 import { ReconnectClock } from "./reconnectClock";
+import { CallRoomDevice, isMicrophone } from "./roomDevice";
 import { bindRoomEvents } from "./roomEvents";
-import { loadKrispNoiseFilter } from "./roomFactory";
+import { loadKrispNoiseFilter, noNoiseFilter } from "./roomFactory";
 import {
   connectFailureReason,
   decodeSystemPayload,
@@ -29,16 +30,16 @@ import {
   toCallDisconnectReason,
 } from "./roomSignals";
 
-export class CallRoom implements CallRoomView {
+export class CallRoom extends CallLiveView implements CallRoomView {
   readonly #options: CallRoomOptions;
   readonly #now: () => number;
   readonly #chat: CallChatStore;
   readonly #media: CallLocalMedia;
   readonly #noiseFilter: CallNoiseFilter;
-  readonly #live: CallLiveStore;
   readonly #roster: CallRoster;
   readonly #away: CallAway;
   readonly #reconnect: ReconnectClock;
+  readonly #device: CallRoomDevice;
   #room = $state.raw<Room | null>(null);
   #phase = $state<CallPhase>("idle");
   #canPlaybackAudio = $state(true);
@@ -46,20 +47,27 @@ export class CallRoom implements CallRoomView {
   #joinedAtMs = $state<number | null>(null);
   #participantId = $state<string>();
   #systemNotice = $state.raw<CallSystemNotice | null>(null);
+  #micSubscribed = $state(false);
   #unbind: (() => void) | null = null;
 
   readonly #capabilities = $derived.by(() => detectCapabilities(this.#noiseFilter.supported));
 
   constructor(options: CallRoomOptions) {
-    this.#options = options;
-    this.#now = options.now ?? Date.now;
-    this.#noiseFilter = new CallNoiseFilter(options.noiseFilter ?? loadKrispNoiseFilter);
-    this.#live = new CallLiveStore({ api: options.api, participants: () => this.participants });
-    this.#roster = new CallRoster({
+    const noiseFilter = new CallNoiseFilter(
+      options.roomDevice ? noNoiseFilter : (options.noiseFilter ?? loadKrispNoiseFilter),
+    );
+    const roster = new CallRoster({
       profiles: options.profiles,
-      noiseFilter: () => this.#noiseFilter.state,
+      noiseFilter: () => noiseFilter.state,
       memberWorkspace: options.memberWorkspace,
     });
+
+    super({ api: options.api, participants: () => roster.participants });
+    this.#options = options;
+    this.#now = options.now ?? Date.now;
+    this.#noiseFilter = noiseFilter;
+    this.#roster = roster;
+    this.#device = new CallRoomDevice({ enabled: options.roomDevice === true });
     this.#media = new CallLocalMedia({ room: () => this.#room, onChange: () => this.#refresh() });
     this.#chat = new CallChatStore({
       api: options.api,
@@ -75,7 +83,7 @@ export class CallRoom implements CallRoomView {
     });
     this.#away = new CallAway({
       room: () => this.#room,
-      live: this.#live,
+      live: this.live,
       now: this.#now,
       selfIdentity: () => this.#roster.local.identity,
       timelineOriginMs: options.timelineOriginMs ?? (() => null),
@@ -141,48 +149,12 @@ export class CallRoom implements CallRoomView {
     return this.#capabilities;
   }
 
-  get transcript() {
-    return this.#live.transcript;
+  get roomDevice() {
+    return this.#device.enabled || this.#roster.self?.roomDevice === true;
   }
 
-  get echoes() {
-    return this.#live.echoes;
-  }
-
-  get listener() {
-    return this.#live.listener;
-  }
-
-  get seededEchoIds() {
-    return this.#live.seededEchoIds;
-  }
-
-  get headline() {
-    return this.#live.headline;
-  }
-
-  get moments() {
-    return this.#live.moments;
-  }
-
-  get agenda() {
-    return this.#live.agenda;
-  }
-
-  get doIts() {
-    return this.#live.doIts;
-  }
-
-  get items() {
-    return this.#live.items;
-  }
-
-  get topics() {
-    return this.#live.topics;
-  }
-
-  get offRecord() {
-    return this.#live.offRecord;
+  get micSubscribed() {
+    return this.#micSubscribed;
   }
 
   get timelineOriginMs() {
@@ -214,6 +186,7 @@ export class CallRoom implements CallRoomView {
     try {
       await room.connect(options.url, options.token);
     } catch (error) {
+      options.microphone?.release();
       this.#teardown();
       this.#disconnectReason = connectFailureReason(error);
       this.#phase = "disconnected";
@@ -227,10 +200,9 @@ export class CallRoom implements CallRoomView {
     this.#options.onEvent?.({ type: "joined", participantCount: this.#roster.participants.length });
 
     await Promise.all([
-      this.#media.apply(options),
-      this.#options.api.connected(room.localParticipant.sid).catch(() => undefined),
+      this.#publishMedia(options, room.localParticipant.sid),
       this.#chat.loadHistory(),
-      this.#live.load(),
+      this.live.load(),
       this.#noiseFilter.detect(),
     ]);
     await this.#media.refreshDevices();
@@ -311,10 +283,6 @@ export class CallRoom implements CallRoomView {
 
   setOffRecord = async (offRecord: boolean) => this.#options.api.setOffRecord?.(offRecord);
 
-  dismissItem = (itemId: string) => this.#live.dismissItem(itemId);
-
-  reassignItem = (itemId: string, identity: string) => this.#live.reassignItem(itemId, identity);
-
   async #ensureRoom() {
     const existing = this.#room;
 
@@ -326,12 +294,31 @@ export class CallRoom implements CallRoomView {
     return room;
   }
 
+  async #publishMedia(options: CallConnectOptions, participantSid: string) {
+    const { microphone } = options;
+    const connected = this.#options.api.connected(participantSid).then(
+      () => true,
+      () => false,
+    );
+
+    if (microphone === undefined || !options.mic) {
+      await Promise.all([this.#media.apply(options, microphone), connected]);
+      return;
+    }
+
+    await microphone.mark((await connected) ? this.#options.api.preconnect : undefined);
+    await this.#media.apply(options, microphone);
+  }
+
   #listen(room: Room) {
     this.#unbind = bindRoomEvents(room, {
       refresh: () => this.#refresh(),
       localPublished: (publication) => {
         this.#refresh();
         void this.#noiseFilter.attach(publication);
+      },
+      localSubscribed: (publication) => {
+        if (isMicrophone(publication)) this.#micSubscribed = true;
       },
       reconnecting: () => {
         this.#reconnect.start();
@@ -361,13 +348,14 @@ export class CallRoom implements CallRoomView {
     }
 
     this.#chat.receive(payload, topic);
-    this.#live.receive(payload, topic);
+    this.live.receive(payload, topic);
 
     if (topic === LISTENER_TOPIC) this.#away.noteListener();
   }
 
   #refresh() {
     this.#roster.refresh(this.#room);
+    this.#device.sync(this.#room, this.#roster.participants);
   }
 
   #teardown() {
@@ -380,11 +368,13 @@ export class CallRoom implements CallRoomView {
     }
 
     this.#unbind = null;
+    this.#micSubscribed = false;
     this.#noiseFilter.reset();
+    this.#device.reset();
     this.#away.reset();
     this.#room = null;
     this.#roster.refresh(null);
-    this.#live.forgetRoom();
+    this.live.forgetRoom();
   }
 
   #finish(reason: CallDisconnectReason) {

@@ -14,7 +14,7 @@ import { PROMISE_EVAL_USAGE, parsePromiseCommand } from "#evals/structuring/prom
 import { parseReplayCommand, REPLAY_EVAL_USAGE } from "#evals/structuring/replay/args";
 
 const STRUCTURING_CORE_USAGE =
-  "structuring: validate |status run|settled run|cards run [--pipeline=rules|frontier] [--allow-paid] [--out=<dir>] | status rescore|settled rescore <run.json> | assign run [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--pipeline=frontier|cascade|both] [--offline] [--allow-paid] [--weights=<tune.json>] [--out=<dir>] [--scorer-dir=<dir>] [--parity] [--scripts=<id,id>] | assign tune-scorer [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--max-escalation=<0..1>] [--out=<file>] [--closed-loop [--train-files=<n>] [--sweeps=<n>]] | irc import [--splits=train,dev,test] [--force] | shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>] [--out=<dir>]";
+  "structuring: validate |status run|settled run|cards run|relay run [--pipeline=rules|frontier] [--allow-paid] [--out=<dir>] | status rescore|settled rescore <run.json> | assign run [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--pipeline=frontier|cascade|both] [--offline] [--allow-paid] [--weights=<tune.json>] [--out=<dir>] [--scorer-dir=<dir>] [--parity] [--scripts=<id,id>] | assign tune-scorer [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--max-escalation=<0..1>] [--out=<file>] [--closed-loop [--train-files=<n>] [--sweeps=<n>]] | irc import [--splits=train,dev,test] [--force] | shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>] [--out=<dir>]";
 
 export const STRUCTURING_EVAL_USAGE = `${STRUCTURING_CORE_USAGE} | ${PROMISE_EVAL_USAGE} | ${REPLAY_EVAL_USAGE} | ${LANE_EVAL_USAGE}`;
 
@@ -71,7 +71,7 @@ const CardTaskFlagsSchema = Schema.Struct({
   out: Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
 });
 
-const CARD_TASKS = ["status", "settled", "cards"] as const;
+const CARD_TASKS = ["status", "settled", "cards", "relay"] as const;
 
 const RESCORED_TASKS: ReadonlyArray<RescoredCardTask> = ["status", "settled"];
 

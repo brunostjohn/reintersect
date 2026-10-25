@@ -140,7 +140,12 @@ const commentChain = (teamId: string, inline: boolean): ChainSource => ({
   load: (id) =>
     Effect.flatMap(PrismaService, (db) =>
       db.teamMessageBoardPostComment.findFirst({
-        where: { id, internal: false, OR: [{ teamId }, { post: { teamId } }] },
+        where: {
+          id,
+          internal: false,
+          uploadStaged: false,
+          OR: [{ teamId }, { post: { teamId } }],
+        },
         select: COMMENT_ROW,
       }),
     ).pipe(Effect.map((row) => Option.map(Option.fromNullable(row), commentRow(inline)))),
@@ -149,6 +154,7 @@ const commentChain = (teamId: string, inline: boolean): ChainSource => ({
       db.teamMessageBoardPostComment.findMany({
         where: {
           internal: false,
+          uploadStaged: false,
           OR: [{ teamId }, { post: { teamId } }],
           ...(inline ? { replyToMessageId: { in: [...ids] } } : { repliesToId: { in: [...ids] } }),
         },
@@ -204,14 +210,18 @@ const dmChain = (memberId: string, partnerId: string): ChainSource => ({
   load: (id) =>
     Effect.flatMap(PrismaService, (db) =>
       db.memberChatMessage.findFirst({
-        where: { id, ...dmPair(memberId, partnerId) },
+        where: { id, uploadStaged: false, ...dmPair(memberId, partnerId) },
         select: DM_ROW,
       }),
     ).pipe(Effect.map((row) => Option.map(Option.fromNullable(row), dmRow))),
   children: (ids) =>
     Effect.flatMap(PrismaService, (db) =>
       db.memberChatMessage.findMany({
-        where: { replyToMessageId: { in: [...ids] }, ...dmPair(memberId, partnerId) },
+        where: {
+          replyToMessageId: { in: [...ids] },
+          uploadStaged: false,
+          ...dmPair(memberId, partnerId),
+        },
         orderBy: { createdAt: "asc" },
         take: THREAD_LIMIT,
         select: DM_ROW,
@@ -244,7 +254,7 @@ const conversationContext = Effect.fn("appInvocations.conversationContext")(func
     },
   });
   const latest = yield* db.teamMessageBoardPostComment.findMany({
-    where: { postId, internal: false },
+    where: { postId, internal: false, uploadStaged: false },
     orderBy: { createdAt: "desc" },
     take: CONVERSATION_LIMIT,
     select: COMMENT_ROW,
@@ -316,6 +326,7 @@ const surroundingDm = Effect.fn("appInvocations.surroundingDm")(function* ({
     db.memberChatMessage.findMany({
       where: {
         ...dmPair(memberId, partnerId),
+        uploadStaged: false,
         createdAt: direction === "before" ? { lt: createdAt } : { gt: createdAt },
       },
       orderBy: { createdAt: direction === "before" ? "desc" : "asc" },

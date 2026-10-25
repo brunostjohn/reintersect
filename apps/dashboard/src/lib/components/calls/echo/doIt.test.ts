@@ -1,7 +1,16 @@
 import type { CallDoIt } from "$lib/components/calls/types";
 import type { DoItPhase } from "./doIt";
 import { describe, expect, it } from "vitest";
-import { canDoIt, doItLabel, doItNote, doItPhase, doItWindow, isDoItButton } from "./doIt";
+import {
+  canDoIt,
+  doItLabel,
+  doItNote,
+  doItPhase,
+  doItWindow,
+  isDoItButton,
+  RECAP_DO_IT_REACH_MS,
+  recapDoItWindow,
+} from "./doIt";
 
 const RUN: CallDoIt = {
   echoId: "echo-request",
@@ -63,6 +72,19 @@ describe("doItLabel", () => {
     expect(doItLabel("failed", options)).toBe("Bruno's agent couldn't finish");
     expect(doItLabel("taken", options)).toBe("Someone's agent is already on it");
     expect(doItLabel("startFailed", options)).toBe("Couldn't start. Try again.");
+  });
+});
+
+describe("recapDoItWindow", () => {
+  it("reaches a minute either side of the cited moment", () => {
+    expect(recapDoItWindow(300_000)).toEqual({
+      fromMs: 300_000 - RECAP_DO_IT_REACH_MS,
+      toMs: 300_000 + RECAP_DO_IT_REACH_MS,
+    });
+  });
+
+  it("never starts before the meeting did", () => {
+    expect(recapDoItWindow(20_000)).toEqual({ fromMs: 0, toMs: 20_000 + RECAP_DO_IT_REACH_MS });
   });
 });
 

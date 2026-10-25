@@ -39,6 +39,8 @@ and repeated PGlite suite runs verify it.
 
 Backend tests use PGlite for in-memory PostgreSQL. The Effect, backend, and background-jobs Vitest projects require Docker because global setup starts one `redis:latest` Testcontainer for each project, assigns each worker its own logical database, flushes that database when `RedisTestLayer` is acquired, and stops the container in global teardown. Local development and E2E Compose continue to use Redis Stack, while unit and integration tests exercise only core Redis commands. Fixtures under `apps/backend/src/__test__` provide database setup, PGlite Zero compatibility, transactions, server mutator layers, ZQL helpers, assertions, and file upload helpers.
 
+The schema has `vector(256)` columns, so every PGlite that loads it is created with `extensions: { vector }` from `@electric-sql/pglite/vector` and creates the extension first; `getSchemaSql()` already prepends the statement. A real Postgres that applies the schema needs the extension installed, so use a `pgvector/pgvector` image. See [pgvector](/packages/database#pgvector).
+
 Redis integration assertions use the real server through `runRedisCommand`. Publication assertions use `observeRedisPublications`, which records the operation's complete, worker-database-filtered `PUBLISH` command list without writing a sentinel to a domain channel. Logical databases do not isolate Pub/Sub delivery, so subscriber tests use unique channels. TTL refresh tests shorten a real key with `PEXPIRE`, invoke the refresh path, and assert the restored `PTTL` with a small elapsed-time tolerance. Keep narrow client stubs only for explicit connection and command-failure paths.
 
 Slack integration tests run the real Slack service and handlers against an in-process Slack
@@ -68,8 +70,10 @@ it.effect(
 Run Playwright through `pnpm stack e2e <playwright args>` without an extra `--`. The stack
 controller allocates the worktree's independent E2E subnamespace and starts:
 
-1. Ephemeral Postgres, Redis, Meilisearch, and Zero containers from `compose.test.yml`.
-2. Prisma reset and seed plus E2E Meilisearch setup.
+1. Ephemeral Postgres (`pgvector/pgvector:pg16`), Redis, Meilisearch, and Zero containers from
+   `compose.test.yml`.
+2. Prisma reset (`prisma/reset.sql`, which recreates `public` with the `vector` extension) and
+   seed plus E2E Meilisearch setup.
 3. The backend, background worker, and dashboard on controller-provided ports and URLs.
 
 `STACK_E2E_APP=shared` runs the share app's suite instead, with the same services and the share

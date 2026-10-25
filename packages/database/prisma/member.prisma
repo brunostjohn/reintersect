@@ -16,6 +16,10 @@ model MemberChatMessage {
   createdAt                 DateTime                    @default(now())
   updatedAt                 DateTime                    @updatedAt
   editedAt                  DateTime?
+  uploadStaged              Boolean                     @default(false)
+  publishedAt               DateTime?
+  /// [StagedUploads]
+  stagedUploads             Json?
   mentionedOutsideMemberIds String[]                    @default([])
   fromMemberId              String
   fromMember                Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
@@ -37,12 +41,15 @@ model MemberChatMessage {
   agentMemoryProvenance AgentMemoryProvenance[]
   referenceOccurrences  ReferenceOccurrence[]
   agentReactions        DmAgentReaction[]
+  voiceMemos            VoiceMemo[]
   call                  Call?                   @relation(fields: [callId], references: [id], onDelete: SetNull)
 
   @@index([fromMemberId, toMemberId, createdAt(sort: Asc)])
   @@index([toMemberId, fromMemberId, createdAt(sort: Asc)])
   @@index([replyToMessageId])
   @@index([callId])
+  @@index([uploadStaged, createdAt])
+  @@index([fromMemberId, toMemberId, uploadStaged, createdAt], map: "MemberChatMessage_fromMemberId_toMemberId_uploadStaged_idx")
 }
 
 model MemberChatMessageReaction {

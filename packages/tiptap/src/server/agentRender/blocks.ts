@@ -6,8 +6,9 @@ import {
   INTEGRATION_BLOCK,
   QUOTE_NODE_TYPE,
   tableToMarkdown,
+  VOICE_MEMO,
 } from "#isomorphic/index.ts";
-import { fileTag, imageTag, videoTag } from "./assets.ts";
+import { fileTag, imageTag, videoTag, voiceMemoBlock } from "./assets.ts";
 import { agentBlockTag, appBlockTag, pollTag } from "./atoms.ts";
 import { isInlineNode, renderInline } from "./inline.ts";
 import { QUOTE_CLOSE_TAG, quoteOpenTag } from "./quote.ts";
@@ -170,6 +171,7 @@ export const renderBlock = (node: JSONContent, ctx: RenderContext): string =>
     Match.when("image", () => imageTag(node.attrs, ctx)),
     Match.when("video", () => videoTag(node.attrs, ctx)),
     Match.when("file", () => fileTag(node.attrs, ctx)),
+    Match.when(VOICE_MEMO, () => voiceMemoBlock(node.attrs, ctx)),
     Match.when("poll", () => pollTag(node.attrs, ctx)),
     Match.when(AGENT_BLOCK, () => agentBlockTag(node.attrs, ctx)),
     Match.when(INTEGRATION_BLOCK, () => appBlockTag(node.attrs, ctx)),

@@ -142,6 +142,7 @@ const replyTarget = Effect.fn("appReplies.replyTarget")(function* (
   const reply = yield* db.teamMessageBoardPostComment.findFirst({
     where: {
       id: replyId,
+      uploadStaged: false,
       OR: [
         { post: { team: { orgId: install.workspaceId } } },
         { postId: null, team: { orgId: install.workspaceId } },

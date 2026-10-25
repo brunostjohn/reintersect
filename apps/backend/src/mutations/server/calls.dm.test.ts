@@ -141,3 +141,62 @@ describe("[zero.server] calls.declineDm", () => {
     ),
   );
 });
+
+const scheduleDm = (callId: string, scheduledFor: number) =>
+  runMutator(callDmServerMutators.scheduleDm, {
+    args: {
+      callId,
+      partnerMemberId: FABIA_MEMBER_ID,
+      callerParticipantId: createId(),
+      partnerParticipantId: createId(),
+      messageId: createId(),
+      conversationId: createId(),
+      reverseConversationId: createId(),
+      scheduledFor,
+      durationMinutes: 30,
+      timeZone: "Europe/Dublin",
+    },
+    ctx: brunoCtx,
+  });
+
+describe("[zero.server] calls.scheduleDm", () => {
+  it.live(
+    "rotates the share token, schedules the reminder and records the plan once",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const jobs = yield* BackgroundJobsTest;
+        const notifications = yield* NotificationsTest;
+        const posthog = yield* PosthogTest;
+
+        const callId = createId();
+        const scheduledFor = Date.now() + 2 * 60 * 60_000;
+
+        yield* scheduleDm(callId, scheduledFor);
+        yield* scheduleDm(callId, scheduledFor);
+
+        const call = yield* db.call.findUniqueOrThrow({ where: { id: callId } });
+        const reminders = (yield* jobs.getScheduledJobs).filter(
+          ({ jobId }) => jobId === "send-call-reminder",
+        );
+        const scheduled = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "dm_call_scheduled",
+        );
+
+        expect(call.shareToken).not.toBe(callId);
+        expect(reminders).toEqual([
+          expect.objectContaining({ payload: { callId, scheduledForMs: scheduledFor } }),
+        ]);
+        expect(scheduled).toEqual([
+          expect.objectContaining({
+            properties: expect.objectContaining({ call_id: callId, lead_minutes: 120 }),
+          }),
+        ]);
+        expect(yield* notifications.getScheduledNotifications).toEqual([]);
+        expect(yield* db.memberChatMessage.count({ where: { callId } })).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});

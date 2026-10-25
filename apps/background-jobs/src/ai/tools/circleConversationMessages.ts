@@ -4,6 +4,7 @@ import { Array, Effect, Option } from "effect";
 import { rawMessageId } from "#ai/tools/conversationAccess";
 import { InvalidConversationMessageCursorError, REPLY_SELECT } from "#ai/tools/conversationReplies";
 import { withSafeToolFailure } from "#ai/tools/lib";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 interface CircleMessagePageOptions extends ConversationPageOptions {
   readonly circleWhere: Prisma.TeamWhereInput;
@@ -25,7 +26,12 @@ export const circleMessagePage = Effect.fn("ai.ReadConversation.circleMessagePag
 }: CircleMessagePageOptions) {
   const db = yield* PrismaService;
 
-  const where = { postId: conversationId, post: { team: circleWhere }, ...replyScope };
+  const where = {
+    ...PUBLISHED_COMMENT,
+    postId: conversationId,
+    post: { team: circleWhere },
+    ...replyScope,
+  };
   const cursor = "messageId" in position ? rawMessageId(position.messageId) : undefined;
 
   if (cursor !== undefined) {

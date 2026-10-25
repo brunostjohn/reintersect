@@ -20,6 +20,7 @@ export interface PromiseRow {
   readonly pairMemberAId: string | null;
   readonly pairMemberBId: string | null;
   readonly confidence: number;
+  readonly probable: boolean;
   readonly taskLogId: string | null;
 }
 
@@ -90,6 +91,7 @@ export const writePromises = Effect.fn("dmExtras.promises.write")(function* (
           pairMemberAId: row.pairMemberAId,
           pairMemberBId: row.pairMemberBId,
           confidence: row.confidence,
+          probable: row.probable,
           extractorVersion: PROMISE_PROMPT_VERSION,
         })),
         skipDuplicates: true,

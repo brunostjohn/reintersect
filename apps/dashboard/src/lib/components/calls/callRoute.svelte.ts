@@ -1,7 +1,9 @@
 import type { CallNotJoinableReason } from "@reintersect/effect/errors";
+import type { CallNoun } from "$lib/components/calls/callNoun.svelte";
 import type { CallEntryState } from "$lib/components/calls/callRecord";
 import type { MemberJoinCredentials } from "$lib/components/calls/room/callApi";
-import type { CallMediaChoice, CallProfile, CallRoomApi } from "$lib/components/calls/types";
+import type { CallRoomApi } from "$lib/components/calls/room/types";
+import type { CallMediaChoice, CallProfile } from "$lib/components/calls/types";
 import { m } from "@reintersect/copy/messages";
 import { untrack } from "svelte";
 import { toast } from "svelte-sonner";
@@ -10,6 +12,7 @@ import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { createMemberCallApi } from "$lib/components/calls/room/callApi";
 import { CallApiError } from "$lib/components/calls/room/callApiCodec";
+import { claimRoomStart } from "$lib/components/calls/room/roomStart";
 import { callPath } from "./callPaths";
 import { type CallLeaveVia, CallSession } from "./callSession.svelte";
 
@@ -54,13 +57,15 @@ const homePath = (home: CallRouteHome) =>
     ? resolve(`/people/${home.partnerMemberId}`)
     : resolve(`/circles/${home.teamSlug}/conversation/${home.postId}`);
 
-const NOT_JOINABLE: Record<CallNotJoinableReason, string> = {
-  tooEarly: m.calls_not_joinable_too_early(),
-  ended: m.calls_not_joinable_ended(),
-  cancelled: m.calls_not_joinable_cancelled(),
-  lobby: m.calls_not_joinable_lobby(),
-  full: m.calls_not_joinable_full(),
-  guestsFull: m.calls_not_joinable_full(),
+const nounOf = (home: CallRouteHome): CallNoun => ("partnerMemberId" in home ? "call" : "meeting");
+
+const NOT_JOINABLE: Record<CallNotJoinableReason, (noun: CallNoun) => string> = {
+  tooEarly: (noun) => m.calls_not_joinable_too_early({ noun }),
+  ended: (noun) => m.calls_not_joinable_ended({ noun }),
+  cancelled: (noun) => m.calls_not_joinable_cancelled({ noun }),
+  lobby: (noun) => m.calls_not_joinable_lobby({ noun }),
+  full: (noun) => m.calls_not_joinable_full({ noun }),
+  guestsFull: (noun) => m.calls_not_joinable_full({ noun }),
 };
 
 export class CallRouteController {
@@ -73,7 +78,9 @@ export class CallRouteController {
 
   constructor(options: CallRouteOptions) {
     this.#options = options;
-    this.#api = options.api ?? createMemberCallApi({ callId: options.callId });
+    this.#api =
+      options.api ??
+      createMemberCallApi({ callId: options.callId, roomDevice: options.entry?.room === true });
     this.#participantKind = options.participantKind ?? "member";
     this.#session = new CallSession({
       callId: () => options.callId,
@@ -91,6 +98,12 @@ export class CallRouteController {
       const enterable = options.enterable();
 
       untrack(() => this.#enter(enterable));
+    });
+
+    $effect(() => {
+      if (this.#session.phase !== "ended") return;
+
+      untrack(() => void goto(this.conversationPath, { replaceState: true }));
     });
   }
 
@@ -110,6 +123,10 @@ export class CallRouteController {
     return homePath(this.#options);
   }
 
+  get roomDevice() {
+    return this.#session.roomDevice ?? this.#options.entry?.room === true;
+  }
+
   join = (choice: CallMediaChoice) => this.#join(choice, false);
 
   leave = (via: CallLeaveVia) => this.#session.leave(via);
@@ -121,7 +138,7 @@ export class CallRouteController {
 
   end = () =>
     this.#session.end(this.#api.end).catch(() => {
-      toast.error(m.calls_end_failed());
+      toast.error(m.calls_end_failed({ noun: nounOf(this.#options) }));
     });
 
   rejoin = () => this.#session.rejoin(this.#api.join);
@@ -137,11 +154,17 @@ export class CallRouteController {
     this.#started = true;
 
     if (this.#options.entry?.skipPreview === true) {
-      void this.#join(this.#session.preview.choice, true);
+      void this.#join(this.#entryChoice(), true);
       return;
     }
 
     void this.#session.preview.start();
+  }
+
+  #entryChoice() {
+    const { choice } = this.#session.preview;
+
+    return this.roomDevice ? { ...choice, mic: true, cam: false } : choice;
   }
 
   async #join(choice: CallMediaChoice, previewSkipped: boolean) {
@@ -161,11 +184,14 @@ export class CallRouteController {
       participant_kind: this.#participantKind,
     });
 
+    const start = entry?.room === true ? claimRoomStart(callId) : undefined;
+
     try {
       const joined = await this.#session.connect({
         choice,
-        fetchCredentials: this.#api.join,
+        fetchCredentials: start ? () => start.committed.then(this.#api.join) : this.#api.join,
         api: this.#api,
+        microphone: start?.microphone,
       });
 
       if (joined || this.#session.destroyed) return;
@@ -190,7 +216,7 @@ export class CallRouteController {
     }
 
     if (failure?.kind === "notJoinable") {
-      toast(NOT_JOINABLE[failure.reason]);
+      toast(NOT_JOINABLE[failure.reason](nounOf(this.#options)));
       return false;
     }
 

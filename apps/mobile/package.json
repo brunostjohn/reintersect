@@ -79,6 +79,7 @@
     "@react-navigation/native": "catalog:react-native",
     "@reintersect/backend": "workspace:*",
     "@reintersect/background-jobs": "workspace:*",
+    "@reintersect/calls": "workspace:*",
     "@reintersect/connect-svelte": "workspace:*",
     "@reintersect/copy": "workspace:*",
     "@reintersect/database": "workspace:*",
@@ -236,7 +237,7 @@
       "^react$": "<rootDir>/node_modules/react"
     },
     "transformIgnorePatterns": [
-      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|blobatar|@blobatar|marked|zeego))",
+      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|blobatar|@blobatar|marked|nanoid|zeego))",
       "/node_modules/react-native-reanimated/plugin/",
       "/node_modules/@react-native/babel-preset/"
     ],

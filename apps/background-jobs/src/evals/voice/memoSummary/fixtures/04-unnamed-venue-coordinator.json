@@ -1,0 +1,66 @@
+{
+  "description": "the sender records with an unnamed venue coordinator who commits to catering options, and they settle the evening slot",
+  "slice": "unnamed-voice",
+  "circleName": "Events",
+  "durationMs": 34000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Maya Chen"
+    },
+    {
+      "index": 1,
+      "name": null
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Recording this so the team has it, I'm here with the venue coordinator."
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "Hi everyone, so the main hall holds two hundred people seated."
+    },
+    {
+      "seq": 2,
+      "speaker": 1,
+      "text": "I'll send over the catering options by Tuesday."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "Great, and we're going with the evening slot, right?"
+    },
+    {
+      "seq": 4,
+      "speaker": 1,
+      "text": "Yes, evening slot it is, six to ten."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "action",
+        "owner": 1,
+        "keywords": ["catering"]
+      },
+      {
+        "kind": "agreement",
+        "keywords": ["evening"]
+      },
+      {
+        "kind": "note",
+        "keywords": ["two hundred", "200"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    }
+  }
+}

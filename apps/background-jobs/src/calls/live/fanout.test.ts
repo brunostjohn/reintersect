@@ -1,11 +1,12 @@
 import type { LiveSegmentDraft, RoomPublishOptions, RoomSession } from "#calls/live/types";
 import { describe, expect, it } from "@effect/vitest";
-import { callLiveHeadlineKey } from "@reintersect/effect/calls";
+import { callLiveHeadlineKey, callLiveSpeakersKey } from "@reintersect/effect/calls";
 import {
   CALL_HEADLINE_TOPIC,
   CALL_LISTENER_TOPIC,
   CALL_MOMENT_TOPIC,
   CALL_RECORD_TOPIC,
+  CALL_SPEAKER_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
 } from "@reintersect/effect/schema/callLive";
 import { RedisClientService } from "@reintersect/effect/services/redis";
@@ -119,6 +120,7 @@ describe("welcomeParticipant", () => {
             identity,
             kind,
             state: "listening",
+            voices: [],
             offRecord: Option.none(),
             timelineOriginMs: 0,
           });
@@ -135,6 +137,98 @@ describe("welcomeParticipant", () => {
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 
+  it.effect("tells a newcomer how each track is heard and who is speaking in the room", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const { session, published } = makeSession();
+      const speaker = {
+        deviceIdentity: "member:room",
+        voiceIdentity: "voice:participant-room:0",
+        index: 0,
+        personId: "person-nadia",
+        memberId: "member-nadia",
+        name: "Nadia",
+        resolution: "auto" as const,
+        confidence: 0.72,
+        suggestion: null,
+      };
+
+      yield* redis.set(callLiveSpeakersKey("call-welcome-voices"), [speaker]);
+      yield* welcomeParticipant({
+        session,
+        callId: "call-welcome-voices",
+        identity: "guest:participant-9",
+        kind: "guest",
+        state: "listening",
+        voices: [{ deviceIdentity: "member:room", mode: "multi" }],
+        offRecord: Option.none(),
+        timelineOriginMs: 0,
+      });
+
+      expect(published.slice(0, 2)).toStrictEqual([
+        {
+          topic: CALL_LISTENER_TOPIC,
+          payload: {
+            state: "listening",
+            voices: [{ deviceIdentity: "member:room", mode: "multi" }],
+          },
+          destinationIdentities: ["guest:participant-9"],
+        },
+        {
+          topic: CALL_SPEAKER_TOPIC,
+          payload: speaker,
+          destinationIdentities: ["guest:participant-9"],
+        },
+      ]);
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
+  it.effect("replays a voice's name suggestion to members only", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+
+      const callId = "call-welcome-suggestions";
+      const speaker = {
+        deviceIdentity: "member:room",
+        voiceIdentity: "voice:participant-room:0",
+        index: 0,
+        personId: null,
+        memberId: null,
+        name: null,
+        resolution: "pending" as const,
+        confidence: 0.55,
+        suggestion: { personId: "person-nadia", name: "Nadia" },
+      };
+
+      yield* redis.set(callLiveSpeakersKey(callId), [speaker]);
+
+      const replayed = (identity: string, kind: "member" | "guest") =>
+        Effect.gen(function* () {
+          const { session, published } = makeSession();
+
+          yield* welcomeParticipant({
+            session,
+            callId,
+            identity,
+            kind,
+            state: "listening",
+            voices: [],
+            offRecord: Option.none(),
+            timelineOriginMs: 0,
+          });
+
+          return published
+            .filter(({ topic }) => topic === CALL_SPEAKER_TOPIC)
+            .map(({ payload }) => payload);
+        });
+
+      expect(yield* replayed("member:nadia", "member")).toStrictEqual([speaker]);
+      expect(yield* replayed("guest:participant-9", "guest")).toStrictEqual([
+        { ...speaker, suggestion: null },
+      ]);
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
   it.effect("tells a newcomer the call is off the record, guests included", () =>
     Effect.gen(function* () {
       const { session, published } = makeSession();
@@ -145,6 +239,7 @@ describe("welcomeParticipant", () => {
         identity: "guest:participant-9",
         kind: "guest",
         state: "listening",
+        voices: [],
         offRecord: Option.some({ since: 120_000, byName: "Ada Lovelace" }),
         timelineOriginMs: 0,
       });

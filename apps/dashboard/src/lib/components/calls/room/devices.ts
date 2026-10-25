@@ -1,4 +1,4 @@
-import type { CallCapabilities, CallDeviceKind, CallDevices } from "$lib/components/calls/types";
+import type { CallCapabilities, CallDeviceKind, CallDevices } from "./types";
 
 export const DEVICE_KINDS: readonly CallDeviceKind[] = ["audioinput", "videoinput", "audiooutput"];
 

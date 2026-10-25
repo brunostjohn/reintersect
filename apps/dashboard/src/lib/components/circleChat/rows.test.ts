@@ -5,6 +5,7 @@ import type {
 } from "@reintersect/zero";
 import type { PostCountsSource } from "@reintersect/zero/helpers";
 import type {
+  CallParticipantSource,
   CardDetailSource,
   MessageSource,
   ProactiveRelatedSource,
@@ -489,11 +490,13 @@ describe("streamRow", () => {
         startedAt: AT,
         durationSeconds: 600,
         endReason: "roomFinished",
+        processingStatus: "ready",
+        origin: "call",
         liveHeadline: null,
         summary: { headline: "Pricing lands at 15 a seat" },
         createdById: memberIdOf("kai"),
         createdBy: memberRow(KAI),
-        participants: [{}, {}],
+        participants: [{ id: "participant-kai" }, { id: "participant-theo" }],
       },
     };
 
@@ -505,6 +508,179 @@ describe("streamRow", () => {
         headline: "Pricing lands at 15 a seat",
         nobodyJoined: false,
       },
+    });
+  });
+
+  it("names a meeting by its conversation, then its own title, then nothing", () => {
+    const meeting = (call: Partial<NonNullable<StreamSource["call"]>>): StreamSource => ({
+      id: "entry-call",
+      kind: "call",
+      createdAt: AT,
+      call: {
+        id: "call-1",
+        postId: "post-call",
+        title: null,
+        status: "ended",
+        scheduledFor: null,
+        startedAt: AT,
+        durationSeconds: 600,
+        endReason: "roomFinished",
+        processingStatus: "ready",
+        origin: "room",
+        liveHeadline: null,
+        summary: null,
+        createdById: memberIdOf("kai"),
+        createdBy: memberRow(KAI),
+        participants: [],
+        ...call,
+      },
+    });
+    const written = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Q4 launch readiness" }] }],
+    };
+    const untitled = { type: "doc", content: [{ type: "paragraph", content: [] }] };
+
+    expect(
+      streamRow(
+        meeting({ title: "Weekly sync", post: { title: written, aiGeneratedTitle: null } }),
+        CONTEXT,
+      ),
+    ).toMatchObject({ call: { title: "Q4 launch readiness" } });
+    expect(
+      streamRow(
+        meeting({ post: { title: untitled, aiGeneratedTitle: "Planning the November launch" } }),
+        CONTEXT,
+      ),
+    ).toMatchObject({ call: { title: "Planning the November launch" } });
+    expect(
+      streamRow(
+        meeting({ title: "Weekly sync", post: { title: untitled, aiGeneratedTitle: null } }),
+        CONTEXT,
+      ),
+    ).toMatchObject({ call: { title: "Weekly sync" } });
+    expect(
+      streamRow(meeting({ post: { title: untitled, aiGeneratedTitle: null } }), CONTEXT),
+    ).toMatchObject({ call: { title: null } });
+  });
+
+  const endedRoom = (participants: ReadonlyArray<CallParticipantSource>): StreamSource => ({
+    id: "entry-room",
+    kind: "call",
+    createdAt: AT,
+    call: {
+      id: "call-room",
+      postId: "post-call",
+      title: null,
+      status: "ended",
+      scheduledFor: null,
+      startedAt: AT,
+      durationSeconds: 1800,
+      endReason: "roomFinished",
+      processingStatus: "ready",
+      origin: "room",
+      liveHeadline: null,
+      summary: null,
+      createdById: memberIdOf("kai"),
+      createdBy: memberRow(KAI),
+      participants,
+    },
+  });
+  const voice = (index: number, overrides: Partial<CallParticipantSource> = {}) => ({
+    id: `voice-${index}`,
+    kind: "voice" as const,
+    memberId: null,
+    personId: null,
+    deviceParticipantId: "device-kai",
+    firstJoinedAt: null,
+    voiceResolution: "pending" as const,
+    ...overrides,
+  });
+  const roomDevice = {
+    id: "device-kai",
+    kind: "member" as const,
+    memberId: memberIdOf("kai"),
+    firstJoinedAt: AT,
+  };
+
+  it("counts the voices still waiting for a name only for someone who joined the meeting", () => {
+    const voices = [
+      voice(0, { voiceResolution: "pending" }),
+      voice(1, { voiceResolution: "unknown" }),
+      voice(2, { voiceResolution: "auto", personId: "person-sam" }),
+      voice(3, { voiceResolution: "labeled", memberId: memberIdOf("kai") }),
+    ];
+    const viewer = { id: "participant-theo", kind: "member" as const, memberId: CONTEXT.viewerId };
+
+    expect(
+      streamRow(endedRoom([roomDevice, { ...viewer, firstJoinedAt: AT }, ...voices]), CONTEXT),
+    ).toMatchObject({ call: { unnamedVoices: 2 } });
+    expect(streamRow(endedRoom([roomDevice, ...voices]), CONTEXT)).toMatchObject({
+      call: { unnamedVoices: 0 },
+    });
+    expect(
+      streamRow(endedRoom([roomDevice, { ...viewer, firstJoinedAt: null }, ...voices]), CONTEXT),
+    ).toMatchObject({ call: { unnamedVoices: 0 } });
+  });
+
+  it("waits for the written recap before counting voices that need names", () => {
+    const viewer = {
+      id: "participant-theo",
+      kind: "member" as const,
+      memberId: CONTEXT.viewerId,
+      firstJoinedAt: AT,
+    };
+    const entry = endedRoom([roomDevice, viewer, voice(0), voice(1)]);
+    const withStatus = (
+      processingStatus: "transcribing" | "summarizing" | "ready",
+    ): StreamSource => ({
+      ...entry,
+      call: entry.call && { ...entry.call, processingStatus },
+    });
+
+    expect(streamRow(withStatus("transcribing"), CONTEXT)).toMatchObject({
+      call: { unnamedVoices: 0 },
+    });
+    expect(streamRow(withStatus("summarizing"), CONTEXT)).toMatchObject({
+      call: { unnamedVoices: 0 },
+    });
+    expect(streamRow(withStatus("ready"), CONTEXT)).toMatchObject({
+      call: { unnamedVoices: 2 },
+    });
+  });
+
+  it("counts the people in a room meeting by its voices, not the device that heard them", () => {
+    const voices = [
+      voice(0, { memberId: memberIdOf("kai"), voiceResolution: "auto" }),
+      voice(1),
+      voice(2, { voiceResolution: "unknown" }),
+      voice(3, { personId: "person-sam", voiceResolution: "confirmed" }),
+    ];
+
+    expect(streamRow(endedRoom([roomDevice, ...voices]), CONTEXT)).toMatchObject({
+      call: { participantCount: 4 },
+    });
+  });
+
+  it("counts a remote member once alongside the room's voices and leaves agents out", () => {
+    const remote = {
+      id: "participant-theo",
+      kind: "member" as const,
+      memberId: CONTEXT.viewerId,
+      firstJoinedAt: AT,
+    };
+    const agent = { id: "participant-agent", kind: "agent" as const, memberId: null };
+    const voices = [
+      voice(0),
+      voice(1),
+      voice(2, { memberId: CONTEXT.viewerId, voiceResolution: "labeled" }),
+    ];
+
+    expect(streamRow(endedRoom([roomDevice, remote, agent, ...voices]), CONTEXT)).toMatchObject({
+      call: { participantCount: 3 },
+    });
+    expect(streamRow(endedRoom([roomDevice, remote, agent]), CONTEXT)).toMatchObject({
+      call: { participantCount: 2 },
     });
   });
 
@@ -522,6 +698,8 @@ describe("streamRow", () => {
         startedAt: null,
         durationSeconds: 0,
         endReason,
+        processingStatus: "pending",
+        origin: "call",
         liveHeadline: null,
         summary: null,
         createdById: memberIdOf("kai"),
@@ -552,11 +730,13 @@ describe("streamRow", () => {
         startedAt: AT,
         durationSeconds: 60,
         endReason: "roomFinished",
+        processingStatus: "ready",
+        origin: "call",
         liveHeadline: null,
         summary: null,
         createdById: memberIdOf("kai"),
         createdBy: memberRow(KAI),
-        participants: [{}, {}],
+        participants: [{ id: "participant-kai" }, { id: "participant-theo" }],
       },
     };
 

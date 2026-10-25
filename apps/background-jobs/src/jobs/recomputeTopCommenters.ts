@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
 import { RecomputeTopCommentersDefinition } from "#jobDefinitions/recomputeTopCommenters";
 import { implementJob } from "#lib/jobs/index";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const RecomputeTopCommenters = implementJob(RecomputeTopCommentersDefinition, {
   run: Effect.fn("RecomputeTopCommentersJob.run")(function* ({ postId }, _mutationId) {
@@ -15,6 +16,7 @@ export const RecomputeTopCommenters = implementJob(RecomputeTopCommentersDefinit
         const grouped = yield* db.teamMessageBoardPostComment.groupBy({
           by: ["authorId"],
           where: {
+            ...PUBLISHED_COMMENT,
             postId,
             author: { kind: "member" },
           },

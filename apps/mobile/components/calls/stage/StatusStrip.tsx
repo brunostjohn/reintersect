@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { CallDisconnectReason, LiveCallSnapshot } from "@/components/calls/stage/types";
+import type { CallNoun } from "@/components/calls/types";
 import { m } from "@reintersect/copy/messages";
 import { Text, THEME } from "@reintersect/ui-react-native";
 import { EarOff } from "lucide-react-native";
@@ -11,17 +12,19 @@ import { Icon } from "@/components/native/Icon";
 const TICK_MS = 1000;
 const WHITE = "#FFFFFF";
 
-const TERMINAL: Partial<Record<CallDisconnectReason, string>> = {
+const terminalNotices = (noun: CallNoun): Partial<Record<CallDisconnectReason, string>> => ({
   duplicate_identity: m.mobile_calls_notice_duplicate_identity(),
-  ended: m.calls_stage_notice_ended(),
-  removed: m.calls_stage_notice_removed(),
-};
+  ended: m.calls_stage_notice_ended({ noun }),
+  removed: m.calls_stage_notice_removed({ noun }),
+});
 
-const terminalNotice = ({ phase, disconnectReason }: LiveCallSnapshot) => {
-  if (phase === "ended") return TERMINAL.ended;
+const terminalNotice = ({ phase, disconnectReason }: LiveCallSnapshot, noun: CallNoun) => {
+  const notices = terminalNotices(noun);
+
+  if (phase === "ended") return notices.ended;
   if (phase !== "disconnected" || disconnectReason === null) return undefined;
 
-  return TERMINAL[disconnectReason];
+  return notices[disconnectReason];
 };
 
 const Notice = ({ children }: { children: ReactNode }) => (
@@ -38,6 +41,7 @@ const NoticeText = ({ children }: { children: string }) => (
 );
 
 export interface StatusStripProps {
+  noun: CallNoun;
   title: string;
   circleEmoji: string;
   snapshot: LiveCallSnapshot;
@@ -46,6 +50,7 @@ export interface StatusStripProps {
 }
 
 export const StatusStrip = ({
+  noun,
   title,
   circleEmoji,
   snapshot,
@@ -56,7 +61,7 @@ export const StatusStrip = ({
   const { phase, disconnectReason, joinedAtMs } = snapshot;
   const live = phase === "connected" || phase === "reconnecting";
   const rejoining = phase === "connecting" && joinedAtMs !== null;
-  const terminal = terminalNotice(snapshot);
+  const terminal = terminalNotice(snapshot, noun);
   const dropped =
     phase === "disconnected" &&
     terminal === undefined &&

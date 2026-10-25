@@ -14,6 +14,7 @@ import { messageEditKey } from "$lib/stores/editDrafts.svelte";
 import { chatExtraMenuItems } from "./ChatSurfaceMenus.svelte";
 import { provideDmMentions } from "./dmMentions.svelte";
 import { useDmReintersect } from "./dmReintersect.svelte";
+import { directSendArgs } from "./sendArgs";
 
 export interface DmChatSurfaceOptions {
   readonly partnerId: () => string;
@@ -35,6 +36,9 @@ export const createDmChatSurface = ({
   reactionTeamId: null,
   get integrationTarget() {
     return { kind: "message" as const, memberId: partnerId() };
+  },
+  get stagedTarget() {
+    return { kind: "direct" as const, toMemberId: partnerId() };
   },
   quotes: false,
   editKey: messageEditKey,
@@ -63,24 +67,25 @@ export const createDmChatSurface = ({
     canEdit: ({ author }) => writable() && author.isViewer,
     canDelete: ({ author }) => writable() && author.isViewer,
   }),
-  useSend: ({ onServerFailure, onServerSettled }) => {
+  useSend: ({ onServerFailure, onServerSettled, onFailure, quietFailure = false }) => {
     const send = useZeroMutation(() => ({
       mutator: mutators.message.create,
-      errorMessage: m.dms_chat_send_failed(),
-      onServerFailure: (_failure, { id }) => onServerFailure(id),
+      errorMessage: quietFailure ? undefined : m.dms_chat_send_failed(),
+      onError: (_failure, { id }) => onFailure?.(id),
+      onServerFailure: (_failure, { id }) => onServerFailure?.(id),
       onServerSettled: (_outcome, { id }) => onServerSettled(id),
     }));
 
     return ({ id, content, createdAt, replyTo }) =>
-      void send.mutate({
-        content,
-        toMemberId: partnerId(),
-        id,
-        createdAt,
-        conversationId: createId(),
-        reverseConversationId: createId(),
-        replyToMessageId: replyTo?.messageId,
-      });
+      void send.mutate(
+        directSendArgs({
+          toMemberId: partnerId(),
+          id,
+          createdAt,
+          content,
+          replyToMessageId: replyTo?.messageId,
+        }),
+      );
   },
   useEdit: ({ onSaved }) => {
     const edit = useZeroMutation(() => ({

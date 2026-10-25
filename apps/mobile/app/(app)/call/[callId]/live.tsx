@@ -25,7 +25,7 @@ export default function LiveCallRoute() {
   if (LiveCall === null) return <NotFoundState message={m.mobile_calls_live_update_required()} />;
 
   if (postId === undefined || postId === "") {
-    return <NotFoundState message={m.calls_stage_member_page_missing()} />;
+    return <NotFoundState message={m.calls_stage_member_page_missing({ noun: "meeting" })} />;
   }
 
   return (

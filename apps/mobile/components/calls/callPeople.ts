@@ -1,3 +1,4 @@
+import type { VoiceNumberParticipant } from "@reintersect/calls";
 import type {
   CallPerson,
   CallRecord,
@@ -5,14 +6,19 @@ import type {
   CallRsvpGroup,
   CallRsvpGroupKey,
 } from "@/components/calls/types";
+import { voiceDisplayNumbers } from "@reintersect/calls";
 import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { Array, Option } from "effect";
 import { joinedParticipants } from "@/components/calls/callCardState";
 import { formatCallLength, formatPeople } from "@/components/calls/callFormat";
 
-type NamedParticipant = Pick<CallRecordParticipant, "kind" | "guestName" | "member"> &
-  Partial<Pick<CallRecordParticipant, "actor">>;
+const NO_VOICE_NUMBERS: ReadonlyMap<string, number> = new Map();
+
+type NamedParticipant = Pick<CallRecordParticipant, "id" | "kind" | "guestName" | "member"> &
+  Partial<Pick<CallRecordParticipant, "actor" | "voiceIndex">> & {
+    readonly person?: { readonly name: string } | null;
+  };
 
 type PersonParticipant = NamedParticipant &
   Pick<CallRecordParticipant, "id" | "memberId" | "identity">;
@@ -24,21 +30,40 @@ const externalName = ({ guestName, actor }: NamedParticipant) => {
   return workspace ? m.connect_calls_person_workspace({ name, workspace }) : name;
 };
 
-export const participantName = (participant: NamedParticipant) => {
+export const participantName = (participant: NamedParticipant, voiceNumbers = NO_VOICE_NUMBERS) => {
   if (participant.member) return userDisplayName(participant.member.user);
   if (participant.kind === "external") return externalName(participant);
+  if (participant.kind === "voice")
+    return (
+      participant.person?.name ??
+      m.calls_room_voice_label({
+        number: voiceNumbers.get(participant.id) ?? (participant.voiceIndex ?? 0) + 1,
+      })
+    );
 
   return participant.guestName ?? m.calls_recap_guest_fallback_name();
 };
 
-export const toCallPerson = (participant: PersonParticipant): CallPerson => ({
+export const toCallPerson = (
+  participant: PersonParticipant,
+  voiceNumbers = NO_VOICE_NUMBERS,
+): CallPerson => ({
   id: participant.id,
   memberId: participant.memberId,
-  name: participantName(participant),
+  name: participantName(participant, voiceNumbers),
   user: participant.member?.user,
   kind: participant.kind,
   identity: participant.identity,
 });
+
+export const toCallPeople = (
+  participants: readonly PersonParticipant[],
+  everyone: readonly VoiceNumberParticipant[],
+) => {
+  const voiceNumbers = voiceDisplayNumbers(everyone);
+
+  return Array.map(participants, (participant) => toCallPerson(participant, voiceNumbers));
+};
 
 export const callTitle = (title: string | null, fallback: string) => title?.trim() || fallback;
 

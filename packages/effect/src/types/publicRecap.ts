@@ -29,6 +29,7 @@ export const PublicRecapChromeSchema = Schema.Struct({
   call: PublicRecapCallSchema,
   participants: Schema.Array(PublicRecapParticipantSchema),
   summary: CallSummarySchema,
+  probableRefs: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export type PublicRecapChrome = typeof PublicRecapChromeSchema.Type;

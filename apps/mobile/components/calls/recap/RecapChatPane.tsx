@@ -141,7 +141,7 @@ export const RecapChatPane = ({
       return <RecapEmptyLine message={m.calls_recap_chat_load_failed()} />;
     if (details?.type !== "complete") return <ListFooterSpinner />;
 
-    return <RecapEmptyLine message={m.calls_recap_chat_empty()} />;
+    return <RecapEmptyLine message={m.calls_recap_chat_empty({ noun: "call" })} />;
   };
 
   return (

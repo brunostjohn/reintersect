@@ -12,7 +12,7 @@
   "connect_og_invite_revoked_detail": "The connection it was for has ended.",
   "connect_og_invite_unknown_detail": "Check that you opened the whole link.",
   "connect_og_invite_alt": "Invitation from {workspace} to connect with {circle}",
-  "connect_og_call_missing_title": "This call summary isn't shared here",
+  "connect_og_call_missing_title": "This meeting summary isn't shared here",
   "connect_og_call_missing_detail": "It may not be ready yet, or it was deleted.",
   "connect_og_gate_slack": "Sign in with Slack to view",
   "connect_og_gate_discord": "Sign in with Discord to view"

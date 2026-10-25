@@ -248,6 +248,7 @@ export interface CallsIndexDocument {
   text: string;
   createdAt: number;
   speakerName: string | null;
+  speakerProbable: boolean;
   speakerMemberId: string | null;
   summaryKind: CallSummaryDocumentKind | null;
   segmentSeq: number | null;

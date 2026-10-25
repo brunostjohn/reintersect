@@ -1,9 +1,15 @@
 <script lang="ts">
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import type { ShellStoryState } from "./shellStoryFixtures";
-  import type { CircleChatView, CircleTopbarMember, CircleTopbarPlacement } from "./types";
+  import type {
+    CircleCallMenu,
+    CircleChatView,
+    CircleTopbarMember,
+    CircleTopbarPlacement,
+  } from "./types";
   import PanelLeft from "@lucide/svelte/icons/panel-left";
   import { connectIdentity } from "@reintersect/connect-svelte/connectIdentity";
+  import { m } from "@reintersect/copy/messages";
   import { untrack } from "svelte";
   import { STORY_ABOUT_BOOKMARKS } from "$lib/components/circleAbout/circleAboutStoryFixtures";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
@@ -26,6 +32,7 @@
     thingsThisWeek?: number;
     waitingOnYou?: string;
     callPending?: boolean;
+    callLive?: boolean;
     aboutOpen?: boolean;
     bookmarks?: boolean;
     crowd?: boolean;
@@ -42,6 +49,7 @@
     thingsThisWeek = 12,
     waitingOnYou = "2",
     callPending = false,
+    callLive = false,
     aboutOpen: initialAboutOpen = false,
     bookmarks = true,
     crowd = false,
@@ -54,6 +62,20 @@
     external: connected,
   });
   const connection = connectIdentity(STORY_SLACK_CIRCLE.connectPeer);
+  const noop = () => undefined;
+  const callMenu = $derived<CircleCallMenu>({
+    ready: true,
+    pending: callPending,
+    live: callLive,
+    presentCount: callLive ? 3 : 0,
+    label: callLive ? m.calls_action_join_with_present({ count: 3 }) : m.calls_action_start(),
+    startNew: callLive ? noop : undefined,
+    schedule: noop,
+    copyLink: callLive ? noop : undefined,
+    upcomingAt: null,
+    nowMs: Date.now(),
+    request: () => Promise.resolve(),
+  });
   const LOAD_STATES = {
     loading: "loading",
     error: "error",
@@ -106,7 +128,7 @@
     {memberCount}
     bookmarks={populated && bookmarks ? STORY_ABOUT_BOOKMARKS : []}
     {aboutOpen}
-    call={{ pending: callPending, start: () => undefined }}
+    call={{ menu: callMenu, pending: callPending, recordRoom: noop }}
     onToggleAbout={() => (aboutOpen = !aboutOpen)}
     onRetry={() => undefined}
   />

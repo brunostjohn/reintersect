@@ -12,7 +12,19 @@ import { joinedParticipants } from "$lib/components/calls/callCardState";
 import { formatCallLength, formatPeople } from "$lib/components/calls/callFormat";
 import { toMirrorCallPerson } from "$lib/components/calls/callMirror";
 
-type NamedParticipant = Pick<CallRecordParticipant, "kind" | "member" | "guestName" | "actor">;
+const GROUPED_VOICES = 2;
+
+const NO_VOICE_NUMBERS: ReadonlyMap<string, number> = new Map();
+
+type NamedParticipant = Pick<
+  CallRecordParticipant,
+  "id" | "kind" | "member" | "guestName" | "actor" | "voiceIndex"
+> & { readonly person?: { readonly name: string } | null };
+
+type PresenceParticipant = Pick<
+  CallRecordParticipant,
+  "id" | "kind" | "present" | "deviceParticipantId"
+>;
 
 const externalName = ({ guestName, actor }: NamedParticipant) => {
   const name = guestName ?? actor?.displayName ?? m.calls_recap_guest_fallback_name();
@@ -21,20 +33,64 @@ const externalName = ({ guestName, actor }: NamedParticipant) => {
   return workspace ? m.connect_calls_person_workspace({ name, workspace }) : name;
 };
 
-export const participantName = (participant: NamedParticipant) => {
+export const participantName = (participant: NamedParticipant, voiceNumbers = NO_VOICE_NUMBERS) => {
   if (participant.member) return userDisplayName(participant.member.user);
   if (participant.kind === "external") return externalName(participant);
+  if (participant.kind === "voice")
+    return (
+      participant.person?.name ??
+      m.calls_room_voice_label({
+        number: voiceNumbers.get(participant.id) ?? (participant.voiceIndex ?? 0) + 1,
+      })
+    );
 
   return participant.guestName ?? m.calls_recap_guest_fallback_name();
 };
 
-export const toCallPerson = (participant: CallRecordParticipant): CallPerson => ({
+export const toCallPerson = (
+  participant: CallRecordParticipant,
+  voiceNumbers = NO_VOICE_NUMBERS,
+): CallPerson => ({
   id: participant.id,
   memberId: participant.memberId,
-  name: participantName(participant),
+  name: participantName(participant, voiceNumbers),
   image: participant.member?.user?.image ?? participant.actor?.avatarUrl ?? null,
   imageTransformedAt: participant.member?.user?.imageTransformedAt ?? null,
+  deviceId: participant.deviceParticipantId,
 });
+
+export const presentParticipants = <Participant extends PresenceParticipant>(
+  participants: readonly Participant[],
+) => {
+  const devices = new Set(
+    Array.filterMap(participants, ({ id, present }) => (present ? Option.some(id) : Option.none())),
+  );
+
+  return Array.filter(
+    participants,
+    ({ kind, present, deviceParticipantId }) =>
+      present ||
+      (kind === "voice" && deviceParticipantId !== null && devices.has(deviceParticipantId)),
+  );
+};
+
+export const presenceFaces = (people: readonly CallPerson[]) => {
+  const voices = Array.groupBy(
+    Array.filter(people, ({ deviceId }) => deviceId !== null && deviceId !== undefined),
+    ({ deviceId }) => deviceId ?? "",
+  );
+
+  const unattached = Array.filter(
+    people,
+    ({ deviceId }) => deviceId === null || deviceId === undefined,
+  );
+
+  return Array.flatMap(unattached, (person) => {
+    const heard = voices[person.id] ?? [];
+
+    return heard.length >= GROUPED_VOICES ? heard : [person];
+  });
+};
 
 interface CallFactsInput {
   readonly durationSeconds: number | null;

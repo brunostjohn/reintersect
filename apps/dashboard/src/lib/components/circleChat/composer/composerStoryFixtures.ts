@@ -5,6 +5,7 @@ import type {
 } from "@reintersect/tiptap-svelte";
 import type { JSONContent } from "@tiptap/core";
 import type { InlineReplyTarget } from "$lib/components/circleChat/types";
+import type { ChatFileUpload } from "./types";
 import {
   documentNode,
   paragraphNode,
@@ -23,6 +24,7 @@ export type ComposerStoryScenario =
   | "replyUnavailable"
   | "attachments"
   | "manyAttachments"
+  | "uploadProgress"
   | "longPaste"
   | "pane"
   | "gif"
@@ -150,7 +152,23 @@ export const storyManyAttachmentFiles = () => [
   }),
 ];
 
+export const storyUploadingFile = () =>
+  new File([new Uint8Array(64 * 1024)], "launch-assets-uploading.zip", {
+    type: "application/zip",
+  });
+
+export const STORY_UPLOAD_PROGRESS = 42;
+
 const pending = <T>() => new Promise<T>(() => undefined);
+
+export const storyFileUpload: ChatFileUpload = ({ file, onProgress }) => {
+  if (file.name.includes("failed")) return Promise.reject(new Error("Story upload failed"));
+  if (!file.name.includes("uploading")) return Promise.resolve({ id: `upload-${file.name}` });
+
+  onProgress(STORY_UPLOAD_PROGRESS);
+
+  return pending();
+};
 
 export const storyUploadProvider: UploadProviderContext = {
   uploadMutationOptions: {

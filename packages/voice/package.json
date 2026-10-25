@@ -1,0 +1,38 @@
+{
+  "name": "@reintersect/voice",
+  "version": "0.0.1",
+  "type": "module",
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "tsdown",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run --config vitest.config.ts --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts --passWithNoTests"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "peerDependencies": {
+    "effect": "catalog:effect"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:effect",
+    "@reintersect/typescript-config": "workspace:*",
+    "effect": "catalog:effect",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -31,6 +31,8 @@ export const CallTitleSchema = Schema.Trim.pipe(Schema.maxLength(CALL_TITLE_MAX_
 
 export const CallRsvpSchema = Schema.Literal("going", "maybe", "declined");
 
+export const CallOriginSchema = Schema.Literal("call", "room");
+
 const CallInviteEmailSchema = Schema.compose(Schema.Trim, Schema.Lowercase).pipe(
   Schema.pattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/u),
   Schema.maxLength(254),
@@ -55,7 +57,11 @@ export const CreateCallArgsSchema = Schema.Struct({
   ),
   invitees: Schema.Array(CallInviteeSchema).pipe(Schema.maxItems(CALL_INVITEES_MAX)),
   inviteEmails: Schema.Array(CallInviteEmailSchema).pipe(Schema.maxItems(CALL_INVITEES_MAX)),
+  origin: Schema.optional(CallOriginSchema),
 }).pipe(
+  Schema.filter(
+    ({ mode, origin }) => origin !== "room" || mode === "instant" || "a room meeting starts now",
+  ),
   Schema.filter(({ mode, scheduledFor, invitees, inviteEmails }) => {
     if (mode === "scheduled") return scheduledFor !== null || "a scheduled call needs a start time";
     if (scheduledFor !== null) return "an instant call cannot have a start time";
@@ -284,6 +290,7 @@ export const callClientMutators = {
         title,
         note,
         invitees,
+        origin,
       },
       ctx,
     }) {
@@ -344,6 +351,7 @@ export const callClientMutators = {
         postId,
         createdById: ctx.memberId,
         status: "scheduled",
+        origin: origin ?? "call",
         scheduledFor,
         durationMinutes: durationMinutes ?? null,
         timeZone: timeZone ?? null,
@@ -354,6 +362,7 @@ export const callClientMutators = {
         presentCount: 0,
         presentMemberCount: 0,
         transcriptVersion: 0,
+        speakerRevision: 0,
         processingStatus: "pending",
         processingAttempt: 0,
         degraded: false,
@@ -371,6 +380,8 @@ export const callClientMutators = {
           memberId,
           invitedAt: now,
           present: false,
+          roomDevice: false,
+          enrollsVoice: false,
           joinCount: 0,
           createdAt: now,
         }),
@@ -430,6 +441,8 @@ export const callClientMutators = {
             memberId,
             invitedAt: now,
             present: false,
+            roomDevice: false,
+            enrollsVoice: false,
             joinCount: 0,
             createdAt: now,
           }),

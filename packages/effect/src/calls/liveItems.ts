@@ -11,10 +11,13 @@ import { externalIdentity, guestIdentity, memberIdentity } from "./identity";
 const LIVE_ITEM_PARTICIPANT_SELECT = {
   id: true,
   kind: true,
+  identity: true,
   guestName: true,
   memberId: true,
   actorId: true,
+  voiceIndex: true,
   actor: { select: { externalWorkspaceName: true } },
+  person: { select: { name: true } },
   member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
 } as const;
 
@@ -36,10 +39,13 @@ export const CALL_LIVE_ITEM_SELECT = {
 interface LiveItemParticipant {
   readonly id: string;
   readonly kind: CallParticipantKind;
+  readonly identity: string;
   readonly guestName: string | null;
   readonly memberId: string | null;
   readonly actorId: string | null;
+  readonly voiceIndex: number | null;
   readonly actor: { readonly externalWorkspaceName: string | null } | null;
+  readonly person: { readonly name: string } | null;
   readonly member: {
     readonly user: {
       readonly name: string;
@@ -68,6 +74,7 @@ const participantIdentity = (participant: LiveItemParticipant) =>
   Match.value(participant.kind).pipe(
     Match.when("member", () => memberIdentity(participant.memberId ?? participant.id)),
     Match.when("external", () => externalIdentity(participant.actorId ?? participant.id)),
+    Match.when("voice", () => participant.identity),
     Match.orElse(() => guestIdentity(participant.id)),
   );
 

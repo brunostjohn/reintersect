@@ -7,6 +7,7 @@ import { questionText } from "@reintersect/effect/questionGrammar";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Clock, Effect, HashSet, Option, pipe } from "effect";
+import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
 import {
   annotateVoiceHeld,
   messageVoiceUnits,
@@ -79,7 +80,13 @@ export const AnswerReplyQuestion = implementJob(AnswerReplyQuestionDefinition, {
 
     if (!extrasOn) return;
 
-    const plainText = yield* convertToPlainText("comments", reply.content as JSONContent);
+    const voiceMemos = yield* documentVoiceMemoTexts({
+      organizationId,
+      documents: [reply.content as JSONContent],
+    });
+    const plainText = yield* convertToPlainText("comments", reply.content as JSONContent, {
+      voiceMemos,
+    });
     const question = questionText(plainText);
 
     if (Option.isNone(question)) return;

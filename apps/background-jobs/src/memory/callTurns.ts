@@ -1,16 +1,19 @@
 import type { CallSegment, MemoryCall } from "#memory/callSelect";
-import { scrubSecretShapes } from "@reintersect/agent-memory";
-import { formatCallTimestamp, groupTranscriptSegments } from "@reintersect/calls";
-import { externalSpeakerName } from "@reintersect/effect/calls";
 import {
-  neutralizeSystemMetadataSentinel,
-  profileName,
-  redactSecrets,
-} from "@reintersect/effect/utils";
-import { Array, HashMap, HashSet, Option, Order, pipe } from "effect";
+  formatCallTimestamp,
+  groupTranscriptSegments,
+  voiceDisplayNumbers,
+} from "@reintersect/calls";
+import { externalSpeakerName, probablyNamed, voiceNumberName } from "@reintersect/effect/calls";
+import { profileName } from "@reintersect/effect/utils";
+import { isProbableResolution } from "@reintersect/voice";
+import { Array, HashMap, HashSet, Match, Option, Order, pipe } from "effect";
 import { observedOnFor } from "#memory/observedOn";
+import { safeText } from "#memory/safeText";
 import { UNNAMED_MEMBER } from "#memory/scopes";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
+
+export { safeText };
 
 const UNNAMED_GUEST = "Guest";
 
@@ -18,10 +21,12 @@ export const UNKNOWN_SPEAKER = "Unknown speaker";
 
 export interface CallSpeaker {
   readonly participantId: string;
+  readonly participantIds: ReadonlyArray<string>;
   readonly handle: string;
   readonly name: string;
   readonly memberId: string | null;
   readonly timeZone: string | undefined;
+  readonly personId?: string;
 }
 
 interface CallMemberSpeaker extends CallSpeaker {
@@ -38,9 +43,6 @@ interface CallTurnEntry {
   readonly text: string;
 }
 
-export const safeText = (text: string) =>
-  neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
-
 export type CallTimeline = Pick<MemoryCall, "createdAt" | "startedAt" | "timelineOriginMs">;
 
 export const timelineOrigin = (call: CallTimeline) =>
@@ -50,31 +52,52 @@ export const timelineOrigin = (call: CallTimeline) =>
     Option.getOrElse(() => (call.startedAt ?? call.createdAt).getTime()),
   );
 
-const speakerName = ({ kind, guestName, actor }: MemoryCall["participants"][number]) => {
+type MemoryCallParticipant = MemoryCall["participants"][number];
+
+const speakerName = (
+  { id, kind, guestName, actor, person, voiceIndex }: MemoryCallParticipant,
+  voiceNumbers: ReadonlyMap<string, number>,
+) => {
   const name = guestName?.trim() || UNNAMED_GUEST;
 
-  return kind === "external"
-    ? externalSpeakerName({ name, workspaceName: actor?.externalWorkspaceName ?? null })
-    : name;
+  return Match.value(kind).pipe(
+    Match.when("external", () =>
+      externalSpeakerName({ name, workspaceName: actor?.externalWorkspaceName ?? null }),
+    ),
+    Match.when(
+      "voice",
+      () => person?.name ?? voiceNumberName(voiceNumbers.get(id) ?? (voiceIndex ?? 0) + 1),
+    ),
+    Match.orElse(() => name),
+  );
 };
+
+const isGuestSpeaker = ({ kind, member }: MemoryCallParticipant) =>
+  kind === "guest" || kind === "external" || (kind === "voice" && member === null);
+
+const guestKey = ({ kind, personId, id }: MemoryCallParticipant) =>
+  kind === "voice" ? (personId ?? id) : id;
 
 export const callSpeakers = (call: MemoryCall, spokeIds: HashSet.HashSet<string>) => {
   const present = call.participants.filter(
     ({ firstJoinedAt, id }) => firstJoinedAt !== null || HashSet.has(spokeIds, id),
   );
+  const memberRows = Array.filterMap(present, (participant) =>
+    (participant.kind === "member" || participant.kind === "voice") &&
+    participant.member !== null &&
+    !participant.member.deactivated
+      ? Option.some({ participant, member: participant.member })
+      : Option.none(),
+  );
   const members = pipe(
-    present,
-    Array.filterMap((participant) =>
-      participant.kind === "member" &&
-      participant.member !== null &&
-      !participant.member.deactivated
-        ? Option.some({ participant, member: participant.member })
-        : Option.none(),
-    ),
+    memberRows,
     Array.dedupeWith((left, right) => left.member.id === right.member.id),
     Array.map(
       ({ member, participant }, index): CallMemberSpeaker => ({
         participantId: participant.id,
+        participantIds: Array.filterMap(memberRows, (row) =>
+          Option.liftPredicate(row.participant.id, () => row.member.id === member.id),
+        ),
         handle: `m${index + 1}`,
         name: profileName(member.user) || UNNAMED_MEMBER,
         memberId: member.id,
@@ -82,16 +105,28 @@ export const callSpeakers = (call: MemoryCall, spokeIds: HashSet.HashSet<string>
       }),
     ),
   );
+  const guestRows = Array.filter(present, isGuestSpeaker);
+  const voiceNumbers = voiceDisplayNumbers(call.participants);
   const guests = pipe(
-    present,
-    Array.filter(({ kind }) => kind === "guest" || kind === "external"),
+    guestRows,
+    Array.dedupeWith((left, right) => guestKey(left) === guestKey(right)),
     Array.map(
       (participant, index): CallSpeaker => ({
         participantId: participant.id,
+        participantIds: Array.filterMap(guestRows, (row) =>
+          Option.liftPredicate(row.id, () => guestKey(row) === guestKey(participant)),
+        ),
         handle: `g${index + 1}`,
-        name: speakerName(participant),
+        name: speakerName(participant, voiceNumbers),
         memberId: null,
         timeZone: undefined,
+        ...Option.match(
+          Option.filter(
+            Option.fromNullable(participant.personId),
+            () => participant.person?.kind === "external",
+          ),
+          { onNone: () => ({}), onSome: (personId) => ({ personId }) },
+        ),
       }),
     ),
   );
@@ -113,6 +148,11 @@ export const callTurnEntries = ({
   speakerByParticipantId,
 }: CallTurnEntriesOptions) => {
   const originMs = timelineOrigin(call);
+  const probableIds = HashSet.fromIterable(
+    Array.filterMap(call.participants, ({ id, voiceResolution }) =>
+      Option.liftPredicate(id, () => isProbableResolution(voiceResolution)),
+    ),
+  );
   const turns = groupTranscriptSegments(segments);
   const turnCited = turns.map(({ segments: spoken }) =>
     spoken.some(({ seq }) => HashSet.has(cited, seq)),
@@ -133,6 +173,7 @@ export const callTurnEntries = ({
         }),
         onSome: ({ handle, memberId, name, timeZone }) => ({ handle, memberId, name, timeZone }),
       });
+      const spokenBy = probablyNamed(speaker.name, HashSet.has(probableIds, turn.participantId));
 
       return pipe(
         safeText(turn.segments.map(({ text }) => text).join(" ")),
@@ -145,7 +186,7 @@ export const callTurnEntries = ({
             segment: { id: first.id, seq: first.seq, startMs: first.startMs },
             speakerHandle: speaker.handle,
             startMs: turn.startMs,
-            text: `${speaker.name} (${formatCallTimestamp(turn.startMs)}): ${text}`,
+            text: `${spokenBy} (${formatCallTimestamp(turn.startMs)}): ${text}`,
           }),
         ),
       );

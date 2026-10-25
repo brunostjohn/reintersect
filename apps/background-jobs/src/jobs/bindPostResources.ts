@@ -13,6 +13,7 @@ import {
   BindPostResourcesDefinition,
 } from "#jobDefinitions/bindPostResources";
 import { implementJob } from "#lib/jobs/index";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { ensureConnectorResources } from "#memory/connectorResourceFetch";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { memoryExtrasOn } from "#memory/extrasFlag";
@@ -127,6 +128,7 @@ const BOUND_POST_SELECT = {
   teamId: true,
   title: true,
   comments: {
+    where: PUBLISHED_COMMENT,
     select: { author: AUTHOR_MEMBER_SELECT, content: true, id: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   },

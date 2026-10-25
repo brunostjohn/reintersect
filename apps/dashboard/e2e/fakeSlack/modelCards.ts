@@ -81,6 +81,7 @@ export const statusAnswer = (prompt: string): FakeAnswer =>
         waitingOnRoom: false,
         evidenceMessageIds: [open.ask.id],
         confidence: FAKE_CONFIDENCE,
+        relayed: [],
       })),
       Option.orElse(() =>
         Option.map(statusIdFor(prompt, "discussing"), (statusId) => ({
@@ -89,6 +90,7 @@ export const statusAnswer = (prompt: string): FakeAnswer =>
           waitingOnRoom: false,
           evidenceMessageIds: Array.empty<string>(),
           confidence: FAKE_CONFIDENCE,
+          relayed: [],
         })),
       ),
       Either.fromOption(() => "no discussing status id in the list of status ids"),

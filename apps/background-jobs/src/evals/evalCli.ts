@@ -73,6 +73,11 @@ import {
   structuringCommandWithoutModel,
 } from "#evals/structuring/commands/cli";
 import { EvalSubscriptionLive } from "#evals/subscriptionLayer";
+import {
+  VOICE_EVAL_USAGE,
+  voiceCommandWithModel,
+  voiceCommandWithoutModel,
+} from "#evals/voice/index";
 
 type WithoutModelRequirements = FileSystem.FileSystem | Path.Path | HttpClient.HttpClient;
 type WithModelRequirements =
@@ -201,6 +206,14 @@ const domains: readonly EvalDomain[] = [
     usage: STRUCTURING_EVAL_USAGE,
     withoutModel: structuringCommandWithoutModel,
     withModel: structuringCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "voice",
+    usage: VOICE_EVAL_USAGE,
+    withoutModel: voiceCommandWithoutModel,
+    withModel: voiceCommandWithModel,
     withSubscription: () => Option.none(),
     withBenchmark: () => Option.none(),
   },

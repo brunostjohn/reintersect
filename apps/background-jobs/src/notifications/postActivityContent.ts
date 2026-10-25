@@ -15,10 +15,12 @@ import {
   notificationText,
   text,
 } from "#lib/notifications/notificationText";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { generateHeading, summarizeReplies } from "#notifications/postActivitySummary";
 import { filterPostActivityDigestEvents } from "#notifications/postDigestEvents";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
 import { NotificationKeys } from "#notifications/utils";
+import { documentVoiceMemoHeadlines } from "#voiceMemos/headlines";
 
 interface LoadPostActivityDigestOptions {
   eventIds: string[];
@@ -66,7 +68,7 @@ const loadPostActivityDigest = Effect.fn("PostActivityNotification.loadDigest")(
     Array.filterMap(({ replyId }) => Option.fromNullable(replyId)),
   );
   const replies = yield* db.teamMessageBoardPostComment.findMany({
-    where: { id: { in: replyIds }, postId },
+    where: { ...PUBLISHED_COMMENT, id: { in: replyIds }, postId },
     include: { author: { select: ACTOR_IDENTITY_SELECT } },
   });
   const repliesById = pipe(
@@ -141,6 +143,13 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
       notificationPostTitle === currentTitle.plain
         ? currentTitle.part
         : text(notificationPostTitle);
+    const voiceMemos = yield* documentVoiceMemoHeadlines({
+      organizationId: post.team.orgId,
+      documents: [
+        post.content as JSONContent,
+        ...Array.map(activityReplies, ({ content }) => content as JSONContent),
+      ],
+    });
     const replies = yield* pipe(
       activityReplies,
       Array.map((reply) =>
@@ -155,14 +164,18 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
               imageTransformedAt: reply.author.member?.user.imageTransformedAt ?? null,
               kind: author.kind,
             },
-            content: yield* convertToPlainText("comments", reply.content as JSONContent),
+            content: yield* convertToPlainText("comments", reply.content as JSONContent, {
+              voiceMemos,
+            }),
           };
         }),
       ),
       Effect.all,
     );
     const titleMarkdown = yield* conversationTitleMarkdown(post);
-    const contentMarkdown = yield* convertToMarkdown("posts", post.content as JSONContent);
+    const contentMarkdown = yield* convertToMarkdown("posts", post.content as JSONContent, {
+      voiceMemos,
+    });
     const deterministicBody = replies
       .map(({ author, content }) => `${author.firstName}: ${content}`)
       .join("; ");

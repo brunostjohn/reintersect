@@ -1,5 +1,9 @@
+import type {
+  CallDisconnectReason,
+  CallPhase,
+  CallRoomEvent,
+} from "$lib/components/calls/room/types";
 import type { CallEntryState } from "./callRecord";
-import type { CallDisconnectReason, CallPhase, CallRoomEvent } from "./types";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CallApiError } from "$lib/components/calls/room/callApiCodec";
@@ -14,14 +18,16 @@ const { mocks, FakeRoom, FakePreview } = vi.hoisted(() => {
     toast: Object.assign(vi.fn(), { error: vi.fn() }),
     connectGate: null as Promise<void> | null,
     rooms: [] as {
-      connect: ReturnType<typeof vi.fn>;
-      disconnect: ReturnType<typeof vi.fn>;
+      roomDevice: boolean | undefined;
+      connect: () => Promise<void>;
+      disconnect: (reason: CallDisconnectReason) => Promise<void>;
       participants: readonly { kind: string; isLocal: boolean }[];
     }[],
   };
 
   class Room {
     readonly #onEvent: (event: CallRoomEvent) => void;
+    readonly roomDevice: boolean | undefined;
     phase = $state<CallPhase>("idle");
     joinedAtMs = $state<number | null>(null);
     disconnectReason = $state<CallDisconnectReason | null>(null);
@@ -31,8 +37,9 @@ const { mocks, FakeRoom, FakePreview } = vi.hoisted(() => {
     ]);
     deviceError = null;
 
-    constructor(options: { onEvent: (event: CallRoomEvent) => void }) {
+    constructor(options: { onEvent: (event: CallRoomEvent) => void; roomDevice?: boolean }) {
       this.#onEvent = options.onEvent;
+      this.roomDevice = options.roomDevice;
       hoistedMocks.rooms.push(this);
     }
 
@@ -102,6 +109,7 @@ const CREDENTIALS = {
   identity: "member:m1",
   participantId: "p1",
   roomName: "room",
+  roomDevice: false,
 };
 
 interface ControllerOverrides {
@@ -208,6 +216,36 @@ describe("CallRouteController", () => {
     cleanup();
   });
 
+  it("records with the room device when the join says so, even after a reload", async () => {
+    mocks.join.mockResolvedValue({ ...CREDENTIALS, roomDevice: true });
+
+    const { controller, cleanup } = createController();
+
+    expect(controller.roomDevice).toBe(false);
+
+    await controller.join(new FakePreview().choice);
+
+    expect(mocks.rooms[0]?.roomDevice).toBe(true);
+    expect(controller.roomDevice).toBe(true);
+    cleanup();
+  });
+
+  it("joins as a laptop when the server turns down a room device request", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController({
+      entry: { skipPreview: false, source: "actions_bar", room: true },
+    });
+
+    expect(controller.roomDevice).toBe(true);
+
+    await controller.join(new FakePreview().choice);
+
+    expect(mocks.rooms[0]?.roomDevice).toBe(false);
+    expect(controller.roomDevice).toBe(false);
+    cleanup();
+  });
+
   it("switches to the live call when another call is already running", async () => {
     mocks.join.mockRejectedValue(
       new CallApiError({
@@ -261,6 +299,42 @@ describe("CallRouteController", () => {
       "call_left",
       expect.objectContaining({ left_via: "ended_as_last_member" }),
     );
+
+    flushSync();
+
+    expect(mocks.goto).toHaveBeenCalledWith("/circles/team/conversation/post-1", {
+      replaceState: true,
+    });
+    cleanup();
+  });
+
+  it("leaves the room view when someone else ends the call", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+    await mocks.rooms[0]?.disconnect("ended");
+    flushSync();
+
+    expect(controller.phase).toBe("ended");
+    expect(mocks.goto).toHaveBeenCalledWith("/circles/team/conversation/post-1", {
+      replaceState: true,
+    });
+    cleanup();
+  });
+
+  it("stays on the room view when the connection drops", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+    await mocks.rooms[0]?.disconnect("connection_lost");
+    flushSync();
+
+    expect(controller.phase).toBe("disconnected");
+    expect(mocks.goto).not.toHaveBeenCalled();
     cleanup();
   });
 
@@ -296,7 +370,7 @@ describe("CallRouteController", () => {
 
     expect(mocks.rooms[0]?.disconnect).not.toHaveBeenCalled();
     expect(controller.phase).toBe("in_call");
-    expect(mocks.toast.error).toHaveBeenCalledWith("Couldn't end the call. Try again.");
+    expect(mocks.toast.error).toHaveBeenCalledWith("Couldn't end the meeting. Try again.");
     cleanup();
   });
 
@@ -411,7 +485,7 @@ describe("CallRouteController", () => {
     await controller.join(new FakePreview().choice);
 
     expect(mocks.toast).toHaveBeenCalledWith(
-      "This call isn't shared here anymore, so you can't join it.",
+      "This meeting isn't shared here anymore, so you can't join it.",
     );
     expect(mocks.capture).not.toHaveBeenCalledWith("call_join_failed", expect.anything());
     expect(controller.joinFailed).toBe(false);

@@ -35,13 +35,13 @@ const sharedConversationsSql = ({ subject, circleIds }: PeopleChapterOptions) =>
     SELECT c."postId" FROM "TeamMessageBoardPostComment" c
     JOIN "TeamMessageBoardPost" p ON p."id" = c."postId"
     WHERE c."authorId" IN (SELECT "id" FROM bearer_actors) AND c."internal" = false
-      AND p."teamId" = ANY(${circleIds}::text[])
+      AND c."uploadStaged" = false AND p."teamId" = ANY(${circleIds}::text[])
   ),
   parts AS (
     SELECT p."id" AS "postId", p."authorId" FROM "TeamMessageBoardPost" p JOIN mine m ON m."id" = p."id"
     UNION
     SELECT c."postId", c."authorId" FROM "TeamMessageBoardPostComment" c JOIN mine m ON m."id" = c."postId"
-    WHERE c."internal" = false
+    WHERE c."internal" = false AND c."uploadStaged" = false
   )
   SELECT a."memberId" AS "memberId", COUNT(DISTINCT parts."postId")::int AS "shared"
   FROM parts

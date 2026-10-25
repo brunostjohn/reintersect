@@ -28,6 +28,7 @@
     PROMISE_OPEN_HREF,
     PROMISE_OPEN_ID,
     PROMISE_OVERDUE_ID,
+    PROMISE_PROBABLE_ID,
     PROMISE_REINTERSECT_ID,
     PROMISE_THEIRS_ID,
   } from "./activitySubjectStoryFixtures";
@@ -213,6 +214,15 @@
     await rowOf(canvasElement, PROMISE_OPEN_ID);
   };
 
+  const guessedVoiceSaysProbably = async ({ canvasElement }: PlayContext) => {
+    const pane = await promisePaneOf(canvasElement, "open");
+    const people = pane.querySelector<HTMLElement>('[data-promise-people="to"]');
+
+    expect(people?.dataset.promiseProbable).toBe("");
+    expect(people?.textContent).toContain(m.activity_promise_probably_to({ names: "Theo" }));
+    expect(pane.querySelectorAll("[data-promise-actions] button")).toHaveLength(2);
+  };
+
   const theirPromiseStaysAPreview = async ({ canvasElement }: PlayContext) => {
     await rowOf(canvasElement, PROMISE_THEIRS_ID);
     await waitFor(
@@ -366,6 +376,19 @@
   args={{ state: "subjects", theme: "dark" }}
   parameters={atUrl(`?item=${PROMISE_NO_LINK_ID}`)}
   play={unlinkedPromiseKeepsItsActions}
+/>
+
+<Story
+  name="Promise, from a guessed voice"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atUrl(`?item=${PROMISE_PROBABLE_ID}`)}
+  play={guessedVoiceSaysProbably}
+/>
+
+<Story
+  name="Promise, from a guessed voice, light"
+  args={{ state: "subjects", theme: "light" }}
+  parameters={atUrl(`?item=${PROMISE_PROBABLE_ID}`)}
 />
 
 <Story

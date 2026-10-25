@@ -57,7 +57,7 @@ import { resolveGoogleOAuthProxyPlugin } from "#auth/googleOAuthProxy";
 import { enforceGoogleSignup } from "#auth/googleSignup";
 import { hexclaveJwtPlugin } from "#auth/hexclaveJwt";
 import { forcedConsentPrompt, MCP_AUTHORIZE_PATH } from "#auth/mcpHooks";
-import { ensureMemberActor } from "#auth/memberActor";
+import { ensureMemberIdentity } from "#auth/memberActor";
 import { secondaryStorage } from "#auth/redisStorage";
 import { resolveSignInMethod } from "#auth/signInMethod";
 import { waitlistPlugin } from "#auth/waitlist";
@@ -301,7 +301,7 @@ export const auth = betterAuth({
             span.setAttribute("subscription.trial_start", trialStart.toISOString());
             span.setAttribute("subscription.trial_end", trialEnd.toISOString());
 
-            await ensureMemberActor(member).pipe(ReintersectRuntime.runPromise);
+            await ensureMemberIdentity(member).pipe(ReintersectRuntime.runPromise);
 
             // Create General Chat
             const [team] = await drizzle
@@ -354,9 +354,9 @@ export const auth = betterAuth({
             });
           }),
         afterAddMember: async ({ member }) =>
-          ensureMemberActor(member).pipe(Effect.asVoid, ReintersectRuntime.runPromise),
+          ensureMemberIdentity(member).pipe(ReintersectRuntime.runPromise),
         afterAcceptInvitation: async ({ member }) =>
-          ensureMemberActor(member).pipe(Effect.asVoid, ReintersectRuntime.runPromise),
+          ensureMemberIdentity(member).pipe(ReintersectRuntime.runPromise),
         beforeDeleteOrganization: async ({ organization }) =>
           startSpan({ op: "auth.hooks.organisation", name: "beforeDelete" }, async (span) => {
             span.setAttribute("organization.id", organization.id);

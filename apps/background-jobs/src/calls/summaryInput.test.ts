@@ -1,6 +1,7 @@
 import type { CallSummarySource } from "./types";
 import { describe, expect, it } from "@effect/vitest";
-import { buildCallSummaryInput } from "./summaryInput";
+import { summaryHandleGroups } from "@reintersect/calls";
+import { buildCallSummaryInput, callSummarySourceHandles } from "./summaryInput";
 
 const participant = (
   id: string,
@@ -176,6 +177,25 @@ describe("buildCallSummaryInput", () => {
         addresseeName: null,
         text: "Pull last month's churn",
       },
+    ]);
+  });
+});
+
+describe("callSummarySourceHandles", () => {
+  it("stores the participants behind every handle the prompt used", () => {
+    const { participants } = buildCallSummaryInput(source);
+
+    expect(summaryHandleGroups(callSummarySourceHandles(source))).toStrictEqual({
+      m1: ["mara"],
+      g1: ["lena"],
+      g2: ["sam"],
+      g3: ["kim"],
+    });
+    expect(Array.from(participants, ({ handle }) => handle)).toStrictEqual([
+      "m1",
+      "g1",
+      "g2",
+      "g3",
     ]);
   });
 });

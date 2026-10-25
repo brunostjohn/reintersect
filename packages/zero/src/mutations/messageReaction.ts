@@ -5,6 +5,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException } from "#effect/errors";
 import { findLockedAccessibleMessage } from "#mutations/lockedEntities";
+import { rejectStagedMessage } from "#mutations/stagedMessages";
 
 export const messageReactionClientMutators = {
   create: defineEffectMutator(
@@ -20,7 +21,9 @@ export const messageReactionClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* findLockedAccessibleMessage({ messageId, ctx });
+      const message = yield* findLockedAccessibleMessage({ messageId, ctx });
+
+      yield* rejectStagedMessage(message);
 
       const reaction = yield* tx
         .run(

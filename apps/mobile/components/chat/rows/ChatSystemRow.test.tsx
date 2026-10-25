@@ -197,7 +197,7 @@ describe("ChatSystemRow calls", () => {
       />,
     );
 
-    expect(screen.getByText(m.circle_chat_stream_call_untitled())).toBeTruthy();
+    expect(screen.getByText(m.circle_chat_stream_call_untitled({ noun: "call" }))).toBeTruthy();
     expect(screen.getByTestId("rsvpChoices")).toBeTruthy();
     expect(screen.queryByTestId("chatPlannedCallJoin")).toBeNull();
   });

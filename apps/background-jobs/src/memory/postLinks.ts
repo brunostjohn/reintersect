@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { loadReferencedPostIds } from "#memory/postLinkReferences";
 
 const POST_LINK_SOURCE_SELECT = {
@@ -9,7 +10,7 @@ const POST_LINK_SOURCE_SELECT = {
   content: true,
   teamId: true,
   title: true,
-  comments: { select: { authorId: true, content: true } },
+  comments: { where: PUBLISHED_COMMENT, select: { authorId: true, content: true } },
   team: { select: { orgId: true } },
 } satisfies Prisma.TeamMessageBoardPostSelect;
 

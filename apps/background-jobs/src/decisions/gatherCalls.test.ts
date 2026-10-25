@@ -64,7 +64,12 @@ const segment = (seq: number): DecisionCallSegment => ({
   participant: {
     kind: "member",
     guestName: null,
+    memberId: "member-mira",
+    personId: null,
+    voiceIndex: null,
+    voiceResolution: null,
     actor: null,
+    person: null,
     member: { user: { name: "Mira Holt", firstName: "Mira", lastName: "Holt" } },
   },
 });

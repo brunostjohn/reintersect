@@ -3,11 +3,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test";
-import { FABIA_MEMBER_ID } from "@reintersect/zero/test";
+import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID } from "@reintersect/zero/test";
 import { Cause, Effect, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
 import { CallTestLayer, seedCall, seedListenSession, seedSegments } from "#calls/callTestFixtures";
+import { CircleChatSchedulingLive } from "#circleChat/schedulingLive";
 import { SummarizeCall } from "#jobs/summarizeCall";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import { CallSchedulingTest } from "#testFixtures/callScheduling";
 import { NotificationsTest } from "#testFixtures/notifications";
 
@@ -38,7 +40,12 @@ vi.mock("#ai", async (importOriginal) => {
 
 const OpenRouterUnused = Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never);
 
-const TEST_LAYER = Layer.mergeAll(CallTestLayer, AiObservabilityDisabled, OpenRouterUnused);
+const TEST_LAYER = Layer.mergeAll(
+  CallTestLayer,
+  AiObservabilityDisabled,
+  OpenRouterUnused,
+  CircleChatSchedulingLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer)),
+);
 
 const TIMELINE_ORIGIN_MS = Date.parse("2026-09-22T10:00:00.000Z");
 
@@ -125,6 +132,81 @@ const seedTranscribedCall = Effect.fn("test.seedTranscribedCall")(function* (cal
   });
 });
 
+const refreshedSummary = {
+  ...validSummary,
+  nextSteps: [{ text: "Write the release notes.", owner: "m2", due: null, cites: ["s1"] }],
+};
+
+const voiceId = (callId: string) => `${callId}-voice`;
+
+const seedGuessedVoiceCall = Effect.fn("test.seedGuessedVoiceCall")(function* (callId: string) {
+  const db = yield* PrismaService;
+
+  yield* seedCall({ callId, processingStatus: "summarizing", transcriptVersion: 1 });
+  yield* db.call.update({
+    where: { id: callId },
+    data: { timelineOriginMs: BigInt(TIMELINE_ORIGIN_MS), speakerRevision: 1 },
+  });
+  yield* db.callParticipant.create({
+    data: {
+      id: voiceId(callId),
+      callId,
+      kind: "voice",
+      identity: `voice:${callId}-member:0`,
+      deviceParticipantId: `${callId}-member`,
+      voiceIndex: 0,
+      voiceResolution: "auto",
+      memberId: BRUNO_MEMBER_ID,
+    },
+  });
+
+  const session = yield* seedListenSession({
+    callId,
+    startedAt: new Date(TIMELINE_ORIGIN_MS),
+    endedAt: new Date(TIMELINE_ORIGIN_MS + 8 * 60_000),
+  });
+
+  yield* seedSegments({
+    callId,
+    listenSessionId: session.id,
+    transcriptVersion: 1,
+    participantId: voiceId(callId),
+    trackSid: `TR_${callId}`,
+    lines: [
+      { startMs: 1000, endMs: 3000, text: "We ship the search rewrite on Thursday." },
+      { startMs: 8000, endMs: 10_000, text: "I will write the release notes by Friday." },
+    ],
+  });
+  yield* SummarizeCall.run({ callId }, Option.none());
+});
+
+interface RelabelVoiceOptions {
+  readonly callId: string;
+  readonly memberId: string;
+  readonly speakerRevision: number;
+}
+
+const relabelVoice = Effect.fn("test.relabelVoice")(function* ({
+  callId,
+  memberId,
+  speakerRevision,
+}: RelabelVoiceOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.callParticipant.update({
+    where: { id: voiceId(callId) },
+    data: { memberId, voiceResolution: "labeled" },
+  });
+  yield* db.call.update({ where: { id: callId }, data: { speakerRevision } });
+});
+
+const runRefresh = (callId: string) =>
+  SummarizeCall.run({ callId, mode: "refresh" }, Option.none());
+
+const jobIds = Effect.flatMap(BackgroundJobsTest, ({ getScheduledJobs }) => getScheduledJobs).pipe(
+  Effect.map((jobs) => jobs.map(({ jobId }) => jobId)),
+);
+
 describe("SummarizeCall", () => {
   beforeEach(() => {
     model.responses = [];
@@ -160,7 +242,8 @@ describe("SummarizeCall", () => {
         expect(call.processingStatus).toBe("ready");
         expect(call.summaryTranscriptVersion).toBe(1);
         expect(call.summary).toMatchObject({
-          schemaVersion: 2,
+          schemaVersion: 3,
+          handles: { m1: ["sum-ok-member"], m2: ["sum-ok-fabia"], g1: ["sum-ok-guest"] },
           headline: "Search rewrite ship date",
           purposes: ["decide"],
           counterpart: { name: "Northwind" },
@@ -315,6 +398,113 @@ describe("SummarizeCall", () => {
           { id: "sum-final", processingStatus: "failed", processingFailure: "summary" },
           { id: "sum-ready", processingStatus: "ready", processingFailure: null },
         ]);
+      }).pipe(Effect.provide(TEST_LAYER)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "refreshes the summary for a voice relabeled from Bruno to Fabia without first-run effects",
+    () =>
+      Effect.gen(function* () {
+        const notifications = yield* NotificationsTest;
+        const scheduling = yield* CallSchedulingTest;
+
+        const callId = "sum-refresh";
+
+        model.responses = [validSummary, refreshedSummary];
+        yield* seedGuessedVoiceCall(callId);
+
+        const firstRun = yield* jobIds;
+        const firstNotifications = (yield* notifications.getScheduledNotifications).length;
+
+        expect((yield* callRow(callId)).summary).toMatchObject({
+          handleCredits: { m1: [BRUNO_MEMBER_ID], m2: [FABIA_MEMBER_ID], g1: [`${callId}-guest`] },
+        });
+        expect(firstRun).toContain("structure-call-topics");
+
+        yield* relabelVoice({ callId, memberId: FABIA_MEMBER_ID, speakerRevision: 2 });
+        yield* runRefresh(callId);
+
+        const call = yield* callRow(callId);
+
+        expect(model.prompts).toHaveLength(2);
+        expect(model.prompts[0]).toMatch(/Bruno St John \([^)]*\) \[s\d+\]: We ship/);
+        expect(model.prompts[1]).toMatch(/Fabia Becaus \([^)]*\) \[s\d+\]: We ship/);
+        expect(call.processingStatus).toBe("ready");
+        expect(call.summary).toMatchObject({
+          handleCredits: { m1: [BRUNO_MEMBER_ID], m2: [FABIA_MEMBER_ID], g1: [`${callId}-guest`] },
+          nextSteps: [{ owner: "m2", text: "Write the release notes." }],
+        });
+        expect(call.summary?.handles?.m2).toEqual(
+          expect.arrayContaining([`${callId}-fabia`, voiceId(callId)]),
+        );
+        expect((yield* jobIds).slice(firstRun.length)).toStrictEqual([
+          "mirror-call-memory",
+          "extract-call-memories",
+          "extract-call-promises",
+          "write-call-debrief",
+        ]);
+        expect(yield* notifications.getScheduledNotifications).toHaveLength(firstNotifications);
+        expect(
+          (yield* scheduling.getScheduled).filter(({ kind }) => kind === "recapEmail"),
+        ).toEqual([]);
+      }).pipe(Effect.provide(TEST_LAYER)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "regenerates once for the latest of several relabels and again for a later change",
+    () =>
+      Effect.gen(function* () {
+        const callId = "sum-refresh-batched";
+
+        model.responses = [validSummary, refreshedSummary, validSummary];
+        yield* seedGuessedVoiceCall(callId);
+        yield* relabelVoice({ callId, memberId: FABIA_MEMBER_ID, speakerRevision: 2 });
+        yield* relabelVoice({ callId, memberId: BRUNO_MEMBER_ID, speakerRevision: 3 });
+        yield* relabelVoice({ callId, memberId: FABIA_MEMBER_ID, speakerRevision: 4 });
+
+        yield* runRefresh(callId);
+        yield* runRefresh(callId);
+
+        expect(model.prompts).toHaveLength(2);
+        expect((yield* callRow(callId)).summary).toMatchObject({
+          nextSteps: [{ owner: "m2" }],
+        });
+
+        yield* relabelVoice({ callId, memberId: BRUNO_MEMBER_ID, speakerRevision: 5 });
+        yield* runRefresh(callId);
+
+        expect(model.prompts).toHaveLength(3);
+        expect(model.prompts[2]).toMatch(/Bruno St John \([^)]*\) \[s\d+\]: We ship/);
+        expect((yield* callRow(callId)).summary).toMatchObject({
+          handleCredits: { m1: [BRUNO_MEMBER_ID], m2: [FABIA_MEMBER_ID] },
+          nextSteps: [{ owner: "m1" }],
+        });
+      }).pipe(Effect.provide(TEST_LAYER)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the earlier summary when a refresh fails for good",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const callId = "sum-refresh-final";
+
+        yield* seedCall({ callId, processingStatus: "ready" });
+        yield* SummarizeCall.onFinalFailure?.(
+          { callId, mode: "refresh" },
+          Cause.die(new Error("unreadable")),
+        ) ?? Effect.void;
+
+        expect(
+          yield* db.call.findUniqueOrThrow({
+            where: { id: callId },
+            select: { processingStatus: true, processingFailure: true },
+          }),
+        ).toStrictEqual({ processingStatus: "ready", processingFailure: null });
       }).pipe(Effect.provide(TEST_LAYER)),
     { timeout: 60_000 },
   );

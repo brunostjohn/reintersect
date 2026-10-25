@@ -133,6 +133,7 @@ const extractCircleChunk = Effect.fn("dmExtras.promises.circleChunk")(function* 
       pairMemberAId: null,
       pairMemberBId: null,
       confidence: promise.confidence,
+      probable: false,
       taskLogId: logId,
     })),
   );

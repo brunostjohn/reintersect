@@ -1,9 +1,11 @@
 import type { PlacementFollowUps } from "#circleChat/types";
 import { createUlid } from "@reintersect/database/ulid";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Option } from "effect";
 import { scheduleAppMessageFiled } from "#apps/events/structureHooks";
 import { steerRunsForFiling } from "#circleChat/runSteer/schedule";
 import { scheduleChatBurstNotifications } from "#notifications/circleChat/burst";
+import { wakeAmbientForPlacedMemos } from "#voiceMemos/proactive";
 import { StructuringScheduling } from "./scheduling.ts";
 
 export interface SchedulePlacementFollowUpsOptions {
@@ -21,6 +23,9 @@ export const schedulePlacementFollowUps = Effect.fn("circleChat.jobs.followUps")
 
   const nowMs = yield* Clock.currentTimeMillis;
   const firstFiledIds = Array.flatMap(followUps.burstNotifications, ({ messageIds }) => messageIds);
+  const newlyFiledIds = Array.filterMap(followUps.filed, ({ messageId, fromPostId, toPostId }) =>
+    Option.liftPredicate(messageId, () => fromPostId === null && toPostId !== null),
+  );
 
   yield* Effect.all(
     [
@@ -53,6 +58,12 @@ export const schedulePlacementFollowUps = Effect.fn("circleChat.jobs.followUps")
         filed: followUps.filed,
         activity: { id: createUlid(nowMs), occurredAt: nowMs },
       }).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(followUps.filed))),
+      wakeAmbientForPlacedMemos({ teamId, messageIds: newlyFiledIds }).pipe(
+        logAndIgnoreFailure({
+          label: "Couldn't wake the ambient pass for placed voice memos",
+          context: { teamId },
+        }),
+      ),
     ],
     { concurrency: "unbounded", discard: true },
   );

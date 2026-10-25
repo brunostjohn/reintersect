@@ -1,0 +1,314 @@
+enum PersonKind {
+  member
+  external
+}
+
+enum VoiceResolution {
+  pending
+  auto
+  confirmed
+  labeled
+  unknown
+}
+
+enum VoiceChannel {
+  memo
+  personal
+  room
+}
+
+enum VoiceprintSource {
+  memo
+  meeting
+  label
+  auto
+}
+
+enum VoiceMemoStatus {
+  pending
+  transcribing
+  ready
+  failed
+}
+
+enum PersonItemSource {
+  call
+  memo
+  message
+}
+
+enum PersonItemResolution {
+  answered
+  relayed
+  manual
+  dismissed
+}
+
+enum PersonPromiseStatus {
+  open
+  kept
+  dropped
+}
+
+enum PersonMergeReason {
+  email
+  name
+  voice
+}
+
+enum CallOrigin {
+  call
+  room
+}
+
+model Person {
+  id                  String                           @id @default(cuid())
+  organizationId      String
+  organization        Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind                PersonKind
+  memberId            String?                          @unique
+  member              Member?                          @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  name                String
+  normalizedName      String
+  email               String?
+  domain              String?
+  mergedIntoId        String?
+  mergedInto          Person?                          @relation("PersonMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedFrom          Person[]                         @relation("PersonMerge")
+  createdById         String?
+  createdAt           DateTime                         @default(now())
+  updatedAt           DateTime                         @updatedAt
+  voiceprints         Voiceprint[]
+  callParticipants    CallParticipant[]
+  memoSpeakers        VoiceMemoSpeaker[]
+  externalWaits       ConversationExternalWait[]
+  promises            PersonPromise[]
+  promiseCounterparts MemberPromisePersonCounterpart[]
+  memoryEntities      AgentMemoryEntity[]
+  actors              Actor[]
+  counterpartContacts CallCounterpartContact[]
+  addressedLiveItems  CallLiveItem[]                   @relation("CallLiveItemAddresseePerson")
+  mergeSuggestionsA   PersonMergeSuggestion[]          @relation("PersonMergeSuggestionA")
+  mergeSuggestionsB   PersonMergeSuggestion[]          @relation("PersonMergeSuggestionB")
+
+  @@unique([organizationId, email])
+  @@index([organizationId, normalizedName])
+  @@index([mergedIntoId])
+}
+
+model Voiceprint {
+  id             String                      @id @default(cuid())
+  organizationId String
+  organization   Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  personId       String
+  person         Person                      @relation(fields: [personId], references: [id], onDelete: Cascade)
+  model          String
+  modelVersion   String
+  embedding      Unsupported("vector(256)")?
+  speechMs       Int
+  channel        VoiceChannel
+  source         VoiceprintSource
+  callId         String?
+  call           Call?                       @relation(fields: [callId], references: [id], onDelete: SetNull)
+  voiceMemoId    String?
+  voiceMemo      VoiceMemo?                  @relation(fields: [voiceMemoId], references: [id], onDelete: SetNull)
+  clipKey        String
+  clipStartMs    Int
+  clipEndMs      Int
+  quality        Float
+  createdAt      DateTime                    @default(now())
+  lastMatchedAt  DateTime?
+
+  @@index([organizationId, model, modelVersion])
+  @@index([personId, model, channel])
+}
+
+model VoiceSpeakerClip {
+  id                String                      @id @default(cuid())
+  organizationId    String
+  organization      Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  callParticipantId String?
+  callParticipant   CallParticipant?            @relation(fields: [callParticipantId], references: [id], onDelete: Cascade)
+  memoSpeakerId     String?
+  memoSpeaker       VoiceMemoSpeaker?           @relation(fields: [memoSpeakerId], references: [id], onDelete: Cascade)
+  clipKey           String
+  startMs           Int
+  endMs             Int
+  speechMs          Int
+  model             String
+  modelVersion      String
+  embedding         Unsupported("vector(256)")?
+  createdAt         DateTime                    @default(now())
+
+  @@index([callParticipantId])
+  @@index([memoSpeakerId])
+  @@index([organizationId, createdAt])
+}
+
+model VoiceMemo {
+  id                   String                       @id @default(cuid())
+  organizationId       String
+  organization         Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fileUploadId         String                       @unique
+  fileUpload           FileUpload                   @relation(fields: [fileUploadId], references: [id], onDelete: Cascade)
+  teamId               String?
+  team                 Team?                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  commentId            String?
+  comment              TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  memberChatMessageId  String?
+  memberChatMessage    MemberChatMessage?           @relation(fields: [memberChatMessageId], references: [id], onDelete: Cascade)
+  senderMemberId       String
+  sender               Member                       @relation("VoiceMemoSender", fields: [senderMemberId], references: [id], onDelete: Cascade)
+  durationMs           Int
+  status               VoiceMemoStatus              @default(pending)
+  failure              String?
+  attempt              Int                          @default(0)
+  transcriptRevision   Int                          @default(0)
+  speakerRevision      Int                          @default(0)
+  language             String?
+  /// [VoiceMemoSummary]
+  summary              Json?
+  summaryModel         String?
+  summaryPromptVersion String?
+  transcribedAt        DateTime?
+  ambientAt            DateTime?
+  createdAt            DateTime                     @default(now())
+  updatedAt            DateTime                     @updatedAt
+  speakers             VoiceMemoSpeaker[]
+  segments             VoiceMemoSegment[]
+  voiceprints          Voiceprint[]
+  promises             PersonPromise[]
+  topicEvents          TeamMessageBoardPostEvent[]
+
+  @@index([commentId])
+  @@index([memberChatMessageId])
+  @@index([teamId, createdAt])
+  @@index([teamId, ambientAt])
+}
+
+model VoiceMemoSpeaker {
+  id          String             @id @default(cuid())
+  memoId      String
+  memo        VoiceMemo          @relation(fields: [memoId], references: [id], onDelete: Cascade)
+  index       Int
+  personId    String?
+  person      Person?            @relation(fields: [personId], references: [id], onDelete: SetNull)
+  resolution  VoiceResolution    @default(pending)
+  confidence  Float?
+  speechMs    Int                @default(0)
+  labeledById String?
+  labeledAt   DateTime?
+  createdAt   DateTime           @default(now())
+  segments    VoiceMemoSegment[]
+  clips       VoiceSpeakerClip[]
+
+  @@unique([memoId, index])
+  @@index([personId])
+}
+
+model VoiceMemoSegment {
+  id         String           @id @default(cuid())
+  memoId     String
+  memo       VoiceMemo        @relation(fields: [memoId], references: [id], onDelete: Cascade)
+  seq        Int
+  speakerId  String
+  speaker    VoiceMemoSpeaker @relation(fields: [speakerId], references: [id], onDelete: Cascade)
+  startMs    Int
+  endMs      Int
+  text       String
+  confidence Float?
+  wordCount  Int
+
+  @@unique([memoId, seq])
+  @@index([speakerId])
+}
+
+model ConversationExternalWait {
+  id             String                @id @default(cuid())
+  organizationId String
+  teamId         String
+  team           Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId         String
+  card           ConversationCard      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  personId       String
+  person         Person                @relation(fields: [personId], references: [id], onDelete: Cascade)
+  since          DateTime
+  why            String
+  source         PersonItemSource
+  sourceRef      String
+  probable       Boolean               @default(false)
+  resolvedAt     DateTime?
+  resolvedById   String?
+  resolution     PersonItemResolution?
+  resolutionRef  String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@unique([postId, personId, sourceRef])
+  @@index([postId, resolvedAt])
+  @@index([personId, resolvedAt])
+}
+
+model PersonPromise {
+  id                String                @id @default(cuid())
+  organizationId    String
+  personId          String
+  person            Person                @relation(fields: [personId], references: [id], onDelete: Cascade)
+  teamId            String?
+  team              Team?                 @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId            String?
+  owedToMemberId    String?
+  owedTo            Member?               @relation("PersonPromiseOwedTo", fields: [owedToMemberId], references: [id], onDelete: SetNull)
+  text              String
+  quote             String?
+  dueAt             DateTime?
+  source            PersonItemSource
+  sourceKey         String                @unique
+  callId            String?
+  call              Call?                 @relation(fields: [callId], references: [id], onDelete: Cascade)
+  voiceMemoId       String?
+  voiceMemo         VoiceMemo?            @relation(fields: [voiceMemoId], references: [id], onDelete: Cascade)
+  probable          Boolean               @default(false)
+  status            PersonPromiseStatus   @default(open)
+  resolvedAt        DateTime?
+  resolvedById      String?
+  resolution        PersonItemResolution?
+  resolutionRef     String?
+  overdueNotifiedAt DateTime?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@index([personId, status])
+  @@index([teamId, status, dueAt])
+  @@index([postId])
+  @@index([callId])
+}
+
+model MemberPromisePersonCounterpart {
+  id        String        @id @default(cuid())
+  promiseId String
+  promise   MemberPromise @relation(fields: [promiseId], references: [id], onDelete: Cascade)
+  personId  String
+  person    Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([promiseId, personId])
+  @@index([personId])
+}
+
+model PersonMergeSuggestion {
+  id             String            @id @default(cuid())
+  organizationId String
+  personAId      String
+  personA        Person            @relation("PersonMergeSuggestionA", fields: [personAId], references: [id], onDelete: Cascade)
+  personBId      String
+  personB        Person            @relation("PersonMergeSuggestionB", fields: [personBId], references: [id], onDelete: Cascade)
+  reason         PersonMergeReason
+  score          Float
+  dismissedAt    DateTime?
+  dismissedById  String?
+  createdAt      DateTime          @default(now())
+
+  @@unique([personAId, personBId])
+  @@index([organizationId, dismissedAt])
+}

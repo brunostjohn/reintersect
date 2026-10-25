@@ -26,6 +26,11 @@ import {
   ReferenceBlock,
   Video,
   VideoMoment,
+  VOICE_MEMO,
+  VoiceMemo,
+  voiceMemoAttrsOption,
+  voiceMemoPendingMarker,
+  voiceMemoText,
 } from "#isomorphic/index.ts";
 import { createServerNode } from "#lib/server/index.ts";
 import { CustomEmoji } from "./customEmoji";
@@ -34,6 +39,7 @@ import { Mention } from "./mention";
 export interface ServerExtensionOptions {
   type: TiptapContentType;
   integrationBlocks?: HashMap.HashMap<string, string>;
+  voiceMemos?: HashMap.HashMap<string, string>;
 }
 
 const File = Node.create({
@@ -152,6 +158,39 @@ const MarkdownIntegrationBlock = (integrationBlocks: HashMap.HashMap<string, str
   });
 };
 
+const resolvedVoiceMemoText =
+  (voiceMemos: HashMap.HashMap<string, string> | undefined) => (attrs: unknown) =>
+    Option.match(voiceMemoAttrsOption(attrs), {
+      onNone: () => "",
+      onSome: (memo) =>
+        Option.match(Option.fromNullable(voiceMemos), {
+          onNone: () => voiceMemoText(memo),
+          onSome: (resolved) =>
+            Option.getOrElse(HashMap.get(resolved, memo.id), () => voiceMemoPendingMarker(memo)),
+        }),
+    });
+
+const MarkdownVoiceMemo = (voiceMemos: HashMap.HashMap<string, string> | undefined) => {
+  const textOf = resolvedVoiceMemoText(voiceMemos);
+
+  return VoiceMemo().baseNodeCreate({
+    renderHTML({ node }) {
+      return [
+        "div",
+        { "data-type": VOICE_MEMO, "data-id": node.attrs.id },
+        ...pipe(
+          String.split(textOf(node.attrs), "\n"),
+          Array.filter(String.isNonEmpty),
+          Array.map((line) => ["p", {}, line]),
+        ),
+      ];
+    },
+    renderText({ node }) {
+      return textOf(node.attrs);
+    },
+  });
+};
+
 const getStarterKit = ({ type }: ServerExtensionOptions) => {
   if (type === "title") {
     return StarterKit.configure({
@@ -225,6 +264,7 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
     createServerNode(Video)(),
     PlaceholderNode("videoPlaceholder"),
     VideoMoment().baseNodeCreate(),
+    MarkdownVoiceMemo(options.voiceMemos),
   ];
 
   if (options.type === "decisions") {

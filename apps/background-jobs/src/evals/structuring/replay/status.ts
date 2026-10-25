@@ -9,9 +9,9 @@ import type {
   StatusReading,
   StatusReplayResult,
 } from "#evals/structuring/replay/types";
-import { StatusOutputSchema } from "@reintersect/chat-structuring/contract";
 import { phaseOfStatus } from "@reintersect/chat-structuring/status";
 import { Array, Effect, Option } from "effect";
+import { relayProblems } from "#circleChat/cards/externalRelay";
 import { statusProblems } from "#circleChat/cards/gates";
 import { resolveCardStatus } from "#circleChat/cards/resolve";
 import { isRoomWait } from "#circleChat/cards/status";
@@ -23,6 +23,7 @@ import {
   requestClosePromptParts,
   STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION,
   STRUCTURING_STATUS_PROMPT_VERSION,
+  StatusAnswerSchema,
   statusPromptParts,
 } from "#circleChat/prompts/cards";
 import {
@@ -44,10 +45,10 @@ export interface StatusPlan {
 }
 
 export const statusReplayPrompt = (
-  { card, messages, people, statusSet, closingReplyIds }: StatusLoggedInput,
+  { card, messages, people, statusSet, closingReplyIds, externalWaits = [] }: StatusLoggedInput,
   nowMs: number,
 ) => {
-  const input = { card, messages, people, at: new Date(nowMs).toISOString() };
+  const input = { card, messages, people, at: new Date(nowMs).toISOString(), externalWaits };
 
   return replayPrompt({
     task: "status",
@@ -116,24 +117,26 @@ export const replayStatus = Effect.fn("evals.structuring.replay.status")(functio
   route,
 }: ReplayStatusOptions) {
   const { row, card, nowMs } = plan;
-  const { messages, statusSet, state } = row.input;
+  const { messages, statusSet, state, externalWaits = [] } = row.input;
   const closingReplies = Option.fromNullable(row.input.closingReplyIds);
   const closesRequest = Option.isSome(closingReplies);
+  const statusValid = statusProblems({
+    statusSet,
+    messages: Array.map(messages, writtenMessage),
+    closesRequest,
+  });
+  const relayValid = relayProblems({ waits: externalWaits, messages });
 
   const { primary } = yield* runCardTask({
     spec: {
       task: "status",
-      schema: StatusOutputSchema,
+      schema: StatusAnswerSchema,
       prompt: plan.prompt,
       promptName: CARD_PROMPT_NAMES.status,
       promptVersion: closesRequest
         ? STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION
         : STRUCTURING_STATUS_PROMPT_VERSION,
-      validate: statusProblems({
-        statusSet,
-        messages: Array.map(messages, writtenMessage),
-        closesRequest,
-      }),
+      validate: (output) => [...statusValid(output), ...relayValid(output)],
     },
     route,
     context: replayCallContext("status"),

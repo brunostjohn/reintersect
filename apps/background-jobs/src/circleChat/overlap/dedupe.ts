@@ -10,6 +10,7 @@ import type {
 import { sharedConversationIds } from "@reintersect/zero/mutations";
 import { Array, Duration, HashSet, Option, Order, pipe, Record, Schema } from "effect";
 import { SameTopicAnswerSchema } from "#circleChat/proactive/prompts";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { OverlapLogInputSchema } from "./types.ts";
 
 export const OVERLAP_NOTE_COOLDOWN = Duration.days(14);
@@ -21,6 +22,7 @@ export const OVERLAP_REVIVE_MESSAGES = 5;
 export const isJudgedRelation = Schema.is(SameTopicAnswerSchema.fields.relation);
 
 export const PERSON_MESSAGE_WHERE = {
+  ...PUBLISHED_COMMENT,
   internal: false,
   author: { kind: "member" },
 } satisfies Prisma.TeamMessageBoardPostCommentWhereInput;

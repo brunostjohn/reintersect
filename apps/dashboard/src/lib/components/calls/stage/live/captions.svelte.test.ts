@@ -14,7 +14,12 @@ const makeCaptions = (room: CaptionsRoom, enabled = true) => {
   const onToggled = vi.fn();
   const holder: { captions?: StageCaptions } = {};
   const cleanup = $effect.root(() => {
-    holder.captions = new StageCaptions({ room: () => room, enabled: () => enabled, onToggled });
+    holder.captions = new StageCaptions({
+      room: () => room,
+      enabled: () => enabled,
+      noun: () => "call",
+      onToggled,
+    });
   });
 
   cleanups.add(cleanup);

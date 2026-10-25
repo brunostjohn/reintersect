@@ -29,6 +29,7 @@ import {
   hasAccessToTeam,
   PaginationDir,
   paginate,
+  visibleComment,
   WithPagination,
   withActorIdentity,
   withConnectionPeers,
@@ -36,6 +37,7 @@ import {
   withTeamHead,
 } from "#helpers/index";
 import { SearchTermSchema } from "#helpers/search";
+import { circleStagedMessageQueries } from "#queries/stagedMessages";
 
 export const CIRCLE_CHAT_PAGE_SIZE = 100;
 export const CIRCLE_CHAT_PANE_PAGE_SIZE = 50;
@@ -85,7 +87,7 @@ const teamCards = ({ ctx, teamId }: CircleChatScope) =>
     .where("teamId", "=", teamId)
     .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true });
 
-const streamCards = (scope: CircleChatScope) => withStreamCard(teamCards(scope));
+const streamCards = (scope: CircleChatScope) => withStreamCard(scope.ctx)(teamCards(scope));
 
 const circleCards = (scope: CircleChatScope) =>
   teamCards(scope).whereExists("post", (post) => post.where("mergedIntoPostId", "IS", null));
@@ -115,11 +117,11 @@ const conversationPaneEvents = ({ ctx, teamId, postId }: ConversationScope) =>
   );
 
 export const circleChatQueries = {
+  ...circleStagedMessageQueries,
   messageReference: defineQuery(
     Schema.Struct({ messageId: Schema.String }),
     ({ args: { messageId }, ctx }) =>
-      builder.teamMessageBoardPostComment
-        .where("id", "=", messageId)
+      visibleComment(ctx)(builder.teamMessageBoardPostComment.where("id", "=", messageId))
         .where("internal", "=", false)
         .whereExists("streamEntry")
         .whereExists("team", (team) => hasAccessFull(ctx)(team.where("orgId", "=", ctx.orgId)))
@@ -269,7 +271,7 @@ export const circleChatQueries = {
     }).pipe(WithPagination()),
     ({ args: { teamId, type, search, dir, limit, start, inclusive }, ctx }) =>
       paginate(
-        withCircleFileRow(teamId)(
+        withCircleFileRow({ ctx, teamId })(
           pipe(
             circleFiles({ ctx, teamId }),
             inCircleFileType(type),
@@ -282,7 +284,7 @@ export const circleChatQueries = {
   file: defineQuery(
     Schema.Struct({ ...TEAM_ARGS, id: Schema.String }),
     ({ args: { teamId, id }, ctx }) =>
-      withCircleFileRow(teamId)(circleFiles({ ctx, teamId }).where("id", "=", id)).one(),
+      withCircleFileRow({ ctx, teamId })(circleFiles({ ctx, teamId }).where("id", "=", id)).one(),
   ),
   statuses: defineQuery(Schema.Struct(TEAM_ARGS), ({ args: { teamId }, ctx }) =>
     builder.circleStatus
@@ -299,7 +301,7 @@ export const circleChatQueries = {
         member.where("memberId", "=", ctx.memberId).where("participant", "=", true),
       )
       .related("agreedMessage", (message) =>
-        message.related("author", withActorIdentity).related("streamEntry"),
+        visibleComment(ctx)(message).related("author", withActorIdentity).related("streamEntry"),
       )
       .related("post", (post) =>
         post

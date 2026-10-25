@@ -8,6 +8,8 @@ import type {
   CallListenerState,
   CallLiveItemKind,
   CallLiveItemStatus,
+  CallTrackMode,
+  CallVoiceResolution,
 } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { Track } from "livekit-client";
@@ -21,38 +23,17 @@ export type {
   CallListenerState,
   CallLiveItemKind,
   CallLiveItemStatus,
+  CallTrackMode,
+  CallVoiceResolution,
 };
 
-export type CallParticipantKind = "member" | "guest" | "agent" | "external";
+export type CallParticipantKind = "member" | "guest" | "agent" | "external" | "voice";
 
 export type CallConnectionQuality = "excellent" | "good" | "poor" | "lost";
 
-export type CallPhase =
-  | "idle"
-  | "connecting"
-  | "connected"
-  | "reconnecting"
-  | "disconnected"
-  | "ended";
-
-export type CallDisconnectReason =
-  | "left"
-  | "removed"
-  | "duplicate_identity"
-  | "ended"
-  | "connection_lost"
-  | "token"
-  | "unknown";
-
 export type CallViewerKind = "member" | "guest" | "external";
 
-export type GuestLobbyStatus = "scheduled" | "lobby" | "joinable" | "ended" | "removed";
-
-export type CallDeviceKind = "audioinput" | "videoinput" | "audiooutput";
-
 export type CallPanelTab = "chat" | "context" | "people";
-
-export type NoiseFilterState = "on" | "off" | "unsupported";
 
 export interface CallParticipantView {
   readonly identity: string;
@@ -72,6 +53,29 @@ export interface CallParticipantView {
   readonly isSpeaking: boolean;
   readonly quality: CallConnectionQuality;
   readonly awayUntilMs: number | null;
+  readonly roomDevice: boolean;
+}
+
+export interface CallVoiceSuggestion {
+  readonly personId: string;
+  readonly name: string;
+}
+
+export interface CallVoice {
+  readonly deviceIdentity: string;
+  readonly voiceIdentity: string;
+  readonly index: number;
+  readonly personId: string | null;
+  readonly memberId: string | null;
+  readonly name: string | null;
+  readonly resolution: CallVoiceResolution;
+  readonly confidence: number | null;
+  readonly suggestion: CallVoiceSuggestion | null;
+}
+
+export interface CallTrackVoices {
+  readonly deviceIdentity: string;
+  readonly mode: CallTrackMode;
 }
 
 export interface CallChatAuthor {
@@ -107,49 +111,6 @@ export interface CallChatMessage extends CallChatAuthor {
   readonly pending?: boolean;
   readonly failed?: boolean;
   readonly refusedReason?: CallChatMessageInvalidReason;
-}
-
-export interface CallDevices {
-  readonly audioinput: readonly MediaDeviceInfo[];
-  readonly videoinput: readonly MediaDeviceInfo[];
-  readonly audiooutput: readonly MediaDeviceInfo[];
-  readonly active: Readonly<Record<CallDeviceKind, string | null>>;
-}
-
-export interface CallDeviceIds {
-  readonly audioinput: string | null;
-  readonly videoinput: string | null;
-  readonly audiooutput: string | null;
-}
-
-export interface CallLocalState {
-  readonly identity: string;
-  readonly micEnabled: boolean;
-  readonly camEnabled: boolean;
-  readonly screenShareEnabled: boolean;
-  readonly isSpeaking: boolean;
-  readonly noiseFilter: NoiseFilterState;
-}
-
-export interface CallCapabilities {
-  readonly screenShare: boolean;
-  readonly speakerSelect: boolean;
-  readonly noiseFilter: boolean;
-}
-
-export interface CallScreenShare {
-  readonly identity: string;
-  readonly track: Track;
-}
-
-export interface CallSystemNotice {
-  readonly kind: "capWarning";
-  readonly minutes: number;
-}
-
-export interface CallDeviceError {
-  readonly kind: CallDeviceKind | null;
-  readonly name: string;
 }
 
 export interface CallTranscriptLine {
@@ -299,6 +260,8 @@ export interface CallLiveState {
   readonly items: readonly CallLiveItem[];
   readonly topics: CallTopics | null;
   readonly offRecordSince: number | null;
+  readonly voices: readonly CallTrackVoices[] | null;
+  readonly speakers: readonly CallVoice[];
 }
 
 export interface CallOffRecord {
@@ -323,62 +286,6 @@ export interface CallContextTabArgs {
   readonly doItItem?: (item: CallLiveItem) => Promise<DoItStart>;
 }
 
-export interface CallRoomView {
-  readonly phase: CallPhase;
-  readonly participants: readonly CallParticipantView[];
-  readonly local: CallLocalState;
-  readonly devices: CallDevices;
-  readonly chat: readonly CallChatMessage[];
-  readonly screenShare: CallScreenShare | null;
-  readonly pinnedIdentity: string | null;
-  readonly canPlaybackAudio: boolean;
-  readonly connectionQuality: CallConnectionQuality;
-  readonly disconnectReason: CallDisconnectReason | null;
-  readonly joinedAtMs: number | null;
-  readonly systemNotice: CallSystemNotice | null;
-  readonly deviceError: CallDeviceError | null;
-  readonly capabilities: CallCapabilities;
-  readonly transcript: readonly CallTranscriptLine[];
-  readonly echoes: readonly CallEcho[];
-  readonly listener: CallListenerState | null;
-  readonly seededEchoIds: ReadonlySet<string>;
-  readonly headline: CallHeadline | null;
-  readonly moments: readonly CallMoment[];
-  readonly agenda: CallAgenda | null;
-  readonly doIts: readonly CallDoIt[];
-  readonly items: readonly CallLiveItem[];
-  readonly topics: CallTopics | null;
-  readonly timelineOriginMs: number | null;
-  readonly away: CallAwayState | null;
-  readonly returnedCatchUp: CallCatchUp | null;
-  readonly offRecord: CallOffRecord | null;
-  dismissItem(itemId: string): Promise<void>;
-  reassignItem(itemId: string, identity: string): Promise<void>;
-  toggleMic(): Promise<void>;
-  toggleCamera(): Promise<void>;
-  toggleScreenShare(): Promise<void>;
-  switchDevice(kind: CallDeviceKind, deviceId: string): Promise<void>;
-  startAudio(): Promise<void>;
-  pin(identity: string | null): void;
-  sendChat(body: JSONContent): Promise<boolean>;
-  retryChat(id: string): Promise<void>;
-  reactChat(messageId: string, emoji: string): Promise<void>;
-  setNoiseFilter(on: boolean): Promise<void>;
-  dismissSystemNotice(): void;
-  dismissCatchUp(): void;
-  stepOut(untilMs: number): void;
-  comeBack(): void;
-  readonly nudge: ((memberId: string) => Promise<CallNudgeOutcome>) | undefined;
-  setOffRecord(offRecord: boolean): Promise<void>;
-}
-
-export interface CallEndControl {
-  readonly offered: boolean;
-  readonly primary: boolean;
-  readonly alone: boolean;
-  readonly pending: boolean;
-}
-
 export interface CallMeta {
   readonly circleEmoji: string;
   readonly circleName: string;
@@ -392,51 +299,10 @@ export interface CallProfile {
   readonly imageTransformedAt: number | null;
 }
 
-export interface CallCredentials {
-  readonly url: string;
-  readonly token: string;
-  readonly participantId?: string;
-}
-
-export interface CallConnectOptions extends CallCredentials {
-  readonly mic: boolean;
-  readonly cam: boolean;
-  readonly deviceIds: CallDeviceIds;
-}
-
-export interface CallRoomApi {
-  sendChat(body: JSONContent): Promise<CallChatMessage>;
-  reactChat(messageId: string, emoji: string): Promise<readonly CallChatReaction[]>;
-  loadChatHistory(): Promise<CallChatMessage[]>;
-  connected(participantSid: string): Promise<void>;
-  loadLive?(): Promise<CallLiveState | null>;
-  nudge?(memberId: string): Promise<CallNudgeOutcome>;
-  setOffRecord?(offRecord: boolean): Promise<void>;
-  dismissItem?(itemId: string): Promise<void>;
-  reassignItem?(itemId: string, identity: string): Promise<void>;
-}
-
-export type CallRoomEvent =
-  | { readonly type: "joined"; readonly participantCount: number }
-  | { readonly type: "left"; readonly reason: CallDisconnectReason; readonly durationMs: number }
-  | {
-      readonly type: "reconnectFinished";
-      readonly outcome: "reconnected" | "failed";
-      readonly durationMs: number;
-    }
-  | { readonly type: "audioUnblocked" }
-  | { readonly type: "screenShareToggled"; readonly enabled: boolean }
-  | { readonly type: "steppedOut"; readonly minutes: number }
-  | { readonly type: "returned"; readonly awaySeconds: number };
-
-export interface CallPresencePerson {
-  readonly id: string;
-  readonly name: string;
-}
-
-export interface CallPresence {
-  readonly people: readonly CallPresencePerson[];
-  readonly count: number;
+export interface CallDeviceIds {
+  readonly audioinput: string | null;
+  readonly videoinput: string | null;
+  readonly audiooutput: string | null;
 }
 
 export interface CallMediaChoice {
@@ -445,32 +311,15 @@ export interface CallMediaChoice {
   readonly deviceIds: CallDeviceIds;
 }
 
-export interface CallPresentPerson {
-  readonly identity: string;
-  readonly name: string;
-  readonly kind: CallParticipantKind;
-  readonly image: string | null;
-  readonly imageTransformedAt: number | null;
-}
-
-export interface GuestCallState {
-  readonly status: GuestLobbyStatus;
-  readonly scheduledFor: number | null;
-  readonly presentCount: number;
-  readonly present: readonly CallPresentPerson[];
-}
-
-export interface GuestEntryDetails {
-  readonly name: string;
-  readonly email: string;
-}
-
-export type GuestJoinResult =
-  | { readonly url: string; readonly token: string; readonly identity: string }
-  | { readonly lobby: true };
-
-export interface GuestCallApi {
-  enter(details: GuestEntryDetails): Promise<{ credential: string; participantId: string }>;
-  state(credential: string): Promise<GuestCallState>;
-  join(credential: string): Promise<GuestJoinResult>;
+export interface CallMenuModel {
+  readonly ready: boolean;
+  readonly pending: boolean;
+  readonly live: boolean;
+  readonly label: string;
+  readonly startNew?: () => void;
+  readonly schedule: (() => void) | undefined;
+  readonly copyLink: (() => void) | undefined;
+  readonly upcomingAt: number | null;
+  readonly nowMs: number;
+  request(request: { readonly skipPreview: boolean }): Promise<void>;
 }

@@ -53,6 +53,7 @@ export interface PromiseMachineSource {
 export interface PromiseSource extends PromiseMachineSource {
   readonly id: string;
   readonly text: string;
+  readonly probable: boolean;
   readonly owner?: MemberSource | null | undefined;
 }
 
@@ -66,6 +67,7 @@ export interface ChatPromise {
   readonly state: PromiseState;
   readonly machine: PromiseMachineChange | null;
   readonly canReopen: boolean;
+  readonly probable: boolean;
 }
 
 export type ChatPromiseLookup = ReadonlyMap<string, ReadonlyArray<ChatPromise>>;

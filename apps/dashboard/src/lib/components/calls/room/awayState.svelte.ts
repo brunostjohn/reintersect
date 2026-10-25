@@ -6,9 +6,9 @@ import type {
   CallListenerState,
   CallLiveItem,
   CallMoment,
-  CallRoomEvent,
   CallTranscriptLine,
 } from "$lib/components/calls/types";
+import type { CallRoomEvent } from "./types";
 import { CALL_AWAY_UNTIL_ATTRIBUTE } from "@reintersect/effect/schema";
 import { Array, Effect, Order, Schedule } from "effect";
 import { catchUpFor } from "./catchUp";

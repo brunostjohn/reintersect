@@ -76,8 +76,8 @@ export const useDmSystemCallbacks = ({
     const current = (plannedCall(callId)?.title ?? "").trim();
 
     Alert.prompt(
-      m.calls_recap_rename_title(),
-      [m.calls_recap_rename_description(), m.calls_recap_rename_hint()].join(" "),
+      m.calls_recap_rename_title({ noun: "call" }),
+      [m.calls_recap_rename_description({ noun: "call" }), m.calls_recap_rename_hint()].join(" "),
       [
         { text: m.common_actions_cancel(), style: "cancel" },
         {
@@ -90,7 +90,7 @@ export const useDmSystemCallbacks = ({
             haptics.success();
             void settleOrToast(
               () => zero.mutate(mutators.calls.rename({ callId, title })),
-              m.calls_rename_failed(),
+              m.calls_rename_failed({ noun: "call" }),
             );
           },
         },
@@ -127,12 +127,12 @@ export const useDmSystemCallbacks = ({
     onCancelCall: ({ callId }) =>
       confirmDestructive({
         title: m.mobile_calls_cancel_confirm_title(),
-        confirmLabel: m.calls_recap_menu_cancel_call(),
+        confirmLabel: m.calls_recap_menu_cancel_call({ noun: "call" }),
         cancelLabel: m.common_actions_not_now(),
         onConfirm: () =>
           void settleOrToast(
             () => zero.mutate(mutators.calls.cancel({ callId })),
-            m.calls_cancel_failed(),
+            m.calls_cancel_failed({ noun: "call" }),
           ),
       }),
     onAnswerMove,

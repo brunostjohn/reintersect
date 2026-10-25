@@ -161,6 +161,8 @@ describe("circle chat query plans", () => {
 
     expect(Array.sort(queryRelations(query), Order.string)).toStrictEqual([
       "conversationCard.circleStatus",
+      "conversationCard.externalWaits",
+      "conversationCard.externalWaits.person",
       "conversationCard.members",
       "conversationCard.members.member",
       "conversationCard.members.member.user",

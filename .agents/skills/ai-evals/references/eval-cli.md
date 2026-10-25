@@ -21,7 +21,7 @@ Use the explicit domain prefix in documentation and repeatable workflows. The CL
 an unprefixed command across all registered domains, but rejects it once multiple domains define
 that command.
 
-Twelve domains are registered: `calls` (call summaries: `validate <directory>` and
+Thirteen domains are registered: `calls` (call summaries: `validate <directory>` and
 `summarize <directory>`; the live minute pass: `live-validate <directory>` checks the
 `evals/calls/liveFixtures` windows without a model, and `live <directory> [--runs=<1..10>]
 [--model=<id>] [--out=<report.json>]` sends each window through `buildCallMinutePrompt` to
@@ -49,20 +49,21 @@ Discord reply chains; see [Chat import matching and reply chains](#chat-import-m
 `circle-agent` (routing of the agent
 that answers and speaks up in circle conversations; see `circle-agent-commands-and-fixtures.md`), `app-builder`
 (the agent app builder; see `apps/background-jobs/src/evals/appBuilder`), `connected-tools`
-(connected tool search against a stack's Meilisearch; see [Connected tools search](#connected-tools-search)) and
+(connected tool search against a stack's Meilisearch; see [Connected tools search](#connected-tools-search)),
 `structuring` (how circle chat is filed into conversations: `validate`, `assign run|tune-scorer`,
 `status run|rescore`, `settled run|rescore`, `cards run`, `irc import` and `shadow-report`; the
 promise detection eval, `promise dry-run|run|rescore`, which gates whether due promises may
 push; and the circle agent's structuring lanes, see [Structuring lane evals](#structuring-lane-evals);
 see `apps/background-jobs/src/evals/structuring/baselines/README.md` and the Evals section
-of `docs/architecture/circle-chat.mdx`). Because they
+of `docs/architecture/circle-chat.mdx`) and `voice` (the voice memo summary:
+`memo-summary validate|run|rescore`; see [Voice memo summary](#voice-memo-summary)). Because they
 share command names such as `validate`, `run`, `extract`, `replay` and `record-baseline`, always
 prefix the domain (`pnpm evals calls validate …`, `pnpm evals call-debrief validate …`,
 `pnpm evals decisions validate …`, `pnpm evals memory validate …`,
 `pnpm evals documents validate …`, `pnpm evals links validate …`,
 `pnpm evals slack grouping run …`, `pnpm evals chat-import matching run …`,
 `pnpm evals circle-agent validate …`, `pnpm evals connected-tools run …`,
-`pnpm evals structuring validate …`); an unprefixed collision
+`pnpm evals structuring validate …`, `pnpm evals voice memo-summary validate …`); an unprefixed collision
 fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
 and tests exist.
@@ -244,6 +245,59 @@ infisical run --env=dev -- pnpm evals chat-import channel-kind run [--runs=<1..5
   escalation model only about the channels the rules leave undecided and gates on accuracy and
   conversations-only precision of at least 0.95 over the channels not marked hard, with every asked
   channel answered. A chat channel turned conversations-only is the costly error.
+
+## Voice memo summary
+
+`voice memo-summary` measures the production memo summary call
+(`apps/background-jobs/src/voiceMemos/summary.ts`) on synthetic memos in
+`apps/background-jobs/src/evals/voice/memoSummary/fixtures`. It builds each memo's speaker and segment
+rows and open external items, then reuses the production pieces: `memoSpeakerName`,
+`memoTranscriptLines`, `memoOpenCandidates`, `memoSummaryPrompt`, `VoiceMemoSummaryAnswerSchema`,
+`validateSummary`, `memoResolutions` and `shortMemoSummary`. The short memo gate
+(`SUMMARY_MIN_DURATION_MS`, `SUMMARY_MIN_WORDS`) and the `low` reasoning effort are mirrored from
+`summarizeMemo`, which exports neither.
+
+```bash
+pnpm evals voice memo-summary validate src/evals/voice/memoSummary/fixtures
+pnpm evals voice memo-summary run src/evals/voice/memoSummary/fixtures [--runs=<1..5>] [--model=<id>] [--out=<report.json>] [--judge]
+infisical run --env=dev -- pnpm evals voice memo-summary run src/evals/voice/memoSummary/fixtures --allow-paid [...]
+pnpm evals voice memo-summary rescore <report.json> [--out=<report.json>]
+```
+
+- `validate` makes no model call. It decodes every fixture strictly (an unknown key fails), checks
+  speakers, seqs, open items owed by a named outside speaker, gold owner and addressee indexes,
+  keywords, resolved ids, voice guesses, injection canaries and that every `short` fixture trips the
+  production gate and no other does, then prints a corpus summary with the prompt tokens per run.
+  It exits non-zero when any fixture has a problem.
+- `run` without `--allow-paid` builds every production prompt, prints the priced estimate
+  (`gatePaidRun`) and refuses. With `--allow-paid` it calls the model once per non-short fixture
+  per run (`--runs` defaults to 1, `--model` to `DEFAULT_VOICE_MEMO_MODEL`) with no malformed
+  output retry, as production has none; short fixtures take the deterministic `shortMemoSummary`
+  path with no call.
+- Scoring is deterministic: decode success rate; invalid seqs, speaker indexes and handles on the
+  raw answer; item precision and recall by kind with owner and addressee accuracy on the grounded
+  answer; resolved precision, recall and whether the resolution cites a gold answer line, with
+  false resolutions counted separately; topic count range; headline and gist format; `mustNot`
+  facts; placeholder voices renamed to a guessed name; unknown `Voice n` labels; and injection
+  canaries. `gistKeywords` is gated (worst run must miss none): the prompt writes the summary in
+  the language the memo is spoken in.
+- `--judge` adds a gist faithfulness judge pinned to `openai/gpt-5.6-sol` at low reasoning; its
+  cost and unjudged count stay apart from the summary cost.
+- The bar fails the run on any failed or undecodable call, item recall or precision under 0.85,
+  owner or addressee accuracy or resolved recall under 0.9, or any false resolution, invalid
+  reference, format violation, renamed voice, followed injection or `mustNot` hit in the worst run.
+  The report goes to `.claude/experiments/voice-memo-summary/` unless `--out` names a file, with
+  integrity counts and tokens and provider cost per run.
+- `rescore` makes no model call. It decodes a stored run report, rescores every stored answer
+  against the fixtures in the report's `directory` as they are now (gold, slice and production
+  grounding), keeps the stored usage, latency and judge verdicts, applies the same bar and writes a
+  `memo-summary rescore` report (default `rescore-<ms>.json` in the same directory). It warns when
+  the run's prompt version differs from the code's, since the answers still come from the old
+  prompt, and fails when the report names a fixture the corpus no longer has. Use it after a gold
+  edit; a prompt change needs a new paid run.
+- Gold calls on unmatched model items (which become `optional` gold and which stay errors) are in
+  `memoSummary/fixtures/README.md`; the bar thresholds, their reasons and the accepted baseline are
+  in `memoSummary/baselines/README.md`.
 
 ## Connected tools search
 

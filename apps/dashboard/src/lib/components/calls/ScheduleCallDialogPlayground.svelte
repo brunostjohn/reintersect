@@ -8,9 +8,11 @@
   interface Props {
     submitting?: boolean;
     relationships?: CircleRelationshipsSource;
+    fromCircle?: boolean;
+    direct?: boolean;
   }
 
-  const { submitting = false, relationships }: Props = $props();
+  const { submitting = false, relationships, fromCircle = false, direct = false }: Props = $props();
 
   const people = [
     { id: "member-sam", firstName: "Sam", lastName: "Okafor" },
@@ -63,11 +65,18 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <ScheduleCallDialog
-    bind:open
-    postId="post-1"
-    teamId="team-1"
-    teamSlug="product"
-    {relationships}
-  />
+  {#if direct}
+    <ScheduleCallDialog
+      bind:open
+      dm={{ partnerMemberId: "member-sam", partnerName: "Sam Okafor" }}
+    />
+  {:else}
+    <ScheduleCallDialog
+      bind:open
+      postId={fromCircle ? undefined : "post-1"}
+      teamId="team-1"
+      teamSlug="product"
+      {relationships}
+    />
+  {/if}
 </QueryClientProvider>

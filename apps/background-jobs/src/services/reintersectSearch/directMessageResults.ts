@@ -11,6 +11,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe, Tuple } from "effect";
 import { personLabel } from "#ai/execute/text";
 import { Audience, pairMessageWhere, ToolAudience } from "#ai/tools/audience";
+import { PUBLISHED_DM } from "#lib/publishedMessages";
 import { byId, excerpt } from "#services/reintersectSearch/format";
 import { DirectMessageReach } from "#services/reintersectSearch/types";
 
@@ -94,6 +95,7 @@ export const makeDirectMessageResultHydrator = (db: PrismaService) =>
 
     const messages = yield* db.memberChatMessage.findMany({
       where: {
+        ...PUBLISHED_DM,
         id: { in: Array.map(messageHits, ({ id }) => id) },
         kind: "message",
         fromMember: { organizationId: subject.orgId },

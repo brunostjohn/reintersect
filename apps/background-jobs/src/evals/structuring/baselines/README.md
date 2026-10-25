@@ -1458,3 +1458,29 @@ short, plain line that refers to the title in a word or two, says what a waiting
 person has to answer, never calls finished work underway, and says what the latest message adds
 when nothing else stands. Paid spend: $3.98 provider cost ($3.80 judge, $0.18 candidate), checked
 against $36 of OpenRouter credit before the first call.
+
+### 2026-10-24: outside waits in the status task (status `2026-10-24.2`, request close `2026-10-24.3`)
+
+The voice branch (#2434) teaches the status task about people outside the workspace: a card with open
+outside waits lists them as `x1`, `x2`, ... and the answer gains `relayed` (`StatusAnswerSchema`). The
+first merge put the outside-wait rule into every status and request close prompt. It now appears only
+when the card has open outside waits, so a card without them gets the same prompt text as
+`2026-10-22.2` / `2026-10-23.1`, plus the required `relayed` field in the answer schema (answered
+empty). The frontier eval now asks with `StatusAnswerSchema` like production: the contract's
+`StatusOutputSchema` keeps `relayed` optional, and OpenRouter's strict structured output rejects
+optional fields with a 400.
+
+Synthetic `status run --pipeline=frontier` (139 snapshots, corpus `2026-10-22.5`, settled `2026-10-22.5`), one run each:
+
+| Run | Status accuracy | Done P | Done R | Done that gold isn't | Waiting on P / R |
+|---|---|---|---|---|---|
+| Rule in every prompt | 0.892 | 0.957 (22/23) | 1.000 | `board-deck` 10830 s | 1.000 / 0.962 |
+| Rule only with outside waits (shipped) | 0.899 | 0.957 (22/23) | 1.000 | `board-deck` 10830 s | 1.000 / 0.962 |
+
+`board-deck` 10830 s answered Done with prompt text identical to V1, so it is the coin flip noted
+above rather than the new rule. Both runs sit inside the 0.885 to 0.906 spread of the 2026-10-23
+runs; the agreed anchor stayed 21/21. Promise held-out on the same branch (promise `2026-10-22.3`):
+P 1.000 (36/36), R 0.857, F1 0.923, 13 of 18 changes right, 0 false closures, gate PASS, $0.08.
+`validate`, offline `status run`, `settled run`, `cards run` and the offline cascade `assign run`
+are unchanged by construction: their only touched code is unreachable without outside waits. Paid
+spend: about $2.30, checked against $24.54 of OpenRouter credit.

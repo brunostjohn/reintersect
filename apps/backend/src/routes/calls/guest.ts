@@ -13,6 +13,7 @@ import { reactAsGuest } from "./chatReactions";
 import { withCallInfrastructureErrors } from "./errors";
 import { authenticateGuestRequest } from "./guestAuth";
 import { assertGuestEntryWritable, joinCallAsGuest } from "./guestJoin";
+import { linkGuestPerson } from "./guestPerson";
 import { loadCallLinkInfo } from "./linkInfo";
 import { clientAddress, consumeCallRateLimit } from "./rateLimits";
 
@@ -46,6 +47,8 @@ export const CallGuestApiLive = HttpApiBuilder.group(Api, "CallGuest", (handlers
           email,
           nowMs,
         });
+
+        yield* linkGuestPerson(entered);
 
         return {
           participantId: entered.participant.id,

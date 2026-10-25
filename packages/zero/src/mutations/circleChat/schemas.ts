@@ -1,4 +1,5 @@
 import { STATUS_LABEL_MAX_LENGTH } from "@reintersect/chat-structuring/contract";
+import { StagedFailedLocalIdsSchema, StagedUploadsSchema } from "@reintersect/database/browser";
 import {
   ChatNotificationModeSchema,
   CircleStatusIconSchema,
@@ -61,6 +62,23 @@ export const SendChatMessageArgsSchema = Schema.Struct({
   replyToMessageId: Schema.optional(Schema.String),
   postId: Schema.optional(Schema.String),
   postSubscriberId: Schema.optional(Cuid2Schema),
+  uploadStaged: Schema.optional(Schema.Boolean),
+  stagedUploads: Schema.optional(StagedUploadsSchema),
+  queuedBehind: Schema.optional(Cuid2Schema),
+});
+
+export const PublishStagedChatMessageArgsSchema = Schema.Struct({
+  messageId: Cuid2Schema,
+  content: Schema.Any,
+});
+
+export const DropStagedChatMessageArgsSchema = Schema.Struct({
+  messageId: Cuid2Schema,
+});
+
+export const MarkStagedChatMessageFailedArgsSchema = Schema.Struct({
+  messageId: Cuid2Schema,
+  failedLocalIds: StagedFailedLocalIdsSchema,
 });
 
 export const MarkChatReadArgsSchema = Schema.Struct({
@@ -311,9 +329,7 @@ export const ApplyStructuringArgsSchema = Schema.Struct({
   ),
 );
 
-export const AttachCallTopicsArgsSchema = Schema.Struct({
-  ...TeamScopedSchema,
-  callId: Schema.String,
+const TopicAttachmentFields = {
   newConversations: Schema.Array(NewConversationSchema).pipe(
     Schema.maxItems(CIRCLE_CHAT_PLACEMENT_LIMIT),
   ),
@@ -324,6 +340,31 @@ export const AttachCallTopicsArgsSchema = Schema.Struct({
       eventId: UlidSchema,
     }),
   ).pipe(Schema.maxItems(CIRCLE_CHAT_PLACEMENT_LIMIT)),
+};
+
+export const AttachCallTopicsArgsSchema = Schema.Struct({
+  ...TeamScopedSchema,
+  callId: Schema.String,
+  ...TopicAttachmentFields,
+  ownConversation: Schema.optional(
+    Schema.Struct({
+      postId: Schema.String,
+      titleText: MachineTitleSchema.pipe(Schema.nonEmptyString()),
+    }),
+  ),
+}).pipe(
+  Schema.filter(({ topics, newConversations }) =>
+    definesEveryNewTarget({
+      targets: Array.map(topics, ({ conversation }) => conversation),
+      newConversations,
+    }),
+  ),
+);
+
+export const AttachVoiceMemoTopicsArgsSchema = Schema.Struct({
+  ...TeamScopedSchema,
+  memoId: Schema.String,
+  ...TopicAttachmentFields,
 }).pipe(
   Schema.filter(({ topics, newConversations }) =>
     definesEveryNewTarget({

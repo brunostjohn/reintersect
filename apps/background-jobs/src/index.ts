@@ -6,13 +6,18 @@ import { BunHttpServer } from "@effect/platform-bun";
 import { PrismaClientService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import {
+  DeepgramBatchTranscriptionLive,
   DeepgramLiveTranscriptionLive,
   Discord,
   DiscordConnect,
   LiveKit,
   LivePrismaLayer,
+  Persons,
   RedisClientService,
   Slack,
+  SpeakerDiarizationLive,
+  SpeakerEmbeddingLive,
+  Voiceprints,
 } from "@reintersect/effect/services";
 import { Array, Duration, Effect, Layer, Logger, LogLevel, Option } from "effect";
 import { AppPublishSchedulerLive } from "#ai/tools/appBuilder/publishScheduler";
@@ -218,15 +223,28 @@ const CallListenerLive = Layer.mergeAll(
   CallLiveHooksLive.pipe(Layer.provide(WorkerDependenciesLive)),
   CallMinuteModelWorkerLive,
 );
+const VoiceLive = Layer.mergeAll(
+  DeepgramBatchTranscriptionLive,
+  SpeakerDiarizationLive,
+  SpeakerEmbeddingLive,
+  Persons.Default,
+  Voiceprints.Default,
+).pipe(Layer.provide(FetchHttpClient.layer));
+const PersonsWorkerLive = Persons.Default.pipe(Layer.provide(MainLive));
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(CallListenerLive),
+  Layer.provide(VoiceLive),
   Layer.provide(CircleAgentCallCreatorWorkerLive),
   Layer.provide(WarmupSenderWorkerLive),
   Layer.provide(
     CallSideEffectsLive.pipe(
       Layer.provideMerge(
         WorkerDependenciesLive.pipe(
-          Layer.merge(BackfillRunnerLive.pipe(Layer.provide(WorkerDependenciesLive))),
+          Layer.merge(
+            BackfillRunnerLive.pipe(
+              Layer.provide(Layer.merge(WorkerDependenciesLive, PersonsWorkerLive)),
+            ),
+          ),
         ),
       ),
     ),
@@ -245,7 +263,9 @@ const NotificationsLive = NotificationsLiveHandler.pipe(
 
 const ConnectWorkerLive = ConnectLive.pipe(
   Layer.provide(StructuringSchedulingLive),
-  Layer.provide(Layer.mergeAll(MainLive, BackgroundJobs.Default, SlackLive, LivePrismaLayer)),
+  Layer.provide(
+    Layer.mergeAll(MainLive, BackgroundJobs.Default, SlackLive, LivePrismaLayer, PersonsWorkerLive),
+  ),
 );
 
 const AppDeliveryWorkerLive = AppDeliveryLive.pipe(

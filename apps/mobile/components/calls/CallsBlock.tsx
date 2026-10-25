@@ -107,7 +107,10 @@ export const CallsBlock = ({ revealCallId, onRevealOffset, ...location }: CallsB
       return (
         <ConnectedCallCard
           mirror={card.mirror}
-          title={callDisplayTitle(card.mirror.title, m.calls_recap_call_title_fallback())}
+          title={callDisplayTitle(
+            card.mirror.title,
+            m.calls_recap_call_title_fallback({ noun: "meeting" }),
+          )}
           state={card.state}
           nowMs={calls.nowMs}
           detached={detached(card.mirror.originPeerId)}

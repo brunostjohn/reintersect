@@ -3,6 +3,7 @@ import type {
   DecisionContentSegment,
   DecisionObjectReference,
   DecisionReaction,
+  DecisionResourcePart,
   DecisionResourceReference,
 } from "#conversation/schemas";
 import type { IndexedMessage } from "#conversation/types";
@@ -22,6 +23,11 @@ const sharesResource = (message: IndexedMessage, referenceId: string) =>
       segment.kind === "resource" &&
       segment.referenceId === referenceId,
   );
+
+const promptAuthor = (part: DecisionResourcePart) =>
+  part.author !== null && "probable" in part && part.probable === true
+    ? `${part.author} (probably)`
+    : part.author;
 
 const projectResourceMaterial = (
   index: ConversationIndex,
@@ -48,7 +54,7 @@ const projectResourceMaterial = (
   parts: Array.map(reference.parts, (part) => ({
     partId: part.partId,
     kind: part.kind,
-    author: part.author,
+    author: promptAuthor(part),
     bot: part.bot,
     createdAt: part.createdAt,
     truncated: part.truncated,

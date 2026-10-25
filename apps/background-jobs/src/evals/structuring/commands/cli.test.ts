@@ -102,7 +102,7 @@ describe("structuring eval arguments", () => {
 });
 
 describe("card task arguments", () => {
-  it("parses status, settled and cards runs, rules by default", () => {
+  it("parses status, settled, cards and relay runs, rules by default", () => {
     expect(Either.getOrThrow(parsed("status", ["run"]))).toEqual({
       _tag: "cardTaskRun",
       options: { task: "status", pipeline: "rules", allowPaid: false, out: Option.none() },
@@ -110,6 +110,10 @@ describe("card task arguments", () => {
     expect(
       Either.getOrThrow(parsed("cards", ["run", "--pipeline=frontier", "--allow-paid"])),
     ).toMatchObject({ options: { task: "cards", pipeline: "frontier", allowPaid: true } });
+    expect(Either.getOrThrow(parsed("relay", ["run"]))).toEqual({
+      _tag: "cardTaskRun",
+      options: { task: "relay", pipeline: "rules", allowPaid: false, out: Option.none() },
+    });
     expect(messageOf("settled", ["run", "--pipeline=cascade"])).toContain("Invalid flags");
   });
 

@@ -1,5 +1,7 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, waitFor } from "storybook/test";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import DmRecapPlayground from "./DmRecapPlayground.svelte";
 
@@ -10,6 +12,14 @@
     component: DmRecapPlayground,
     parameters: { layout: "fullscreen" },
   });
+
+  const marksTheGuessedOwner = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await waitFor(
+      () =>
+        expect(canvasElement.textContent).toContain(m.calls_recap_voice_probably({ name: "Noor" })),
+      { timeout: 10_000 },
+    );
+  };
 </script>
 
 <Story name="Ready" asChild>
@@ -34,6 +44,14 @@
 
 <Story name="Missing" asChild>
   <AvatarDataStoryProvider><DmRecapPlayground phase="missing" /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Next step from a guessed voice" asChild play={marksTheGuessedOwner}>
+  <AvatarDataStoryProvider><DmRecapPlayground probable /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Phone, next step from a guessed voice" asChild globals={PHONE}>
+  <AvatarDataStoryProvider><DmRecapPlayground probable /></AvatarDataStoryProvider>
 </Story>
 
 <Story name="Phone" asChild globals={PHONE}>

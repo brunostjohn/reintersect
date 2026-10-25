@@ -42,6 +42,7 @@ import {
   VideoMomentNode,
   VideoNode,
   VideoPlaceholderNode,
+  VoiceMemoNode,
 } from "./richNodes";
 import { TableNode, TablePartNode } from "./tableNodes";
 
@@ -81,6 +82,7 @@ const nodeMapping = {
   video: VideoNode,
   videoMoment: VideoMomentNode,
   videoPlaceholder: VideoPlaceholderNode,
+  voiceMemo: VoiceMemoNode,
 };
 
 const markMapping = {

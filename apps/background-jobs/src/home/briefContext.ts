@@ -5,6 +5,8 @@ import { homeBriefCitationOf } from "@reintersect/effect/schema";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashSet, Option, Order, pipe } from "effect";
 import { actorLabel, briefText } from "#ai/execute/text";
+import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const BRIEF_CONTEXT_RECENT_MESSAGES = 4;
 
@@ -58,6 +60,7 @@ export const loadHomeBriefContext = Effect.fn("home.brief.loadContext")(function
   if (Array.isEmptyReadonlyArray(requests)) return [];
 
   const readableMessage = {
+    ...PUBLISHED_COMMENT,
     internal: false,
     createdAt: { lte: endedAt },
     OR: [{ editedAt: null }, { editedAt: { lte: endedAt } }],
@@ -77,6 +80,7 @@ export const loadHomeBriefContext = Effect.fn("home.brief.loadContext")(function
     },
     select: {
       id: true,
+      team: { select: { orgId: true } },
       card: {
         select: {
           phase: true,
@@ -119,7 +123,7 @@ export const loadHomeBriefContext = Effect.fn("home.brief.loadContext")(function
 
   return yield* Effect.forEach(posts, (post) =>
     Effect.gen(function* () {
-      const { id, card, currentDecision, comments } = post;
+      const { id, team, card, currentDecision, comments } = post;
       const citedIds = Array.dedupe([
         ...Option.toArray(Option.fromNullable(card?.agreedMessageId)),
         ...pipe(
@@ -139,8 +143,12 @@ export const loadHomeBriefContext = Effect.fn("home.brief.loadContext")(function
         Array.dedupeWith((left, right) => left.id === right.id),
         Array.sortWith((message) => message.createdAt.getTime(), Order.number),
       );
+      const voiceMemos = yield* documentVoiceMemoTexts({
+        organizationId: team.orgId,
+        documents: Array.map(rows, ({ content }) => content),
+      });
       const messages = yield* Effect.forEach(rows, (message) =>
-        convertToPlainText("comments", message.content).pipe(
+        convertToPlainText("comments", message.content, { voiceMemos }).pipe(
           Effect.map((value) =>
             Option.map(Option.fromNullable(boundedText(value)), (text) => ({
               author: actorLabel(message.author),

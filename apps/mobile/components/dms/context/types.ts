@@ -31,6 +31,7 @@ export interface ContextPromise {
   readonly machine: PromiseMachineChange | null;
   readonly citedHref: string | null;
   readonly canReopen: boolean;
+  readonly probable: boolean;
 }
 
 export interface ContextWaiting {

@@ -241,7 +241,9 @@ describe("publicRecapItem", () => {
   it("names untitled recaps", () => {
     const item = publicRecapItem(recap({ title: "  " }), ORIGIN);
 
-    expect(Option.getOrThrow(item).title).toBe(m.calls_recap_call_title_fallback());
+    expect(Option.getOrThrow(item).title).toBe(
+      m.calls_recap_call_title_fallback({ noun: "meeting" }),
+    );
   });
 
   it("has nothing to show for a recap without a share token", () => {
@@ -271,6 +273,9 @@ describe("workspaceRecapItem", () => {
       ORIGIN,
     );
 
-    expect(item).toMatchObject({ title: m.calls_recap_call_title_fallback(), sharer: null });
+    expect(item).toMatchObject({
+      title: m.calls_recap_call_title_fallback({ noun: "meeting" }),
+      sharer: null,
+    });
   });
 });

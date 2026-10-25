@@ -130,7 +130,7 @@ describe("UpcomingCalls", () => {
   it("tucks every call after the first three behind one toggle", async () => {
     show(manyUpcomingCalls(Date.now()));
 
-    const toggle = screen.getByRole("button", { name: "See 5 more calls" });
+    const toggle = screen.getByRole("button", { name: "See 5 more" });
 
     expect(screen.getAllByRole("link")).toHaveLength(8);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");

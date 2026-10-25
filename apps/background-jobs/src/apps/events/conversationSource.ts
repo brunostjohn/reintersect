@@ -1,6 +1,7 @@
 import type { ConversationEventSource, ConversationSourceRef } from "./types";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { Effect, Match, Option } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const EVENT_CIRCLE_SELECT = {
   id: true,
@@ -49,7 +50,7 @@ const loadReplySource = Effect.fn("appEvents.loadReplySource")(function* (replyI
   const db = yield* PrismaService;
 
   const reply = yield* db.teamMessageBoardPostComment.findUnique({
-    where: { id: replyId },
+    where: { id: replyId, ...PUBLISHED_COMMENT },
     select: {
       id: true,
       content: true,

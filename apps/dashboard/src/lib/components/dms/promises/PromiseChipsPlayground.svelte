@@ -27,6 +27,7 @@
     state: "open",
     machine: null,
     canReopen: false,
+    probable: false,
     ...overrides,
   });
 
@@ -168,6 +169,33 @@
       }),
     },
   ];
+
+  const PROBABLE_CASES: ReadonlyArray<ChipCase> = [
+    {
+      note: "Yours from a guessed voice, with a date",
+      promise: chip("probable-own-day", {
+        own: true,
+        dueAt: DM_STORY_NOW + 3 * DAY,
+        probable: true,
+      }),
+    },
+    {
+      note: "Yours from a guessed voice, no date",
+      promise: chip("probable-own-open", { own: true, probable: true }),
+    },
+    {
+      note: "Theirs from a guessed voice, due tomorrow",
+      promise: chip("probable-their-tomorrow", { dueAt: DM_STORY_NOW + DAY, probable: true }),
+    },
+    {
+      note: "Theirs from a guessed voice, was due yesterday",
+      promise: chip("probable-their-overdue", { dueAt: DM_STORY_NOW - DAY, probable: true }),
+    },
+    {
+      note: "Theirs from a guessed voice, no date",
+      promise: chip("probable-their-open", { probable: true }),
+    },
+  ];
 </script>
 
 <script lang="ts">
@@ -179,18 +207,21 @@
   import PromiseChip from "./PromiseChip.svelte";
 
   interface Props {
+    probable?: boolean;
     theme?: StoryTheme;
     width?: StoryWidth;
   }
 
-  const { theme, width = "column" }: Props = $props();
+  const { probable = false, theme, width = "column" }: Props = $props();
 
   let changed = $state<Record<string, Partial<ChatPromise>>>({});
+
+  const cases = $derived(probable ? PROBABLE_CASES : CASES);
 </script>
 
 <ChatStoryProvider viewFor={CITED_VIEW} memberId={DM_STORY_VIEWER.id} {theme} {width}>
   <ul class="flex flex-col gap-3 p-4" data-promise-chips-story="">
-    {#each CASES as { note, promise } (promise.id)}
+    {#each cases as { note, promise } (promise.id)}
       {@const shown = { ...promise, ...changed[promise.id] }}
       <li class="flex min-h-6 items-center gap-4">
         <span class="w-56 shrink-0 text-xs text-muted-foreground">{note}</span>

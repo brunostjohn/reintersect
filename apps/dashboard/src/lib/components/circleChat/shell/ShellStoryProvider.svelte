@@ -26,6 +26,7 @@
     UNKNOWN,
   } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import StagedUploaderProvider from "$lib/components/chatSurface/staged/StagedUploaderProvider.svelte";
   import {
     APP_LOG_STORY_MOVED_POST,
     appLogStoryView,
@@ -242,4 +243,6 @@
   });
 </script>
 
-<QueryClientProvider client={queryClient}> {@render children()} </QueryClientProvider>
+<QueryClientProvider client={queryClient}>
+  <StagedUploaderProvider>{@render children()}</StagedUploaderProvider>
+</QueryClientProvider>

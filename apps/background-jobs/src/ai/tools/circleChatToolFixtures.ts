@@ -169,6 +169,7 @@ export interface ChatMessageFixture {
   readonly replyToMessageId?: string;
   readonly internal?: boolean;
   readonly inStream?: boolean;
+  readonly uploadStaged?: boolean;
 }
 
 export const seedChatMessage = Effect.fn("test.seedChatMessage")(function* ({
@@ -180,6 +181,7 @@ export const seedChatMessage = Effect.fn("test.seedChatMessage")(function* ({
   replyToMessageId,
   internal = false,
   inStream = true,
+  uploadStaged = false,
 }: ChatMessageFixture) {
   const db = yield* PrismaService;
 
@@ -192,6 +194,7 @@ export const seedChatMessage = Effect.fn("test.seedChatMessage")(function* ({
       postId,
       replyToMessageId,
       internal,
+      uploadStaged,
       filing: postId === undefined ? "pending" : "machine",
       createdAt: at,
     },
@@ -206,7 +209,7 @@ export const seedChatMessage = Effect.fn("test.seedChatMessage")(function* ({
         createdAt: at,
       },
     }),
-    () => inStream,
+    () => inStream && !uploadStaged,
   );
 
   return id;

@@ -107,3 +107,7 @@ export interface PlacementResult {
   readonly skipped: ReadonlyArray<SkippedPlacement>;
   readonly refiled: ReadonlyArray<MessageRefiling>;
 }
+
+export type TopicSource =
+  | { readonly kind: "call"; readonly callId: string }
+  | { readonly kind: "memo"; readonly memoId: string };

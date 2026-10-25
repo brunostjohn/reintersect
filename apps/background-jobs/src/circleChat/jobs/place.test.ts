@@ -1,13 +1,19 @@
+import type { AmbientWindowBounds } from "#circleChat/ambient/types";
 import type { ScheduleChatBurstNotificationsOptions } from "#notifications/circleChat/types";
 import type { CirclePass } from "./types.ts";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
+import { createId } from "@paralleldrive/cuid2";
+import { BRUNO_MEMBER_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Duration, Effect, Option, TestClock } from "effect";
 import { vi } from "vitest";
+import { loadWindowMessages } from "#circleChat/ambient/load";
+import { ambientWindowKey } from "#circleChat/ambient/window";
 import { structuringLockId } from "#circleChat/place/circle";
 import { readQuietWindow } from "#lib/jobs/quietWindow";
 import { abandonPlaceJob, placeRequestKey, runPlaceJob } from "./place.ts";
+import { StructuringScheduling } from "./scheduling.ts";
 import {
   advanceWindowsNow,
   CASCADE_ONLY,
@@ -47,6 +53,43 @@ const firstPlaceJob = Effect.flatMap(placeJobs, (jobs) => Effect.fromNullable(jo
 const placeWindow = readQuietWindow(placeWindowKey(TEAM_ID));
 
 const cascadeOnly = withConfig(CASCADE_ONLY);
+
+const attachReadyMemo = Effect.fn("test.place.readyMemo")(function* (
+  commentId: string,
+  transcribedAt: Date,
+) {
+  const db = yield* PrismaService;
+
+  const upload = yield* db.fileUpload.create({
+    data: {
+      fileName: "memo.webm",
+      mimeType: "audio/webm",
+      fileSize: 2048,
+      memberId: BRUNO_MEMBER_ID,
+      bucket: "aphrodite",
+      objectUrl: `voice/memos/${createId()}.webm`,
+      status: "Uploaded",
+      uploadLocation: "Comment",
+      locationId: commentId,
+      teamId: TEAM_ID,
+      commentId,
+    },
+    select: { id: true },
+  });
+
+  yield* db.voiceMemo.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      fileUploadId: upload.id,
+      teamId: TEAM_ID,
+      commentId,
+      senderMemberId: BRUNO_MEMBER_ID,
+      durationMs: 4000,
+      status: "ready",
+      transcribedAt,
+    },
+  });
+});
 
 describe("structure-chat-place", () => {
   it.effect(
@@ -134,6 +177,95 @@ describe("structure-chat-place", () => {
         ).toEqual(expect.arrayContaining([{ commentId: reply }, { commentId: thanks }]));
         expect(bursts.calls).toEqual([{ teamId: TEAM_ID, messageIds: [reply] }]);
         expect(yield* placeJobs).toHaveLength(1);
+      }).pipe(withFlagOn, cascadeOnly, Effect.provide(StructuringTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "claims a held memo when placement files it and judges it in the window open at that moment",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const scheduling = yield* StructuringScheduling;
+
+        const postId = yield* createConversation("Pricing page launch");
+        const explicit = yield* send({ text: "Shipping Friday?", postId });
+        const memo = yield* send({ text: "Voice memo", replyToMessageId: explicit });
+
+        yield* attachReadyMemo(memo, new Date(400));
+        yield* scheduling.advanceAmbient({
+          teamId: TEAM_ID,
+          activity: { id: createUlid(700), occurredAt: 700 },
+        });
+        yield* advanceWindowsNow;
+
+        const job = yield* firstPlaceJob;
+
+        yield* TestClock.adjust(Duration.seconds(1));
+        yield* runPlaceJob(job.payload);
+
+        const ambient = yield* readQuietWindow(ambientWindowKey(TEAM_ID));
+        const claimed = yield* db.voiceMemo.findFirstOrThrow({
+          where: { commentId: memo },
+          select: { ambientAt: true },
+        });
+        const windowIds = (window: AmbientWindowBounds) =>
+          Effect.map(
+            loadWindowMessages({ teamId: TEAM_ID, window }),
+            Array.map(({ id }) => id),
+          );
+
+        expect(claimed).toEqual({ ambientAt: new Date(1000) });
+        expect(
+          Option.map(ambient, ({ startedAt, lastActivityAt }) => [startedAt, lastActivityAt]),
+        ).toEqual(Option.some([700, 1000]));
+        expect(yield* windowIds({ fromMs: 700, throughMs: 1000 })).toEqual([memo]);
+        expect(yield* windowIds({ fromMs: 400, throughMs: 400 })).toEqual([]);
+      }).pipe(withFlagOn, cascadeOnly, Effect.provide(StructuringTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "judges a memo filed long after its transcript finished in the window its claim opens",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(200_000);
+
+        const postId = yield* createConversation("Pricing page launch");
+        const explicit = yield* send({ text: "Shipping Friday?", postId });
+        const memo = yield* send({ text: "Voice memo", replyToMessageId: explicit });
+
+        yield* attachReadyMemo(memo, new Date(400));
+        yield* advanceWindowsNow;
+
+        const job = yield* firstPlaceJob;
+
+        yield* TestClock.adjust(Duration.seconds(1));
+        yield* runPlaceJob(job.payload);
+
+        expect(
+          yield* db.voiceMemo.findFirstOrThrow({
+            where: { commentId: memo },
+            select: { ambientAt: true },
+          }),
+        ).toEqual({ ambientAt: new Date(201_000) });
+        expect(
+          Option.map(
+            yield* readQuietWindow(ambientWindowKey(TEAM_ID)),
+            ({ startedAt, lastActivityAt }) => [startedAt, lastActivityAt],
+          ),
+        ).toEqual(Option.some([201_000, 201_000]));
+        expect(
+          Array.map(
+            yield* loadWindowMessages({
+              teamId: TEAM_ID,
+              window: { fromMs: 201_000, throughMs: 201_000 },
+            }),
+            ({ id }) => id,
+          ),
+        ).toEqual([memo]);
       }).pipe(withFlagOn, cascadeOnly, Effect.provide(StructuringTestLayer)),
     { timeout: 60_000 },
   );

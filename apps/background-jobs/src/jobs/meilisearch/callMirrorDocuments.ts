@@ -47,6 +47,7 @@ const callMirrorDocument = (mirror: CallMirrorDocumentRow, title: string): Calls
   text: callLeadText({ summary: mirror.summary, title, people: joinedNames(mirror.people) }),
   createdAt: callStartedAtMs(mirror),
   speakerName: null,
+  speakerProbable: false,
   speakerMemberId: null,
   summaryKind: null,
   segmentSeq: null,

@@ -9,6 +9,7 @@ import {
   eq,
   Member,
   Organization,
+  Person,
   sql,
   User,
 } from "@reintersect/database/drizzle";
@@ -119,6 +120,13 @@ export class PublicRecapQueries extends Effect.Service<PublicRecapQueries>()(
         .select({
           id: CallParticipant.id,
           kind: CallParticipant.kind,
+          memberId: CallParticipant.memberId,
+          personId: CallParticipant.personId,
+          personMemberId: Person.memberId,
+          voiceResolution: CallParticipant.voiceResolution,
+          deviceParticipantId: CallParticipant.deviceParticipantId,
+          voiceIndex: CallParticipant.voiceIndex,
+          personName: Person.name,
           guestName: CallParticipant.guestName,
           firstJoinedAt: CallParticipant.firstJoinedAt,
           createdAt: CallParticipant.createdAt,
@@ -131,6 +139,7 @@ export class PublicRecapQueries extends Effect.Service<PublicRecapQueries>()(
         })
         .from(CallParticipant)
         .leftJoin(Actor, eq(Actor.id, CallParticipant.actorId))
+        .leftJoin(Person, eq(Person.id, CallParticipant.personId))
         .leftJoin(Member, eq(Member.id, CallParticipant.memberId))
         .leftJoin(User, eq(User.id, Member.userId))
         .where(eq(CallParticipant.callId, callId))
@@ -139,7 +148,10 @@ export class PublicRecapQueries extends Effect.Service<PublicRecapQueries>()(
         .prepare();
 
       const speakerIds = db
-        .selectDistinct({ participantId: CallTranscriptSegment.participantId })
+        .select({
+          seq: CallTranscriptSegment.seq,
+          participantId: CallTranscriptSegment.participantId,
+        })
         .from(CallTranscriptSegment)
         .where(inServedTranscript)
         .$withCache(false)

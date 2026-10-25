@@ -22,6 +22,7 @@ const DISCUSSING = {
   waitingOnRoom: false,
   evidenceMessageIds: [],
   confidence: 0.6,
+  relayed: [],
 };
 
 interface HeldModelOptions {

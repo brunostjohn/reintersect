@@ -1,8 +1,10 @@
 import type { Prisma } from "@reintersect/database";
 import type { CallCounterparts, CounterpartRef, PlannedContact, PlannedCounterpart } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { linkExternalPersonByEmail, linkPersonByEmail } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
-import { planCounterparts } from "./plan";
+import { normalizedEmail, planCounterparts } from "./plan";
 
 export const COUNTERPART_CALL_SELECT = {
   id: true,
@@ -15,7 +17,12 @@ export const COUNTERPART_CALL_SELECT = {
   participants: {
     where: { kind: "guest", firstJoinedAt: { not: null } },
     orderBy: [{ firstJoinedAt: "asc" }, { id: "asc" }],
-    select: { id: true, guestName: true, guestEmail: true, invite: { select: { email: true } } },
+    select: {
+      id: true,
+      guestName: true,
+      guestEmail: true,
+      invite: { select: { email: true, sentAt: true } },
+    },
   },
 } satisfies Prisma.CallSelect;
 
@@ -122,12 +129,14 @@ const resolveCounterpart = Effect.fn("calls.counterparts.resolve")(function* ({
 interface UpsertContactOptions {
   readonly contact: PlannedContact;
   readonly counterpartId: Option.Option<string>;
+  readonly invited: boolean;
   readonly scope: RegistryScope;
 }
 
 const upsertContact = Effect.fn("calls.counterparts.contact")(function* ({
   contact,
   counterpartId,
+  invited,
   scope,
 }: UpsertContactOptions) {
   const db = yield* PrismaService;
@@ -157,6 +166,25 @@ const upsertContact = Effect.fn("calls.counterparts.contact")(function* ({
   yield* db.callCounterpartContact
     .updateMany({ where: { ...key, counterpartId: null }, data: assigned })
     .pipe(Effect.when(() => Option.isSome(counterpartId)));
+  const link = { organizationId: scope.organizationId, email: contact.email, name: contact.name };
+
+  yield* Effect.if(invited, {
+    onTrue: () => linkPersonByEmail(link),
+    onFalse: () => linkExternalPersonByEmail(link),
+  }).pipe(
+    Effect.flatMap((person) =>
+      Effect.transposeMapOption(person, ({ id }) =>
+        db.callCounterpartContact.updateMany({
+          where: { ...key, personId: null },
+          data: { personId: id },
+        }),
+      ),
+    ),
+    logAndIgnoreFailure({
+      label: "Couldn't link a call counterpart contact to a person",
+      context: { teamId: scope.teamId },
+    }),
+  );
 });
 
 interface CountedCallsOptions {
@@ -280,6 +308,15 @@ export const upsertCallCounterparts = Effect.fn("calls.counterparts.upsert")(fun
     Array.dedupeWith((left, right) => left.id === right.id),
   );
   const fromSummary = Array.findFirst(resolved, ({ planned }) => planned.named);
+  const invitedEmails = HashSet.fromIterable(
+    Array.filterMap(call.participants, ({ invite }) =>
+      pipe(
+        Option.fromNullable(invite),
+        Option.filter(({ sentAt }) => sentAt !== null),
+        Option.map(({ email }) => normalizedEmail(email)),
+      ),
+    ),
+  );
 
   yield* Effect.forEach(
     plan.contacts,
@@ -287,6 +324,7 @@ export const upsertCallCounterparts = Effect.fn("calls.counterparts.upsert")(fun
       upsertContact({
         contact,
         counterpartId: Option.map(counterpartOf(contact.counterpartKey), ({ id }) => id),
+        invited: HashSet.has(invitedEmails, contact.email),
         scope,
       }),
     { concurrency: 1, discard: true },

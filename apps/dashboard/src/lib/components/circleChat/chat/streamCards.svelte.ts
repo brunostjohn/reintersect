@@ -13,6 +13,7 @@ import { Array, Option, pipe } from "effect";
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { withMessageCards } from "$lib/components/circleChat/rows";
+import { memoTopicPostIds } from "$lib/components/circleChat/tray/voiceMemoView";
 
 export const STREAM_CARD_TTL = "1m";
 
@@ -92,8 +93,16 @@ const distinctIds = (
 const streamConversationIds = (entries: ReadonlyArray<StreamSource>) =>
   distinctIds(entries, ({ postId }) => postId);
 
+const messageTopicIds = ({ postId, voiceMemos }: MessageSource) =>
+  Array.filter(memoTopicPostIds(voiceMemos ?? []), (id) => id !== postId);
+
 const streamRelatedIds = (entries: ReadonlyArray<StreamSource>) =>
-  distinctIds(entries, ({ proactive }) => proactive?.relatedPostId);
+  Array.dedupe([
+    ...distinctIds(entries, ({ proactive }) => proactive?.relatedPostId),
+    ...Array.flatMap(entries, ({ message }) =>
+      message === undefined ? [] : messageTopicIds(message),
+    ),
+  ]);
 
 const settledLabel = <TLabel>(
   postId: string | null | undefined,
@@ -215,10 +224,22 @@ export class StreamCards<TEntry extends StreamSource = StreamSource> {
     return this.#landing() || (!this.#opened && (!this.#settled || this.#cold));
   }
 
-  #messageSettled({ postId, proactive }: MessageSource) {
+  #topicLabels(message: MessageSource | undefined) {
+    const ids = message === undefined ? [] : messageTopicIds(message);
+
+    return Option.map(
+      Option.all(Array.map(ids, (id) => settledLabel(id, this.#related.get))),
+      Array.filterMap((label) =>
+        Option.map(Option.fromNullable(label), ({ postId, title }) => ({ postId, title })),
+      ),
+    );
+  }
+
+  #messageSettled(message: MessageSource) {
     return (
-      Option.isSome(settledLabel(postId, this.#conversations.get)) &&
-      Option.isSome(settledLabel(proactive?.relatedPostId, this.#related.get))
+      Option.isSome(settledLabel(message.postId, this.#conversations.get)) &&
+      Option.isSome(settledLabel(message.proactive?.relatedPostId, this.#related.get)) &&
+      Option.isSome(this.#topicLabels(message))
     );
   }
 
@@ -234,14 +255,16 @@ export class StreamCards<TEntry extends StreamSource = StreamSource> {
 
     const conversation = settledLabel(message?.postId, this.#conversations.get);
     const related = settledLabel(message?.proactive?.relatedPostId, this.#related.get);
+    const topics = this.#topicLabels(message);
 
-    if (Option.isNone(conversation) || Option.isNone(related)) {
+    if (Option.isNone(conversation) || Option.isNone(related) || Option.isNone(topics)) {
       return this.#presented.get(row.messageId) ?? null;
     }
 
     const decorated = withMessageCards(row, {
       conversation: Option.getOrNull(conversation),
       related: Option.getOrNull(related),
+      topics: topics.value,
     });
     this.#presented.set(row.messageId, decorated);
 

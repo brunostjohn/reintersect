@@ -2,11 +2,13 @@ import { exec } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { Effect } from "effect";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CONNECT_CAPTURE } from "./connectCapture.ts";
 import { CONNECT_MESSAGES } from "./connectMessages.ts";
 import { CONNECT_REACTIONS } from "./connectReactions.ts";
+import { VECTOR_EXTENSION_SQL } from "./extensions.ts";
 import { introspectAll } from "./introspect.ts";
 import { renderGroup } from "./render.ts";
 
@@ -47,7 +49,7 @@ INSERT INTO "TeamMessageBoardPost" ("id", "title", "content", "teamId", "updated
   ('post2', '"t"', '"c"', 'teamHost', now(), 'member1');
 `;
 
-const pglite = new PGlite();
+const pglite = new PGlite({ extensions: { vector } });
 
 interface ChatMessageOptions {
   readonly id: string;
@@ -99,6 +101,7 @@ beforeAll(async () => {
   );
 
   await pglite.waitReady;
+  await pglite.exec(VECTOR_EXTENSION_SQL);
   await pglite.exec(schemaSql);
   await pglite.exec(renderGroup(CONNECT_CAPTURE));
   await pglite.exec(renderGroup(CONNECT_REACTIONS));
@@ -320,5 +323,94 @@ describe("chat message capture", () => {
     await run(`DELETE FROM "Team" WHERE "id" = 'teamDoomed'`);
 
     expect(await summary()).toEqual([]);
+  });
+});
+
+const insertStagedMessage = ({ id, postId = null }: ChatMessageOptions) =>
+  run(
+    `INSERT INTO "TeamMessageBoardPostComment" ("id", "content", "postId", "teamId", "filing", "updatedAt", "authorId", "uploadStaged", "stagedUploads")
+     VALUES ('${id}', '"m"', ${postId === null ? "NULL" : `'${postId}'`}, 'teamHost',
+       '${postId === null ? "pending" : "explicit"}', now(), 'member1', true,
+       '[{"localId":"local-1","deviceId":"device-1","kind":"image","fileName":"a.png","mimeType":"image/png","size":10}]')`,
+  );
+
+const publishStagedMessage = (id: string) =>
+  run(
+    `UPDATE "TeamMessageBoardPostComment"
+       SET "content" = '"published"', "uploadStaged" = false, "publishedAt" = now(), "stagedUploads" = NULL
+       WHERE "id" = '${id}';
+     INSERT INTO "CircleStreamEntry" ("id", "teamId", "kind", "messageId")
+     VALUES ('entry-${id}', 'teamHost', 'message', '${id}')`,
+  );
+
+describe("staged message capture", () => {
+  it("queues nothing while a filed message waits for its uploads, then inserts it once it publishes", async () => {
+    await insertStagedMessage({ id: "msg-staged-filed", postId: "post1" });
+
+    expect(await summary()).toEqual([]);
+
+    await publishStagedMessage("msg-staged-filed");
+
+    expect(await summary()).toEqual([
+      "reply:insert:msg-staged-filed/post1->peerDiscord",
+      "message:insert:msg-staged-filed/msg-staged-filed->peerDiscord",
+      "reply:insert:msg-staged-filed/post1->peerGuest",
+      "message:insert:msg-staged-filed/msg-staged-filed->peerGuest",
+      "reply:insert:msg-staged-filed/post1->peerPausedGuest",
+      "message:insert:msg-staged-filed/msg-staged-filed->peerPausedGuest",
+      "reply:insert:msg-staged-filed/post1->peerSlack",
+      "message:insert:msg-staged-filed/msg-staged-filed->peerSlack",
+    ]);
+  });
+
+  it("queues an unfiled staged message only as a message insert when it publishes", async () => {
+    await insertStagedMessage({ id: "msg-staged-loose" });
+
+    expect(await summary()).toEqual([]);
+
+    await publishStagedMessage("msg-staged-loose");
+
+    expect(await summary()).toEqual([
+      "message:insert:msg-staged-loose/msg-staged-loose->peerDiscord",
+      "message:insert:msg-staged-loose/msg-staged-loose->peerGuest",
+      "message:insert:msg-staged-loose/msg-staged-loose->peerPausedGuest",
+      "message:insert:msg-staged-loose/msg-staged-loose->peerSlack",
+    ]);
+  });
+
+  it("queues nothing when a staged message is dropped", async () => {
+    await insertStagedMessage({ id: "msg-dropped-filed", postId: "post1" });
+    await insertStagedMessage({ id: "msg-dropped-loose" });
+    await run(
+      `DELETE FROM "TeamMessageBoardPostComment" WHERE "id" IN ('msg-dropped-filed', 'msg-dropped-loose')`,
+    );
+
+    expect(await summary()).toEqual([]);
+  });
+
+  it("queues edits and deletes of a published message as usual", async () => {
+    await insertStagedMessage({ id: "msg-published-edit" });
+    await publishStagedMessage("msg-published-edit");
+    await run(`DELETE FROM "ConnectDelivery"`);
+    await run(
+      `UPDATE "TeamMessageBoardPostComment" SET "content" = '"edited"' WHERE "id" = 'msg-published-edit'`,
+    );
+
+    expect(await summary()).toEqual([
+      "message:update:msg-published-edit/msg-published-edit->peerDiscord",
+      "message:update:msg-published-edit/msg-published-edit->peerGuest",
+      "message:update:msg-published-edit/msg-published-edit->peerPausedGuest",
+      "message:update:msg-published-edit/msg-published-edit->peerSlack",
+    ]);
+
+    await run(`DELETE FROM "ConnectDelivery"`);
+    await run(`DELETE FROM "TeamMessageBoardPostComment" WHERE "id" = 'msg-published-edit'`);
+
+    expect(await summary()).toEqual([
+      "message:delete:msg-published-edit/msg-published-edit->peerDiscord",
+      "message:delete:msg-published-edit/msg-published-edit->peerGuest",
+      "message:delete:msg-published-edit/msg-published-edit->peerPausedGuest",
+      "message:delete:msg-published-edit/msg-published-edit->peerSlack",
+    ]);
   });
 });

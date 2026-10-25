@@ -163,7 +163,7 @@ const pairTitle = (call: UpcomingPairCall, viewerMemberId: string) => {
 
   return partner?.member
     ? m.calls_dm_title({ name: memberDisplayName(partner.member.user) })
-    : m.circle_chat_stream_call_untitled();
+    : m.circle_chat_stream_call_untitled({ noun: "call" });
 };
 
 const postTitle = (call: UpcomingSource) =>

@@ -85,7 +85,8 @@ BEGIN
   END IF;
 
   IF TG_OP = 'DELETE' THEN
-    IF NOT EXISTS (SELECT 1 FROM "Actor" WHERE "id" = OLD."authorId")
+    IF OLD."uploadStaged"
+      OR NOT EXISTS (SELECT 1 FROM "Actor" WHERE "id" = OLD."authorId")
       OR (OLD."repliesToId" IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM "TeamMessageBoardPostComment" WHERE "id" = OLD."repliesToId")) THEN
       RETURN NULL;
@@ -93,6 +94,8 @@ BEGIN
 
     v_id := OLD."id";
     v_post_id := OLD."postId";
+  ELSIF NEW."uploadStaged" OR (TG_OP = 'UPDATE' AND OLD."uploadStaged") THEN
+    RETURN NULL;
   ELSE
     v_id := NEW."id";
     v_post_id := NEW."postId";
@@ -102,6 +105,24 @@ BEGIN
 
   IF FOUND THEN
     PERFORM connect_enqueue(v_team_id, 'reply', v_id, v_post_id, lower(TG_OP)::"ConnectOp");
+  END IF;
+
+  RETURN NULL;
+END;
+`;
+
+const CAPTURE_REPLY_PUBLISHED_BODY = String.raw`
+DECLARE
+  v_team_id text;
+BEGIN
+  IF connect_capture_skipped() OR NOT OLD."uploadStaged" OR NEW."uploadStaged" THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT "teamId" INTO v_team_id FROM "TeamMessageBoardPost" WHERE "id" = NEW."postId";
+
+  IF FOUND THEN
+    PERFORM connect_enqueue(v_team_id, 'reply', NEW."id", NEW."postId", 'insert');
   END IF;
 
   RETURN NULL;
@@ -255,6 +276,13 @@ export const CONNECT_CAPTURE: DbObjectGroup = {
       body: CAPTURE_REPLY_BODY,
     },
     {
+      name: "connect_capture_reply_published",
+      args: "",
+      returns: "trigger",
+      language: "plpgsql",
+      body: CAPTURE_REPLY_PUBLISHED_BODY,
+    },
+    {
       name: "connect_enqueue_coalesced",
       args: 'p_team_id text, p_kind "ConnectObjectKind", p_row_id text, p_root_id text, p_target_kind "ConnectPeerKind"',
       returns: "void",
@@ -329,6 +357,14 @@ export const CONNECT_CAPTURE: DbObjectGroup = {
       table: REPLY_TABLE,
       events: ["DELETE"],
       functionName: "connect_capture_reply",
+    },
+    {
+      ...ROW_TRIGGER,
+      name: "connect_capture_reply_publish",
+      table: REPLY_TABLE,
+      events: ["UPDATE"],
+      updateOf: ["uploadStaged"],
+      functionName: "connect_capture_reply_published",
     },
     {
       ...ROW_TRIGGER,

@@ -2,6 +2,7 @@ import type { ConnectPeerIdentity } from "@reintersect/connect-svelte/connectIde
 import type { ChatAuthor } from "$lib/components/circleChat/types";
 import type { PromiseMachineChange } from "$lib/components/dms/promises/promiseMachine";
 import type { PromiseState } from "$lib/components/dms/promises/promises";
+import type { PersonPromiseView } from "$lib/components/persons/types";
 
 export type DmContextPlacement = "side" | "drawer";
 
@@ -39,6 +40,7 @@ export interface ContextPromise {
   readonly machine: PromiseMachineChange | null;
   readonly citedHref: string | null;
   readonly canReopen: boolean;
+  readonly probable: boolean;
 }
 
 export interface ContextWaiting {
@@ -83,6 +85,7 @@ export interface ContextMemory {
 export interface DmContextSections {
   readonly call: ContextCall | null;
   readonly promises: ReadonlyArray<ContextPromise>;
+  readonly externalPromises: ReadonlyArray<PersonPromiseView>;
   readonly waiting: ReadonlyArray<ContextWaiting>;
   readonly decisions: ReadonlyArray<ContextDecision>;
   readonly agentChats: ReadonlyArray<ContextAgentChat>;

@@ -11,12 +11,13 @@
     summary: CallSummary;
     inSpine: ReadonlySet<string>;
     people: ReadonlyMap<string, RecapPerson>;
+    probableRefs: ReadonlySet<string>;
     times: ReadonlyMap<number, number>;
     onCite?: (seq: number) => void;
     annotation?: RecapAnnotationSlot;
   }
 
-  const { summary, inSpine, people, times, onCite, annotation }: Props = $props();
+  const { summary, inSpine, people, probableRefs, times, onCite, annotation }: Props = $props();
 
   const headingId = $props.id();
 
@@ -42,6 +43,7 @@
                 item={note.item}
                 target={note.target}
                 {people}
+                {probableRefs}
                 {times}
                 {onCite}
                 tagged

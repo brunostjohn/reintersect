@@ -1122,6 +1122,14 @@ member's active Circles: `kind: "call"` narrows to them, and no `kind` merges th
 and Circle conversations by score. A call hit links to its recap at the matching moment; hits whose
 `callRecapTargets` cannot be resolved are dropped. Open a call hit with `GetCall`, then use
 `ReadCallTranscript` for a transcript segment or `ReadCallChat` for a chat message.
+`ReadCallTranscript` and `ReadCallChat` name each line's speaker with
+`agentDisplayNameForParticipant` (numbered voices through `voiceDisplayNumbers`), so a room voice
+the voice match only guessed reads "Bruno (probably)", an unnamed one "Voice 2", and the agent
+never states a guess as fact. `GetCall` marks a guessed credit on a summary item or next step the
+same way (`summaryItemProbable`), and its attendee list names a guessed voice "Bruno (probably)".
+The Do it call window (`ai/execute/callWindow.ts`) and the agent-facing voice memo text
+(`ai/voiceMemoTexts.ts`, for an `auto` memo speaker) follow the same rule; the structuring text of a
+memo, the call and memo summary prompts and the minute pass keep plain names.
 
 `ReadConversation` is the shared reader for Circle conversations and authorized agent chats; call
 IDs and child agent execution chats are unsupported. Every result has an ordered `messages` window.
@@ -2319,10 +2327,12 @@ last assistant message for the settled summary) and the origin post through
 #### Execute runs started from a call
 
 Do it on a live call starts an ordinary Execute run with one extra argument. `ExecutePostArgsSchema`
-and `ExecuteSystemEventDataSchema` carry an optional `call` of `ExecuteCallWindowSchema`
-(`{ callId, echoId, fromMs, toMs }` in `@reintersect/effect/schema`, milliseconds on the call
-timeline), and the client mutator copies it into the `execute` system event's `data` only when it
-is set. The note is the task the room asked for. The product flow is on
+and `ExecuteSystemEventDataSchema` carry an optional `call` of `ExecuteCallWindowSchema` (in
+`@reintersect/effect/schema`, milliseconds on the call timeline): either a live window
+`{ callId, echoId, fromMs, toMs }` (optional `source: "live"`) or, for a recap next step,
+`{ callId, source: "recap", nextStepIndex, fromMs, toMs }` without an echo id; `isLiveCallWindow`
+narrows to the live one. The client mutator copies it into the `execute` system event's `data` only
+when it is set. The note is the task the room asked for. The product flow is on
 [Calls: The gestures](/architecture/calls#the-gestures).
 
 The server override checks the window before anything else through `requireCallDoIt`
@@ -2335,7 +2345,9 @@ The server override checks the window before anything else through `requireCallD
 - the call belongs to this post and organization, is `live`, `callsLive` is on for the caller, and
   the caller is present in the call (`isPresentInCall`); each miss is a `NotAllowedException`.
 
-After the usual checks it claims the request with `claimCallDoIt`, a `SET NX` on
+A recap window instead needs an ended call whose summary has that next step, and skips the claim
+and the relay below (see [Calls: Do it now](/architecture/calls#do-it-now)). For a live window,
+after the usual checks it claims the request with `claimCallDoIt`, a `SET NX` on
 `::doit::<echoId>` through `claimDoIt` in `@reintersect/effect/calls`, so the first tap wins and a
 second one fails with `NotAllowedException("Someone's agent is already on it.")`. A failure to take
 the generation lock hands the claim back (`releaseCallDoIt`). After commit the `defer` block appends

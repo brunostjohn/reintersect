@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { VECTOR_EXTENSION_SQL } from "./extensions.ts";
 import { MODEL_AUTH_SHAPE } from "./modelAuthShape.ts";
 import { renderGroup } from "./render.ts";
 
@@ -42,10 +44,10 @@ const insertShare = (pglite: PGlite, values: string) =>
   );
 
 describe("model auth shape objects", () => {
-  const pglite = new PGlite();
+  const pglite = new PGlite({ extensions: { vector } });
 
   beforeAll(async () => {
-    await pglite.exec(schemaSql());
+    await pglite.exec(`${VECTOR_EXTENSION_SQL}\n${schemaSql()}`);
     await pglite.exec(renderGroup(MODEL_AUTH_SHAPE));
     await pglite.exec(SEED);
   }, 120_000);

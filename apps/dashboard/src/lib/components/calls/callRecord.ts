@@ -18,6 +18,7 @@ export type CallLinkSource = FrontendAnalyticsEventProperties["call_link_copied"
 export interface CallEntryState {
   skipPreview: boolean;
   source: CallEntrySource;
+  room?: boolean;
 }
 
 export type CallRsvpResponse = NonNullable<CallRecordParticipant["rsvp"]>;

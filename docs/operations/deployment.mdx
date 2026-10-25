@@ -105,6 +105,17 @@ temporary tunnel webhook in `Development` uses that webhook's secret locally; se
 After the first deploy with video search support, run `reindex-assets-in-meilisearch` so existing
 videos gain `kind: "video"` and `durationMs` in the `assets` index.
 
+### Voice service secrets
+
+The voice service runs on Modal in the `bruno-89274` workspace, one environment per stage (`staging` serves
+`https://voice.ml-staging.corp.reintersect.com`, `prod` serves `https://voice.ml.reintersect.com`), deployed by
+`Deploy voice service 🎙️` before the backend and worker. Each stage has its own app token and Modal proxy token.
+`VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN`, `VOICE_SERVICE_PROXY_KEY` and `VOICE_SERVICE_PROXY_SECRET` live in
+Infisical (`dev`, `staging`, `prod`) and, for staging and production, in the Railway shared variables of the matching
+environment, bound on both Backend and Worker as `${{shared.<name>}}`. The Modal secret `reintersect-voice` in each
+Modal environment holds the same `VOICE_SERVICE_TOKEN`. The deploy job authenticates with the repository secrets
+`MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`. Rotation steps are in `machine-learning/voice-id/README.md`.
+
 ## Vercel projects
 
 Dashboard, landing, memo, and the public share app use Vercel projects `dashboard`, `landing`,
@@ -410,6 +421,16 @@ read state and member presence onto `MemberAgentConversationState`, `TeamMessage
 After this deploy, agent lists reorder when a turn ends, because `lastMessageAt`,
 `lastRespondedAt` and `lastRespondedById` are written once per turn, and app conversation lists
 reorder at most once a minute per thread.
+
+### Voice identity
+
+The first deploy of migrations `20261222110000_voice_enums` and `20261222110100_voice_identity`
+needs the `vector` extension on the target database. Staging and production already have it, and
+the migration's `CREATE EXTENSION IF NOT EXISTS vector;` is a no-op there; a database without it
+fails that folder, because only a superuser role can create the extension on PlanetScale. Straight
+after the deploy, run `person-members` for all workspaces (see
+[Backfill Central](/reference/backfill-central#people-for-members)) so members that predate the
+migration get their Person. See [Database: pgvector](/packages/database#pgvector).
 
 ## Release recovery
 

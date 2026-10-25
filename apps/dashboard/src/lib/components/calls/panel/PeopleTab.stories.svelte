@@ -13,6 +13,11 @@
     makeParticipant,
     makeParticipants,
   } from "$lib/components/calls/stories/fixtures";
+  import {
+    ROOM_SELF,
+    ROOM_VOICES_ONE_PERSON_TWICE,
+    ROOM_VOICES_WITH_SUGGESTION,
+  } from "$lib/components/calls/stories/roomFixtures";
   import PeopleTab from "./PeopleTab.svelte";
   import PeopleTabPlayground from "./PeopleTabPlayground.svelte";
 
@@ -116,4 +121,18 @@
 
 <Story asChild name="Viewed from the connected workspace">
   <PeopleTabPlayground participants={fromConnected} viewer="external" memory="noFacts" />
+</Story>
+
+<Story asChild name="Room device with its voices">
+  <PeopleTabPlayground
+    participants={[{ ...ROOM_SELF, isLocal: false }, ...makeParticipants(2)]}
+    voices={ROOM_VOICES_WITH_SUGGESTION}
+  />
+</Story>
+
+<Story asChild name="Room device with one person on two voices">
+  <PeopleTabPlayground
+    participants={[{ ...ROOM_SELF, isLocal: false }, ...makeParticipants(2)]}
+    voices={ROOM_VOICES_ONE_PERSON_TWICE}
+  />
 </Story>

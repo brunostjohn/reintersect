@@ -21,6 +21,7 @@ interface PromiseCounterpartRow {
 export interface ActivityPromiseSource extends PromiseMachineSource, PromiseLinkSource {
   readonly id: string;
   readonly text: string;
+  readonly probable: boolean;
   readonly pairMemberAId: string | null;
   readonly pairMemberBId: string | null;
   readonly owner?: ActivityActorRow | null | undefined;
@@ -39,6 +40,7 @@ export interface ActivityPromiseView {
   readonly source: MemberPromiseSource;
   readonly href: string | null;
   readonly closedByReintersect: PromiseDoneChange | PromiseRemovedChange | null;
+  readonly probable: boolean;
 }
 
 const personOf = (member: ActivityActorRow | null | undefined) =>
@@ -70,4 +72,5 @@ export const activityPromiseOf = (
     teamSlug: row.team?.slug ?? null,
   }),
   closedByReintersect: closedChangeOf(promiseMachineChange(row, viewerId)),
+  probable: row.probable,
 });

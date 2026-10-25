@@ -25,6 +25,7 @@
   import RecapDeleteDialog from "$lib/components/calls/recap/RecapDeleteDialog.svelte";
   import RecapMenu from "$lib/components/calls/recap/RecapMenu.svelte";
   import RecapSelectionToolbar from "$lib/components/calls/recap/RecapSelectionToolbar.svelte";
+  import { useRecapCitations } from "$lib/components/calls/recap/recapCitations.svelte";
   import { recapClipsClipboardPayload } from "$lib/components/calls/recap/recapClipboard";
   import { recapCrumb } from "$lib/components/calls/recap/recapCrumb";
   import { copyRecapMarkdown } from "$lib/components/calls/recap/recapExport";
@@ -40,7 +41,6 @@
     recapChatMessage,
     recapOffRecordGaps,
     recapTranscriptVersion,
-    summaryCiteSeqs,
   } from "$lib/components/calls/recap/recapRows";
   import { useRecapDelete } from "$lib/components/calls/recap/useRecapDelete.svelte";
   import { createMemberCallApi } from "$lib/components/calls/room/callApi";
@@ -121,20 +121,13 @@
     activePinnedTranscriptVersion !== undefined &&
       activePinnedTranscriptVersion !== transcriptVersion,
   );
-  const citeSeqs = $derived(summaryCiteSeqs(recap?.summary ?? null));
-  const citedQuery = useZeroQuery(() =>
-    record && ended && citeSeqs.length > 0
-      ? queries.callRecap.citedSegments({
-          callId,
-          teamId: null,
-          transcriptVersion,
-          seqs: citeSeqs,
-        })
-      : undefined,
-  );
-  const citeTimes = $derived(
-    new Map(Array.map(citedQuery.current ?? [], ({ seq, startMs }) => [seq, startMs] as const)),
-  );
+  const citations = useRecapCitations(() => ({
+    callId,
+    teamId: null,
+    call: record,
+    transcriptVersion,
+    summary: recap?.summary ?? null,
+  }));
   const recapPeople = $derived(
     new Map(Array.map(recap?.people ?? [], (person) => [person.id, person] as const)),
   );
@@ -149,7 +142,7 @@
             url: new URL(dmCallRecapHref({ partnerMemberId: partnerId, callId }), DASHBOARD_URL)
               .href,
           },
-          title: recap.title.trim() || m.calls_recap_call_title_fallback(),
+          title: recap.title.trim() || m.calls_recap_call_title_fallback({ noun: "call" }),
           timelineOriginMs,
         }
       : null,
@@ -255,8 +248,9 @@
       recapClipsClipboardPayload({ clips, call, text, historicalTranscript }))}
   >
     <MemberRecapDocument
-      call={recap}
+      call={{ ...recap, probableRefs: citations.probableRefs }}
       {callId}
+      postId={null}
       teamId={null}
       summaryAt={record.summaryAt}
       {transcriptVersion}
@@ -266,7 +260,7 @@
       {focusMessageId}
       {focusItem}
       view={summaryView}
-      {citeTimes}
+      citeTimes={citations.times}
       pageScroller={appShell?.mainContent ?? null}
       {retrying}
       onRetrySummary={() => void retry()}
@@ -288,7 +282,7 @@
             <Breadcrumb.Separator class="shrink-0" />
             <Breadcrumb.Item class="min-w-0 max-w-[50%] shrink-0">
               <Breadcrumb.Page class="block min-w-0 truncate">
-                {recapCrumb(recap.startedAt)}
+                {recapCrumb(recap.startedAt, "call")}
               </Breadcrumb.Page>
             </Breadcrumb.Item>
           </Breadcrumb.List>
@@ -299,7 +293,7 @@
         <RecapMenu
           canCopyMarkdown={recap.summary !== null}
           onCopyMarkdown={() =>
-            copyRecapMarkdown(recap, {
+            copyRecapMarkdown({ ...recap, probableRefs: citations.probableRefs }, {
               zero: z.current,
               callId,
               teamId: null,

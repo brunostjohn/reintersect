@@ -23,6 +23,7 @@ export const dmMessagePageRows = (request: PageRequest) =>
     LEFT JOIN "ChatImportDirectMessage" AS imported
       ON imported."materializedMessageId" = message."id"
     WHERE message."kind"::text = 'message'
+      AND message."uploadStaged" = false
       AND ${eligibleOrganization(request.scope, Prisma.sql`author."organizationId"`)}
       AND ${liveDmMessage(Prisma.sql`message."id"`)}
       ${keysetPage(DM_KEYSET, request)}

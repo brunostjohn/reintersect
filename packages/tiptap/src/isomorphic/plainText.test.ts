@@ -158,4 +158,25 @@ describe("plainTextFromContent", () => {
       "",
     );
   });
+
+  it("reads a voice memo as its duration", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          { content: [{ text: "Listen", type: "text" }], type: "paragraph" },
+          {
+            attrs: {
+              id: "memo-1",
+              durationMs: 102_000,
+              peaks: [],
+              mimeType: "audio/webm",
+              size: 1000,
+            },
+            type: "voiceMemo",
+          },
+        ]),
+      ),
+    ).toBe("Listen Voice memo (1:42)");
+    expect(plainTextFromContent(doc([{ attrs: { id: "memo-1" }, type: "voiceMemo" }]))).toBe("");
+  });
 });

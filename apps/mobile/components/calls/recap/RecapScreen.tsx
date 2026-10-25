@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { retryCallProcessing } from "@/components/calls/callApi";
 import { joinedParticipants } from "@/components/calls/callCardState";
-import { toCallPerson } from "@/components/calls/callPeople";
+import { toCallPeople } from "@/components/calls/callPeople";
 import { RecapChatPane } from "@/components/calls/recap/RecapChatPane";
 import { RecapHeader } from "@/components/calls/recap/RecapHeader";
 import { RecapSummaryPane } from "@/components/calls/recap/RecapSummaryPane";
@@ -126,7 +126,7 @@ export const RecapScreen = ({
           startedAt: loaded.startedAt,
           durationSeconds: loaded.durationSeconds,
           degradedGapMinutes: loaded.degraded ? loaded.degradedGapMinutes : null,
-          people: joinedParticipants(loaded.participants).map(toCallPerson),
+          people: toCallPeople(joinedParticipants(loaded.participants), loaded.participants),
         }}
         title={recap.title}
         status={recap.status}

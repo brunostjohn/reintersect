@@ -2,7 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess, hasNarrowedAccess } from "#helpers/index";
+import { hasAccess, hasNarrowedAccess, visibleComment } from "#helpers/index";
 
 export const REFERENCE_CONTEXTS_PER_POST_MAX = 8;
 
@@ -28,7 +28,7 @@ export const referenceContextQueries = {
         .whereExists(
           "comment",
           (comment) =>
-            comment.where("id", "=", messageId).where(({ exists, or }) =>
+            visibleComment(ctx)(comment.where("id", "=", messageId)).where(({ exists, or }) =>
               or(
                 exists("team", hasNarrowedAccess(ctx), { flip: false }),
                 exists(

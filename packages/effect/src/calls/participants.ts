@@ -58,6 +58,7 @@ export const ensureParticipant = Effect.fn("calls.ensureParticipant")(function* 
         Match.when("guest", () =>
           db.callParticipant.findUnique({ where }).pipe(Effect.map(Option.fromNullable)),
         ),
+        Match.when("voice", () => Effect.succeedNone),
         Match.when("member", () =>
           Effect.if(isActiveCallMember({ callId, memberId: parsed.id }), {
             onTrue: () =>

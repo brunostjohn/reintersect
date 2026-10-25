@@ -25,7 +25,7 @@ describe("GuestRecapView", () => {
   it("gives a guest the summary only, with no transcript, chat or time chips", () => {
     const { container } = render(GuestRecapView, { recap: guestRecapFixture() });
 
-    expect(screen.getByRole("region", { name: "Call summary" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Meeting summary" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Transcript and chat" })).toBeNull();
     expect(container.querySelector("[data-recap-panel-link]")).toBeNull();
     expect(container.querySelector("[data-seg], [data-recap-message]")).toBeNull();
@@ -35,7 +35,7 @@ describe("GuestRecapView", () => {
   it("heads an untitled call with the workspace and never with the conversation", () => {
     const { container } = render(GuestRecapView, { recap: guestRecapFixture({ title: null }) });
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent?.trim()).toBe("Call with Acme");
+    expect(screen.getByRole("heading", { level: 1 }).textContent?.trim()).toBe("Meeting with Acme");
     expect(container.textContent).not.toContain("Importer rollout");
   });
 

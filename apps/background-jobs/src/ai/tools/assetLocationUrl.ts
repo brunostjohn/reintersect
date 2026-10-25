@@ -9,6 +9,7 @@ import {
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Match, Option, pipe } from "effect";
 import { isChatMessage, MESSAGE_LINK_SELECT } from "#ai/tools/conversationReplies";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const assetLocationUrl = Effect.fn("ai.ViewAsset.assetUrl")(function* (
   asset: AccessibleAsset,
@@ -37,7 +38,7 @@ export const assetLocationUrl = Effect.fn("ai.ViewAsset.assetUrl")(function* (
     Match.when({ uploadLocation: "Comment", locationId: Match.string }, ({ locationId }) =>
       db.teamMessageBoardPostComment
         .findUnique({
-          where: { id: locationId },
+          where: { ...PUBLISHED_COMMENT, id: locationId },
           select: {
             ...MESSAGE_LINK_SELECT,
             team: { select: { slug: true } },

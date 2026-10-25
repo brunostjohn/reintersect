@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { GuestDoorStatus } from "$lib/components/calls/guestRoute.svelte";
   import type { DoorwayPerson } from "$lib/components/calls/preview/types";
-  import type { GuestEntryDetails } from "$lib/components/calls/types";
+  import type { GuestEntryDetails } from "./types";
   import { untrack } from "svelte";
+  import { provideCallNoun } from "$lib/components/calls/callNoun.svelte";
   import { STORY_PEOPLE, storyMedia } from "$lib/components/calls/preview/storyStream";
   import CallStoryFrame from "$lib/components/calls/stories/CallStoryFrame.svelte";
   import { STORY_GUEST_META, STORY_NOW } from "$lib/components/calls/stories/fixtures";
@@ -30,6 +31,8 @@
     error = null,
     joinFailed = false,
   }: Props = $props();
+
+  provideCallNoun(() => "meeting");
 
   const STEP_MS = 1500;
   const media = storyMedia({ speakerSelect: false });

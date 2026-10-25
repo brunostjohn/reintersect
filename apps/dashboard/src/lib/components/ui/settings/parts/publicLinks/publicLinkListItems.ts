@@ -22,7 +22,7 @@ const PASSPORT_PATH = "/passport";
 const circleOf = (team: PublicLinkTeamRow) => ({ name: team.name, emoji: team.emoji || null });
 
 const recapTitle = (title: string | null | undefined) =>
-  title?.trim() || m.calls_recap_call_title_fallback();
+  title?.trim() || m.calls_recap_call_title_fallback({ noun: "meeting" });
 
 const sharerOf = (creator: PublicLinkCreatorRow | null | undefined) =>
   creator?.user

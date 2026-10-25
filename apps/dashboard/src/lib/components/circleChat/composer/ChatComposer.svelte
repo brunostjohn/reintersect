@@ -46,10 +46,11 @@
   import ChatCommandForm from "./ChatCommandForm.svelte";
   import ChatComposerActions from "./ChatComposerActions.svelte";
   import ChatReplyChip from "./ChatReplyChip.svelte";
+  import ChatVoiceRecorder from "./ChatVoiceRecorder.svelte";
   import { createChatComposerAttachments } from "./chatComposerAttachments.svelte";
-  import { useChatComposerSend } from "./chatComposerSend";
+  import { useChatComposerSend } from "./chatComposerSend.svelte";
   import { gifMessageContent } from "./chatMessageContent";
-  import { focusAfterClosingDialog } from "./composerFocus";
+  import { focusAfterClosingDialog, returnFocusIfWithin } from "./composerFocus";
   import {
     COMPOSER_EDITOR_CLASS,
     COMPOSER_FOCUSED_CLASS,
@@ -58,7 +59,9 @@
     COMPOSER_SECTION_CLASS,
     COMPOSER_SHELL_CLASS,
     COMPOSER_SURFACE_CLASS,
+    COMPOSER_VOICE_RETURN_CLASS,
   } from "./composerSurface";
+  import { useComposerVoice } from "./composerVoice.svelte";
   import { createFileDrop } from "./fileDrop.svelte";
 
   interface Props {
@@ -104,6 +107,7 @@
   surface.provideMentions();
   const reintersectMention = provideReintersectMention(untrack(() => reintersect));
 
+  let section = $state<HTMLElement | null>(null);
   let fileInput = $state<HTMLInputElement | null>(null);
   const fileDrop = createFileDrop((files) => attachments.add(files));
 
@@ -259,11 +263,23 @@
 
   const sender = useChatComposerSend({
     target: () => ({ replyTarget }),
+    composerKey: () => `${draftScope}:${draftId()}`,
     tiptap,
     attachments,
     onDispatched: () => onclearreply?.(),
   });
   const readyToSend = $derived(sender.canSend(docStatus.current));
+  const voice = useComposerVoice({
+    takeReplyTarget: () => {
+      const taken = replyTarget;
+      onclearreply?.();
+
+      return taken;
+    },
+    send: (options) => sender.sendMemo(options),
+    onClose: () => returnFocusIfWithin(section, refocusOffPhone),
+  });
+  const covered = $derived(voice.strip !== null);
 
   const handleSend = () => {
     if (!sender.canSend()) return;
@@ -304,6 +320,7 @@
 </script>
 
 <section
+  bind:this={section}
   aria-label={m.common_a11y_message_composer()}
   class={COMPOSER_SECTION_CLASS}
   data-chat-composer=""
@@ -335,28 +352,42 @@
       <ChatAttachmentRail {attachments} dropActive={fileDrop.active} />
     {/if}
 
-    <ScrollArea.Root type="auto" class={cn(COMPOSER_SCROLL_CLASS, commandForm && "hidden")}>
-      <div {@attach editLastHotkey}>
-        <Tiptap controller={tiptap} fuckYourPadding />
-      </div>
-    </ScrollArea.Root>
+    <div class="relative">
+      <div class={covered ? "invisible opacity-0" : COMPOSER_VOICE_RETURN_CLASS} inert={covered}>
+        <ScrollArea.Root type="auto" class={cn(COMPOSER_SCROLL_CLASS, commandForm && "hidden")}>
+          <div {@attach editLastHotkey}>
+            <Tiptap controller={tiptap} fuckYourPadding />
+          </div>
+        </ScrollArea.Root>
 
-    <ChatComposerActions
-      teamId={surface.reactionTeamId}
-      {readyToSend}
-      {blockHint}
-      onAttach={() => fileInput?.click()}
-      onPickEmoji={insertEmoji}
-      onPickGif={sendGif}
-      onSend={handleSend}
-      command={commandForm
-        ? {
-            label: commandLabel(commandForm.pick.command.name),
-            problem: commandForm.problem?.message,
-            onRun: runCommand,
-          }
-        : undefined}
-    />
+        <ChatComposerActions
+          teamId={surface.reactionTeamId}
+          {readyToSend}
+          {blockHint}
+          onAttach={() => fileInput?.click()}
+          onPickEmoji={insertEmoji}
+          onPickGif={sendGif}
+          onSend={handleSend}
+          onRecord={voice.open}
+          command={commandForm
+            ? {
+                label: commandLabel(commandForm.pick.command.name),
+                problem: commandForm.problem?.message,
+                onRun: runCommand,
+              }
+            : undefined}
+        />
+      </div>
+
+      {#if voice.strip}
+        <ChatVoiceRecorder
+          strip={voice.strip}
+          onsend={voice.finish}
+          oncancel={voice.cancel}
+          class="absolute inset-0"
+        />
+      {/if}
+    </div>
   </div>
   {#if footer}
     <div class={COMPOSER_FOOTER_CLASS}>{@render footer()}</div>

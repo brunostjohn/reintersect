@@ -258,6 +258,29 @@ const CONTINUITY: EncodedDebrief = {
   ],
 };
 
+const GUESSED_VOICE: EncodedDebrief = {
+  schemaVersion: CALL_DEBRIEF_SCHEMA_VERSION,
+  lede: null,
+  annotations: [],
+  carried: [
+    carried({
+      memoryId: "runbook",
+      side: "us",
+      text: "Sam Okafor (probably): Write the billing migration runbook.",
+      due: "2026-09-22",
+      overdue: true,
+      from: BILLING_SYNC,
+    }),
+    carried({
+      memoryId: "taxkeys",
+      side: "us",
+      text: "Ada Lovelace: Chase finance for the tax API keys.",
+      due: null,
+      from: BILLING_SYNC,
+    }),
+  ],
+};
+
 export const DEBRIEF_STORY_FIXTURES = {
   vendor: {
     summary: "assess",
@@ -282,6 +305,11 @@ export const DEBRIEF_STORY_FIXTURES = {
     debrief: CONTINUITY,
     memories: [DEBRIEF_MEMORIES.taxKeys, DEBRIEF_MEMORIES.runbook],
   },
+  guessedVoice: {
+    summary: "sync",
+    debrief: GUESSED_VOICE,
+    memories: [DEBRIEF_MEMORIES.taxKeys, DEBRIEF_MEMORIES.runbook],
+  },
 } satisfies Record<string, DebriefStoryFixture>;
 
 export type DebriefStoryFixtureName = keyof typeof DEBRIEF_STORY_FIXTURES;
@@ -298,6 +326,7 @@ export const debriefKeepStateRows = () =>
       side: "them",
       text: "Send the SOC 2 Type II report.",
       owner: "Priya Shah",
+      probable: false,
       due: "2026-09-20",
       overdue: true,
       from: {

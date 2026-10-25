@@ -27,6 +27,7 @@ model FileUpload {
   derivative                  FileUploadDerivative?
   parts                       FileUploadPart[]
   videoAsset                  VideoAsset?
+  voiceMemo                   VoiceMemo?
   searches                    SearchQuery[]                      @relation("searchesFile")
   chatImportFile              ChatImportFile?
   chatArchiveFiles            ChatArchiveMessageFile[]

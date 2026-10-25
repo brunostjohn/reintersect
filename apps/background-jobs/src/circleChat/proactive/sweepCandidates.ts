@@ -3,6 +3,7 @@ import { ConversationCardSchema } from "@reintersect/chat-structuring/contract";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { Array, Duration, Effect, HashMap, HashSet, Option, Record, Schema } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { PROACTIVE_LEVEL_POLICY } from "./levels.ts";
 import { PROACTIVE_STUCK_IDLE } from "./stuck.ts";
 
@@ -42,7 +43,7 @@ export const endingInImportedHistory = Effect.fn("circleChat.proactive.sweep.imp
       FROM (
         SELECT DISTINCT ON (c."postId") c."postId", c."id"
         FROM "TeamMessageBoardPostComment" AS c
-        WHERE c."postId" = ANY(${[...postIds]}::text[])
+        WHERE c."postId" = ANY(${[...postIds]}::text[]) AND c."uploadStaged" = false
         ORDER BY c."postId", c."createdAt" DESC, c."id" DESC
       ) AS newest
       JOIN "ChatArchiveMessage" AS imported ON imported."commentId" = newest."id"
@@ -139,6 +140,7 @@ export const unansweredCandidates = Effect.fn("circleChat.proactive.sweep.unansw
     onTrue: () =>
       db.teamMessageBoardPostComment.findMany({
         where: {
+          ...PUBLISHED_COMMENT,
           id: { in: askedIds },
           createdAt: { gte: horizon, lte: before(nowMs, SOONEST_WHO_KNOWS) },
         },

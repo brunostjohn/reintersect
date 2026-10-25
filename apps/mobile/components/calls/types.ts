@@ -30,6 +30,8 @@ export type CallCardState =
 
 export type VisibleCallCardState = Exclude<CallCardState, "hidden">;
 
+export type CallNoun = "meeting" | "call";
+
 export interface CallPerson {
   id: string;
   memberId: string | null;

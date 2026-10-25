@@ -1,4 +1,4 @@
-import type { CallSummary } from "@reintersect/calls";
+import type { CallSummary, SummaryProbableContext } from "@reintersect/calls";
 import type { CallProcessingStatus, CallStatus } from "@reintersect/database/generatedClient";
 import type { HashMap, Option } from "effect";
 
@@ -9,6 +9,7 @@ export interface AgentCallPerson {
 
 export interface AgentCallSummary extends CallSummary {
   readonly people: HashMap.HashMap<string, AgentCallPerson>;
+  readonly voices: SummaryProbableContext;
 }
 
 export interface AgentCall {

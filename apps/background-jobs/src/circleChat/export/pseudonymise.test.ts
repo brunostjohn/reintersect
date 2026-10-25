@@ -12,11 +12,17 @@ const SECRET = "test-export-secret";
 
 const people = {
   organizationId: "org-1",
-  memberIds: ["member-maya", "member-sam"],
-  memberOfActor: new Map([["actor-maya", "member-maya"]]),
+  ownerIds: ["member-maya", "member-sam", "person-dana"],
+  ownerOf: new Map([
+    ["actor-maya", "member-maya"],
+    ["person-dana", "person-dana"],
+    ["person-dana-old", "person-dana"],
+  ]),
   names: [
-    ...nameVariants(["Maya Lindqvist"]).map((variant) => ({ memberId: "member-maya", variant })),
-    ...nameVariants(["Sam Ortiz"]).map((variant) => ({ memberId: "member-sam", variant })),
+    ...nameVariants(["Maya Lindqvist"]).map((variant) => ({ ownerId: "member-maya", variant })),
+    ...nameVariants(["Sam Ortiz"]).map((variant) => ({ ownerId: "member-sam", variant })),
+    ...nameVariants(["Dana Okafor"]).map((variant) => ({ ownerId: "person-dana", variant })),
+    ...nameVariants(["Danielle Okafor"]).map((variant) => ({ ownerId: "person-dana", variant })),
   ],
 };
 
@@ -40,10 +46,10 @@ describe("structuring export pseudonymisation", () => {
   });
 
   it("numbers placeholders per window so the same person can differ across windows", () => {
-    const memberIds = Array.from({ length: 12 }, (_, index) => `member-${index}`);
-    const first = placeholderTable({ secret: SECRET, window: "team-1:2026-10-08", memberIds });
-    const again = placeholderTable({ secret: SECRET, window: "team-1:2026-10-08", memberIds });
-    const other = placeholderTable({ secret: SECRET, window: "team-1:2026-10-09", memberIds });
+    const ownerIds = Array.from({ length: 12 }, (_, index) => `member-${index}`);
+    const first = placeholderTable({ secret: SECRET, window: "team-1:2026-10-08", ownerIds });
+    const again = placeholderTable({ secret: SECRET, window: "team-1:2026-10-08", ownerIds });
+    const other = placeholderTable({ secret: SECRET, window: "team-1:2026-10-09", ownerIds });
 
     expect([...first.entries()]).toEqual([...again.entries()]);
     expect(new Set(first.values()).size).toBe(12);
@@ -58,12 +64,32 @@ describe("structuring export pseudonymisation", () => {
     const placeholders = placeholderTable({
       secret: SECRET,
       window: "team-1:2026-10-08",
-      memberIds: people.memberIds,
+      ownerIds: people.ownerIds,
     });
 
     expect(text).toBe(
       `${placeholders.get("member-maya")} asked ${placeholders.get("member-sam")} ([email]) about ${pseudonymiser.person("member-sam")}; Mayan ruins stay`,
     );
+  });
+
+  it("replaces outside people's names, including a merged name, in memo lines and waits", () => {
+    const placeholders = placeholderTable({
+      secret: SECRET,
+      window: "team-1:2026-10-08",
+      ownerIds: people.ownerIds,
+    });
+    const dana = placeholders.get("person-dana");
+
+    expect(
+      pseudonymiser.text(
+        "team-1:2026-10-08",
+        "[0:41] Dana Okafor (external): the budget is 40k. Danielle will send it",
+      ),
+    ).toBe(`[0:41] ${dana} (external): the budget is 40k. ${dana} will send it`);
+    expect(pseudonymiser.json("team-1:2026-10-08", { personId: "person-dana-old" })).toEqual({
+      personId: pseudonymiser.person("person-dana"),
+    });
+    expect(new Set(placeholders.values()).size).toBe(people.ownerIds.length);
   });
 
   it("drops URL queries and fragments, and emails, from text and reference keys", () => {

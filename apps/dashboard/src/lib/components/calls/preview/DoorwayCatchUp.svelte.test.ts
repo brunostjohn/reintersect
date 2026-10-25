@@ -96,7 +96,7 @@ describe("DoorwayCatchUp", () => {
     const source = resolving(LIVE_FIXTURES.fiveLines);
     const { target } = render(source);
 
-    await vi.waitFor(() => expect(target.textContent).toContain("So far in this call"));
+    await vi.waitFor(() => expect(target.textContent).toContain("So far in this meeting"));
 
     expect(target.textContent).toContain("on the pricing page now");
     expect(target.querySelectorAll("ol > li")).toHaveLength(5);
@@ -125,7 +125,7 @@ describe("DoorwayCatchUp", () => {
     const { target } = render(resolving(LIVE_FIXTURES.stillOpenOnly));
 
     await vi.waitFor(() => expect(target.textContent).toContain("3 still open from last time"));
-    expect(target.textContent).not.toContain("So far in this call");
+    expect(target.textContent).not.toContain("So far in this meeting");
     expect(capture).not.toHaveBeenCalledWith("call_catch_up_shown", expect.anything());
   });
 
@@ -133,7 +133,7 @@ describe("DoorwayCatchUp", () => {
     const { target } = render(resolving(LIVE_FIXTURES.fiveLinesStillOpen));
 
     await vi.waitFor(() => expect(target.textContent).toContain("2 still open from last time"));
-    expect(target.textContent).toContain("So far in this call");
+    expect(target.textContent).toContain("So far in this meeting");
   });
 
   it("says nothing about the list once everything is covered", async () => {

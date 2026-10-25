@@ -15,6 +15,7 @@ import { decodeQuoteAttrs } from "#isomorphic/quote/attrs.ts";
 import { hasQuotedMediaNodes } from "#isomorphic/quote/content.ts";
 import { decodeTableCellAttrs, tableShapeIssues } from "#isomorphic/table/index.ts";
 import { VideoAttrsSchema, VideoMomentAttrsSchema } from "#isomorphic/video/attrs.ts";
+import { VOICE_MEMO, VoiceMemoAttrsSchema } from "#isomorphic/voiceMemo/attrs.ts";
 import { getContentStatus, hasNode } from "./contentHelpers";
 import { type TiptapContentType, TiptapContentTypeSchema } from "./contentTypes";
 import { getBaseExtensions } from "./extensions";
@@ -44,6 +45,7 @@ const NODE_ATTRS_DECODERS = HashMap.fromIterable<
   ["customEmoji", decodeCustomEmojiAttrs],
   ["video", Schema.decodeUnknownEither(VideoAttrsSchema)],
   ["videoMoment", Schema.decodeUnknownEither(VideoMomentAttrsSchema)],
+  [VOICE_MEMO, Schema.decodeUnknownEither(VoiceMemoAttrsSchema)],
   ["tableHeader", decodeTableCellAttrs],
   ["tableCell", decodeTableCellAttrs],
 ]);
@@ -118,15 +120,20 @@ const TiptapJsonContentSchema: Schema.Schema<JSONContent> = Schema.Record({
   value: Schema.Unknown,
 });
 
-const contentStatusIssue = (content: JSONContent) => {
-  const { isEmpty, hasPlaceholder } = getContentStatus(content);
-  if (isEmpty) return "Content is empty";
-  if (hasPlaceholder) return "Content has placeholder nodes";
+const contentShapeIssue = (content: JSONContent) => {
+  if (getContentStatus(content).hasPlaceholder) return "Content has placeholder nodes";
   if (hasIncompletePoll(content)) return "Content has incomplete polls";
   return true;
 };
 
+const contentStatusIssue = (content: JSONContent) =>
+  getContentStatus(content).isEmpty ? "Content is empty" : contentShapeIssue(content);
+
 export const TiptapContentSchema = TiptapJsonContentSchema.pipe(Schema.filter(contentStatusIssue));
+
+export const TiptapPossiblyEmptyContentSchema = TiptapJsonContentSchema.pipe(
+  Schema.filter(contentShapeIssue),
+);
 
 const extensionDocumentIssues = (type: TiptapContentType, document: JSONContent) => {
   const tiptapSchema = tiptapSchemaFor(type);

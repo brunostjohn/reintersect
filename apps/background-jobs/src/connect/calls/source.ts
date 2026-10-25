@@ -1,4 +1,12 @@
 import type { Prisma } from "@reintersect/database/generatedClient";
+import {
+  callDebriefRef,
+  callSummaryOwnerName,
+  resolveSummaryHandles,
+  summaryCitedSeqs,
+  summaryProbableRefs,
+} from "@reintersect/calls";
+import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { isUlid } from "@reintersect/database/ulid";
 import { Array, Effect, Option } from "effect";
@@ -48,8 +56,14 @@ const CALL_SOURCE_SELECT = {
       firstJoinedAt: true,
       rsvp: true,
       createdAt: true,
+      memberId: true,
+      personId: true,
+      deviceParticipantId: true,
+      voiceIndex: true,
+      voiceResolution: true,
       member: ORIGIN_MEMBER_ACTOR,
       actor: { select: EXTERNAL_ACTOR_SELECT },
+      person: { select: { name: true, memberId: true } },
     },
   },
   postEvents: {
@@ -74,6 +88,24 @@ export interface CallSource extends Omit<CallSourcePayload, "teamId" | "postId" 
 }
 
 export type CallSourceParticipant = CallSource["participants"][number];
+
+export const summaryHandleParticipant = ({
+  id,
+  kind,
+  firstJoinedAt,
+  createdAt,
+  memberId,
+  personId,
+  person,
+}: CallSourceParticipant) => ({
+  id,
+  kind: kind === "external" ? ("guest" as const) : kind,
+  firstJoinedAt,
+  createdAt,
+  memberId,
+  personId,
+  personMemberId: person?.memberId ?? null,
+});
 
 export type CallSourceEvent = CallSource["postEvents"][number];
 
@@ -120,6 +152,56 @@ export const loadSpeakerIds = Effect.fn("connect.calls.loadSpeakerIds")(function
 
   return new Set(Array.map(speakers, ({ participantId }) => participantId));
 });
+
+export const loadSummaryCredits = Effect.fn("connect.calls.loadSummaryCredits")(function* (
+  call: CallSource,
+) {
+  const db = yield* PrismaService;
+
+  const speakerIds = yield* loadSpeakerIds(call);
+  const handles = resolveSummaryHandles({
+    participants: Array.map(call.participants, summaryHandleParticipant),
+    speakerIds,
+    stored: call.summary?.handles,
+  });
+  const probableRefs = yield* Option.match(Option.fromNullable(call.summary), {
+    onNone: () => Effect.succeed(Array.empty<string>()),
+    onSome: (summary) =>
+      db.callTranscriptSegment
+        .findMany({
+          where: {
+            callId: call.id,
+            transcriptVersion: call.transcriptVersion,
+            seq: { in: summaryCitedSeqs(summary) },
+          },
+          select: { seq: true, participantId: true },
+        })
+        .pipe(
+          Effect.map((segments) =>
+            summaryProbableRefs({ summary, handles, participants: call.participants, segments }),
+          ),
+        ),
+  });
+
+  return { handles, probableRefs: new Set(probableRefs) };
+});
+
+export interface SummaryOwners {
+  readonly names: ReadonlyMap<string, string>;
+  readonly probableRefs: ReadonlySet<string>;
+}
+
+export const summaryStepOwner = (owners: SummaryOwners, owner: string | null, index: number) =>
+  callSummaryOwnerName({
+    owner,
+    nameOf: (handle) =>
+      Option.map(Option.fromNullable(owners.names.get(handle)), (name) =>
+        owners.probableRefs.has(callDebriefRef({ _tag: "nextStep", index }))
+          ? m.calls_recap_owner_probably({ name })
+          : name,
+      ),
+    reintersect: m.common_labels_reintersect(),
+  });
 
 export const joinedPeopleCount = (call: CallSource) =>
   Array.filter(

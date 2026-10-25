@@ -1,7 +1,11 @@
 <script lang="ts">
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
+  import type { CircleTopbarCall } from "$lib/components/circleChat/shell/types";
   import type { CircleNotificationMute } from "$lib/hooks";
+  import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Link from "@lucide/svelte/icons/link";
+  import Mic from "@lucide/svelte/icons/mic";
   import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
   import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
@@ -12,18 +16,13 @@
 
   const phone = new IsPhone();
 
-  interface CircleCallAction {
-    pending: boolean;
-    start: () => void;
-  }
-
   interface Props {
     teamId: string;
     isOwner: boolean;
     circleMute: CircleNotificationMute;
     notificationMode: TeamNotificationMode | undefined;
     slug: string;
-    call?: CircleCallAction;
+    call?: CircleTopbarCall;
   }
 
   const { circleMute, notificationMode, slug, teamId, isOwner, call }: Props = $props();
@@ -69,13 +68,46 @@
     {#if call}
       <DropdownContextMenu.Item
         closeOnSelect
-        disabled={call.pending}
+        disabled={call.pending || !call.menu.ready}
         data-circle-call-menu-item=""
-        onSelect={call.start}
+        onSelect={() => void call.menu.request({ skipPreview: false })}
       >
         <Phone class="mr-2 size-4" />
-        <span>{m.calls_action_start()}</span>
+        <span class="tabular-nums">{call.menu.label}</span>
       </DropdownContextMenu.Item>
+      {#if call.menu.startNew}
+        <DropdownContextMenu.Item
+          closeOnSelect
+          disabled={call.pending}
+          onSelect={call.menu.startNew}
+        >
+          <Phone class="mr-2 size-4" />
+          <span>{m.calls_action_start()}</span>
+        </DropdownContextMenu.Item>
+      {/if}
+      <DropdownContextMenu.Item
+        closeOnSelect
+        disabled={call.pending}
+        data-record-room-menu-item=""
+        onSelect={call.recordRoom}
+      >
+        <Mic class="mr-2 size-4" />
+        <span>
+          {call.menu.live ? m.circle_chat_shell_topbar_join_meeting() : m.calls_room_record()}
+        </span>
+      </DropdownContextMenu.Item>
+      {#if call.menu.schedule}
+        <DropdownContextMenu.Item closeOnSelect onSelect={call.menu.schedule}>
+          <CalendarPlus class="mr-2 size-4" />
+          <span>{m.calls_action_schedule()}</span>
+        </DropdownContextMenu.Item>
+      {/if}
+      {#if call.menu.copyLink}
+        <DropdownContextMenu.Item closeOnSelect onSelect={call.menu.copyLink}>
+          <Link class="mr-2 size-4" />
+          <span>{m.calls_action_copy_join_link()}</span>
+        </DropdownContextMenu.Item>
+      {/if}
     {/if}
     <CircleActions
       {slug}

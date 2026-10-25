@@ -4,7 +4,7 @@ import { getPublicCallRecapPermalink } from "@reintersect/effect/schema";
 import { decodeCallSummaryTargetParam } from "@reintersect/effect/schema/externalReferences";
 import { parseRecapSummaryView } from "@reintersect/recap-svelte/views";
 import { Option, Schema } from "effect";
-import { replaceState } from "$app/navigation";
+import { goto, replaceState } from "$app/navigation";
 import { page } from "$app/state";
 import { SHARE_URL } from "$lib/constants";
 
@@ -81,6 +81,20 @@ export const replaceSegmentParam = (seq: number, transcriptVersion?: number) =>
     params.set("segment", String(seq));
     if (transcriptVersion !== undefined) params.set("transcriptVersion", String(transcriptVersion));
   });
+
+export const openSegmentParam = (seq: number, transcriptVersion: number) => {
+  const url = new URL(location.href);
+
+  url.hash = "";
+  url.searchParams.delete("message");
+  url.searchParams.delete("item");
+  url.searchParams.delete("source");
+  url.searchParams.set("pane", "transcript");
+  url.searchParams.set("segment", String(seq));
+  url.searchParams.set("transcriptVersion", String(transcriptVersion));
+
+  return goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+};
 
 export const replacePaneParam = (pane: RecapPane) =>
   replaceParams((params) => {

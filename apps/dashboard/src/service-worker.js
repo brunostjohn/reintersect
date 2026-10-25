@@ -11,6 +11,11 @@ import { CacheableResponsePlugin } from "workbox-cacheable-response";
 import { ExpirationPlugin } from "workbox-expiration";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst, StaleWhileRevalidate, Strategy } from "workbox-strategies";
+import {
+  STAGED_ACCEPTED_MESSAGE,
+  STAGED_SYNC_TAG,
+} from "$lib/components/chatSurface/staged/stagedChannel";
+import { makeStagedWorker } from "$lib/components/chatSurface/staged/stagedWorker";
 import { toAppPath, toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
 import {
   decodeBrowserNotificationData,
@@ -68,6 +73,39 @@ self.addEventListener("message", (event) => {
       if (outcome === "installing") event.source?.postMessage({ type: "UPDATE_DEFERRED" });
     }),
   );
+});
+
+const stagedWorker = makeStagedWorker({
+  apiOrigin: API_ORIGIN,
+  registerSync: () => self.registration.sync?.register(STAGED_SYNC_TAG) ?? Promise.resolve(),
+});
+
+self.addEventListener("message", (event) => {
+  const messageId = stagedWorker.requestedRun(event.data);
+  if (messageId === undefined) return;
+
+  event.ports[0]?.postMessage({ type: STAGED_ACCEPTED_MESSAGE });
+  event.waitUntil(stagedWorker.run(messageId));
+});
+
+self.addEventListener("message", (event) => {
+  const messageIds = stagedWorker.requestedAdopt(event.data);
+  if (messageIds === undefined) return;
+
+  event.waitUntil(stagedWorker.adopt(messageIds));
+});
+
+self.addEventListener("message", (event) => {
+  const entries = stagedWorker.requestedHandOff(event.data);
+  if (entries === undefined) return;
+
+  event.waitUntil(stagedWorker.handOff(entries));
+});
+
+self.addEventListener("sync", (event) => {
+  if (event.tag !== STAGED_SYNC_TAG) return;
+
+  event.waitUntil(stagedWorker.sync());
 });
 
 /**

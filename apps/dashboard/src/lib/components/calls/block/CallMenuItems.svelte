@@ -8,6 +8,7 @@
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu } from "@reintersect/ui";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
 
   interface Props {
     onCopyLink?: () => void;
@@ -22,6 +23,8 @@
   const { onCopyLink, onViewTranscript, onInvite, onRename, onMove, onCancel, onEnd }: Props =
     $props();
 
+  const callNoun = useCallNoun();
+
   const hasPrimary = $derived(
     onCopyLink !== undefined ||
       onViewTranscript !== undefined ||
@@ -32,7 +35,9 @@
   const hasDestructive = $derived(onCancel !== undefined || onEnd !== undefined);
 </script>
 
-<DropdownContextMenu.Content mobileAccessibleLabel={m.calls_recap_card_actions_label()}>
+<DropdownContextMenu.Content
+  mobileAccessibleLabel={m.calls_recap_card_actions_label({ noun: callNoun() })}
+>
   {#if onViewTranscript}
     <DropdownContextMenu.Item closeOnSelect deferSelectUntilClosed onSelect={onViewTranscript}>
       <AudioLines class="mr-2 size-4" />
@@ -50,14 +55,14 @@
   {#if onRename}
     <DropdownContextMenu.Item closeOnSelect deferSelectUntilClosed onSelect={onRename}>
       <PencilLine class="mr-2 size-4" />
-      {m.calls_recap_menu_rename()}
+      {m.calls_recap_menu_rename({ noun: callNoun() })}
     </DropdownContextMenu.Item>
   {/if}
 
   {#if onMove}
     <DropdownContextMenu.Item closeOnSelect deferSelectUntilClosed onSelect={onMove}>
       <CalendarClock class="mr-2 size-4" />
-      {m.calls_recap_menu_move()}
+      {m.calls_recap_menu_move({ noun: callNoun() })}
     </DropdownContextMenu.Item>
   {/if}
 
@@ -82,7 +87,7 @@
   {#if onCancel}
     <DropdownContextMenu.Item closeOnSelect destructive onSelect={onCancel}>
       <CircleX class="mr-2 size-4" />
-      {m.calls_recap_menu_cancel_call()}
+      {m.calls_recap_menu_cancel_call({ noun: callNoun() })}
     </DropdownContextMenu.Item>
   {/if}
 </DropdownContextMenu.Content>

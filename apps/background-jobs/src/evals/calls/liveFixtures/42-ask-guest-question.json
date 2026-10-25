@@ -1,0 +1,27 @@
+{
+  "description": "a question put to a guest about their side is an ask for that guest",
+  "people": [
+    { "handle": "m1", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "g1", "name": "Dana Okafor", "status": "here", "guest": true },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 12,
+      "speaker": "g1",
+      "text": "We want to start the pilot with two teams in November."
+    },
+    {
+      "seq": 13,
+      "speaker": "m1",
+      "text": "Dana, what budget does your team have for the pilot? We can size it around that."
+    },
+    { "seq": 14, "speaker": "g1", "text": "Let me check with finance and come back to you." }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "ask", "addressee": "g1", "keywords": ["budget"] },
+      { "kind": "action", "owner": "g1", "keywords": ["finance", "budget"], "optional": true }
+    ]
+  }
+}

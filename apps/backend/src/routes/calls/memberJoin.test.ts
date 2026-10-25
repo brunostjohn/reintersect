@@ -37,6 +37,35 @@ const AUSTIN_AUTH = {
   member: { ...FABIA_AUTH.member, id: AUSTIN_MEMBER_ID },
 };
 
+interface SeedLiveCallOptions {
+  readonly callId: string;
+  readonly origin: "call" | "room";
+  readonly createdById: string;
+}
+
+const seedLiveCall = Effect.fn("test.seedLiveCall")(function* ({
+  callId,
+  origin,
+  createdById,
+}: SeedLiveCallOptions) {
+  const db = yield* PrismaService;
+
+  yield* seedCall({ callId, status: "live", startedAt: new Date(0), presentMemberCount: 1 });
+  yield* db.call.update({ where: { id: callId }, data: { origin, createdById } });
+});
+
+const recordMints = () => {
+  const minted = Ref.unsafeMake<ReadonlyArray<MintLiveKitTokenOptions>>([]);
+  const layer = callRoutesTestLayer({
+    liveKit: {
+      mintToken: (options) =>
+        Ref.update(minted, (all) => [...all, options]).pipe(Effect.as("livekit-token")),
+    },
+  });
+
+  return { minted, layer };
+};
+
 describe("joinCallAsMember in a DM call", () => {
   it.effect(
     "lets the callee in and marks the ring answered",
@@ -153,6 +182,7 @@ describe("joinCallAsMember", () => {
           identity: `member:${FABIA_MEMBER_ID}`,
           participantId: participant.id,
           roomName: `call_${callId}`,
+          roomDevice: false,
         });
         expect(call).toMatchObject({ status: "live", roomSid: "RM_test" });
         expect(yield* notifications.getScheduledNotifications).toEqual([
@@ -258,8 +288,117 @@ describe("joinCallAsMember", () => {
     ),
   );
 
+  it.effect(
+    "starts a room meeting without announcing it and marks the starter's device",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const notifications = yield* NotificationsTest;
+        const posthog = yield* PosthogTest;
+
+        const callId = createId();
+
+        yield* seedCall({ callId, status: "scheduled" });
+        yield* db.call.update({
+          where: { id: callId },
+          data: { origin: "room", createdById: FABIA_MEMBER_ID },
+        });
+
+        const grant = yield* joinCallAsMember({ callId, auth: FABIA_AUTH, roomDevice: true });
+        const participant = yield* db.callParticipant.findUniqueOrThrow({
+          where: { callId_identity: { callId, identity: `member:${FABIA_MEMBER_ID}` } },
+        });
+
+        expect(grant.roomDevice).toBe(true);
+        expect(participant.roomDevice).toBe(true);
+        expect(yield* db.call.findUniqueOrThrow({ where: { id: callId } })).toMatchObject({
+          status: "live",
+        });
+        expect(yield* notifications.getScheduledNotifications).toEqual([]);
+        expect(yield* posthog.getCapturedEvents).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              event: "call_started",
+              properties: expect.objectContaining({ call_id: callId, origin: "room" }),
+            }),
+          ]),
+        );
+      },
+      Effect.withConfigProvider(CallsConfigProvider),
+      Effect.provide(CallRoutesTestLayer),
+    ),
+  );
+
+  it.effect("keeps the starter's room device on every later join of the meeting", () => {
+    const { minted, layer } = recordMints();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const callId = createId();
+
+      yield* seedLiveCall({ callId, origin: "room", createdById: FABIA_MEMBER_ID });
+
+      const first = yield* joinCallAsMember({ callId, auth: FABIA_AUTH, roomDevice: true });
+      const rejoin = yield* joinCallAsMember({ callId, auth: FABIA_AUTH });
+      const [room, again] = yield* Ref.get(minted);
+      const participant = yield* db.callParticipant.findUniqueOrThrow({
+        where: { callId_identity: { callId, identity: `member:${FABIA_MEMBER_ID}` } },
+      });
+
+      expect([first.roomDevice, rejoin.roomDevice]).toEqual([true, true]);
+      expect(room?.attributes).toMatchObject({ "reintersect.room": "1" });
+      expect(again?.attributes).toMatchObject({ "reintersect.room": "1" });
+      expect(participant.roomDevice).toBe(true);
+    }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(layer));
+  });
+
+  it.effect("ignores a room device request on an ordinary call", () => {
+    const { minted, layer } = recordMints();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const callId = createId();
+
+      yield* seedLiveCall({ callId, origin: "call", createdById: FABIA_MEMBER_ID });
+
+      const grant = yield* joinCallAsMember({ callId, auth: FABIA_AUTH, roomDevice: true });
+      const [token] = yield* Ref.get(minted);
+      const participant = yield* db.callParticipant.findUniqueOrThrow({
+        where: { callId_identity: { callId, identity: `member:${FABIA_MEMBER_ID}` } },
+      });
+
+      expect(grant.roomDevice).toBe(false);
+      expect(token?.attributes).not.toHaveProperty(["reintersect.room"]);
+      expect(participant.roomDevice).toBe(false);
+    }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(layer));
+  });
+
+  it.effect("ignores a room device request from someone who did not start the meeting", () => {
+    const { minted, layer } = recordMints();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const callId = createId();
+
+      yield* seedLiveCall({ callId, origin: "room", createdById: BRUNO_MEMBER_ID });
+
+      const grant = yield* joinCallAsMember({ callId, auth: FABIA_AUTH, roomDevice: true });
+      const [token] = yield* Ref.get(minted);
+      const participant = yield* db.callParticipant.findUniqueOrThrow({
+        where: { callId_identity: { callId, identity: `member:${FABIA_MEMBER_ID}` } },
+      });
+
+      expect(grant.roomDevice).toBe(false);
+      expect(token?.attributes).not.toHaveProperty(["reintersect.room"]);
+      expect(participant.roomDevice).toBe(false);
+    }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(layer));
+  });
+
   it.effect("mints a fifteen minute token", () => {
-    const minted = Ref.unsafeMake<ReadonlyArray<MintLiveKitTokenOptions>>([]);
+    const { minted, layer } = recordMints();
 
     return Effect.gen(function* () {
       const callId = createId();
@@ -270,16 +409,6 @@ describe("joinCallAsMember", () => {
       expect(yield* Ref.get(minted)).toEqual([
         expect.objectContaining({ identity: `member:${FABIA_MEMBER_ID}`, ttlSeconds: 900 }),
       ]);
-    }).pipe(
-      Effect.withConfigProvider(CallsConfigProvider),
-      Effect.provide(
-        callRoutesTestLayer({
-          liveKit: {
-            mintToken: (options) =>
-              Ref.update(minted, (all) => [...all, options]).pipe(Effect.as("livekit-token")),
-          },
-        }),
-      ),
-    );
+    }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(layer));
   });
 });

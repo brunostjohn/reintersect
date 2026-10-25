@@ -12,11 +12,11 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, Option } from "effect";
+import { Effect, Either, Exit, Option, Schema } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
-import { CallNotScheduledError, callClientMutators } from "#mutations/calls";
+import { CallNotScheduledError, CreateCallArgsSchema, callClientMutators } from "#mutations/calls";
 
 const brunoCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
@@ -100,6 +100,39 @@ describe("[zero.client] calls.create", () => {
             { id: austinParticipantId, identity: `member:${AUSTIN_MEMBER_ID}`, kind: "member" },
           ]),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "starts a room meeting and keeps ordinary calls as calls",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const callId = createId();
+
+        yield* runMutator(callClientMutators.create, {
+          args: { ...instantArgs(callId), origin: "room" },
+          ctx: brunoCtx,
+        });
+
+        const call = yield* db.call.findUniqueOrThrow({ where: { id: callId } });
+
+        expect(call).toMatchObject({ origin: "room", speakerRevision: 0, status: "scheduled" });
+        expect(
+          Either.isLeft(
+            Schema.decodeUnknownEither(CreateCallArgsSchema)({
+              ...instantArgs(createId()),
+              mode: "scheduled",
+              scheduledFor: Date.now() + 86_400_000,
+              origin: "room",
+            }),
+          ),
+        ).toBe(true);
+        expect(
+          Schema.decodeUnknownSync(CreateCallArgsSchema)(instantArgs(createId())).origin,
+        ).toBeUndefined();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

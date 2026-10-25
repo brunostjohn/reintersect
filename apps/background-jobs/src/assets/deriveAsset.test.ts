@@ -209,6 +209,7 @@ const makeHarness = Effect.fn("test.makeDeriveHarness")(function* ({
       fileUpload: { updateMany: updateUploads },
       fileUploadDerivative: { upsert },
       videoAsset: { findUnique: () => Effect.succeed(videoAsset ?? null) },
+      voiceMemo: { findUnique: () => Effect.succeed(null) },
       fileUploadPart: {
         createMany: (args: { data: ReadonlyArray<unknown> }) =>
           Effect.sync(() => createParts(args)),
@@ -682,7 +683,7 @@ describe("deriveAsset", () => {
         deriveAsset(upload).pipe(Effect.provide(harness.layer)),
       );
 
-      expect(results.map(({ derivationRevision }) => derivationRevision)).toEqual([1, 1, 2]);
+      expect(results.map(({ derivationRevision }) => derivationRevision)).toEqual([2, 1, 2]);
       expect(results.map(({ embeddingText }) => embeddingText)).toEqual([
         "memo.mp3.",
         "brand.woff2.",

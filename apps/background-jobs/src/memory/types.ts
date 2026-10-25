@@ -169,11 +169,13 @@ export interface MirrorOwner {
 export interface MirrorContext {
   readonly call: MirrorCall;
   readonly counterparts: CallCounterparts;
+  readonly handles: ReadonlyMap<string, string>;
   readonly originMs: number;
   readonly owners: HashMap.HashMap<string, MirrorOwner>;
   readonly properNouns: HashSet.HashSet<string>;
   readonly recordedAt: Date;
   readonly scope: MemoryScope;
+  readonly segments: ReadonlyArray<MirrorSegment>;
   readonly segmentsBySeq: HashMap.HashMap<number, MirrorSegment>;
   readonly speakerMembers: HashMap.HashMap<string, string>;
   readonly transcriptVersion: number;

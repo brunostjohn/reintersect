@@ -32,6 +32,7 @@ const promise = (overrides: Partial<ChatPromise>): ChatPromise => ({
   state: "open",
   machine: null,
   canReopen: false,
+  probable: false,
   ...overrides,
 });
 
@@ -214,6 +215,15 @@ describe("promiseLabel", () => {
     expect(promiseLabel(promise({ dueAt }), NOW)).toBe(other);
     expect(own).toBe(`You, ${lowered}`);
     expect(other).toBe(`Kai, ${lowered}`);
+  });
+
+  it.each([
+    { name: "yours with no date", own: true, dueAt: null, label: "You probably promised" },
+    { name: "theirs with no date", own: false, dueAt: null, label: "Kai probably promised" },
+    { name: "yours tomorrow", own: true, dueAt: day(10), label: "Probably you, due tomorrow" },
+    { name: "theirs past due", own: false, dueAt: day(6), label: "Probably Kai, was due Tuesday" },
+  ])("marks a promise from a guessed voice as probable, $name", ({ own, dueAt, label }) => {
+    expect(promiseLabel(promise({ own, dueAt, probable: true }), NOW)).toBe(label);
   });
 });
 

@@ -1,6 +1,8 @@
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { Effect } from "effect";
 import { diffDbObjects } from "./check.ts";
+import { VECTOR_EXTENSION_SQL } from "./extensions.ts";
 import { introspectAll } from "./introspect.ts";
 import { renderAll } from "./render.ts";
 import { type DbObjectGroup, DbObjectsScratchError, type SqlExecutor } from "./types.ts";
@@ -24,12 +26,14 @@ const scratchStep = (stage: DbObjectsScratchError["stage"], run: () => Promise<u
 export const expectedShapes = ({ groups, schemaSql }: ExpectedShapesOptions) =>
   Effect.acquireRelease(
     Effect.tryPromise({
-      try: () => PGlite.create(),
+      try: () => PGlite.create({ extensions: { vector } }),
       catch: (cause) => new DbObjectsScratchError({ stage: "start", message: String(cause) }),
     }),
     (pglite) => Effect.promise(() => pglite.close()),
   ).pipe(
-    Effect.tap((pglite) => scratchStep("schema", () => pglite.exec(schemaSql))),
+    Effect.tap((pglite) =>
+      scratchStep("schema", () => pglite.exec(`${VECTOR_EXTENSION_SQL}\n${schemaSql}`)),
+    ),
     Effect.tap((pglite) => scratchStep("registry", () => pglite.exec(renderAll(groups)))),
     Effect.flatMap((pglite) => introspectAll(pgliteExecutor(pglite))),
     Effect.scoped,

@@ -1,5 +1,9 @@
 <script lang="ts">
-  import type { CallDeviceKind, CallDevices, NoiseFilterState } from "$lib/components/calls/types";
+  import type {
+    CallDeviceKind,
+    CallDevices,
+    NoiseFilterState,
+  } from "$lib/components/calls/room/types";
   import Check from "@lucide/svelte/icons/check";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import { m } from "@reintersect/copy/messages";

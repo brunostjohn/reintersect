@@ -20,5 +20,8 @@
   "circle_chat_composer_pasted_text_lines": "{count, plural, one {{count} line} other {{count} lines}}",
   "circle_chat_composer_attachment_too_large": "Couldn't add {count, plural, one {{count} file} other {{count} files}}. Files can be up to 100 MB and videos up to 2 GB.",
   "circle_chat_composer_attachment_limit": "A message can hold up to {max} attachments.",
-  "circle_chat_composer_send_failed": "Couldn't send your message"
+  "circle_chat_composer_send_failed": "Couldn't send your message",
+  "circle_chat_composer_upload_failed_one": "Couldn't send your message. {fileName} didn't upload.",
+  "circle_chat_composer_upload_failed_many": "Couldn't send your message. {count, plural, one {{count} file} other {{count} files}} didn't upload.",
+  "circle_chat_composer_send_returned": "Couldn't send your message. It's back in the composer."
 }

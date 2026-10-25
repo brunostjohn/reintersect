@@ -3,6 +3,7 @@ import type { CircleAgentCheckBackPayload } from "./checkBackTypes";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Clock, Effect, Option } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { circleAgentCheckBackSourceKey } from "./checkBackTypes";
 import { runCircleAgentCheckBackTurn } from "./turn";
 
@@ -58,7 +59,7 @@ const promiseReplyExists = Effect.fn("circleAgent.checkBack.promiseExists")(func
   const db = yield* PrismaService;
 
   const reply = yield* db.teamMessageBoardPostComment.findFirst({
-    where: { id: promiseReplyId, postId },
+    where: { id: promiseReplyId, postId, ...PUBLISHED_COMMENT },
     select: { id: true },
   });
 

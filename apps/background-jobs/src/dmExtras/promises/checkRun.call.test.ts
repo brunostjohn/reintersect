@@ -122,6 +122,7 @@ const seedCallPromise = Effect.gen(function* () {
       pairMemberAId: BRUNO_MEMBER_ID,
       pairMemberBId: FABIA_MEMBER_ID,
       confidence: 0.9,
+      probable: false,
       taskLogId: null,
     },
   ]);

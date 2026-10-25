@@ -37,3 +37,4 @@ export * from "./scope";
 export * from "./secrets";
 export * from "./sideEffects";
 export * from "./types";
+export * from "./voiceParticipants";

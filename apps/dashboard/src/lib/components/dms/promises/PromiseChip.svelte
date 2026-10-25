@@ -32,6 +32,7 @@
     moved === null ? null : promiseMachineLabel({ change: moved, dueAt: promise.dueAt, now }),
   );
   const Glyph = $derived(PROMISE_GLYPHS[promise.state]);
+  const probableMark = $derived(promise.probable ? "" : undefined);
 
   const chipClass = $derived(
     cn(PROMISE_CHIP_CLASS, overdue ? "text-foreground/80" : "text-muted-foreground"),
@@ -55,6 +56,7 @@
     data-chat-promise={promise.id}
     data-promise-state={overdue ? "overdue" : promise.state}
     data-promise-moved={moved === null ? undefined : ""}
+    data-promise-probable={probableMark}
   >
     {@render content()}
     <ChevronDown class="size-3 shrink-0 opacity-60" aria-hidden="true" />
@@ -130,6 +132,7 @@
           data-chat-promise={promise.id}
           data-promise-state={overdue ? "overdue" : promise.state}
           data-promise-moved={moved === null ? undefined : ""}
+          data-promise-probable={probableMark}
         >
           {@render content()}
         </span>
@@ -142,6 +145,7 @@
     class={chipClass}
     data-chat-promise={promise.id}
     data-promise-state={overdue ? "overdue" : promise.state}
+    data-promise-probable={probableMark}
   >
     {@render content()}
   </span>

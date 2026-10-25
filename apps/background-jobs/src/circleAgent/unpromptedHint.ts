@@ -11,6 +11,7 @@ import { VOICE_QUIET } from "#circleChat/voice/ledger";
 import { GetQueueError } from "#exports/errors/index";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { ANSWER_REPLY_QUESTION_JOB, replyHintKey } from "#jobDefinitions/answerReplyQuestion";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const REPLY_HINT_WAIT = Duration.seconds(20);
 
@@ -21,6 +22,7 @@ const RECENT_HINT_MESSAGES = 3;
 const PENDING_JOB_STATES = ["waiting", "active", "delayed", "prioritized", "waiting-children"];
 
 const PERSON_MESSAGE = {
+  ...PUBLISHED_COMMENT,
   internal: false,
   author: { kind: "member" },
 } satisfies Prisma.TeamMessageBoardPostCommentWhereInput;

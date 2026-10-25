@@ -110,6 +110,7 @@ const loadQuoteSourceContent = Effect.fn("quoteValidation.loadSourceContent")(fu
       tx.run(
         builder.teamMessageBoardPostComment
           .where("id", "=", source.id)
+          .where("uploadStaged", "=", false)
           .where(({ or, exists }) =>
             or(
               exists("post", inAccessibleTeamBySession(ctx)),

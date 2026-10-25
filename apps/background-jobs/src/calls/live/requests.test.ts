@@ -49,6 +49,8 @@ const ask = (seq: number, text: string): GroundedMinuteItem => ({
   speakerParticipantId: "participant_greta",
   ownerParticipantId: Option.none(),
   addresseeMemberId: Option.none(),
+  addresseePersonId: Option.none(),
+  addresseeParticipantId: Option.none(),
 });
 
 const passWith = (items: ReadonlyArray<GroundedMinuteItem>): Option.Option<MinutePass> =>
@@ -93,6 +95,21 @@ describe("newestAsk", () => {
     expect(
       Option.map(
         newestAsk({ items: [churn, Q2, outside], segments: SEGMENTS, echoes: [] }),
+        ({ item }) => item,
+      ),
+    ).toStrictEqual(Option.some(churn));
+  });
+
+  it("never offers an ask the room put to someone outside the workspace", () => {
+    const churn = ask(9, "Pull up the churn report");
+    const forSam = {
+      ...ask(10, "Send the security questionnaire"),
+      addresseePersonId: Option.some("person_sam"),
+    };
+
+    expect(
+      Option.map(
+        newestAsk({ items: [churn, forSam], segments: SEGMENTS, echoes: [] }),
         ({ item }) => item,
       ),
     ).toStrictEqual(Option.some(churn));

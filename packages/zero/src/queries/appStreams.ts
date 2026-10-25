@@ -14,6 +14,7 @@ import {
   paginate,
   postReactions,
   type SessionCtx,
+  visibleComment,
   WithPagination,
   withActorIdentity,
   withAppStreamActivity,
@@ -131,7 +132,7 @@ const filteredLog = ({ streamIds, ...scope }: LogFilterOptions) => {
 };
 
 const withLogEntry =
-  (teamId: string) =>
+  ({ ctx, teamId }: CircleLogOptions) =>
   <TReturn, TPinned extends string = never>(
     query: Query<"appStreamLogEntry", LiveSchema, TReturn, TPinned>,
   ) =>
@@ -145,7 +146,9 @@ const withLogEntry =
           .related("streamEntry"),
       )
       .related("comment", (comment) =>
-        comment.related("author", withActorIdentity).related("reactions", commentReactions),
+        visibleComment(ctx)(comment)
+          .related("author", withActorIdentity)
+          .related("reactions", commentReactions),
       );
 
 export const appStreamQueries = {
@@ -213,7 +216,7 @@ export const appStreamQueries = {
   log: defineQuery(
     LogArgs,
     ({ args: { teamId, streamIds, search, inclusive, limit, dir, start }, ctx }) =>
-      paginate(withLogEntry(teamId)(filteredLog({ ctx, teamId, streamIds, search })), {
+      paginate(withLogEntry({ ctx, teamId })(filteredLog({ ctx, teamId, streamIds, search })), {
         dir,
         limit,
         start,
@@ -224,7 +227,7 @@ export const appStreamQueries = {
   logEntry: defineQuery(
     Schema.Struct({ teamId: Schema.String, key: Schema.String }),
     ({ args: { teamId, key }, ctx }) =>
-      withLogEntry(teamId)(
+      withLogEntry({ ctx, teamId })(
         circleLog({ ctx, teamId }).where(({ or, cmp }) =>
           or(cmp("id", "=", key), cmp("commentId", "=", key)),
         ),

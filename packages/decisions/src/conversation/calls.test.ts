@@ -79,6 +79,11 @@ const conversation = {
   ],
 } satisfies DecisionConversation;
 
+const guessedConversation = {
+  ...conversation,
+  references: [{ ...callReference, parts: [{ ...callReference.parts[0], probable: true }] }],
+} satisfies DecisionConversation;
+
 const callSource = {
   referenceId: "r1",
   partId: "segment-7",
@@ -237,6 +242,70 @@ describe("native call reference contracts", () => {
       expect(createExtractionRepairPrompt({ ...repairOptions, prepared: noneOmitted })).toBe(
         createExtractionRepairPrompt({ ...repairOptions, prepared: withoutCalls }),
       );
+    }),
+  );
+
+  it.effect("names a guessed voice as probably theirs to the model and nowhere else", () =>
+    Effect.gen(function* () {
+      const prepared = prepareDecisionExtraction(
+        yield* prepareDecisionConversation(guessedConversation),
+      );
+      const plain = prepareDecisionExtraction(yield* prepareDecisionConversation(conversation));
+
+      expect(prepared.modelInput.references).toEqual([
+        expect.objectContaining({
+          parts: [expect.objectContaining({ author: "Dana (probably)" })],
+        }),
+      ]);
+      expect(plain.modelInput.references).toEqual([
+        expect.objectContaining({ parts: [expect.objectContaining({ author: "Dana" })] }),
+      ]);
+      expect(JSON.stringify(prepared.modelInput)).not.toContain('"probable"');
+
+      const extraction = yield* decodeDecisionExtraction(guessedConversation, wire);
+
+      if (extraction.outcome !== "decided") return yield* Effect.dieMessage("Expected a decision");
+
+      const document = yield* renderDecisionDocument({
+        conversation: guessedConversation,
+        extraction,
+        composition: {
+          schemaVersion: "1",
+          title: "Use batching",
+          summary: [
+            {
+              type: "text",
+              text: "Use batching.",
+              evidence: [{ type: "decision", id: extraction.decision.id }],
+            },
+          ],
+          context: [
+            {
+              title: "Measured capacity",
+              content: [
+                {
+                  type: "text",
+                  text: callSource.quote,
+                  evidence: [{ type: "evidence", id: extraction.evidence[0].id }],
+                },
+              ],
+            },
+          ],
+        },
+      });
+      const paragraph = decisionDocumentBlocks(document).context.find(
+        (node) => node.type === "paragraph",
+      );
+      const mark = paragraph?.content?.[0]?.marks?.find((item) => item.type === "provenance");
+      const decoded = Either.getOrThrow(decodeProvenanceAttrs(mark?.attrs));
+
+      expect(decoded.sources).toContainEqual(
+        expect.objectContaining({
+          ref: callReference.referenceId,
+          part: expect.objectContaining({ partId: "segment-7", author: "Dana" }),
+        }),
+      );
+      expect(JSON.stringify(decoded)).not.toContain("probabl");
     }),
   );
 

@@ -113,6 +113,18 @@ export const STORY_CHAT_MESSAGE: ReplySearchResult = {
   snippet: undefined,
 };
 
+export const STORY_VOICE_MEMO_MESSAGE: ReplySearchResult = {
+  ...STORY_CHAT_MESSAGE,
+  key: resultKey("reply", "chat-message-memo"),
+  id: "chat-message-memo",
+  title: "Pricing page timing",
+  snippet: [
+    { text: "Pricing page timing.\n[0:15] Priya Raman: we should hold the ", highlighted: false },
+    { text: "annual", highlighted: true },
+    { text: " discount until the copy is final", highlighted: false },
+  ],
+};
+
 export const STORY_FILED_CHAT_MESSAGE: ReplySearchResult = {
   ...STORY_CHAT_MESSAGE,
   key: resultKey("reply", "chat-message-filed"),

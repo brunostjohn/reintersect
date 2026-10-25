@@ -11,6 +11,7 @@ import { Array, Effect, Either, HashMap, Match, Option, pipe, Record, String } f
 import { documentNodes } from "#connect/chat/renderReferences";
 import { connectionRootUrl, viewerConversationUrls } from "#connect/chat/renderScope";
 import { messageViewUrl, withUrlSearch } from "#connect/messages/links";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const QUOTED_SELECT = {
   editedAt: true,
@@ -105,7 +106,7 @@ export const loadQuoteResources = Effect.fn("connect.slack.quoteResources")(func
         select: { ...QUOTED_SELECT, id: true, title: true, aiGeneratedTitle: true },
       }),
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: idsOf(sources, "reply") } },
+        where: { id: { in: idsOf(sources, "reply") }, ...PUBLISHED_COMMENT },
         select: {
           ...QUOTED_SELECT,
           id: true,
@@ -122,6 +123,7 @@ export const loadQuoteResources = Effect.fn("connect.slack.quoteResources")(func
   );
   const videoReplies = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       id: {
         in: Array.filterMap(videos, ({ uploadLocation, locationId }) =>
           Option.filter(Option.fromNullable(locationId), () => uploadLocation === "Comment"),

@@ -12,6 +12,7 @@ import type {
   RoomAwayIdentity,
   RoomIdentity,
 } from "./types";
+import { voiceDisplayNumbers } from "@reintersect/calls";
 import {
   displayNameForParticipant,
   memberIdentity,
@@ -28,10 +29,14 @@ export const MINUTE_PARTICIPANT_SELECT = {
   kind: true,
   identity: true,
   memberId: true,
+  personId: true,
+  deviceParticipantId: true,
+  voiceIndex: true,
   guestName: true,
   firstJoinedAt: true,
   createdAt: true,
   actor: { select: { externalWorkspaceName: true } },
+  person: { select: { name: true, kind: true, memberId: true } },
   member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
 } satisfies Prisma.CallParticipantSelect;
 
@@ -46,6 +51,7 @@ export const MINUTE_STORED_ITEM_SELECT = {
   segmentSeq: true,
   ownerParticipantId: true,
   addresseeMemberId: true,
+  addresseePersonId: true,
 } satisfies Prisma.CallLiveItemSelect;
 
 export type MinuteStoredItem = Prisma.CallLiveItemGetPayload<{
@@ -55,6 +61,7 @@ export type MinuteStoredItem = Prisma.CallLiveItemGetPayload<{
 export interface MinutePerson extends CallMinutePerson {
   readonly participantId: Option.Option<string>;
   readonly memberId: Option.Option<string>;
+  readonly externalPersonId: Option.Option<string>;
 }
 
 const circleFirst = Order.reverse(
@@ -69,6 +76,32 @@ export const handlesBy = (
     Array.filterMap(people, (person) =>
       Option.map(key(person), (id) => [id, person.handle] as const),
     ),
+  );
+
+interface HandledParticipant {
+  readonly row: MinuteParticipantRow;
+  readonly handle: string;
+}
+
+const devicesFirst = Order.mapInput(
+  Order.boolean,
+  ({ row }: HandledParticipant) => row.kind === "voice",
+);
+
+const handleParticipants = (participants: ReadonlyArray<MinuteParticipantRow>) =>
+  Array.map(participants, (row) => ({ ...row, personMemberId: row.person?.memberId ?? null }));
+
+export interface MinuteSpeakerHandlesOptions {
+  readonly participants: ReadonlyArray<MinuteParticipantRow>;
+  readonly finals: ReadonlyArray<LiveTranscriptSegment>;
+}
+
+export const minuteSpeakerHandles = ({ participants, finals }: MinuteSpeakerHandlesOptions) =>
+  HashMap.fromIterable(
+    summaryHandlesByParticipant({
+      participants: handleParticipants(participants),
+      speakerIds: new Set(Array.map(finals, ({ participantId }) => participantId)),
+    }),
   );
 
 export interface MinutePresenceOptions {
@@ -101,21 +134,31 @@ export const minutePeople = ({
 }: MinutePeopleOptions) => {
   const statusOf = presenceOf(presence);
   const byId = HashMap.fromIterable(Array.map(participants, (row) => [row.id, row] as const));
+  const voiceNumbers = voiceDisplayNumbers(participants);
   const handles = summaryHandlesByParticipant({
-    participants,
+    participants: handleParticipants(participants),
     speakerIds: new Set(Array.map(finals, ({ participantId }) => participantId)),
   });
 
-  const onCall = Array.filterMap(Array.fromIterable(handles), ([participantId, handle]) =>
-    Option.map(
-      HashMap.get(byId, participantId),
-      (row): MinutePerson => ({
+  const onCall = pipe(
+    Array.fromIterable(handles),
+    Array.filterMap(([participantId, handle]) =>
+      Option.map(HashMap.get(byId, participantId), (row): HandledParticipant => ({ row, handle })),
+    ),
+    Array.sort(devicesFirst),
+    Array.dedupeWith((left, right) => left.handle === right.handle),
+    Array.map(
+      ({ row, handle }): MinutePerson => ({
         handle,
-        name: displayNameForParticipant(row),
-        status: statusOf(row.identity),
-        guest: row.kind !== "member",
+        name: displayNameForParticipant({ ...row, voiceNumber: voiceNumbers.get(row.id) ?? null }),
+        status: row.kind === "voice" ? "here" : statusOf(row.identity),
+        guest: row.memberId === null,
         participantId: Option.some(row.id),
         memberId: Option.fromNullable(row.memberId),
+        externalPersonId: Option.filter(
+          Option.fromNullable(row.personId),
+          () => row.memberId === null && row.person?.kind === "external",
+        ),
       }),
     ),
   );
@@ -133,6 +176,7 @@ export const minutePeople = ({
         guest: false,
         participantId: Option.none(),
         memberId: Option.some(member.memberId),
+        externalPersonId: Option.none(),
       }),
     ),
   );
@@ -143,18 +187,24 @@ export const minutePeople = ({
 export interface KnownItemsOptions {
   readonly items: ReadonlyArray<MinuteStoredItem>;
   readonly people: ReadonlyArray<MinutePerson>;
+  readonly participants: ReadonlyArray<Pick<MinuteParticipantRow, "id" | "personId">>;
+  readonly speakers: HashMap.HashMap<string, string>;
 }
 
-export const knownItems = ({ items, people }: KnownItemsOptions) => {
-  const byParticipant = handlesBy(people, ({ participantId }) => participantId);
+export const knownItems = ({ items, people, participants, speakers }: KnownItemsOptions) => {
+  const byParticipant = HashMap.union(
+    speakers,
+    handlesBy(people, ({ participantId }) => participantId),
+  );
   const byMember = handlesBy(people, ({ memberId }) => memberId);
+  const byPerson = HashMap.fromIterable(
+    Array.filterMap(participants, ({ id, personId }) =>
+      Option.all([Option.fromNullable(personId), HashMap.get(speakers, id)]),
+    ),
+  );
 
   const handleIn = (found: HashMap.HashMap<string, string>, id: string | null) =>
-    pipe(
-      Option.fromNullable(id),
-      Option.flatMap((key) => HashMap.get(found, key)),
-      Option.getOrNull,
-    );
+    Option.flatMap(Option.fromNullable(id), (key) => HashMap.get(found, key));
 
   return pipe(
     items,
@@ -163,8 +213,12 @@ export const knownItems = ({ items, people }: KnownItemsOptions) => {
       (item): CallMinuteKnownItem => ({
         kind: item.kind,
         text: item.text,
-        owner: handleIn(byParticipant, item.ownerParticipantId),
-        addressee: handleIn(byMember, item.addresseeMemberId),
+        owner: Option.getOrNull(handleIn(byParticipant, item.ownerParticipantId)),
+        addressee: pipe(
+          handleIn(byMember, item.addresseeMemberId),
+          Option.orElse(() => handleIn(byPerson, item.addresseePersonId)),
+          Option.getOrNull,
+        ),
       }),
     ),
   );
@@ -172,7 +226,7 @@ export const knownItems = ({ items, people }: KnownItemsOptions) => {
 
 type HeardItem = Pick<
   GroundedMinuteItem,
-  "kind" | "seq" | "ownerParticipantId" | "addresseeMemberId"
+  "kind" | "seq" | "ownerParticipantId" | "addresseeMemberId" | "addresseePersonId"
 >;
 
 export interface HeldItemsOptions {
@@ -185,13 +239,14 @@ export const heldItems = ({ stored, people }: HeldItemsOptions) => {
     Array.filterMap(people, ({ participantId, memberId }) => Option.all([participantId, memberId])),
   );
 
-  const personOf = ({ ownerParticipantId, addresseeMemberId }: HeardItem) =>
+  const personOf = ({ ownerParticipantId, addresseeMemberId, addresseePersonId }: HeardItem) =>
     pipe(
       ownerParticipantId,
       Option.map((participantId) =>
         Option.getOrElse(HashMap.get(members, participantId), () => participantId),
       ),
       Option.orElse(() => addresseeMemberId),
+      Option.orElse(() => addresseePersonId),
     );
   const kindKey = ({ seq, kind }: HeardItem) => `${seq}:${kind}`;
   const personKey = (item: HeardItem) =>
@@ -205,6 +260,7 @@ export const heldItems = ({ stored, people }: HeldItemsOptions) => {
         seq: row.segmentSeq,
         ownerParticipantId: Option.fromNullable(row.ownerParticipantId),
         addresseeMemberId: Option.fromNullable(row.addresseeMemberId),
+        addresseePersonId: Option.fromNullable(row.addresseePersonId),
       };
 
       return [kindKey(heard), ...Option.toArray(personKey(heard))];

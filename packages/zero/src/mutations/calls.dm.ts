@@ -165,6 +165,7 @@ export const callDmClientMutators = {
         ringOutcome: null,
         createdById: ctx.memberId,
         status: "scheduled",
+        origin: "call",
         scheduledFor: null,
         durationMinutes: null,
         timeZone: null,
@@ -175,6 +176,7 @@ export const callDmClientMutators = {
         presentCount: 0,
         presentMemberCount: 0,
         transcriptVersion: 0,
+        speakerRevision: 0,
         processingStatus: "pending",
         processingAttempt: 0,
         degraded: false,
@@ -189,6 +191,8 @@ export const callDmClientMutators = {
         identity: `member:${ctx.memberId}`,
         memberId: ctx.memberId,
         present: false,
+        roomDevice: false,
+        enrollsVoice: false,
         joinCount: 0,
         createdAt: now,
       });
@@ -200,6 +204,8 @@ export const callDmClientMutators = {
         memberId: partnerMemberId,
         invitedAt: now,
         present: false,
+        roomDevice: false,
+        enrollsVoice: false,
         joinCount: 0,
         createdAt: now,
       });

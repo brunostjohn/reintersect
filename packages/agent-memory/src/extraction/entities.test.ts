@@ -391,3 +391,57 @@ describe("resolveMemoryGraph", () => {
     expect(graph.relations).toStrictEqual([]);
   });
 });
+
+describe("resolveMemoryGraph with outside people", () => {
+  const withGuest = {
+    ...source,
+    people: [
+      ...source.people,
+      { handle: "g1", name: "Sam Lee", isOwner: false, external: true, personId: "person_sam" },
+    ],
+  } satisfies MemoryExtractionSource;
+  const projected = projectMemorySource(withGuest);
+  const guestContext = createMemoryResolutionContext({
+    source: withGuest,
+    registry: projected.registry,
+    identities: projected.identities,
+  });
+
+  it("gives a person entity the Person of the outside speaker it names, and keeps ids out of the model input", () => {
+    const graph = resolveMemoryGraph({
+      context: guestContext,
+      entities: [
+        entity({ name: "Sam Lee", type: "person" }),
+        entity({ name: "Northwind", type: "organisation" }),
+      ],
+      relations: [],
+      path: PATH,
+      scopeKind: "circle",
+      sourceTexts: [],
+      text: "Sam Lee will send Northwind's security questionnaire.",
+    });
+
+    expect(graph.entities).toStrictEqual([
+      {
+        name: "Sam Lee",
+        normalizedName: "sam lee",
+        type: "person",
+        memberId: null,
+        personId: "person_sam",
+        aliases: [],
+      },
+      {
+        name: "Northwind",
+        normalizedName: "northwind",
+        type: "organisation",
+        memberId: null,
+        aliases: [],
+      },
+    ]);
+    expect(projected.modelInput.people).toStrictEqual([
+      { handle: "m1", name: "Bruno St John", isOwner: true },
+      { handle: "m2", name: "Zoë Carter", isOwner: false },
+      { handle: "g1", name: "Sam Lee", isOwner: false, external: true },
+    ]);
+  });
+});

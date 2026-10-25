@@ -22,9 +22,14 @@ export const CALL_SELECT = {
       id: true,
       kind: true,
       memberId: true,
+      personId: true,
+      deviceParticipantId: true,
+      voiceIndex: true,
+      voiceResolution: true,
       guestName: true,
       firstJoinedAt: true,
       actor: { select: { externalWorkspaceName: true } },
+      person: { select: { name: true, kind: true } },
       member: {
         select: {
           id: true,
@@ -88,6 +93,9 @@ export const MIRROR_CALL_SELECT = {
     select: {
       id: true,
       kind: true,
+      memberId: true,
+      personId: true,
+      voiceResolution: true,
       guestName: true,
       firstJoinedAt: true,
       createdAt: true,
@@ -98,6 +106,7 @@ export const MIRROR_CALL_SELECT = {
           user: { select: { name: true, firstName: true, lastName: true } },
         },
       },
+      person: { select: { memberId: true } },
     },
   },
 } satisfies Prisma.CallSelect;

@@ -59,6 +59,7 @@ const person = (
   guest: false,
   participantId: Option.none(),
   memberId: Option.none(),
+  externalPersonId: Option.none(),
   ...overrides,
 });
 
@@ -76,7 +77,11 @@ const PEOPLE = [
     participantId: Option.some("participant_nadia"),
     memberId: Option.some("mem_nadia"),
   }),
-  person("g1", "Greta Guest", { guest: true, participantId: Option.some("participant_greta") }),
+  person("g1", "Greta Guest", {
+    guest: true,
+    participantId: Option.some("participant_greta"),
+    externalPersonId: Option.some("person_greta"),
+  }),
   person("w1", "Austin Lee", { status: "absent", memberId: Option.some("mem_austin") }),
 ];
 
@@ -112,6 +117,7 @@ const stored = (
   segmentSeq,
   ownerParticipantId: null,
   addresseeMemberId: null,
+  addresseePersonId: null,
   ...overrides,
 });
 
@@ -157,6 +163,8 @@ describe("groundMinuteOutput", () => {
         speakerParticipantId: "participant_bruno",
         ownerParticipantId: Option.none(),
         addresseeMemberId: Option.some("mem_austin"),
+        addresseePersonId: Option.none(),
+        addresseeParticipantId: Option.none(),
       },
     ]);
   });
@@ -242,6 +250,42 @@ describe("groundMinuteOutput", () => {
       { id: `${CALL_ID}_action_4_none`, kind: "action", owner: null, addressee: null },
       { id: `${CALL_ID}_ask_6_none`, kind: "ask", owner: null, addressee: null },
       { id: `${CALL_ID}_agreement_5_none`, kind: "agreement", owner: null, addressee: null },
+    ]);
+  });
+
+  it("gives an ask a Person only for an outsider, and keeps the voice it was put to for anyone on the call", () => {
+    const asked = ground(
+      heard({
+        items: [
+          item("ask", 6, { text: "Send the security questionnaire", addressee: "g1" }),
+          item("ask", 4, { text: "Send the board deck", addressee: "m2" }),
+          item("ask", 5, { text: "Check out the calls feature", addressee: "w1" }),
+        ],
+      }),
+    ).items.map(({ id, kind, addresseeMemberId, addresseePersonId, addresseeParticipantId }) => ({
+      id,
+      kind,
+      member: Option.getOrNull(addresseeMemberId),
+      person: Option.getOrNull(addresseePersonId),
+      participant: Option.getOrNull(addresseeParticipantId),
+    }));
+
+    expect(asked).toStrictEqual([
+      {
+        id: `${CALL_ID}_ask_6_person_greta`,
+        kind: "ask",
+        member: null,
+        person: "person_greta",
+        participant: "participant_greta",
+      },
+      {
+        id: `${CALL_ID}_ask_4_none`,
+        kind: "ask",
+        member: null,
+        person: null,
+        participant: "participant_fabia",
+      },
+      { id: `${CALL_ID}_ask_5_none`, kind: "ask", member: null, person: null, participant: null },
     ]);
   });
 

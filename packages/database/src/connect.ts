@@ -20,6 +20,7 @@ export interface ConnectCallMirrorPerson {
   readonly invited: boolean;
   readonly rsvp: "going" | "maybe" | "declined" | null;
   readonly handle: string | null;
+  readonly probable?: boolean;
 }
 
 export type ConnectCallMirrorPeoplePayload = ReadonlyArray<ConnectCallMirrorPerson>;

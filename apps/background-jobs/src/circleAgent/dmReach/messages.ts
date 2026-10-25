@@ -13,6 +13,7 @@ import {
 import { personLabel } from "#ai/execute/text";
 import { Audience, pairMessageWhere } from "#ai/tools/audience";
 import { SECTION_SEPARATOR } from "#circleAgent/promptMaterial";
+import { PUBLISHED_DM } from "#lib/publishedMessages";
 import {
   directMessagePair,
   directMessagePartner,
@@ -41,6 +42,7 @@ export interface AskerConversations {
 
 const askerMessagesWhere = ({ askerMemberId, organizationId, withMemberId }: AskerConversations) =>
   ({
+    ...PUBLISHED_DM,
     kind: { in: [...DM_READ_KINDS] },
     fromMember: { organizationId },
     ...Option.match(withMemberId, {

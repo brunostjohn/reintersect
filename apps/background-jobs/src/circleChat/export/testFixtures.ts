@@ -76,8 +76,8 @@ export const emptyFeedContext = {
   secret: EXPORT_SECRET,
   people: {
     organizationId: REINTERSECT_ORG_ID,
-    memberIds: [],
-    memberOfActor: new Map<string, string>(),
+    ownerIds: [],
+    ownerOf: new Map<string, string>(),
     names: [],
   },
   gone: new Set<string>(),

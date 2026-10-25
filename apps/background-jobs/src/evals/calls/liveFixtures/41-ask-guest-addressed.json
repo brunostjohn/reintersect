@@ -1,0 +1,33 @@
+{
+  "description": "the room asks a guest for a document by name, and an assistant ask stays unaddressed",
+  "people": [
+    { "handle": "m1", "name": "Bruno St John", "status": "here" },
+    { "handle": "m2", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "g1", "name": "Sam Lee", "status": "here", "guest": true }
+  ],
+  "lines": [
+    {
+      "seq": 40,
+      "speaker": "m1",
+      "text": "Our security review needs your side's answers before legal signs anything."
+    },
+    {
+      "seq": 41,
+      "speaker": "m2",
+      "text": "Sam, could you send over the security questionnaire your team filled in last year?"
+    },
+    { "seq": 42, "speaker": "g1", "text": "Sure, I'll dig it out." },
+    {
+      "seq": 43,
+      "speaker": "m1",
+      "text": "And can someone pull our SOC 2 report so we can send it back to them?"
+    }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "ask", "addressee": "g1", "keywords": ["questionnaire"] },
+      { "kind": "ask", "keywords": ["SOC 2"] },
+      { "kind": "action", "owner": "g1", "keywords": ["questionnaire"], "optional": true }
+    ]
+  }
+}

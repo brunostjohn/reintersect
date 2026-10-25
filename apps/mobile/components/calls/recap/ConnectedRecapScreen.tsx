@@ -99,6 +99,7 @@ export const ConnectedRecapScreen = ({ mirror, source }: ConnectedRecapScreenPro
                 citeTimes: NO_CITE_TIMES,
                 annotations: NO_ANNOTATIONS,
                 handles: recap.handles,
+                probable: recap.probable,
               }}
             />
           </>

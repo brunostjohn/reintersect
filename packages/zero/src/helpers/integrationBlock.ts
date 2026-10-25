@@ -1,5 +1,7 @@
 import type { LiveSchema, Query } from "@reintersect/database/zero";
 import type { SessionCtx, WithMemberId } from "./types";
+import { visibleComment } from "./comment";
+import { visibleDirectMessage } from "./directMessage";
 import { isAdminOrOwner, isMemberFull } from "./member";
 import { inAccessibleTeamBySession } from "./post";
 import { hasActiveTeamMemberBySession } from "./team";
@@ -10,7 +12,7 @@ type BuilderSchema = LiveSchema;
 const isMessageParticipant =
   (ctx: SessionCtx) =>
   <T extends Query<"memberChatMessage", BuilderSchema>>(q: T) =>
-    q.where(({ exists, or }) =>
+    visibleDirectMessage(ctx)(q).where(({ exists, or }) =>
       or(exists("fromMember", isMemberFull(ctx)), exists("toMember", isMemberFull(ctx))),
     );
 
@@ -21,7 +23,7 @@ export const accessibleIntegrationBlock =
       or(
         exists("post", inAccessibleTeamBySession(ctx)),
         exists("comment", (comment) =>
-          comment.whereExists("team", hasActiveTeamMemberBySession(ctx)),
+          visibleComment(ctx)(comment).whereExists("team", hasActiveTeamMemberBySession(ctx)),
         ),
         exists("message", isMessageParticipant(ctx)),
         exists("invocation", (invocation) =>

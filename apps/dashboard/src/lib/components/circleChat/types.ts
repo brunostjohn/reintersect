@@ -9,11 +9,14 @@ import type {
   ProactiveCase,
   ProactiveFeedback,
 } from "@reintersect/effect/schema";
+import type { VoiceMemoAttrs } from "@reintersect/tiptap/isomorphic";
 import type { DmCallPhase } from "@reintersect/zero/mutations";
 import type { JSONContent } from "@tiptap/core";
 import type { MessageAttachmentView } from "$lib/components/agents/model";
 import type { AppInvokedBy } from "$lib/components/circleChat/apps/invocations/types";
+import type { VoiceMemoSource, VoiceTopicLinkView } from "$lib/components/circleChat/tray/types";
 import type { HostedIntegrationBlocks } from "$lib/components/editor/adapters/integrationBlockRows";
+import type { PersonWaitView } from "$lib/components/persons/types";
 import type { ReactionGroup } from "$lib/components/reactions/reactionActors";
 import type { ActorIdentity } from "$lib/identity/actorIdentity";
 
@@ -50,6 +53,8 @@ export interface ChatAuthor {
   readonly shortName: string;
   readonly identity: ActorIdentity;
   readonly isViewer: boolean;
+  readonly personId?: string;
+  readonly probable?: boolean;
 }
 
 export interface CitedMessage {
@@ -112,7 +117,12 @@ export type InlineReplyTarget =
 export type AttachmentTrayItem =
   | { readonly kind: "media"; readonly view: MessageAttachmentView }
   | { readonly kind: "file"; readonly view: MessageAttachmentView }
-  | { readonly kind: "doc"; readonly view: MessageAttachmentView; readonly excerpt: string | null };
+  | { readonly kind: "doc"; readonly view: MessageAttachmentView; readonly excerpt: string | null }
+  | {
+      readonly kind: "voice";
+      readonly attrs: VoiceMemoAttrs;
+      readonly memo?: VoiceMemoSource | null;
+    };
 
 export type RunCardState = "queued" | "running" | "needsInput" | "succeeded" | "failed" | "stopped";
 
@@ -186,6 +196,8 @@ export interface CallCard {
   readonly nobodyJoined: boolean;
   readonly startedBy: ChatAuthor;
   readonly participantCount: number;
+  readonly inRoom: boolean;
+  readonly unnamedVoices: number;
   readonly headline: string | null;
   readonly topics: ReadonlyArray<CallTopicLink>;
 }
@@ -213,6 +225,7 @@ export interface ChatMessageRow {
   readonly run: RunCard | null;
   readonly invocation?: AppInvokedBy | null;
   readonly integrationBlocks?: HostedIntegrationBlocks;
+  readonly memoTopics?: ReadonlyArray<VoiceTopicLinkView> | undefined;
 }
 
 export interface ChatAnchorRow {
@@ -294,6 +307,7 @@ export interface ConversationCard {
   readonly status: StatusChip;
   readonly startedBy: ChatAuthor;
   readonly participants: ReadonlyArray<ChatAuthor>;
+  readonly externalWaits: ReadonlyArray<PersonWaitView>;
   readonly linked: ReadonlyArray<LinkedRecord>;
   readonly messageCount: number;
   readonly lastMessageAt: number;

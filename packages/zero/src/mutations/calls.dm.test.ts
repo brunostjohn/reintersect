@@ -16,6 +16,7 @@ import { Effect, Exit, Option } from "effect";
 import { createAllDbsLayer, runMutator, runTransaction } from "#__test__/index";
 import { InvalidArgumentException } from "#effect/errors";
 import { callDmClientMutators } from "#mutations/calls.dm";
+import { callDmScheduleClientMutators } from "#mutations/calls.dmSchedule";
 
 const brunoCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
@@ -192,6 +193,120 @@ describe("[zero.client] calls.declineDm", () => {
         }).pipe(Effect.exit);
 
         expect(Exit.isFailure(exit)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const DAY_MS = 86_400_000;
+
+const scheduleArgs = (callId: string, partnerMemberId: string, scheduledFor: number) => ({
+  ...startArgs(callId, partnerMemberId),
+  scheduledFor,
+  durationMinutes: 30,
+  timeZone: "Europe/Dublin",
+});
+
+const scheduleDmCall = (callId: string, scheduledFor: number) =>
+  runTransaction(
+    callDmScheduleClientMutators.scheduleDm.effect({
+      args: scheduleArgs(callId, FABIA_MEMBER_ID, scheduledFor),
+      ctx: brunoCtx,
+    }),
+  );
+
+describe("[zero.client] calls.scheduleDm", () => {
+  it.effect(
+    "plans the pair's call with a placeholder share token and one card",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const callId = createId();
+        const scheduledFor = Date.now() + DAY_MS;
+
+        yield* runMutator(callDmScheduleClientMutators.scheduleDm, {
+          args: scheduleArgs(callId, FABIA_MEMBER_ID, scheduledFor),
+          ctx: brunoCtx,
+        });
+
+        const call = yield* db.call.findUniqueOrThrow({ where: { id: callId } });
+        const cards = yield* db.memberChatMessage.findMany({
+          where: { callId },
+          select: { kind: true, systemData: true, fromMemberId: true, toMemberId: true },
+        });
+
+        expect(call).toMatchObject({
+          status: "scheduled",
+          scheduledFor: new Date(scheduledFor),
+          durationMinutes: 30,
+          createdById: BRUNO_MEMBER_ID,
+          shareToken: callId,
+          ringOutcome: null,
+        });
+        expect(cards).toStrictEqual([
+          {
+            kind: "call",
+            systemData: { type: "call", phase: "scheduled" },
+            fromMemberId: BRUNO_MEMBER_ID,
+            toMemberId: FABIA_MEMBER_ID,
+          },
+        ]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a call to yourself and a start time that has passed",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const toSelf = yield* runMutator(callDmScheduleClientMutators.scheduleDm, {
+          args: scheduleArgs(createId(), BRUNO_MEMBER_ID, Date.now() + DAY_MS),
+          ctx: brunoCtx,
+        }).pipe(Effect.exit);
+        const past = yield* scheduleDmCall(createId(), Date.now() - DAY_MS).pipe(Effect.exit);
+
+        expect(toSelf).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              message: "A call needs someone else on the other end",
+              argumentName: "partnerMemberId",
+            }),
+          ),
+        );
+        expect(past).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              message: "A scheduled call must start in the future",
+              argumentName: "scheduledFor",
+            }),
+          ),
+        );
+        expect(yield* db.call.count({ where: { dmMemberAId: { not: null } } })).toBe(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "treats a replay of the same call as done",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const callId = createId();
+        const scheduledFor = Date.now() + DAY_MS;
+
+        const first = yield* scheduleDmCall(callId, scheduledFor);
+        const again = yield* scheduleDmCall(callId, scheduledFor);
+
+        expect(first).toStrictEqual({ created: true });
+        expect(again).toStrictEqual({ created: false });
+        expect(yield* db.memberChatMessage.count({ where: { callId } })).toBe(1);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

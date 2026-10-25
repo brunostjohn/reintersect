@@ -75,6 +75,7 @@ export interface BuildBriefOptions {
   readonly signals: DetectionSignals;
   readonly scene: SceneCandidate;
   readonly reopens: Option.Option<ReopensAnswer>;
+  readonly evidence: ReadonlyArray<BriefLine>;
   readonly nowMs: number;
 }
 
@@ -84,6 +85,7 @@ export const buildBrief = Effect.fn("circleChat.proactive.brief")(function* ({
   signals,
   scene,
   reopens,
+  evidence,
   nowMs,
 }: BuildBriefOptions) {
   const { subject, leads } = signals;
@@ -99,6 +101,7 @@ export const buildBrief = Effect.fn("circleChat.proactive.brief")(function* ({
   );
   const { text, citations } = fitBrief([
     ...sceneLines({ act, subject, scene, reopens, nowMs }),
+    ...evidence,
     ...leadLines(mentionableLeads, people),
   ]);
 

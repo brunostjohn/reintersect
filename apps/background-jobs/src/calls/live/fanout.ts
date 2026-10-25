@@ -5,6 +5,7 @@ import type {
   CallRecordWire,
   CallTopicsWire,
   CallTranscriptSegmentWire,
+  CallVoiceTrackWire,
 } from "@reintersect/effect/schema/callLive";
 import type {
   CallEcho,
@@ -23,6 +24,7 @@ import {
   CALL_LISTENER_TOPIC,
   CALL_MOMENT_TOPIC,
   CALL_RECORD_TOPIC,
+  CALL_SPEAKER_TOPIC,
   CALL_TOPICS_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
   CallAgendaWire as CallAgendaWireSchema,
@@ -32,7 +34,8 @@ import { Array, Clock, Duration, Effect, Option, Queue, Ref, Schema, Stream } fr
 import { withCallEventSpan } from "./eventSpan";
 import { readHeadline } from "./headlineStore";
 import { listMoments } from "./momentStore";
-import { readLiveWindow } from "./window";
+import { guestSpeakerWire } from "./speakerView";
+import { listenerWire, readLiveWindow, readSpeakers } from "./window";
 
 const INTERIM_INTERVAL = Duration.millis(500);
 const INTERIM_SEQ = -1;
@@ -96,15 +99,23 @@ export const publishSegment = ({
 export interface PublishListenerStateOptions {
   readonly session: RoomSession;
   readonly state: CallListenerState;
+  readonly voices?: ReadonlyArray<CallVoiceTrackWire>;
+  readonly evalCapture?: boolean;
   readonly destinationIdentities?: ReadonlyArray<string>;
 }
 
 export const publishListenerState = ({
   session,
   state,
+  voices,
+  evalCapture,
   destinationIdentities,
 }: PublishListenerStateOptions) =>
-  session.publish({ topic: CALL_LISTENER_TOPIC, payload: { state }, destinationIdentities });
+  session.publish({
+    topic: CALL_LISTENER_TOPIC,
+    payload: listenerWire({ state, voices, evalCapture }),
+    destinationIdentities,
+  });
 
 export interface PublishEchoOptions {
   readonly session: RoomSession;
@@ -206,6 +217,33 @@ export const publishTopics = Effect.fn("calls.live.publishTopics")(function* ({
   });
 });
 
+interface ReplaySpeakersOptions {
+  readonly session: RoomSession;
+  readonly callId: string;
+  readonly identity: string;
+  readonly kind: RoomParticipantKind;
+}
+
+const replaySpeakers = Effect.fn("calls.live.replaySpeakers")(function* ({
+  session,
+  callId,
+  identity,
+  kind,
+}: ReplaySpeakersOptions) {
+  const speakers = yield* readSpeakers(callId);
+
+  yield* Effect.forEach(
+    speakers,
+    (speaker) =>
+      session.publish({
+        topic: CALL_SPEAKER_TOPIC,
+        payload: kind === "member" ? speaker : guestSpeakerWire(speaker),
+        destinationIdentities: [identity],
+      }),
+    { discard: true },
+  );
+});
+
 interface ReplayMemberStateOptions {
   readonly session: RoomSession;
   readonly callId: string;
@@ -239,6 +277,8 @@ export interface WelcomeParticipantOptions {
   readonly identity: string;
   readonly kind: RoomParticipantKind;
   readonly state: CallListenerState;
+  readonly voices: ReadonlyArray<CallVoiceTrackWire>;
+  readonly evalCapture?: boolean;
   readonly offRecord: Option.Option<OffRecordState>;
   readonly timelineOriginMs: number;
 }
@@ -249,12 +289,15 @@ export const welcomeParticipant = Effect.fn("calls.live.welcomeParticipant")(fun
   identity,
   kind,
   state,
+  voices,
+  evalCapture,
   offRecord,
   timelineOriginMs,
 }: WelcomeParticipantOptions) {
   const destinationIdentities = [identity];
 
-  yield* publishListenerState({ session, state, destinationIdentities });
+  yield* publishListenerState({ session, state, voices, evalCapture, destinationIdentities });
+  yield* replaySpeakers({ session, callId, identity, kind });
   yield* Option.match(offRecord, {
     onNone: () => Effect.void,
     onSome: ({ since, byName }) =>

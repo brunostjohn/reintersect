@@ -80,6 +80,7 @@ export const DmCallRoom = ({ call, partner, entry }: DmCallRoomProps) => {
   return (
     <View className="flex-1">
       <CallStage
+        noun="call"
         title={title}
         circleEmoji=""
         snapshot={session.snapshot}

@@ -340,4 +340,68 @@ describe("entityPage", () => {
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
+  it.effect(
+    "groups one outside person's facts under every name they were heard by, across a merge",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const kept = yield* db.person.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            kind: "external",
+            name: "Sam Lee",
+            normalizedName: "sam lee",
+          },
+        });
+        const merged = yield* db.person.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            kind: "external",
+            name: "Sammy",
+            normalizedName: "sammy",
+            mergedIntoId: kept.id,
+          },
+        });
+        const facts = [
+          { id: "mem0entitypersonsamlee01", name: "Sam Lee", personId: kept.id },
+          { id: "mem0entitypersonsammy001", name: "Sammy", personId: merged.id },
+        ];
+
+        yield* Effect.forEach(facts, ({ id, name, personId }) =>
+          Effect.gen(function* () {
+            yield* seedWorkspaceMemory({
+              createdAt: new Date("2026-09-12T09:00:00.000Z"),
+              id,
+              kind: "commitment",
+              salience: "useful",
+              text: `${name} will send the security questionnaire`,
+            });
+            yield* db.agentMemoryEntity.create({
+              data: {
+                organizationId: REINTERSECT_ORG_ID,
+                scopeKey: WORKSPACE_SCOPE_KEY,
+                memoryId: id,
+                name,
+                normalizedName: name.toLowerCase(),
+                type: "person",
+                personId,
+              },
+              select: { id: true },
+            });
+          }),
+        );
+
+        const page = yield* entityPage({
+          entity: "Sam Lee",
+          scopes: [WORKSPACE_SCOPE],
+          subject: BRUNO,
+        });
+
+        expect(page.facts.map(({ id }) => id).sort()).toStrictEqual(
+          facts.map(({ id }) => id).sort(),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
 });

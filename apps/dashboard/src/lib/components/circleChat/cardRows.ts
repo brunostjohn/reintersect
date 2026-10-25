@@ -21,6 +21,7 @@ import { conversationPath } from "@reintersect/effect/schema";
 import { postCounts } from "@reintersect/zero/helpers";
 import { Array, Option, pipe } from "effect";
 import { showsLine, showsStatus } from "$lib/components/circleChat/primitives/statusLabel";
+import { externalWaitViews, withExternalWaitAuthors } from "$lib/components/persons/personCardView";
 import { linePending } from "./linePending";
 import { chatAuthor, citedMessage, conversationTitle, membersWhere, statusChip } from "./rowLabels";
 
@@ -35,6 +36,7 @@ const LOOP_KINDS: ReadonlyArray<LoopStripKind> = ["waitingOnYou", "agreed", "new
 interface HistoryOptions {
   readonly row: CardDetailSource;
   readonly context: RowContext;
+  readonly current: boolean;
 }
 
 interface LoopRowOptions {
@@ -66,6 +68,7 @@ export const conversationCard = (
   { latest, now, ...context }: CardOptions,
 ): ConversationCard => {
   const { viewerId } = context;
+  const externalWaits = externalWaitViews(row.externalWaits ?? []);
 
   return {
     postId: row.id,
@@ -78,11 +81,10 @@ export const conversationCard = (
     status: statusChip({
       ...context,
       card: row,
-      waitingOn: membersWhere({
-        members: row.members,
-        keep: (member) => member.waitingOn,
-        viewerId,
-      }),
+      waitingOn: withExternalWaitAuthors(
+        membersWhere({ members: row.members, keep: (member) => member.waitingOn, viewerId }),
+        externalWaits,
+      ),
       latest,
     }),
     startedBy: startedBy(row, viewerId),
@@ -91,6 +93,7 @@ export const conversationCard = (
       keep: (member) => member.participant,
       viewerId,
     }),
+    externalWaits,
     linked: [],
     messageCount: pipe(
       Option.fromNullable(row.post),
@@ -103,11 +106,29 @@ export const conversationCard = (
   };
 };
 
-const historyItem = (
-  change: StatusChangeSource,
-  { row, context }: HistoryOptions,
-): StatusHistoryItem => {
+const openWhenChanged = (change: StatusChangeSource) =>
+  Array.filter(
+    change.card?.externalWaits ?? [],
+    ({ since, resolvedAt }) =>
+      since <= change.createdAt && (resolvedAt == null || resolvedAt > change.createdAt),
+  );
+
+const externalWaitsFor = (change: StatusChangeSource, { row, current }: HistoryOptions) =>
+  externalWaitViews(
+    Array.dedupeWith(
+      [...(current ? (row.externalWaits ?? []) : []), ...openWhenChanged(change)],
+      (first, second) => first.id === second.id,
+    ),
+  );
+
+const historyItem = (change: StatusChangeSource, options: HistoryOptions): StatusHistoryItem => {
+  const { row, context } = options;
   const waiting = new Set(change.waitingOnMemberIds);
+  const waitingMembers = membersWhere({
+    members: row.members,
+    keep: (member) => waiting.has(member.memberId),
+    viewerId: context.viewerId,
+  });
 
   return {
     id: change.id,
@@ -123,11 +144,7 @@ const historyItem = (
         phaseChangedAt: change.createdAt,
         waitingOnRoom: change.waitingOnRoom,
       },
-      waitingOn: membersWhere({
-        members: row.members,
-        keep: (member) => waiting.has(member.memberId),
-        viewerId: context.viewerId,
-      }),
+      waitingOn: withExternalWaitAuthors(waitingMembers, externalWaitsFor(change, options)),
       latest: change,
     }),
   };
@@ -140,7 +157,9 @@ export const cardDetail = (row: CardDetailSource, { now, ...context }: CardConte
     latest: Option.getOrUndefined(Array.head(row.statusChanges)),
   }),
   history: Array.filter(
-    Array.map(row.statusChanges, (change) => historyItem(change, { row, context })),
+    Array.map(row.statusChanges, (change, index) =>
+      historyItem(change, { row, context, current: index === 0 }),
+    ),
     ({ status }) => showsStatus(status),
   ),
 });

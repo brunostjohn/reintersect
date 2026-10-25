@@ -30,7 +30,7 @@
     if (state === "declined") return m.calls_dm_row_declined_callee();
     if (state === "missed") return caller ? m.calls_dm_no_answer() : m.calls_dm_ring_missed();
 
-    return m.circle_chat_stream_call_untitled();
+    return m.circle_chat_stream_call_untitled({ noun: "call" });
   });
 
   const statusText = $derived.by(() => {

@@ -33,6 +33,7 @@
           onmousedown: preserveMobileEditorFocus,
         })}
         {...testIdProps("sendMessageButton")}
+        aria-label={m.common_actions_send_message()}
         class="ml-auto h-8 w-8 rounded-full bg-brand-500/70 text-white transition-all hover:bg-brand-500"
         disabled={!readyToSend}
       >

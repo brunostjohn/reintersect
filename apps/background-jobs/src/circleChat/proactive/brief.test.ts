@@ -10,7 +10,7 @@ import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Option, String } from "effect";
 import { UNPROMPTED_BRIEF_MAX_CHARS } from "#circleAgent/unpromptedTypes";
 import { buildBrief, fitBrief } from "./brief.ts";
-import { BRIEF_ELLIPSIS, cited, kept } from "./briefLines.ts";
+import { BRIEF_ELLIPSIS, callLine, cited, kept } from "./briefLines.ts";
 import { hoursAgo, PROACTIVE_NOW, seedProactive } from "./testFixtures.ts";
 import { LeadSource, SceneCandidate } from "./types.ts";
 
@@ -24,6 +24,7 @@ const CALL: CallEvidence = {
   title: "Weekly sync",
   text: "We moved the export job to the new queue last Tuesday.",
   speakerName: Option.some("Fabia"),
+  speakerProbable: false,
   speakerMemberId: Option.some(FABIA_MEMBER_ID),
   permalink: "https://reintersect.test/call-1",
   score: 0.8,
@@ -85,6 +86,16 @@ describe("fitBrief", () => {
   });
 });
 
+describe("callLine", () => {
+  it("says a guessed voice is probably that person and never states it as fact", () => {
+    expect(callLine(CALL).text).toContain('Fabia said "We moved the export job');
+    expect(callLine({ ...CALL, speakerProbable: true }).text).toContain(
+      'Fabia (probably) said "We moved the export job',
+    );
+    expect(callLine({ ...CALL, speakerName: Option.none() }).text).toContain("someone said");
+  });
+});
+
 describe("buildBrief", () => {
   it.effect(
     "names only people who can still be mentioned and lists them as candidates",
@@ -107,6 +118,7 @@ describe("buildBrief", () => {
           signals: signalsWith([lead(AUSTIN_MEMBER_ID, 0.9), lead(FABIA_MEMBER_ID, 0.8)]),
           scene: SceneCandidate.call_recall({ strength: CALL.score, segment: CALL }),
           reopens: Option.none(),
+          evidence: [],
           nowMs: PROACTIVE_NOW,
         });
 

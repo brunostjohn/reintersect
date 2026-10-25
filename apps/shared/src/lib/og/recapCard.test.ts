@@ -88,7 +88,7 @@ describe("recapCard", () => {
     );
 
     expect(card).toMatchObject({
-      title: "Call with Acme",
+      title: "Meeting with Acme",
       headline: null,
       workspace: {
         logo: null,

@@ -1,10 +1,7 @@
 import type { Room } from "livekit-client";
-import type {
-  CallDeviceError,
-  CallDeviceKind,
-  CallDevices,
-  CallMediaChoice,
-} from "$lib/components/calls/types";
+import type { CallMediaChoice } from "$lib/components/calls/types";
+import type { PreparedMicrophone } from "./roomMicrophone";
+import type { CallDeviceError, CallDeviceKind, CallDevices } from "./types";
 import { EMPTY_DEVICES, isPermissionError, listDevices } from "./devices";
 
 interface CallLocalMediaOptions {
@@ -39,18 +36,21 @@ export class CallLocalMedia {
     return this.#choice;
   }
 
-  async apply(media: CallMediaChoice) {
+  async apply(media: CallMediaChoice, microphone?: PreparedMicrophone) {
     const speaker = media.deviceIds.audiooutput;
 
     this.#choice = media;
 
     await Promise.all([
-      this.#guard("audioinput", (room) =>
-        room.localParticipant.setMicrophoneEnabled(
+      this.#guard("audioinput", async (room) => {
+        if (media.mic && (await microphone?.publish(room))) return;
+
+        microphone?.release();
+        await room.localParticipant.setMicrophoneEnabled(
           media.mic,
           deviceConstraint(media.deviceIds.audioinput),
-        ),
-      ),
+        );
+      }),
       this.#guard("videoinput", (room) =>
         room.localParticipant.setCameraEnabled(
           media.cam,

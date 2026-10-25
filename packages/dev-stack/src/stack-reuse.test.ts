@@ -122,6 +122,7 @@ describe("stack reuse validation", () => {
 
       expect(mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "))).toStrictEqual([
         "exec turbo run db:generate --filter @reintersect/database",
+        "--filter @reintersect/database db:extensions",
         "--filter @reintersect/database exec prisma db push --accept-data-loss",
         "--filter @reintersect/database db:objects:apply",
         "--filter @reintersect/backend meili:setup",
@@ -304,7 +305,7 @@ describe("stack creation cleanup", () => {
 
       yield* upStack(runtime);
 
-      expect(mocks.runCommand).toHaveBeenNthCalledWith(2, {
+      expect(mocks.runCommand).toHaveBeenNthCalledWith(3, {
         command: "pnpm",
         args: [
           "--filter",
@@ -363,6 +364,7 @@ describe("snapshot provisioning", () => {
       const commands = mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "));
       expect(commands).toStrictEqual([
         "exec turbo run db:generate --filter @reintersect/database",
+        "--filter @reintersect/database db:extensions",
         "--filter @reintersect/database exec prisma db push --accept-data-loss",
         "--filter @reintersect/database db:objects:apply",
         "--filter @reintersect/backend snapshot:restore -- --snapshot x",
@@ -374,10 +376,10 @@ describe("snapshot provisioning", () => {
         mocks.setStackDataInitialized.mock.calls.map(([options]) => options.initialized),
       ).toEqual([false, true]);
       expect(mocks.setStackDataInitialized.mock.invocationCallOrder[1]).toBeGreaterThan(
-        mocks.runCommand.mock.invocationCallOrder[4] ?? 0,
+        mocks.runCommand.mock.invocationCallOrder[5] ?? 0,
       );
       expect(mocks.runCommand).toHaveBeenNthCalledWith(
-        6,
+        7,
         expect.objectContaining({
           environment: expect.objectContaining({ MEILISEARCH_SKIP_MIGRATE: "true" }),
         }),
@@ -395,6 +397,7 @@ describe("snapshot provisioning", () => {
       const commands = mocks.runCommand.mock.calls.map(([options]) => options.args.join(" "));
       expect(commands).toStrictEqual([
         "exec turbo run db:generate --filter @reintersect/database",
+        "--filter @reintersect/database db:extensions",
         "--filter @reintersect/database exec prisma db push --accept-data-loss",
         "--filter @reintersect/database db:objects:apply",
         "--filter @reintersect/database exec prisma db seed",
@@ -404,10 +407,10 @@ describe("snapshot provisioning", () => {
         mocks.setStackDataInitialized.mock.calls.map(([options]) => options.initialized),
       ).toEqual([false, true]);
       expect(mocks.setStackDataInitialized.mock.invocationCallOrder[1]).toBeGreaterThan(
-        mocks.runCommand.mock.invocationCallOrder[3] ?? 0,
+        mocks.runCommand.mock.invocationCallOrder[4] ?? 0,
       );
       expect(mocks.runCommand).toHaveBeenNthCalledWith(
-        5,
+        6,
         expect.not.objectContaining({
           environment: expect.objectContaining({ MEILISEARCH_SKIP_MIGRATE: "true" }),
         }),

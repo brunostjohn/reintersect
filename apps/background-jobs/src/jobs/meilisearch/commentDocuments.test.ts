@@ -25,6 +25,7 @@ const makeComment = (author: unknown, appStream: { id: string; name: string } | 
   team: { id: "circle-1", orgId: "org-1" },
   streamEntry: null,
   post: { appStream, team: { id: "circle-1", orgId: "org-1" } },
+  voiceMemos: [],
 });
 
 const ADA = memberActorRow({

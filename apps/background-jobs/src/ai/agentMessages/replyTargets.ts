@@ -9,6 +9,7 @@ import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { actorLabel, personLabel } from "#ai/execute/text";
 import { Audience, pairMessageWhere } from "#ai/tools/audience";
 import { REPLY_TARGET_SELECT, visibleReplyTarget } from "#ai/tools/conversationReplies";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { excerptText } from "./render.ts";
 
 const REINTERSECT_AUTHOR = "Reintersect";
@@ -42,7 +43,7 @@ export const loadReplyTargets = Effect.fn("ai.agentMessages.replyTargets")(funct
   const circleTargets = Effect.if(Array.isNonEmptyReadonlyArray(circleIds), {
     onTrue: () =>
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: circleIds } },
+        where: { ...PUBLISHED_COMMENT, id: { in: circleIds } },
         select: REPLY_TARGET_SELECT,
       }),
     onFalse: () => Effect.succeed([]),

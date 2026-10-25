@@ -16,6 +16,7 @@ import { type ExtractOfficeTextOptions, extractOfficeText } from "#assets/office
 import { readUploadBytes } from "#assets/readUploadBytes";
 import { EXTRACTED_TEXT_MAX_BYTES, utf8Prefix } from "#assets/textCap";
 import { deriveVideoParts } from "#assets/videoDerivation";
+import { deriveVoiceMemoParts } from "#assets/voiceMemoDerivation";
 
 const derivationSizeLimit = (kind: FilePreviewKind) =>
   Match.value(kind).pipe(
@@ -90,6 +91,13 @@ export const deriveParts = Effect.fn("assets.deriveParts")(function* (upload: De
   if (assetMediaCategory(upload) === "video") return yield* deriveVideoParts(upload);
 
   const kind = filePreviewKind(upload);
+  const voiceMemo = yield* Effect.if(kind === "audio", {
+    onTrue: () => deriveVoiceMemoParts(upload),
+    onFalse: () => Effect.succeed(Option.none<DerivedParts>()),
+  });
+
+  if (Option.isSome(voiceMemo)) return voiceMemo.value;
+
   const readable = Option.filter(derivationSizeLimit(kind), (limit) => upload.fileSize <= limit);
   if (Option.isNone(readable)) return EMPTY_PARTS;
 

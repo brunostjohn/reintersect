@@ -1,4 +1,4 @@
-import { prepareCallSummaryInput } from "@reintersect/calls";
+import { CALL_SUMMARY_REINTERSECT_OWNER, prepareCallSummaryInput } from "@reintersect/calls";
 import { Array, Console, Effect, Option, pipe, Schema } from "effect";
 import { buildCallSummaryInput } from "#calls/summaryInput";
 import { callSummaryModel, openRouterCallSummaryGenerate } from "#calls/summaryModel";
@@ -57,7 +57,7 @@ const validateFixture = (name: string, fixture: CallSummaryEvalFixture) => {
     chunks: prepared.chunks.length,
     unknownExpectedOwners: Array.filter(
       expectedOwners,
-      (handle) => !prepared.handles.includes(handle),
+      (handle) => handle !== CALL_SUMMARY_REINTERSECT_OWNER && !prepared.handles.includes(handle),
     ),
     unknownForbiddenOwners: Array.filter(
       fixture.expected.forbiddenOwners,

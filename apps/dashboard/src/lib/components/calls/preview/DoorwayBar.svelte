@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { CallDeviceKind, CallMediaChoice } from "$lib/components/calls/types";
+  import type { CallDeviceKind } from "$lib/components/calls/room/types";
+  import type { CallMediaChoice } from "$lib/components/calls/types";
   import type { DoorwayMedia } from "./types";
   import Mic from "@lucide/svelte/icons/mic";
   import MicOff from "@lucide/svelte/icons/mic-off";

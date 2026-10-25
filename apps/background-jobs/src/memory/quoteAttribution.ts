@@ -13,6 +13,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, HashMap, Match, Option, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const QUOTED_TEAM_SELECT = {
   id: true,
@@ -181,7 +182,7 @@ export const attributeQuotes = Effect.fn("memory.quoteAttribution")(function* ({
         select: QUOTED_POST_SELECT,
       }),
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: Array.dedupe(idsOfKind(attributable, "reply")) } },
+        where: { ...PUBLISHED_COMMENT, id: { in: Array.dedupe(idsOfKind(attributable, "reply")) } },
         select: QUOTED_REPLY_SELECT,
       }),
     ],

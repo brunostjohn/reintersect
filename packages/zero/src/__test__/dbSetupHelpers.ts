@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, resolve } from "node:path";
 import { cwd } from "node:process";
 import { promisify } from "node:util";
+import { VECTOR_EXTENSION_SQL } from "@reintersect/database/dbObjects";
 
 const execAsync = promisify(exec);
 
@@ -42,5 +43,5 @@ export async function generateDbInitSql() {
 }
 
 export function getSchemaSql() {
-  return readFileSync(migrationOutputPath, "utf-8");
+  return `${VECTOR_EXTENSION_SQL}\n${readFileSync(migrationOutputPath, "utf-8")}`;
 }

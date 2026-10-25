@@ -175,9 +175,10 @@ describe("related", () => {
   it("uses the Settled glyph for memory and names each kind for screen readers", () => {
     expect(relatedGlyph("decision")).toBe(CheckCheck);
     expect(relatedGlyph("reply")).toBe(MessageCircleReply);
-    expect(relatedKindLabel("decision")).toBe("Settled");
-    expect(relatedKindLabel("commitment")).toBe("Promised");
-    expect(relatedKindLabel("call")).toBe("Earlier call");
+    expect(relatedKindLabel("decision", "meeting")).toBe("Settled");
+    expect(relatedKindLabel("commitment", "meeting")).toBe("Promised");
+    expect(relatedKindLabel("call", "meeting")).toBe("Earlier meeting");
+    expect(relatedKindLabel("call", "call")).toBe("Earlier call");
   });
 });
 

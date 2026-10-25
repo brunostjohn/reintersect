@@ -48,6 +48,29 @@
     ),
   });
 
+  const roomVoice = (voiceIndex: number) =>
+    callParticipantFixture({
+      firstName: `voice-${voiceIndex}`,
+      kind: "voice",
+      identity: `voice:participant-ada:${voiceIndex}`,
+      memberId: null,
+      member: undefined,
+      voiceIndex: voiceIndex + 6,
+      deviceParticipantId: "participant-ada",
+    });
+
+  const liveRoom = {
+    ...fixtures.live,
+    id: "call-live-room",
+    participants: [
+      callParticipantFixture({ firstName: "Ada", present: true, roomDevice: true }),
+      callParticipantFixture({ firstName: "Sam", present: true }),
+      roomVoice(0),
+      roomVoice(1),
+      roomVoice(2),
+    ],
+  };
+
   const movedAskedAgain = {
     ...fixtures.scheduled,
     scheduleSequence: 1,
@@ -69,7 +92,7 @@
   };
 
   const openCardMenu = async () => {
-    await userEvent.click(within(document.body).getByRole("button", { name: "Call actions" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "Meeting actions" }));
   };
 
   const manyDeclined = {
@@ -151,7 +174,9 @@
     if (card === null) throw new Error(`No card for ${callId}`);
 
     await userEvent.click(
-      within(card).getByRole("button", { name: m.calls_recap_card_actions_label() }),
+      within(card).getByRole("button", {
+        name: m.calls_recap_card_actions_label({ noun: "meeting" }),
+      }),
     );
     await expect(await body.findByText(kept)).toBeTruthy();
     await expect(body.queryByText(m.calls_recap_menu_copy_join_link())).toBeNull();
@@ -180,6 +205,10 @@
   <AvatarDataStoryProvider
     ><CallsBlockPlayground calls={[fixtures.live]} /></AvatarDataStoryProvider
   >
+</Story>
+
+<Story name="Live room meeting groups the room device's voices" asChild>
+  <AvatarDataStoryProvider><CallsBlockPlayground calls={[liveRoom]} /></AvatarDataStoryProvider>
 </Story>
 
 <Story name="Live with the topic" asChild>
@@ -433,7 +462,7 @@
     expectReadOnlyMenu({
       canvasElement,
       callId: joinableByViewer.id,
-      kept: m.calls_recap_menu_cancel_call(),
+      kept: m.calls_recap_menu_cancel_call({ noun: "meeting" }),
     })}
 >
   <AvatarDataStoryProvider>

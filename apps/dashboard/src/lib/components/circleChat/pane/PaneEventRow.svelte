@@ -8,9 +8,11 @@
   import ConversationEventRow from "$lib/components/teams/postView/ConversationEventRow.svelte";
   import PaneCallTopicRow from "./PaneCallTopicRow.svelte";
   import PaneDecisionCard from "./PaneDecisionCard.svelte";
+  import PaneMemoTopicRow from "./PaneMemoTopicRow.svelte";
   import PaneMessageRow from "./PaneMessageRow.svelte";
   import PaneOpening from "./PaneOpening.svelte";
   import PaneStatusChange from "./PaneStatusChange.svelte";
+  import { paneMemoTopic } from "./paneMemoTopic";
   import {
     decisionTimesAround,
     paneEventShownTime,
@@ -36,6 +38,7 @@
     agreement: PaneAgreement | null;
     teamId: string;
     teamSlug: string;
+    viewerId: string;
     now?: number;
     onjump: (messageId: string) => void;
     messageOf: (event: PaneEvent) => ChatMessageRow | null;
@@ -51,6 +54,7 @@
     agreement,
     teamId,
     teamSlug,
+    viewerId,
     now,
     onjump,
     messageOf,
@@ -117,6 +121,8 @@
   <PaneMessageRow row={message} {grouped} />
 {:else if view === "callTopic"}
   <PaneCallTopicRow call={event.call} at={time} {teamSlug} />
+{:else if view === "memoTopic"}
+  <PaneMemoTopicRow memo={paneMemoTopic(event, viewerId)} at={time} />
 {:else if view === "decision" && event.decisionId}
   <PaneDecisionCard
     decisionId={event.decisionId}

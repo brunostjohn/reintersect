@@ -306,6 +306,8 @@ const NOTE: GroundedMinuteItem = {
   speakerParticipantId: "participant_bruno",
   ownerParticipantId: Option.none(),
   addresseeMemberId: Option.some("mem_nadia"),
+  addresseePersonId: Option.none(),
+  addresseeParticipantId: Option.none(),
 };
 
 const heard = (items: ReadonlyArray<GroundedMinuteItem>): Option.Option<MinutePass> =>
@@ -365,6 +367,7 @@ const GUEST: OnGuestJoinedOptions = {
   participantId: "participant_alex",
   name: "Alex Kim",
   email: "alex@acme.com",
+  verified: true,
 };
 
 const guestEcho: CallEchoWire = {

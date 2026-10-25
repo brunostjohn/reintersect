@@ -11,6 +11,7 @@ import { parseCallIdentity } from "@reintersect/effect/calls";
 import { CALL_RECORD_TOPIC } from "@reintersect/effect/schema/callLive";
 import {
   Array,
+  type Clock,
   Duration,
   Effect,
   Option,
@@ -37,7 +38,7 @@ const personKind = (identity: string) =>
   pipe(
     parseCallIdentity(identity),
     Option.flatMap(({ kind }) =>
-      kind === "agent" ? Option.none() : Option.some<RoomParticipantKind>(kind),
+      kind === "agent" || kind === "voice" ? Option.none() : Option.some<RoomParticipantKind>(kind),
     ),
   );
 
@@ -45,10 +46,12 @@ const isMicrophone = (rtc: Rtc, publication: RtcNode.TrackPublication) =>
   publication.kind === rtc.TrackKind.KIND_AUDIO &&
   publication.source === rtc.TrackSource.SOURCE_MICROPHONE;
 
-const audioFrames = (rtc: Rtc, track: RtcNode.Track) =>
+const openAudio = (rtc: Rtc, track: RtcNode.Track) =>
+  new rtc.AudioStream(track, { sampleRate: AUDIO_SAMPLE_RATE, numChannels: AUDIO_CHANNELS });
+
+const audioFrames = (evaluate: () => RtcNode.AudioStream) =>
   Stream.fromReadableStream({
-    evaluate: () =>
-      new rtc.AudioStream(track, { sampleRate: AUDIO_SAMPLE_RATE, numChannels: AUDIO_CHANNELS }),
+    evaluate,
     onError: () =>
       new RoomSessionError({ reason: "disconnected", message: "The track audio stream failed" }),
   }).pipe(
@@ -58,14 +61,38 @@ const audioFrames = (rtc: Rtc, track: RtcNode.Track) =>
     ),
   );
 
+interface TrackAudioOptions {
+  readonly rtc: Rtc;
+  readonly track: RtcNode.Track;
+  readonly subscribedAtMs: number;
+}
+
+const trackAudio = ({ rtc, track, subscribedAtMs }: TrackAudioOptions) => {
+  const fromNow = audioFrames(() => openAudio(rtc, track));
+
+  return Option.match(Option.liftThrowable(openAudio)(rtc, track), {
+    onNone: () => ({ subscribedAtMs, sinceSubscribed: fromNow, fromNow, release: Effect.void }),
+    onSome: (opened) => ({
+      subscribedAtMs,
+      sinceSubscribed: audioFrames(() => opened),
+      fromNow,
+      release: Effect.promise(() => opened.cancel()).pipe(
+        Effect.unless(() => opened.locked),
+        Effect.asVoid,
+      ),
+    }),
+  });
+};
+
 interface SubscribedTrackOptions {
   readonly rtc: Rtc;
   readonly track: RtcNode.Track;
   readonly publication: RtcNode.RemoteTrackPublication;
   readonly participant: RtcNode.RemoteParticipant;
+  readonly clock: Clock.Clock;
 }
 
-const subscribedTrack = ({ rtc, track, publication, participant }: SubscribedTrackOptions) =>
+const subscribedTrack = ({ rtc, track, publication, participant, clock }: SubscribedTrackOptions) =>
   pipe(
     Option.liftPredicate(publication, (candidate) => isMicrophone(rtc, candidate)),
     Option.flatMap(() => personKind(participant.identity)),
@@ -76,7 +103,7 @@ const subscribedTrack = ({ rtc, track, publication, participant }: SubscribedTra
         trackSid,
         participantIdentity: participant.identity,
         name: participant.name ?? participant.identity,
-        audio: audioFrames(rtc, track),
+        audio: trackAudio({ rtc, track, subscribedAtMs: clock.unsafeCurrentTimeMillis() }),
       }),
     ),
   );
@@ -106,18 +133,19 @@ interface ListenOptions {
   readonly rtc: Rtc;
   readonly room: RtcNode.Room;
   readonly events: Queue.Queue<RoomSessionEvent>;
+  readonly clock: Clock.Clock;
 }
 
 const trackEvent =
   (tag: "trackUnsubscribed" | "trackMuted" | "trackUnmuted") =>
   (trackSid: string): RoomSessionEvent => ({ _tag: tag, trackSid });
 
-const listen = ({ rtc, room, events }: ListenOptions) => {
+const listen = ({ rtc, room, events, clock }: ListenOptions) => {
   const push = (event: Option.Option<RoomSessionEvent>) =>
     Option.map(event, (value) => Queue.unsafeOffer(events, value));
 
   room.on(rtc.RoomEvent.TrackSubscribed, (track, publication, participant) =>
-    push(subscribedTrack({ rtc, track, publication, participant })),
+    push(subscribedTrack({ rtc, track, publication, participant, clock })),
   );
   room.on(rtc.RoomEvent.TrackUnsubscribed, (_track, publication, participant) =>
     push(
@@ -181,12 +209,12 @@ const alreadyPresent = (room: RtcNode.Room) =>
     attributesEvent(participant),
   );
 
-const alreadySubscribed = (rtc: Rtc, room: RtcNode.Room) =>
+const alreadySubscribed = ({ rtc, room, clock }: Omit<ListenOptions, "events">) =>
   Array.flatMap([...room.remoteParticipants.values()], (participant) =>
     Array.filterMap([...participant.trackPublications.values()], (publication) =>
       pipe(
         Option.fromNullable(publication.subscribed ? publication.track : undefined),
-        Option.flatMap((track) => subscribedTrack({ rtc, track, publication, participant })),
+        Option.flatMap((track) => subscribedTrack({ rtc, track, publication, participant, clock })),
       ),
     ),
   );
@@ -265,13 +293,14 @@ export class CallRoomSessions extends Effect.Service<CallRoomSessions>()(
         token,
       }: RoomSessionConnectOptions) {
         const rtc = yield* runtime;
+        const clock = yield* Effect.clock;
         const events = yield* Queue.unbounded<RoomSessionEvent>();
 
         const room = yield* Effect.acquireRelease(
           Effect.sync(() => {
             const created = new rtc.Room();
 
-            listen({ rtc, room: created, events });
+            listen({ rtc, room: created, events, clock });
 
             return created;
           }),
@@ -299,7 +328,10 @@ export class CallRoomSessions extends Effect.Service<CallRoomSessions>()(
               }),
           }),
         );
-        yield* Queue.offerAll(events, [...alreadyPresent(room), ...alreadySubscribed(rtc, room)]);
+        yield* Queue.offerAll(events, [
+          ...alreadyPresent(room),
+          ...alreadySubscribed({ rtc, room, clock }),
+        ]);
 
         const session: RoomSession = {
           events: Stream.fromQueue(events),

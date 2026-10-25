@@ -1,0 +1,31 @@
+{
+  "description": "a test recording with no subject has no topics and no items",
+  "slice": "negative",
+  "circleName": "General",
+  "durationMs": 7000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Jonas Berg"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Testing, testing, one two three, can you hear me?"
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "Okay, this is just a mic check for the new app, nothing else."
+    }
+  ],
+  "expected": {
+    "topics": {
+      "min": 0,
+      "max": 0
+    }
+  }
+}

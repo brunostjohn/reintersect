@@ -5,12 +5,14 @@ import { AgentMemory, EXTRACTION_PROMPT_VERSION } from "@reintersect/agent-memor
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option } from "effect";
 import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { NOTHING_EXTRACTED } from "#memory/conversationExtraction";
 import { withMemoryExtractionLock } from "#memory/extractionLock";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { scheduleMemoryFollowup } from "#memory/followups";
 import { memoryOwner } from "#memory/memoryOwner";
-import { buildPostMemorySource, loadPostMemoryWindow, POST_SELECT } from "#memory/postSource";
+import { loadPostMemoryWindow } from "#memory/postMemoryWindow";
+import { buildPostMemorySource, POST_SELECT } from "#memory/postSource";
 import { runMemoryExtraction } from "#memory/runExtraction";
 import { MemoryScheduling } from "#memory/scheduling";
 
@@ -29,7 +31,10 @@ const eventsAfter = Effect.fn("memory.extractPostWindow.eventsAfter")(function* 
         rootPostId: options.postId,
         kind: "reply",
         sortPath: { gt: options.sortPath },
-        ...(options.cutoff === undefined ? {} : { reply: { createdAt: { lte: options.cutoff } } }),
+        reply: {
+          ...PUBLISHED_COMMENT,
+          ...(options.cutoff === undefined ? {} : { createdAt: { lte: options.cutoff } }),
+        },
       },
       orderBy: [{ sortPath: "asc" }, { id: "asc" }],
       select: { id: true },

@@ -151,7 +151,7 @@ describe("publicRecapItem", () => {
 
   it("names an untitled recap and leaves a recap outside your circles unopened", () => {
     expect(Option.getOrThrow(publicRecapItem(recap({ title: "  ", team: null })))).toMatchObject({
-      title: m.calls_recap_call_title_fallback(),
+      title: m.calls_recap_call_title_fallback({ noun: "call" }),
       sourceRoute: null,
       circle: null,
     });
@@ -176,7 +176,7 @@ describe("workspaceRecapItem", () => {
       sharer: { memberId: "member-2", name: "Theo Laurent" },
     });
     expect(workspaceRecapItem(workspaceRecap({ title: null, sharedBy: null }))).toMatchObject({
-      title: m.calls_recap_call_title_fallback(),
+      title: m.calls_recap_call_title_fallback({ noun: "call" }),
       sharer: null,
     });
   });

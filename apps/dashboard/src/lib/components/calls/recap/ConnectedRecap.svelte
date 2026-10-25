@@ -80,6 +80,7 @@
   {call}
   citeTimes={NO_CITE_TIMES}
   {workspace}
+  noun="meeting"
   view={summaryView}
   pageScroller={appShell.mainContent}
   onViewChange={changeView}
@@ -88,7 +89,7 @@
     <RecapBreadcrumbs
       circle={{ label: circleLabel, href: circleHref }}
       conversation={{ label: conversationTitle, href: conversationHref }}
-      call={recapCrumb(call.startedAt)}
+      call={recapCrumb(call.startedAt, "meeting")}
     />
   {/snippet}
 

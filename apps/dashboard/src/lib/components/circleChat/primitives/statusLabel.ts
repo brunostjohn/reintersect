@@ -33,6 +33,15 @@ const waitingOnLabel = ({ waitingOn, waitingOnRoom }: StatusChip) => {
   });
 };
 
+export const waitsOnExternalFirst = ({ label, phase, waitingOn }: StatusChip) =>
+  label === null &&
+  phase === "waiting" &&
+  !Array.some(waitingOn, (author) => author.isViewer) &&
+  Option.match(Array.head(waitingOn), {
+    onNone: () => false,
+    onSome: ({ personId }) => personId !== undefined,
+  });
+
 export const statusChipLabel = (status: StatusChip) => {
   if (status.label !== null) return status.label;
   if (status.phase === "waiting") return waitingOnLabel(status);

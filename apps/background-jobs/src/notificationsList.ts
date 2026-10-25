@@ -20,6 +20,7 @@ import { ConnectCallSummaryReadyNotification } from "#notifications/connectCallS
 import { ConnectConversionReminderNotification } from "#notifications/connectConversionReminder";
 import { ConversationMovedFromDmNotification } from "#notifications/conversationMovedFromDm";
 import { DmAgentRepliedNotification } from "#notifications/dmAgentReplied";
+import { ExternalPromiseOverdueNotification } from "#notifications/externalPromiseOverdue";
 import { FollowUpDueNotification } from "#notifications/followUpDue";
 import {
   AddedToCircleNotification,
@@ -43,6 +44,7 @@ import {
   PostDecidedNotification,
 } from "#notifications/index";
 import { IntegrationBlockNotifyNotification } from "#notifications/integrationBlockNotify";
+import { MeetingVoicesUnlabeledNotification } from "#notifications/meetingVoicesUnlabeled";
 import { MoveRequestedNotification } from "#notifications/moveRequested";
 import { PromiseDueNotification } from "#notifications/promiseDue";
 import { WorkspaceIntegrationNeedsReconnectNotification } from "#notifications/workspaceIntegrationNeedsReconnect";
@@ -91,6 +93,8 @@ export const notifications = [
   DmAgentRepliedNotification,
   ConversationMovedFromDmNotification,
   WorkspaceModelAccountLapsedNotification,
+  MeetingVoicesUnlabeledNotification,
+  ExternalPromiseOverdueNotification,
 ] as const;
 
 export type NotificationIds = (typeof notifications)[number]["id"];

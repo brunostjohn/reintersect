@@ -8,6 +8,7 @@
     "config/*",
     "apps/*",
     "packages/*",
+    "machine-learning/*",
     "sandbox"
   ],
   "engines": {

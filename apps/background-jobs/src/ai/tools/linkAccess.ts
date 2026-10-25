@@ -8,6 +8,7 @@ import { CurrentUser, WebReferences } from "@reintersect/effect/services";
 import { Array, Effect, Either, Option } from "effect";
 import { Audience, pairMessageWhere, readableCircleWhere, ToolAudience } from "#ai/tools/audience";
 import { withSafeToolFailure } from "#ai/tools/lib";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { webPageSections } from "#webPages/sections";
 
 export const LINK_URL_DESCRIPTION =
@@ -99,7 +100,7 @@ const sharedWithPair = Effect.fn("ai.links.sharedWithPair")(function* ({
         externalRef,
         OR: [
           { post: { team } },
-          { reply: { OR: [{ post: { team } }, { team }] } },
+          { reply: { ...PUBLISHED_COMMENT, OR: [{ post: { team } }, { team }] } },
           { teamBookmark: { team } },
           { sourceKind: "direct_message", directMessage: pairMessageWhere(pair) },
         ],

@@ -1,0 +1,657 @@
+---
+title: "Voice memos"
+description: "How a voice memo goes from the composer to a transcribed, speaker-attributed, summarized message that files itself, fans out its topics and feeds memory, search, Do it and external follow-ups."
+icon: "microphone"
+---
+
+A voice memo is a normal chat message whose content carries a `voiceMemo` node (attrs `id` = the
+`FileUpload` id, `durationMs`, `peaks`, `mimeType`, `size`). The audio stays in the `aphrodite`
+bucket because it is the message. Everything else about the memo lives in `VoiceMemo` and its
+`VoiceMemoSpeaker` and `VoiceMemoSegment` rows (`packages/database/prisma/voice.prisma`).
+
+## States
+
+| Status | Meaning | Set by |
+| --- | --- | --- |
+| `pending` | Written with the message, not picked up yet | The send override, in the mutator transaction |
+| `transcribing` | The worker is listening, identifying or summarizing | `transcribe-voice-memo` |
+| `ready` | Speakers, segments and the summary are stored; `transcribedAt` is set and `transcriptRevision` went up by one | `transcribe-voice-memo` |
+| `failed` | `failure` holds `transcription`, `storage` or `internal` | `transcribe-voice-memo` or its `onFinalFailure` |
+
+The UI treats a message with no `VoiceMemo` row exactly like `pending`. A settled memo (`ready` or
+`failed`) is never reopened by a redelivered job; a retry path has to reset it to `pending` and bump
+`attempt`, which also gives the job a fresh idempotency key. The sender's "Try again" on a failed
+memo is `voice.retryTranscription`, which does exactly that. `sweep-pending-voice-memos` (every 10
+minutes) re-enqueues up to 200 memos that have sat `pending` for more than 10 minutes by
+`updatedAt`, keyed `voice-memo:<id>:<attempt>:sweep-<hour>` so a retained job never swallows the
+restart. It also recovers up to 200 memos stuck `transcribing` for more than 30 minutes: while
+fewer than 3 attempts were made it bumps `attempt` (guarded on the attempt it read) and enqueues
+`voice-memo:<id>:<attempt>`, otherwise it marks the memo `failed` with `internal`.
+
+Moving DM messages into a circle copies their uploads onto the new comments, and
+`cloneMovedVoiceMemos` (`apps/backend/src/voiceMemos/clone.ts`) clones each moved message's memo,
+speakers and segments onto the copied upload in the same transaction, so the circle copy reads the
+same. A clone of a memo that hadn't finished starts `pending` and gets its own transcription.
+Voiceprints and speaker clips stay with the original.
+
+## Send
+
+`circleChat.send` (circle and conversation pane), `comment.create` (board replies) and
+`message.create` (DMs) call `recordVoiceMemos` (`apps/backend/src/voiceMemos/write.ts`) before
+`associateUploads`:
+
+- Every `voiceMemo` node must point at an `Uploaded` audio `FileUpload` owned by the sender that is
+  not yet associated with anything and has no `VoiceMemo` yet. Anything else is rejected with
+  `InvalidArgumentException` (copied or pasted memos are not supported), so the unique
+  `fileUploadId` never surfaces as a constraint error.
+- One `VoiceMemo { status: "pending" }` per node, with `teamId` + `commentId` or
+  `memberChatMessageId`, `senderMemberId` and the clamped duration.
+
+After commit, `scheduleVoiceMemos` (`voiceMemos/schedule.ts`, run from `deferMessageSent`,
+`comment.create` and `afterDirectMessageCreated`) enqueues `transcribe-voice-memo` with the key
+`voice-memo:<memoId>:<attempt>` and `TRANSCRIBE_VOICE_MEMO_JOB_OPTIONS`, captures
+`voice_memo_sent` (`memo_surface` `circle | pane | dm`, `duration_bucket`), and warms the voice service
+when the backend provides `SpeakerDiarization`.
+
+Edits never add a memo: an edit whose content gains a `voiceMemo` node fails with
+`InvalidArgumentException`. An edit that drops a node deletes that memo's row
+(`reconcileEditedVoiceMemos`); the upload itself is marked for deletion by `reassociateUploads`.
+
+## Placement hold
+
+The circle chat place, re-check and batch loaders (`circleChat/load/rows.ts`) skip a message whose
+memo is `pending` or `transcribing`, at the query, so no placement log row is written and the
+message stays `filing: pending`. The hold lapses after 30 minutes so a stuck memo never blocks
+placement for good. When the memo settles, the worker advances the place, batch and small talk
+windows for a held message, so the message is placed by its transcript (structuring reads the
+headline, gist and transcript in place of the memo node).
+
+## Transcription (`transcribe-voice-memo`)
+
+Logic lives in `apps/background-jobs/src/voiceMemos/`:
+
+1. **Listen** (`audio.ts`). A 15-minute signed GET of the memo audio goes to
+   `BatchTranscription.transcribe` (Nova-3 with language detection; keyterms: the sender and circle
+   member names, at most 50) and `SpeakerDiarization.diarize` in parallel. Deepgram serves a
+   language Nova-3 lacks with an older model that does not take keyterms, so a 400 on a request
+   with keyterms is sent once more without them. Any `VoiceServiceError` (kill switch, GPU down after the
+   client's own retries) degrades to "one voice, the sender". A non-retryable Deepgram error marks
+   the memo `failed` with `transcription`; a retryable one fails the attempt so BullMQ retries.
+2. **Join** (`join.ts`). Diarized segments become an 80 ms activity timeline, words are split by
+   speaker with `splitBySpeaker`, runs under 600 ms fold into the previous run, voices are numbered
+   by first appearance, and each run is cut into segments at a pause of 2 s or more, after a
+   sentence once a segment reaches 12 s, and always at 30 s.
+3. **Identify** (`identify.ts`). Candidates are the sender's Person, the Persons of circle members
+   (DM: both members) and Persons already heard in this circle, loaded once with
+   `Voiceprints.loadCandidates` for the embedder model the service reported. `decide` runs per voice
+   embedding with `VOICE_THRESHOLDS.memo` (`VOICE_THRESHOLDS` in `@reintersect/voice` is the one
+   place to swap in calibrated thresholds for every surface), then `assignSession`. An accept is `auto`, except an accept of the
+   sender, which is `confirmed`: the sender's own voice in their own memo reads as their name, never
+   "Probably". A suggestion is `pending` with the person and confidence kept, anything else is
+   `unknown`. Sender prior: when no voice accepted
+   the sender and either the sender has no voiceprints or the memo has one voice, the voice with the
+   most speech becomes the sender as `confirmed`, unless that voice confidently matched someone
+   else.
+4. **Persist** (`persist.ts`). One transaction deletes and recreates the memo's speakers and
+   segments with `createMany`. A crashed run that already persisted its speakers and wrote at
+   least one voiceprint or label clip resumes at the summary; one that persisted without them
+   listens and identifies again, so the enrollment and label clips are never skipped.
+5. **Enroll and clips** (`enroll.ts`, best effort). The worker image cannot decode audio, so no new
+   clip audio is cut: the sender's voice, and any other `auto` voice at or above accept plus margin
+   that adds diversity, gets one `Voiceprint` (channel and source `memo`) with the voice service's
+   embedding, `clipKey` `memo:<fileUploadId>#<startMs>-<endMs>` (the memo audio is the clip
+   source), stored with `Voiceprints.enroll` (insert, then `enforceCaps`). Voices that are `pending`
+   or `unknown` get up to three `VoiceSpeakerClip` rows for labeling (the first carries the
+   embedding).
+6. **Summarize** (`summary.ts`). `memoSummaryPrompt` with system and user messages, `generateObject`
+   on `AI_VOICE_MEMO_MODEL` (default `openai/gpt-5.6-luna`, low reasoning) with model retry and no
+   timeout. `<memo>` names who the memo was posted to (`MemoAudience.listeners`): the other member
+   of a DM ("Posted in a direct message to Sam."), or a circle's other members, at most 30, so the
+   gist says "Sam" rather than "the recipient". Every `segmentSeq` and speaker index is checked
+   against the stored rows and bad items are dropped. The stored summary also keeps `credits`, each
+   speaker index's named Person root (`null` for an unnamed voice), which tells a later relabel
+   whether the summary's names went stale. Memos under 4 s or 6 words skip the model: the clipped transcript is both headline
+   and gist (`isShortMemo`). A model failure leaves the memo `ready` without a summary. The model
+   call is `memoSummaryRequest` (prompt pair, schema, reasoning, output cap and retry), which the
+   memo summary eval reuses so it measures the production request.
+7. **Ready** and fan out (`fanout.ts`): release the placement hold (place, batch and small talk
+   windows), re-check a machine-filed message, refresh the filed conversation's card, memory and
+   promises, or rewind small talk for an unfiled message, sync the message (or DM) to search, sync
+   the asset, and schedule `structure-voice-memo-topics` 30 s later. DMs advance the DM structuring
+   window instead. A failed memo fans out the same way without topics, so it is still placed.
+   A ready circle memo also wakes the readers that judge a message by its words
+   (`wakeTranscriptReaders`, `proactive.ts`), so it gets the proactive treatment a typed message
+   gets, on its transcript. When a fresh read after `markReady` shows the message filed into a
+   conversation, the memo is claimed for the ambient window (`VoiceMemo.ambientAt`, set once to the
+   claim time, which is also the activity time the window advances with) and the run steer
+   windows of that conversation's live runs advance; `answer-reply-question` is scheduled under the
+   send-time key either way, so a memo that asks a question gets its reply hint. A memo whose
+   message isn't filed yet is claimed by placement when it files it (`wakeAmbientForPlacedMemos`).
+   Whichever path sees the memo both ready and filed first claims it, exactly once, so it enters
+   one ambient window, opened at the claim, however long filing took. See [Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns).
+
+Analytics: `voice_memo_transcribed` (`latency_bucket`, `voices`, `identified`) and
+`voice_memo_transcription_failed` (`reason`), each captured once when the status flips.
+
+## Topics, agreements and externals (`structure-voice-memo-topics`)
+
+`circleChat/callTopics/memoTopics.ts` reuses the call topic machinery with a memo source. A memo
+whose message is still `filing: pending` waits: the job reschedules itself 60 s later
+(`VOICE_MEMO_FILING_WAIT_MS`, payload `filingWaits` + 1, key
+`<memoId>-<transcriptRevision>-filing-<n>`) up to 5 times, then logs a warning and treats the memo
+as unfiled, so every topic fans out. Each summary topic matches a conversation in two steps, the
+same for memos and meetings (`matchTopic` in `circleChat/callTopics/match.ts`; a meeting's first
+topic still tries the meeting's own conversation before either step):
+
+1. **Same title.** A live conversation in the circle (it has a card and isn't merged) whose
+   `ConversationCard.titleText` equals the topic title as `normalizeVoiceTitle` writes it, ignoring
+   case, takes the topic when it was created or had a message in the last 30 days
+   (`TOPIC_TITLE_MATCH_WINDOW`, so a recurring "Next steps" doesn't pile into one old conversation);
+   the oldest card wins a tie, and an empty title never matches
+   (`matchTopicTitle`, cards loaded by `titledCards` in `structure.ts`). This reads the database,
+   so it holds while the search index lags.
+2. **Search.** Otherwise dormant card search takes the best hit that is a live conversation scoring
+   at least `CALL_TOPIC_MATCH_SCORE` (0.8), out of `CALL_TOPIC_SEARCH_LIMIT` (3) hits per topic.
+
+The topic that best matches the conversation the memo is filed in by search (or the first topic)
+stays home, and so does any topic matching that conversation by either step. The rest attach a
+`voiceMemoTopic` event (`voiceMemoId`, `voiceMemoTopicIndex`) through
+`circleChatSystemMutators.attachVoiceMemoTopics`, starting a machine conversation when nothing
+matches. Dormant card search reads only the `posts` index, and a conversation with no messages never
+gets the card refresh that indexes chat conversations, so both topic jobs schedule
+`sync-post-to-meilisearch` (`SearchSyncScheduler.schedulePostSync`) for every conversation they
+start, and the meetings job also for the meeting's own conversation it titles. Agreement items emit
+`MemoAgreedItem` status events (cause `memo_agreed`): to the conversation of the topic whose
+`segmentSeqs` hold the item, or to the memo's own conversation for items in a home topic or in no
+topic.
+
+External follow-ups (`voiceMemos/externals.ts`): an `ask` addressed to a named external voice
+(`auto`, `confirmed` or `labeled`, `Person.kind` `external`) becomes a `ConversationExternalWait`
+(source `memo`, `sourceRef` `<memoId>:<segmentSeq>`) on the memo's conversation, and an `action`
+owned by one becomes a `PersonPromise` (`sourceKey` `memo:<memoId>:<segmentSeq>`, owed to the
+sender). An action that restates an open promise of the same Person from an earlier memo or call
+(same leading verb, and the word overlap `detectCounterpartKept` uses) updates that promise's text
+and quote instead of opening a second one, so "I'll send it Friday morning" reschedules the promise
+to send it by Friday (`restatedPromises`). An ask a voice puts to itself makes no wait. Circle memos record them in the topics job,
+once the message is filed; DM memos record only promises, right after the summary. A relabel moves
+or retracts them ([Labeling and re-attribution](#labeling-and-re-attribution)). A wait is skipped when any wait for the same Person and
+`sourceRef` already exists in any conversation, open or answered (`withoutExistingExternalWaits`,
+`people/existingExternalWaits.ts`), so an answered ask never reopens elsewhere. Member-owned actions
+keep flowing through promise extraction.
+
+## Readers
+
+- Agents and structuring read the transcript inline through `ai/voiceMemoTexts.ts`. Every agent
+  reader that loads through `loadAgentMessages` gets it as the `voiceMemo` lookup of
+  `renderAgentDocument`, with the same stand-in and pending marker rules as `ConvertOptions.voiceMemos`.
+- Human-facing text never shows the agent marker. Notification bodies built from inline content
+  read a memo as "Voice memo (m:ss)" (`lib/notifications/notificationInline.ts`), and builders that
+  convert chat content directly pass `documentVoiceMemoHeadlines` (`voiceMemos/headlines.ts`): the
+  summary headline once the memo is ready, otherwise "Voice memo (m:ss)".
+- Members' Persons are created with the member (`ensureMemberIdentity` in the better-auth
+  organization hooks; a failure there is logged so signup and invite acceptance continue);
+  removing a member schedules `forget-removed-member-voice`, which deletes that Person's
+  voiceprints and clips and keeps the Person for attribution. A member resets their own voice with
+  `voice.resetOwnVoice`, which enqueues `forget-voice` with `scope: "self"`. Identity writes that
+  must outlive the request run as retried jobs enqueued after commit, each with 5 attempts
+  (exponential from 2 s, jitter 0.2): `people.merge` enqueues `merge-persons` (key
+  `merge:<sourceId>:<targetId>`), `people.forgetVoice` and `voice.resetOwnVoice` enqueue
+  `forget-voice` (key `forget:<personId>:<ulid>`), and labeling enqueues `learn-labeled-voice`.
+  When one gives up, its `onFinalFailure` logs the ids from its payload as an error.
+- Settings › Preferences › Voice reads `GET /voice/me` (`getOwnVoice` in the `Voice` group,
+  `routes/voice/ownVoice.ts`; member-authenticated, `Cache-Control: private, no-store`), which
+  answers `OwnVoiceStatus { samples }`: how many voiceprints the caller's member Person holds
+  (`Voiceprints.countForPerson`) at the workspace's current model version, every channel counted.
+  The current version is the `model` and `modelVersion` of the workspace's newest voiceprint, since
+  versions come from the voice service per call and no constant names one. No Person or no
+  voiceprints answers 0. A member's Person is always its own merge root (a member can't be a merge
+  source), so no merge chain is followed. The answer carries no vectors, clip keys or other people.
+- Search keeps the speaker-named transcript in the index (search by speaker and agent search read
+  it). The dashboard cleans only what it shows: Cmd+K rows (`SnippetText`) and search answer
+  citations drop the `[m:ss] ` markers and keep "Name: words" (`withoutTranscriptMarkers` in
+  `lib/search/snippet.ts`, which also drops a marker a crop cut in half and leaves a bracketed time
+  that no speaker follows alone).
+- Connect never copies memo audio. A copy in another Reintersect workspace reads "Voice memo
+  (m:ss) · headline" with no link, and Slack and Discord get the same line followed by "View in
+  Reintersect" (see [Connect](/architecture/connect)).
+- Memory renders the transcript in the post body and treats a memo upload as not ready while it is
+  `pending` or `transcribing` (`memory/sourceAttachments.ts`).
+- Asset parts (`assets/voiceMemoDerivation.ts`, `DERIVATION_REVISIONS.audio` 2): speaker-prefixed
+  `segment` parts packed by minute, so ViewAsset, FindInAsset and the assets index read them.
+- Do it: `executePost` accepts `voiceMemo: { memoId, fromMs, toMs }` (not with `call`). The server
+  checks that the memo is ready, filed in `postId` and the window is at most 300 s; the execute brief
+  adds a "From the voice memo" section (`ai/execute/voiceMemoWindow.ts`).
+
+## Kill switch and failure modes
+
+| Situation | Behavior |
+| --- | --- |
+| `VOICE_IDENTITY_ENABLED=false` or no voice service config | One voice, the sender, `confirmed`; no voiceprints or clips |
+| Voice service unreachable | Same as the kill switch for that memo |
+| Deepgram rejects the request | One more request without keyterms when keyterms were sent; if that is rejected too, `failed` with `transcription` and the message is placed without a transcript |
+| Deepgram rate limits or times out | The attempt fails and BullMQ retries; the last failure marks the memo `failed` |
+| Summary model fails | `ready` without a summary |
+| Enqueue lost at send | The memo stays `pending`; the placement hold lapses after 30 minutes |
+
+## Meetings, live
+
+A meeting reuses the same matcher and stores for a call. The listener side is described in
+[Voices in the room](/architecture/calls#voices-in-the-room); the voice-specific rules are:
+
+- **Who enrolls.** A personal track enrolls its owner: a member (their Person through
+  `ensureMemberPerson`), or a guest whose own entry linked them to a Person (their participant's
+  Person through `Persons.resolve`, so a merged Person lands on its root). That covers invited
+  guests and link guests whose typed email went to an external Person. `loadTrackParticipant`
+  gives a track an owner only for `kind: member` with a `memberId`, or `kind: guest` with both
+  `personId` and `CallParticipant.enrollsVoice`. Only `linkGuestPerson` sets `enrollsVoice`, so a
+  guest named through "Who's this?", a guest the backfill linked, a guest a merge repointed, a link
+  guest who typed a member's email, and every other kind get no owner and enroll nothing. The same
+  owner Person feeds the tap's "owner known" check, second-voice detection and the personal words
+  record.
+- **Channels.** Personal-track enrollment writes channel `personal`, source `meeting`, so a
+  laptop mic never crowds out memo or room samples under `VOICE_CAPS`. A room voice is matched
+  against every channel.
+- **Thresholds.** Live naming uses `VOICE_THRESHOLDS.live` from `@reintersect/voice`, the one place
+  to recalibrate every surface's thresholds. `advanceLock` reads `LOCK_AFTER` from the same package.
+- **Resolutions.** The listener writes `pending`, `auto` or `unknown` to a voice participant and
+  never touches one that is `labeled` or `confirmed`; when it finds such a voice it adopts that
+  person, locks the voice and reloads the candidates.
+- **Members.** Every accepted resolution (`auto`, `confirmed`, `labeled`) carries the Person's
+  `memberId` (null for an external): `resolveVoiceParticipant` writes it for `auto`,
+  `settleVoiceParticipant` for `auto` and `confirmed`, `voice.labelSpeaker` and `relabelSpeaker`
+  for the chosen Person, and a Person merge repoints it. Live segments of such a voice carry the
+  same `memberId`, so the transcript agrees with the participant row. Call access never comes from a
+  voice row: a call is visible through its circle or its DM pair, and DM context reads only
+  `kind: member` participants. Summary handles key on `memberId ?? personMemberId ?? personId ??
+  participantId` (`summaryHandlesByParticipant` in `@reintersect/calls`). An unnamed voice reads as
+  "Voice n", where n is the rank of its `voiceIndex` among the voices of the same device
+  (`voiceDisplayNumbers` in `@reintersect/calls`, named with `voiceNumberName`); the listener loads
+  each device's voice rows once to number them.
+- **Clips.** The live pass writes no `VoiceSpeakerClip` rows. The room buffer keeps the audio for
+  the after-meeting pass, which cuts clips and refines the voices.
+- **First words.** What the room device recorded before the listener joined goes up to
+  `PUT /calls/:callId/preconnect`, waits in Redis for two minutes, and enters the track ahead of
+  the live frames, so the room buffer, diarization and transcription all see it at its real times.
+  Times before the call's timeline origin are clamped to 0 on the transcript and the diarization
+  timeline, and the room buffer drops the audio from before it, so its first chunk starts at 0 and
+  stays aligned (see "First words" in [Voices in the room](/architecture/calls#voices-in-the-room)).
+- **Kill switch.** With voice identity off, personal tracks enroll nothing and room tracks stay
+  one participant per track.
+
+## After the meeting
+
+`finalize-call` hands a call to `refine-call-speakers` (`apps/background-jobs/src/calls/refine/`)
+when voice identity is available and the `::buffer` stream has entries; otherwise it deletes any
+room buffer right away (a failed delete is logged and left to GC) and runs the summary gate
+directly. The pass runs before the summary, and every outcome ends in the summary gate:
+
+1. **Audio** (`buffer.ts`, `timeline.ts`). Per room track, the buffer chunks are read in order and
+   stitched into one WAV (`encodeWav`) at `voice/refine/<callId>/<trackSid>.wav`, signed for 15
+   minutes and sent to `SpeakerDiarization.diarize`. Each chunk keeps its own call-timeline start,
+   so offline times map back through a per-chunk offset table and a gap in the spool (a dropped
+   track) stays a gap. Tracks over 3 hours (`REFINE_TRACK_MAX_MS`) are skipped, since the whole
+   track is held in memory.
+2. **Plan** (`plan.ts`, pure). Only `call.transcriptVersion` segments of the device and its voices
+   that the spool covers take part. Each segment gets the offline speaker that overlaps it most
+   (`majoritySpeaker`); segments are reassigned whole, never split, so `seq` citations stay stable.
+   Offline speakers are matched to live voices by the speech time they share, heaviest pair first,
+   one voice per speaker. Another live voice whose words belong to an already matched speaker is
+   merged into that voice. A speaker no live voice matched gets a new voice participant with index
+   `(next generation) * 8 + speaker`. A voice someone labeled or confirmed never loses its words
+   and is never merged away.
+3. **Apply** (`apply.ts`). One transaction of constant size locks the device's voice rows
+   (`FOR UPDATE`), creates the new voices and moves the planned segments with one `unnest` update,
+   skipping segments of a voice someone labeled or confirmed meanwhile. A merge whose source is no
+   longer machine-resolved is dropped. For the merges left, every segment of the merged voice (not
+   only the planned moves) and `CallLiveItem.speakerParticipantId` and `ownerParticipantId` move to
+   the survivor, the merged voice's label clips are deleted through
+   `Voiceprints.deleteSpeakerClips` (stored objects too), and only then are the merged voices
+   deleted, guarded on a machine resolution so a label that lands mid-refine is never deleted.
+4. **Identify** (`identify.ts`). Each voice with an offline embedding (at least 3 s of clean
+   speech) runs `decide` with `VOICE_THRESHOLDS.refine` (`@reintersect/voice`, today the live
+   values) against the meeting's candidates, widening to the workspace once with at
+   least 8 s of clean speech, excluding Persons already held or named on other voices of the call;
+   `assignSession` keeps one Person per voice. An accept at or above accept plus margin becomes
+   `confirmed` and a plain accept `auto`, both with the Person's `memberId`; a suggestion is
+   `pending` without a Person; anything else is `unknown`. `settleVoiceParticipant` only touches voices that
+   are still `pending`, `auto` or `unknown`.
+5. **Enroll** (`enroll.ts`, best effort). A `confirmed` voice with at least 3 s of clean speech
+   whose embedding adds diversity gets one Voiceprint (channel `room`, source `meeting`) from its
+   best clean clip, cut from the track PCM and stored with `putClip`, then `Voiceprints.enroll`. A
+   `pending` or `unknown` voice gets up to three `VoiceSpeakerClip` rows from its best 3 to 10 s
+   clips, each embedded with `SpeakerEmbedding.embed`. Both steps skip work a retry already did.
+6. **Finish.** The buffer objects, the temp WAV and the `::buffer` key are deleted,
+   `Call.speakerRevision` goes up by one and `call_speakers_resolved` is captured (`voices`, `auto`,
+   `confirmed` (confirmed and labeled), `unknown` (pending and unknown) and `merged`). Then the
+   nudge is scheduled and the summary gate runs.
+
+A non-transient voice service error on a track (bad audio, kill switch) leaves that track's live
+voices as they were. A transient one fails the attempt; after the second attempt `onFinalFailure`
+deletes the buffer and still runs the nudge and the summary gate.
+
+**Next steps.** The summary can give a next step to Reintersect (owner `reintersect`, when the
+people on the call asked it to do something; `CALL_SUMMARY_PROMPT_VERSION` `2026-10-24.1`). Once the
+recap of a meeting in a chat circle is ready, `follow-up-meeting-steps` turns those steps into a
+proactive turn in the meeting's conversation that does them or offers to, and 3 hours later nudges
+about steps nobody took. A reply in the conversation doesn't call the nudge off: the turn sees the
+conversation since the meeting ended and the runs started from it, leaves any step someone has
+since taken on, started or done, and offers to take on, or asks who will take, each step still
+open. A step that gained an owner in a refreshed recap drops out, and the refresh rewrites the
+active note. Both go through a `followUp` note and the `follow_up` scene, inside the circle's level
+and budgets (see [Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns)). Agent
+readers of a recap see such a step as "Reintersect (you)"; the recap, the call block, emails and
+Slack or Discord cards still show it without an owner.
+
+## Labeling and re-attribution
+
+- **Nudge.** `meeting-voices-unlabeled` goes to the meeting starter 2 hours after the call ended
+  when any voice is still `pending` or `unknown`, scheduled by the after-meeting pass (or by
+  finalize when there was nothing to refine) with key `<callId>:voices-unlabeled`. At delivery
+  `membersToNotify` checks again, so a meeting whose voices were all named by then sends nothing.
+  It is in-app only (no realtime banner or Web Push) and its Activity item is a worth-knowing
+  `callSummary` item with the verb `review`.
+- **Clips.** `GET /voice/clips/:clipId` (backend `routes/voice/`) answers a stored clip
+  (`voice/clips/...`) with a 302 to a 5 minute signed URL, and a memo pseudo-key
+  `memo:<fileUploadId>#<startMs>-<endMs>` with `{ fileUploadId, startMs, endMs }` so the client
+  plays that range of the memo audio. The caller must be able to read the call
+  (`loadCallForMember`) or the memo (an active member of its circle, or one side of its DM);
+  anything else is a 404. `VoiceSpeakerClip` is not synced to Zero, so the labeling UI finds a
+  voice's clips with `GET /voice/speakers/clips?callParticipantId=<id>` or
+  `?memoSpeakerId=<id>` under the same access rule: at most three `{ clipId, startMs, endMs,
+  speechMs }`, most speech first (404 without either parameter or when the voice isn't
+  readable). The quotes come from `queries.callRecap.voiceSegments`. The recap's Name the voices
+  section and the circle chat card's "N voices need names" line wait for the written recap: nothing
+  shows until `Call.processingStatus` is `ready`, `skipped` or `failed` (`recapSettled` in
+  `calls/recap/recapVoices.ts`), which the summary gate only reaches after `finishCallSpeakers`, so
+  the voices land with the summary and after the clips and reassigned segments exist. The recap then
+  fetches each unnamed voice's clips once and renders a voice only when its quotes and that lookup
+  have settled, with a play button only when a clip exists. The section shows one face per person
+  (`oneVoicePerPerson` in `persons/voiceDisplay.ts`, the memo row's rule): when two voices are named
+  or probably the same Person, only the most certain one is listed and counted, while transcript
+  lines keep every voice's name and number. It stays mounted while its "Who's this?" picker is open,
+  even if the section briefly has nothing ready, and the picker shows "named meanwhile" when the
+  voice gets a Person or a firmer name while it is open (`namedMeanwhile`). On phones, voice-naming
+  menus are bottom sheets of 44px rows; a row closes the sheet, then the Who's this picker opens.
+  The live room (tiles, the room label, People and the recorder strip) shows the same one face per
+  person (`oneFacePerPerson` in `calls/room/liveSpeakers.ts`): a person's other voice lights their
+  face when it speaks (`faceIdentity`), and voice numbers still come from every voice on the device.
+- **Learning.** After commit the labeling mutators also enqueue `learn-labeled-voice` (key
+  `learn:<ownerId>:<speakerRevision>`, 5 attempts, exponential from 2 s with jitter). It skips a
+  label a newer relabel replaced; otherwise it promotes the voice's clips to `label` voiceprints
+  for the Person's root and runs `suggestMerges`. Naming a call guest (`callGuest` target) queues
+  no learning, so a guest's clips never become voiceprints through a label.
+- **Re-attribution.** Labeling bumps the session's `speakerRevision` inside the Zero transaction and
+  schedules `reattribute-voice-session` with key `<kind>:<id>:<speakerRevision>`; a job for an older
+  revision is skipped. For a call it first re-addresses every open `ask` live item with an
+  `addresseeParticipantId` from that participant's current resolution (`calls/reattributeWaits.ts`):
+  an outside Person root goes to `addresseePersonId`, a member to `addresseeMemberId` with
+  `addresseePersonId` cleared, and a voice with no Person stays as it was. It re-syncs the
+  transcript to search and, once the summary covers the current transcript, retracts the memories
+  extraction made from the call, deletes open promises nobody touched whose turn now belongs to
+  someone else (member promises and outside `PersonPromise` rows alike; the promise rerun then
+  records outside ones again under the freed `sourceKey` for the current owner), and follows the
+  open call waits (`people/followExternalWaits.ts`). A wait is matched to the ask on its line (by
+  the ask's stored addressee, then its current one, then the line's only ask) and moves to that
+  ask's current outside Person, keeping its row id, conversation, `since`, `why` and `sourceRef`.
+  It is deleted instead when that Person already has a wait for the line (open or answered, any
+  conversation), when the voice is now a member, or when the voice is the asker. A wait with no
+  matching ask keeps the older rule: deleted when its Person is no longer an outside participant or
+  the cited line is that Person's own. It schedules the `ExternalWaits` status event for those
+  conversations, then re-runs the call wait writer (`recordMissingCallExternalWaits`) over the asks
+  with an `addresseeParticipantId`, with the topic landings reloaded from the call's `callTopic`
+  stream events (newest per topic index; skipped when the call has none), so an ask
+  now put to an outside person who has no wait for that line (a member voice relabeled outside, or
+  Sam, then a member, then Priya) gets one. It refreshes the `probable` flags (see below). When the
+  stored summary's `handleCredits` still match the current participants (a confirm of the same
+  person), it re-enqueues the mirror, memory extraction and promise extraction with keys ending
+  `speakers-<speakerRevision>` (their usual keys would be swallowed by retained BullMQ jobs),
+  invalidates the shared public recap and queues edits of the Slack and Discord summary cards; the
+  summary itself stays, because its credits resolve to names and probable markers at render. When
+  any handle's credits changed (Bruno relabeled to Fabia, a merge, an unnamed voice named), it
+  enqueues a summary refresh instead, which reruns those after the new summary lands (see
+  [Calls: summary refresh](/architecture/calls#summary-refresh-after-a-relabel)). For a ready memo it first
+  follows the memo's open waits and untouched open `PersonPromise` rows to each speaker index's
+  current Person (`voiceMemos/followExternals.ts`): on each line a wait whose Person the summary no
+  longer points at moves to a wanted Person who has none yet, else it is deleted; a promise moves to
+  its line's first outside owner, else it is deleted. It then records what is still missing through
+  `recordMemoExternals` (a DM memo, or a circle memo whose message is filed into a conversation).
+  Then it re-runs the conversation's memory and promises (circle) or the DM window (DM), the message
+  search sync and the asset sync. When the memo's summary was written by the model and its stored
+  `credits` no longer match the speakers' current Person roots (a voice named, corrected or merged),
+  it only follows the externals and enqueues `refresh-voice-memo-summary` instead
+  (`voiceMemos/refresh.ts`), with the call refresh's trailing debounce: `SUMMARY_REFRESH_QUIET`
+  (2 minutes) after the last label, deduplicated per memo with `extend` and `replace`. The refresh
+  rewrites the summary with the current names, keeps the earlier summary when the rewrite fails,
+  keeps the stored topics unless the rewrite has the same number of them (topic events point at
+  topic indexes), and discards a rewrite a newer label superseded (guarded on `speakerRevision`; that
+  label enqueues its own refresh). Every other outcome, rewritten or not, then runs the same
+  follow-ups (`voiceMemos/followUps.ts`), so search, memory and promises never stay stale.
+- **Probable.** `MemberPromise`, `PersonPromise` and `ConversationExternalWait` carry `probable`
+  (default false): the credit went through a voice guessed by the machine
+  (`isProbableResolution` from `@reintersect/voice`, `auto` only). A wait takes it from its
+  addressee: the ask's `addresseeParticipantId` on a call, the addressee speaker index on a memo. A
+  memo promise takes it from the owner speaker index. A call promise (member or outside) takes it
+  from the participants credited to its owner (rows with that `memberId`, or whose outside Person
+  root is the promise's Person): probable when every one of them that spoke the cited line is a
+  probable voice row, or, when none of them spoke it, when all of them are
+  (`dmExtras/promises/probable.ts`). Writers set it at creation; every call and memo re-attribution
+  recomputes it for open rows, so a confirm that keeps the same person clears it. Member promises
+  from DMs and circle chat are never probable.
+- **Probable on screen.** A guessed voice keeps counting as the person it matched, and everything
+  credited through it reads as probable until someone confirms it. The dashboard and phone recaps,
+  the public recap, the recap email and the Slack and Discord summary cards mark summary credits
+  with `summaryItemProbable` ("Probably {name}" in the UI through `calls_recap_voice_probably`,
+  "Name (probably)" in text). Promise rows, waiting-on chips, the person card and the DM context
+  panel read the stored `probable` flag. The room recorder and its captions mark an `auto` voice at
+  render (`calls_room_voice_probably`), and search rows mark a call turn whose document carries
+  `speakerProbable`. Agent and model-facing text writes "Bruno (probably)"
+  (`agentDisplayNameForParticipant`), including call quotes in a visual reply
+  (`visualReply/quotes.ts`, numbered like the call window) and `call_recall` evidence in a
+  proactive brief, which reads `speakerProbable` from the calls index; who-knows never makes a
+  guessed voice a lead to @-mention. The summary and minute prompts keep plain names, so the
+  marker never lands in stored summary text.
+
+## Externals: waits, promises and identity
+
+People from outside the workspace (call guests, outside voices in a meeting or a memo, and outside
+chat authors) are `Person { kind: external }` rows. An outside person can be the target of a
+`ConversationExternalWait` (the team asked them for something) and the owner of a `PersonPromise`
+(they said they would do something). `MemberPromise.ownerMemberId` stays required: outside-owned
+promises never become member promises.
+
+### Where waits and promises come from
+
+| Source | Wait | Promise |
+| --- | --- | --- |
+| Meeting, live | The minute pass gives an `ask` put to a guest by name the guest's handle as its addressee (`CALL_MINUTE_PROMPT_VERSION` `2026-10-23.1`); grounding keeps it only when that handle is an outside person on the call (`Person.kind` `external` and no `memberId`, so an `auto` voice matched to a member never counts) and writes `CallLiveItem.addresseePersonId`. Any ask whose addressee handle is on the call (outside person, member or unnamed voice) also stores the participant behind that handle in `addresseeParticipantId` (refine merges repoint it), so re-attribution can recompute the addressee. The item id ends in the Person id it was heard with. Such an ask never becomes a Do it now request echo | None live |
+| Meeting, after the summary | `structure-call-topics` (`circleChat/callTopics/externalWaits.ts`) turns every open `ask` live item of the summarised transcript version with an outside addressee into a wait (source `call`, `sourceRef` `<callId>:<segmentSeq>`, `since` the timeline origin plus `atMs`) on the conversation of the topic whose cited lines sit closest to the ask's line (`askTopicIndex`), else the call's own conversation. An ask whose line already has a wait for that Person (same `personId` and `sourceRef`) in any conversation, open or answered, is skipped, and so is an ask put to its line's own speaker. Re-attribution re-runs this writer for asks that lost or never had a wait | `extract-call-promises` (`dmExtras/promises/callExternals.ts`) turns each summary next step whose owner handle is an outside person into a `PersonPromise` (source `call`, `sourceKey` `call:<callId>:<first cited seq>`, the step's due date, the cited line as the quote). It is owed to the member who spoke last before the cited line, else the organiser. This runs before the circle chat flag gate, from the summary, with no model |
+| Voice memo | See [Topics, agreements and externals](#topics-agreements-and-externals-structure-voice-memo-topics) | Same |
+
+Member-owned promises from a call keep the `MemberPromise` path; every outside person on the call
+(guests linked to an external Person and outside voices) is recorded as a
+`MemberPromisePersonCounterpart` of each promise that pass creates.
+
+### Card phase
+
+The card state lane (`circleChat/cards/externalWaits.ts`) treats an open wait like a member wait.
+`loadCardContext` loads the open waits; `holdResolvedForExternalWaits` runs on both the rules pass
+and the modelled pass:
+
+- With open waits, a result that would leave the card `discussing` or `agreed` becomes `waiting`
+  with no members and `waitingOnRoom` false, and `waitingWhy` reads `<Person name>: <why>` of the
+  oldest open wait. A card already waiting that way stays put, so the refresh is idempotent. A
+  member wait, a room wait and the event phases (decided, doing, done, quiet) win over it.
+- With no open waits, a card the machine left waiting that way returns to `agreed` when an
+  agreement still stands, else `discussing`. A person-set phase is never touched.
+
+Outside waits never go into `waitingOnMemberIds` (that list feeds `ConversationMember`). The
+`ExternalWaits` status event (`apply-conversation-status-event`, repeatable, keyed with its time)
+applies the same hold to a card with no messages yet, such as a conversation a call topic just
+started; it is scheduled whenever waits are recorded or resolved. An agreed item that arrives
+while a wait is open records its statement and keeps the card `waiting`.
+
+### Closing the loop
+
+| Mechanism | How | `resolution` | `resolutionRef` |
+| --- | --- | --- | --- |
+| Live, on the call | `keepExternalItems` (`calls/live/externalKept.ts`, a step of the live segment hook) checks a line spoken by an outside person against their open waits and promises in the call's circle with the counterpart kept phrases and word overlap (`detectCounterpartKept`) | `answered` (a promise also turns `kept`) | `<callId>:<seq>` |
+| Voice memo | The memo summary (`MEMO_SUMMARY_PROMPT_VERSION` `2026-10-24.1`) gets an `<open>` section with the open waits and promises of the named outside speakers in the memo's circle (a DM memo: the promises of that DM pair; waits are circle only) (`o1`, `o2`, ...) and returns `resolved: [{ item, segmentSeq }]` (`VoiceMemoSummaryAnswerSchema`; the stored summary drops it). Handles and seqs are checked against what was sent; a promise is never closed by a line that promises it again without saying it was done (a recommitment such as "I'll" or "we will" and none of the counterpart kept phrases, `recommitsWithoutDoing` in `voiceMemos/resolved.ts`), so a restated or rescheduled promise stays open; the worker resolves the rest once the memo is ready | `answered` | `<memoId>:<segmentSeq>` |
+| Relayed in chat | The card status task (`STRUCTURING_STATUS_PROMPT_VERSION` `2026-10-24.2`, and the request close prompt `2026-10-24.3`, which carries the same rule) lists the open waits, and only a card with open waits gets the outside-wait rule, so every other card's prompt reads as before as `x1`, `x2`, ... and answers `relayed: [{ wait, messageId }]` (`StatusAnswerSchema`). The status model now also runs when a message newer than both the oldest open wait and the last status pass arrived (`needsRelayCheck`), and that cue always takes the full status prompt, never the request close one. Unknown handles and message ids are repair problems; the relayed waits are resolved and left out of that pass's hold | `relayed` | the message id |
+| One tap | `conversation.resolveExternalWait` and `personPromise.resolve` (see [Zero](/packages/zero)); the wait override also schedules the `ExternalWaits` status event and a card refresh | `manual` or `dismissed` | none |
+
+`resolveExternalItems` (`people/externalResolution.ts`) is the one writer for the machine paths: it
+only touches rows still open, captures `external_wait_resolved { mechanism, target }` with
+`$insert_id` `external-<target>-<id>` for each row it closed, and schedules the `ExternalWaits`
+event for each affected conversation. The relay eval cases live in
+`evals/structuring/cards/relayCases.ts` (model-free checks only so far).
+
+**Overdue.** `scan-overdue-external-promises` (hourly) finds open `PersonPromise` rows past `dueAt`
+by up to three days, at 08:00 or later in the recipient's time zone, claims each with
+`overdueNotifiedAt` and sends `external-promise-overdue` to the meeting organiser, else the member
+it is owed to (the memo sender). The claim is undone if the enqueue fails. The notification reuses
+the counterpart wording ("Sam Lee’s promise was due yesterday"), links to the recap, the memo's
+conversation or the app, is a worth-knowing `promiseTheirs` Activity item with the verb `nudge`,
+and captures `external_promise_overdue_notified { person_promise_id }`.
+
+### Identity
+
+- **Guests.** The guest enter route links the guest's `CallParticipant.personId` with
+  `linkGuestPerson` (`guestPerson.ts`) right after `enterCallAsGuest` commits. Which Person depends
+  on how the guest came in:
+  - **Invite guests.** `enterCallAsGuest` stamps `CallParticipant.emailVerifiedAt` when the request
+    carried an `inviteToken`, that `CallInvite` was sent by a member (`sentAt`), and the entered
+    email equals the invite's email. Holding the emailed token is the verification. Such a guest
+    links through `linkPersonByEmail` (`@reintersect/effect/services`, `Persons.upsertByEmail` then
+    `suggestMerges`), so an invite sent to a member's email gets that member's Person.
+  - **Link guests.** A guest who came in on the share link, or on an invite token with a different
+    email, links by the email they typed through `linkExternalPersonByEmail`: an existing external
+    Person with that email, or a new one. It never links to a member's Person; when the typed email
+    belongs to a member of the workspace the guest stays unlinked (`personId` null).
+  - Both links set `CallParticipant.enrollsVoice` together with `personId`, so the guest's own
+    personal track enrolls voiceprints (see [Meetings, live](#meetings-live)). The link only fills
+    an empty `personId`, so a rejoin keeps an earlier link or label. A failed link is logged and
+    never blocks entry; a defect still fails the request.
+  - **Who's this?** A guest left without a Person (a link guest who typed a member's email, or a
+    row from before guests carried an email) can be named from the recap transcript with
+    `voice.labelSpeaker` and a `callGuest` target. That writes `personId` and re-attributes the call
+    like a voice label, but never sets `enrollsVoice` or `emailVerifiedAt` and queues no
+    `learn-labeled-voice`, so the guest's clips never become voiceprints. It never writes
+    `memberId` either, even for a member's Person: the row stays a guest for every reader that finds
+    a member's calls through `CallParticipant.memberId`, and the recap shows the Person's name (the
+    member's display name for a member's Person) and face for a guest a label named
+    (`recapPersonName` in `calls/recap/recapModel.ts`). A guest whose entry verified or linked
+    them, or whom the backfill linked, refuses it. In the transcript, `recapVoiceNames` gives an
+    eligible guest (`kind: guest`, no `emailVerifiedAt`, no `enrollsVoice`, and either no Person or
+    one a label wrote) a name menu with a `callGuest` target and no voice number, so the picker is
+    titled "Who's this?": "Who's this?" while unnamed, then "Not this person" and "About {name}".
+    A guest never gets Merge, a clip or a place in Name the voices.
+- **Invite takeover.** Only an invite-verified entry claims its invite (`CallInvite.participantId`),
+  and a token entry reuses the claimed row only when that row was verified too. A share-link entry
+  that typed an invited email gets its own row linked to the invite (`inviteId`, so the invitee's
+  recap still finds it) but never claims it, so the invitee's later token entry never inherits the
+  link guest's row or segments. A token entry with a different email gets a new unverified row
+  each time. Rows a share-link entry claimed before this rule are not repaired; the invitee's
+  verified entry gets a new row and moves the claim to it.
+- **Greeter history.** The live greeter recalls a guest's last call (or a memory fact about them)
+  only when `emailVerifiedAt` is set, or for a person from a connected workspace, whose email comes
+  from the connected peer (`hookEchoes.ts` passes `verified`, `guestMemoryEcho` returns nothing
+  without it). A link guest gets no history even though they are linked, so a link guest typing a
+  customer's email never hears that customer's last call.
+- **Counterpart contacts.** The call mirror's registry links each `CallCounterpartContact` by its
+  email. A contact whose email a member's sent invite went to (`invite.sentAt` on one of the call's
+  guests with that email) links through `linkPersonByEmail`, so it may get a member's Person; any
+  other contact email, which a link guest typed, links through `linkExternalPersonByEmail` and
+  never to a member's Person. Contacts are still created for every outside guest email
+  (`invite.email ?? guestEmail`), linked or not.
+- **Outside chat authors.** `linkActorPersons` (`people/actorPersons.ts`) links `Actor` rows of kind
+  `external` (email from `ActorPrivate.externalEmail`, or the connected member for a Reintersect
+  peer) and `imported` (email from the chat import contact). The workspace is the import's, or the
+  one Reintersect workspace on the actor's connection; an actor whose connection spans several
+  workspaces is skipped. Slack authors are linked when their profile is saved; imported authors
+  only through the backfill.
+- **Backfill.** `person-externals` links everything that predates this
+  ([Backfill Central](/reference/backfill-central#people-for-guests-and-outside-authors)).
+- `linkPersonByEmail` and `linkExternalPersonByEmail` use `Effect.serviceOption(Persons)`, so they
+  do nothing where the runtime provides no `Persons` (tests and tools); the backfill reports
+  `persons_unavailable` instead.
+- **Voiceprints.** Members, invite guests and link guests linked to an external Person
+  (`enrollsVoice` set) enroll voiceprints from their own personal track (see
+  [Meetings, live](#meetings-live)); nobody else does, whatever sets a participant's `personId`.
+  "Forget voice" on the Person card (`people.forgetVoice`) deletes
+  an external Person's voiceprints and clips; any active member can forget an external's voice,
+  and only the member can forget their own.
+
+### Knowledge graph
+
+- `MemoryPersonSourceSchema.personId` carries an outside speaker's Person on a call memory source
+  (guests and outside voices, through `callSpeakers`). `projectMemorySource` strips it, so the
+  extraction prompt is unchanged.
+- `MemoryExtractionIdentities.outsidePersons` carries the named outside speakers of the voice memos
+  in a conversation's window (`memory/outsidePersons.ts`) for conversation memory.
+- The extraction's entity resolution gives a `person` entity the `personId` of a known outside
+  person whose name it spells (the same rule as member handles), and the writer stores it on
+  `AgentMemoryEntity.personId` (consolidation copies it).
+- `entityPage` and `exploreEntityRelations` (so `ExploreRelations` and the relation walk) widen the
+  entity's names to every name stored for the same Person, following `mergedIntoId` both ways
+  (`samePersonNames`, at most 20 names), so one human's facts group together.
+
+## Voice service security
+
+The Modal app `reintersect-voice` (`machine-learning/voice-id`) runs on L4 GPUs, so each layer
+limits who can start a container and what one caller can make it do:
+
+- **Edge proxy auth.** The web function is deployed with `requires_proxy_auth=True`. Modal rejects a
+  request or `/stream` upgrade without a valid `Modal-Key` and `Modal-Secret`
+  (`VOICE_SERVICE_PROXY_KEY` and `VOICE_SERVICE_PROXY_SECRET`) at its edge, before a container
+  starts.
+- **App token.** Every route also compares `X-Voice-Token` with `VOICE_SERVICE_TOKEN` from the
+  Modal secret `reintersect-voice`, in constant time (`VOICE_SERVICE_TOKEN_PREVIOUS` is accepted
+  too during a rotation). HTTP routes answer `401`; `/stream` refuses the upgrade before accepting
+  it, so no session is created. The service never reads `Authorization`, which Modal's proxy also
+  accepts for its own tokens, and never takes a token from the URL. The client adds the three
+  header names to `Headers.currentRedactedNames`, so HTTP spans record them redacted.
+- **Container cap.** `max_containers=3`, with `@modal.concurrent(max_inputs=8)` and the 10 minute
+  scaledown window, bounds what a leaked pair of credentials can cost.
+- **Limits.** `/embed` reads at most 30 s of PCM (960,000 bytes) and stops reading a longer body
+  (`413`). `/diarize` takes only JSON `{ audioUrl }` on an `https` host ending in
+  `.r2.cloudflarestorage.com` (the presigned `aphrodite` URLs `S3Service.getFile` signs), never
+  follows a redirect, downloads at most 1 GiB and rejects audio over 6 hours. `/stream` closes with
+  `Idle` after 15 minutes without audio, so an abandoned socket cannot hold a GPU for the 6 hour
+  session timeout. A room track whose stream closes as `Idle` waits for its next audio frame and
+  then opens a new stream under the next voice generation (`trackVoice.ts`).
+
+Each Modal environment (`main` for local development, `staging`, `prod`) has its own secret,
+proxy token and URL. Setup and rotation without downtime are in `machine-learning/voice-id/README.md`.
+
+## Storage and GC
+
+`gc-voiceprints` runs nightly (`apps/background-jobs/src/voiceGc/`, batches of 500):
+
+- enforces `VOICE_CAPS` for every person who got a voiceprint in the last 24 hours;
+- deletes label clips older than 30 days whose voice is still `pending` or `unknown`;
+- deletes `voice/buffers/` and `voice/refine/` objects of calls that ended more than 2 hours ago or
+  no longer exist, and their `::buffer` index;
+- deletes `voice/eval/` objects of calls that ended more than 14 days ago or no longer exist, and
+  their `::eval` index (each of the two spool sweeps deletes at most 5000 objects a run);
+- deletes voiceprints older than 18 months;
+- sweeps orphaned clips: it lists `voice/clips/`, keeps keys that parse as
+  `voice/clips/<organizationId>/<ulid>.wav` and are more than an hour old by their ULID time (so
+  a clip uploaded just before its row insert survives), takes at most 20,000 of them, and deletes
+  the ones no Voiceprint or `VoiceSpeakerClip` row references (`Voiceprints.deleteUnreferencedClips`).
+
+Clip objects in R2 are deleted only for real `voice/clips/` keys that no Voiceprint or clip row
+still references; memo pseudo-keys never reach R2.
+
+## Eval capture
+
+For internal voice tests only. Organizations listed in `VOICE_EVAL_CAPTURE_ORG_IDS` (empty by
+default) have every microphone track of their meetings, room and personal, kept on the record:
+60 second PCM16 16 kHz mono chunks at
+`voice/eval/<callId>/<participantIdentity>/<chunk>-<startMs>-<endMs>.pcm` (the identity
+URL-encoded; `<chunk>` is the call-timeline time of the chunk's first frame, so a respooled track
+never overwrites an earlier chunk), indexed on a `::eval` Redis stream with a 14-day TTL. Capture
+runs even with voice identity off. The listener state and `GET /calls/:callId/live` carry
+`evalCapture: true`; the call UI ignores it and shows no notice. Finalize and the after-meeting
+pass leave `voice/eval/` alone; nightly GC deletes a call's eval objects 14 days after it ended.
+`voice:eval:export --call <id>` refuses a call whose workspace is not listed, writes the importer's
+manifest with 24-hour links, and `--delete` removes the objects once the eval has them.

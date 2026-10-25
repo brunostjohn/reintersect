@@ -38,6 +38,7 @@ export interface DebriefCarriedRow {
   readonly side: CallDebriefSide;
   readonly text: string;
   readonly owner: string | null;
+  readonly probable: boolean;
   readonly due: string | null;
   readonly overdue: boolean;
   readonly from: DebriefSource;

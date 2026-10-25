@@ -49,6 +49,7 @@ export * from "./notification";
 export * from "./notificationKeys";
 export * from "./notificationMute";
 export * from "./permalinkUrls";
+export * from "./person";
 export * from "./pkce";
 export * from "./postReplyHints";
 export * from "./reactionKey";

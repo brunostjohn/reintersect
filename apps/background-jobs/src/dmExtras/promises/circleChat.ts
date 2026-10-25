@@ -4,6 +4,7 @@ import { Array, Duration, Effect, Option, Schedule, Schema } from "effect";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
 import { CIRCLE_CHAT_PROMISE_CURSOR_KEY, PROMISE_SCAN_BATCH } from "#dmExtras/constants";
 import { tryRedis } from "#lib/notifications/redis";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { extractCircleBatch } from "./circleChatExtract.ts";
 
 const FIRST_SCAN_LOOKBACK = Duration.minutes(10);
@@ -95,6 +96,7 @@ const readCircleLane = Effect.fn("dmExtras.promises.circleLane.read")(function* 
   const at = new Date(cursor.atMs);
   const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       teamId,
       team: { is: { kind: "chat" } },
       streamEntry: { isNot: null },
@@ -149,6 +151,7 @@ export const scanCircleChatPromises = Effect.fn("dmExtras.promises.scanCircleCha
 
   const active = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       teamId: { not: null },
       team: { is: { kind: "chat" } },
       streamEntry: { isNot: null },

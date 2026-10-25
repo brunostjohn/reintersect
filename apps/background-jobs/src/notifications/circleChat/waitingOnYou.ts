@@ -5,6 +5,7 @@ import { getConversationPermalink, getReplyPermalink } from "@reintersect/effect
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Option, pipe, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { chatMessageBody } from "#notifications/circleChat/message";
 import { isActiveCircleMember } from "#notifications/circleChat/recipients";
 import { chatMessageViewScope, withoutChatViewers } from "#notifications/circleChat/viewers";
@@ -24,7 +25,7 @@ const loadEvidence = Effect.fn("ConversationWaitingOnYouNotification.loadEvidenc
   return yield* Effect.transposeMapOption(Option.fromNullable(whyMessageId), (id) =>
     db.teamMessageBoardPostComment
       .findUnique({
-        where: { id },
+        where: { id, ...PUBLISHED_COMMENT },
         select: {
           id: true,
           content: true,

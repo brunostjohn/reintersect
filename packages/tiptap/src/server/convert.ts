@@ -7,7 +7,7 @@ import { generateHTML } from "@tiptap/html/server";
 import { Array, Effect, type HashMap, Number, Option, pipe } from "effect";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { ConvertToTextError, MarkdownConvertError } from "#errors/markdownConvert.ts";
-import { customEmojiShortcode, tableToMarkdown } from "#isomorphic/index.ts";
+import { customEmojiShortcode, tableToMarkdown, VOICE_MEMO } from "#isomorphic/index.ts";
 import { getServerExtensions } from "./extensions";
 
 type TranslatorNode = Parameters<TranslatorConfigFactory>[0]["node"];
@@ -28,6 +28,9 @@ const customEmojiSpanTranslator: TranslatorConfigFactory = ({ node }) =>
       onSome: (name) => ({ content: customEmojiShortcode(name), noEscape: true }),
     }),
   );
+
+const voiceMemoDivTranslator: TranslatorConfigFactory = ({ node }) =>
+  node.getAttribute("data-type") === VOICE_MEMO ? { noEscape: true } : {};
 
 const cellMarkdown = new NodeHtmlMarkdown({}, { span: customEmojiSpanTranslator });
 
@@ -72,7 +75,10 @@ const tableTranslator: TranslatorConfigFactory = ({ node }) =>
     }),
   });
 
-const nhm = new NodeHtmlMarkdown({}, { span: customEmojiSpanTranslator, table: tableTranslator });
+const nhm = new NodeHtmlMarkdown(
+  {},
+  { span: customEmojiSpanTranslator, table: tableTranslator, div: voiceMemoDivTranslator },
+);
 const BLOCK_SEPARATOR = "\n\n";
 const BYTES_PER_KB = 1024;
 const BYTES_PER_MB = BYTES_PER_KB * 1024;
@@ -145,6 +151,7 @@ const ASSET_MARKER_SERIALIZERS: Record<string, TextSerializer> = {
 
 export interface ConvertOptions {
   readonly integrationBlocks?: HashMap.HashMap<string, string>;
+  readonly voiceMemos?: HashMap.HashMap<string, string>;
 }
 
 export interface ConvertToPlainTextOptions extends ConvertOptions {
@@ -154,11 +161,13 @@ export interface ConvertToPlainTextOptions extends ConvertOptions {
 export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
   type: TiptapContentType,
   content: JSONContent,
-  { integrationBlocks }: ConvertOptions = {},
+  { integrationBlocks, voiceMemos }: ConvertOptions = {},
 ) {
   return yield* Effect.try({
     try: () =>
-      nhm.translate(generateHTML(content, getServerExtensions({ type, integrationBlocks }))),
+      nhm.translate(
+        generateHTML(content, getServerExtensions({ type, integrationBlocks, voiceMemos })),
+      ),
     catch: (e) =>
       new MarkdownConvertError({ message: "Failed to convert to markdown", originalError: e }),
   });
@@ -167,11 +176,11 @@ export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
 export const convertToPlainText = Effect.fn("convertToPlainText")(function* (
   type: TiptapContentType,
   content: JSONContent,
-  { assetMarkers, integrationBlocks }: ConvertToPlainTextOptions = {},
+  { assetMarkers, integrationBlocks, voiceMemos }: ConvertToPlainTextOptions = {},
 ) {
   return yield* Effect.try({
     try: () =>
-      generateText(content, getServerExtensions({ type, integrationBlocks }), {
+      generateText(content, getServerExtensions({ type, integrationBlocks, voiceMemos }), {
         blockSeparator: BLOCK_SEPARATOR,
         textSerializers: assetMarkers ? ASSET_MARKER_SERIALIZERS : {},
       })

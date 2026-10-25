@@ -80,6 +80,13 @@ through `circle-tasks/`. The `ProactiveCase` enum keeps `answerable` for stored 
 [Circle agent: Proactive turns](/architecture/circle-agent#proactive-turns).
 </Note>
 
+<Note>
+Amended 2026-10-24 (contract version `2026-10-24.2`): the `status` task learns about people outside
+the workspace. Its input can carry the conversation's open outside waits by handle, and its output
+can list the waits a message says were answered or done in `relayed`. Both fields are optional, so
+older logged rows still decode. See §4.10.
+</Note>
+
 ## 1. The product in one paragraph
 
 Every circle becomes a group chat. In the background Reintersect:
@@ -208,7 +215,7 @@ interface StatusSet {
 | `assign` | live cards, recent stream window (≤ 40 messages), target message ids (≤ 10), lookahead messages | per target `{ messageId, conversation: existingId \| "new:<k>" \| "smalltalk", confidence }`, plus `newConversations: [{ key, titleHint }]` | 3 s | about 20-40% of messages |
 | `title` | card + its messages | `{ title }`, ≤ 60 chars, sentence case, specific, no trailing period | 5 s | per conversation, debounced |
 | `line` | card + latest messages + events | `{ line, show }`: `line` ≤ 90 chars, present tense, names people; `show` says whether it adds anything beyond the title and status | 5 s | per conversation, debounced |
-| `status` | card + latest messages + events + StatusSet | `{ statusId, waitingOn: string[], evidenceMessageIds: string[], confidence }` | 5 s | per conversation change |
+| `status` | card + latest messages + events + StatusSet, plus the open outside waits (`externalWaits`) when there are any | `{ statusId, waitingOn: string[], waitingOnRoom, evidenceMessageIds: string[], confidence, relayed?: { wait, messageId }[] }` | 5 s | per conversation change |
 | `settled` | card + messages since the last proposal | `{ proposals: [{ proposalId, kind, commits, acceptanceIds, objectionIds, statement }] }`, at most 3; code decides Agreed from them (see [Agreed](/architecture/circle-chat#waiting-on-and-agreed)) | 5 s | candidates from act rules, or agreement signals (agreement words or emoji, an agreeing reaction, a short affirmative reply); the logged input carries the `ask` that triggered it |
 | `status_proposal` | a circle's last N conversations + current StatusSet | `{ proposals: { label, phase, exampleConversationIds }[] }` | batch | weekly per circle |
 | `reopens` | message + nearest Decisions (retrieved) | `{ relation: "reopens" \| "contradicts" \| "consistent" \| "unrelated", decisionId, evidence }` | 5 s | candidates only: the circle agent's decision tripwire |
@@ -533,6 +540,56 @@ Decided by Bruno so titles and lines can say what an image, file or block shows.
 4. **Acts stay on what was written.** The product tags acts, derives Waiting on and checks status
    answers (`statusViolations`) over messages with the descriptions removed. Exports of the message feed carry no descriptions; task inputs
    that do are pseudonymised like the rest of their text.
+
+### 4.10 Amendment 2026-10-24: outside waits in the `status` task
+
+Voice memos and calls record what the team asked someone outside the workspace for (a
+`ConversationExternalWait` on the conversation). The `status` task sees those waits and closes
+them when a message relays the answer.
+
+1. **Input.** `externalWaits` lists the conversation's open outside waits, oldest first, each with
+   a handle (`x1`, `x2`, ... in that order), the person's name and what they were asked for. The
+   field is absent when the conversation has none. The logged input also carries the wait's id,
+   person id and start time, outside the contract, like `state` and `timedReactions`.
+2. **Waiting on.** An outside person never goes in `waitingOn`. When nobody in the workspace was
+   asked anything, the answer isn't waiting; the outside wait is tracked on its own and keeps a
+   discussing or agreed card waiting in product code.
+3. **Relayed.** `relayed` names each wait a message says was answered or done ("Sam sent the
+   questionnaire over"), with the wait's handle and that message's id. Saying it is coming,
+   chasing it or asking again doesn't count. A relay whose handle or message id is not in the
+   input fails the product check and gets the one repair call; product code then closes each
+   relayed wait with resolution `relayed`.
+4. **Optional for old rows.** Rows logged before this version have neither field; read a missing
+   `relayed` as an empty list.
+
+The relay cases (`apps/background-jobs/src/evals/structuring/cards/relayCases.ts`) run with
+`pnpm evals structuring relay run` (rules baseline: no relays) and
+`pnpm evals structuring relay run --pipeline=frontier --allow-paid`.
+
+```ts
+interface StatusExternalWait {
+  handle: string;                     // "x1", "x2", ... by position in externalWaits
+  name: string;                       // the outside person's display name
+  why: string;                        // what they were asked for
+}
+
+interface StatusInput {
+  card: ConversationCard;
+  messages: ChatMessage[];
+  events: ConversationEvent[];
+  statusSet: StatusSet;
+  externalWaits?: StatusExternalWait[];
+}
+
+interface StatusOutput {
+  statusId: string;
+  waitingOn: string[];
+  waitingOnRoom: boolean;
+  evidenceMessageIds: string[];
+  confidence: number;
+  relayed?: { wait: string; messageId: string }[];
+}
+```
 
 ## 5. Data
 

@@ -12,6 +12,13 @@ describe("presenceLine", () => {
     expect(presenceLine(people, 2)).toBe("Grace and Alan are in");
     expect(presenceLine([], 3)).toBe("3 people are in");
   });
+
+  it("names a room device as the room it hears", () => {
+    expect(presenceLine([{ name: "Sam Hale", room: true }], 1)).toBe("Sam's room is in");
+    expect(presenceLine([{ name: "Sam Hale", room: true }, { name: "Karen Doyle" }], 2)).toBe(
+      "Sam's room and Karen are in",
+    );
+  });
 });
 
 describe("hardwareHint", () => {

@@ -22,6 +22,7 @@ import {
 import { Array, Clock, Duration, Effect, Option } from "effect";
 import { conversationsHaveDiscordContent } from "#ai/discordPrivacy";
 import { referenceContextHostKey } from "#exports/memorySync";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { renderChatWindow } from "#referenceContext/chatWindow";
 import { referenceContextDailyCap } from "#referenceContext/config";
 import { connectedLinkedRecord, referenceNodeTitle } from "#referenceContext/connected";
@@ -104,7 +105,7 @@ const linkedRecord = Effect.fn("referenceContext.load.linked")(function* (extern
   const inMessage = Option.map(parseReintersectMessageRef(externalRef), (id) =>
     db.teamMessageBoardPostComment
       .findFirst({
-        where: { id, internal: false, streamEntry: { isNot: null } },
+        where: { ...PUBLISHED_COMMENT, id, internal: false, streamEntry: { isNot: null } },
         select: { teamId: true },
       })
       .pipe(

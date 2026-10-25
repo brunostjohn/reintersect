@@ -1,3 +1,4 @@
+import type { ConnectCallMirrorPerson } from "@reintersect/database/browser";
 import { describe, expect, it } from "vitest";
 import {
   CALL_SUMMARY_FIXTURE,
@@ -64,6 +65,42 @@ describe("recapFromMirror", () => {
     });
 
     expect(recap.viewerParticipantIds).toEqual(["participant-ada"]);
+  });
+
+  it("marks what a guessed voice owns as probable, and nothing on a mirror without flags", () => {
+    const guessed = (handle: string) =>
+      MIRROR_PEOPLE.map((person) =>
+        person.handle === handle ? { ...person, probable: true } : person,
+      );
+    const recapWith = (people: readonly ConnectCallMirrorPerson[]) =>
+      recapFromMirror({
+        mirror: callMirrorFixture({ ...mirrors.ended_summary, people }),
+        conversationTitle: "Pricing",
+        memberId: undefined,
+      });
+
+    expect(recapWith(guessed("m1")).probableRefs).toEqual(["n0", "t1.i1"]);
+    expect(recapWith(guessed("g2")).probableRefs).toEqual([]);
+    expect(recapWith(MIRROR_PEOPLE).probableRefs).toEqual([]);
+  });
+
+  it("keeps a handle plain while any of its people was named for sure", () => {
+    const people = [
+      ...MIRROR_PEOPLE,
+      mirrorPersonFixture({
+        name: "Dana Okafor",
+        key: "participant-dana-voice",
+        handle: "m1",
+        probable: true,
+      }),
+    ];
+    const recap = recapFromMirror({
+      mirror: callMirrorFixture({ ...mirrors.ended_summary, people }),
+      conversationTitle: "Pricing",
+      memberId: undefined,
+    });
+
+    expect(recap.probableRefs).toEqual([]);
   });
 
   it("follows the host's processing and a deleted recap", () => {

@@ -113,6 +113,7 @@ const INDEX_OPTIONS: Record<SearchIndexName, IndexOptions> = {
       "text",
       "createdAt",
       "speakerName",
+      "speakerProbable",
       "summaryKind",
       "segmentSeq",
       "messageId",

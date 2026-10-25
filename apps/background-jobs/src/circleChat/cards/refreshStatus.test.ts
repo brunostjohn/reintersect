@@ -25,6 +25,7 @@ const DISCUSSING = {
   waitingOnRoom: false,
   evidenceMessageIds: [],
   confidence: 0.7,
+  relayed: [],
 };
 
 const answers =
@@ -91,6 +92,7 @@ const waitingOnFabia = (questionId: string) => ({
   waitingOnRoom: false,
   evidenceMessageIds: [questionId],
   confidence: 0.8,
+  relayed: [],
 });
 
 interface AskFabiaOptions {

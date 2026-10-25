@@ -87,7 +87,7 @@ describe("call event labels", () => {
     expect(callEventTitle({ state: "missed", caller: true })).toBe(m.calls_dm_no_answer());
     expect(callEventTitle({ state: "missed", caller: false })).toBe(m.calls_dm_ring_missed());
     expect(callEventTitle({ state: "live", caller: false })).toBe(
-      m.circle_chat_stream_call_untitled(),
+      m.circle_chat_stream_call_untitled({ noun: "call" }),
     );
   });
 

@@ -4,6 +4,7 @@ import type { ApplyDeliveryOptions } from "#connect/types";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { Effect, Either, Match, Option } from "effect";
 import { deliveryPolicy } from "#connect/policy";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const CHAT_MESSAGE_ONLY_CODE = "not_a_chat_message";
 
@@ -59,7 +60,10 @@ export const loadOutgoingMessage = Effect.fn("connect.messages.loadOutgoing")(fu
   const db = yield* PrismaService;
 
   const message = yield* db.teamMessageBoardPostComment
-    .findUnique({ where: { id: delivery.sourceRowId }, select: SOURCE_MESSAGE_SELECT })
+    .findUnique({
+      where: { id: delivery.sourceRowId, ...PUBLISHED_COMMENT },
+      select: SOURCE_MESSAGE_SELECT,
+    })
     .pipe(Effect.map(Option.fromNullable));
 
   if (Option.exists(message, ({ streamEntry }) => streamEntry === null)) {

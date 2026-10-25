@@ -20,7 +20,7 @@ const unavailable = () => Effect.succeed(JoinOutcome.Unavailable());
 const joinRequest = Effect.fn("calls.join")(function* (callId: string) {
   const client = yield* APIClient;
 
-  return yield* client.Calls.joinCall({ path: { callId } }).pipe(
+  return yield* client.Calls.joinCall({ path: { callId }, urlParams: {} }).pipe(
     Effect.retry({
       schedule: JOIN_UNCOMMITTED_CALL_SCHEDULE,
       while: (error) => error._tag === "CallNotFoundError",

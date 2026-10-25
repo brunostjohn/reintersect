@@ -1,5 +1,9 @@
 import type { RedisError } from "#errors/index";
-import type { RedisConnections, RedisSetOptions } from "#services/redis/types";
+import type {
+  RedisConnections,
+  RedisSetBytesOptions,
+  RedisSetOptions,
+} from "#services/redis/types";
 import { Duration, Effect, Match, Option, Predicate } from "effect";
 import { withRuntimeFallback } from "#services/redis/commands/runtimeFallback";
 import { redisDeleteError, redisSetError } from "#services/redis/errors";
@@ -98,9 +102,17 @@ export const makeRedisWriteCommands = (
   const setBytes = Effect.fn("RedisClientService.setBytes")(function* (
     key: string,
     value: Uint8Array,
+    options?: RedisSetBytesOptions,
   ) {
+    const bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+    const expiration = Option.fromNullable(options?.expire);
+
     yield* Effect.tryPromise({
-      try: () => io.set(key, Buffer.from(value.buffer, value.byteOffset, value.byteLength)),
+      try: () =>
+        Option.match(expiration, {
+          onNone: () => io.set(key, bytes),
+          onSome: (duration) => io.set(key, bytes, "EX", Duration.toSeconds(duration)),
+        }),
       catch: (error) => redisSetError("Failed to set a binary Redis value.", error),
     });
   });

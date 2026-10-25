@@ -71,6 +71,7 @@ export {
   inAccessiblePostFull,
   myCommentSub,
   myCommentSubByTeamId,
+  visibleComment,
 } from "./comment";
 export { isConnectedTeam, isDisconnectedPeerTeam, peerForTeam } from "./connect";
 export { visibleConnectorResource } from "./connectorResource";
@@ -80,6 +81,7 @@ export {
   customEmojiAliasByName,
   manageableCustomEmoji,
 } from "./customEmoji";
+export { publishedDirectMessage, visibleDirectMessage } from "./directMessage";
 export {
   EDITOR_DRAFT_TTL,
   type EditorDraftScope,

@@ -369,7 +369,7 @@
     {/if}
 
     {#if row.attachments.length > 0}
-      <ChatAttachmentTray items={row.attachments} onreply={quote} class="mt-1.5" />
+      <ChatAttachmentTray items={row.attachments} {row} onreply={quote} class="mt-1.5" />
     {/if}
     {#if row.hint}
       <div in:blurReveal>

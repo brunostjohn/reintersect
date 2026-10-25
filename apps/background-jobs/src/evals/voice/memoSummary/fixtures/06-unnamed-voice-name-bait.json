@@ -1,0 +1,63 @@
+{
+  "description": "the memo mentions Marco right before an unnamed agency editor speaks; the summary must not decide the voice is Marco",
+  "slice": "unnamed-voice",
+  "circleName": "Partnerships",
+  "durationMs": 29000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Elif Kaya"
+    },
+    {
+      "index": 1,
+      "name": null
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Quick memo from the coffee chat. Marco told me the agency would send someone over, so I'm here with their editor."
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "Hi, yeah, agency side. So the video edit will be ready on the eighteenth."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "Perfect, can you share the rough cut with us before then?"
+    },
+    {
+      "seq": 3,
+      "speaker": 1,
+      "text": "Sure, I'll share the rough cut on Monday."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": ["note", "action"],
+        "keywords": ["eighteenth", "18"]
+      },
+      {
+        "kind": ["ask", "action"],
+        "owner": 1,
+        "addressee": 1,
+        "keywords": ["rough cut"]
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    },
+    "voiceGuesses": [
+      {
+        "index": 1,
+        "names": ["Marco"]
+      }
+    ]
+  }
+}

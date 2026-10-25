@@ -2,13 +2,15 @@ import type { Prisma } from "@reintersect/database";
 import { createHash, randomBytes } from "node:crypto";
 import { buildCallIcs, googleCalendarUrl } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
-import { DEFAULT_CALL_DURATION_MINUTES } from "@reintersect/effect/calls";
+import { DEFAULT_CALL_DURATION_MINUTES, isDmCall } from "@reintersect/effect/calls";
 import { getPublicCallRsvpPermalink } from "@reintersect/effect/schema";
 import { shareUrl, userDisplayName } from "@reintersect/effect/utils";
 import {
   createCallCancelledEmail,
   createCallInviteEmail,
   createCallMovedEmail,
+  type EmailCallNoun,
+  guestCallTitle,
 } from "@reintersect/emails";
 import { Config, Effect, Match, Option } from "effect";
 import { CALL_EMAIL_SENDER, callJoinUrl } from "#calls/display";
@@ -44,13 +46,15 @@ const inviteDetails = Effect.fn("calls.inviteDetails")(function* (invite: Loaded
   const { call } = invite;
   const callTitle = call.title?.trim() || undefined;
   const workspaceName = call.organization.name;
+  const noun: EmailCallNoun = isDmCall(call) ? "call" : "meeting";
   const mailbox = yield* Effect.orDie(callRsvpMailbox);
 
   return {
     callTitle,
     workspaceName,
-    title: callTitle ?? `Call with ${workspaceName}`,
-    description: call.note?.trim() || `A call with ${workspaceName} on Reintersect.`,
+    noun,
+    title: guestCallTitle({ callTitle, workspaceName, noun }),
+    description: call.note?.trim() || `A ${noun} with ${workspaceName} on Reintersect.`,
     inviterName: userDisplayName(invite.invitedBy.user),
     mailbox,
     schedule: Option.fromNullable(call.scheduledFor).pipe(
@@ -68,12 +72,12 @@ type InviteDetails = Effect.Effect.Success<ReturnType<typeof inviteDetails>>;
 
 const inviteSubject = (details: InviteDetails) => {
   if (Option.isNone(details.schedule)) {
-    return `${details.inviterName} invited you to a call happening now`;
+    return `${details.inviterName} invited you to a ${details.noun} happening now`;
   }
   if (details.callTitle)
-    return `${details.inviterName} invited you to a call: ${details.callTitle}`;
+    return `${details.inviterName} invited you to a ${details.noun}: ${details.callTitle}`;
 
-  return `${details.inviterName} invited you to a call with ${details.workspaceName}`;
+  return `${details.inviterName} invited you to a ${details.noun} with ${details.workspaceName}`;
 };
 
 const inviteWorkspace = (invite: LoadedCallInvite) =>
@@ -110,7 +114,7 @@ const calendarEvent = ({ details, invite, method, url }: CalendarAttachmentsOpti
     buildCallIcs({
       callId: invite.callId,
       title: details.title,
-      description: `${details.description}\n\nJoin the call: ${url}`,
+      description: `${details.description}\n\nJoin the ${details.noun}: ${url}`,
       url,
       startMs,
       durationMinutes,
@@ -218,6 +222,7 @@ export const prepareCallInviteEmail = Effect.fn("calls.prepareInviteEmail")(func
       note: invite.call.note?.trim() || undefined,
       rsvpUrls: links.rsvpUrls,
       googleCalendarUrl: links.googleCalendarUrl,
+      noun: details.noun,
     }),
     attachments: links.attachments,
   };
@@ -263,7 +268,7 @@ export const prepareCallMovedEmail = Effect.fn("calls.prepareMovedEmail")(functi
     from: CALL_EMAIL_SENDER,
     to: invite.email,
     replyTo: details.mailbox,
-    subject: `Moved: ${details.callTitle ?? `call with ${details.workspaceName}`}`,
+    subject: `Moved: ${details.callTitle ?? `${details.noun} with ${details.workspaceName}`}`,
     react: createCallMovedEmail({
       url: links.url,
       moverName,
@@ -279,6 +284,7 @@ export const prepareCallMovedEmail = Effect.fn("calls.prepareMovedEmail")(functi
       durationMinutes: schedule.durationMinutes,
       rsvpUrls: links.rsvpUrls,
       googleCalendarUrl: links.googleCalendarUrl,
+      noun: details.noun,
     }),
     attachments: links.attachments,
   };
@@ -303,13 +309,14 @@ export const prepareCallCancelledEmail = Effect.fn("calls.prepareCancelledEmail"
     replyTo: details.mailbox,
     subject: details.callTitle
       ? `Cancelled: ${details.callTitle}`
-      : `Cancelled: call with ${details.workspaceName}`,
+      : `Cancelled: ${details.noun} with ${details.workspaceName}`,
     react: createCallCancelledEmail({
       inviterName: details.inviterName,
       sender,
       workspace,
       callTitle: details.callTitle,
       startsAtLabel: Option.getOrUndefined(startsAtLabel),
+      noun: details.noun,
       assetOrigin: shareUrl,
     }),
     attachments,

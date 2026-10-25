@@ -32,6 +32,7 @@
     "effect": "catalog:effect"
   },
   "dependencies": {
+    "@reintersect/voice": "workspace:*",
     "ics": "catalog:"
   },
   "devDependencies": {

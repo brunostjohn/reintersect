@@ -1,0 +1,53 @@
+{
+  "description": "a direct message memo asks the recipient, who does not speak, for a review and promises a ping",
+  "slice": "single-speaker",
+  "circleName": null,
+  "durationMs": 16000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Sam Patel"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Hey, quick one since you're offline."
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "Can you review my pull request for the billing fix before end of day? It's blocking the release."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "I'll ping you once the tests are green."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "ask",
+        "addressee": null,
+        "keywords": ["pull request", "review"]
+      },
+      {
+        "kind": "action",
+        "owner": 0,
+        "keywords": ["ping", "tests"]
+      },
+      {
+        "kind": "note",
+        "keywords": ["block"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    }
+  }
+}

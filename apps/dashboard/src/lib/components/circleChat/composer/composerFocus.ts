@@ -1,4 +1,16 @@
+import { tick } from "svelte";
+
 const DIALOG_SELECTOR = "[role='dialog']";
+
+export const focusStayedWithin = (scope: Element | null) => {
+  const active = document.activeElement;
+
+  return active === null || active === document.body || (scope?.contains(active) ?? false);
+};
+
+export const returnFocusIfWithin = (scope: Element | null, focus: () => void) => {
+  if (focusStayedWithin(scope)) void tick().then(focus);
+};
 
 export const focusAfterClosingDialog = (focus: () => void) => {
   const active = document.activeElement;

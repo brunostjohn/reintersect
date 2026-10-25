@@ -1,9 +1,10 @@
 import type { Prisma } from "@reintersect/database";
 import type { CircleMember, ListenerCall, ListeningCall } from "./types";
+import type { VoiceOwner } from "./voiceTypes";
 import { PrismaService } from "@reintersect/database";
 import { displayNameForParticipant } from "@reintersect/effect/calls";
 import { userDisplayName } from "@reintersect/effect/utils";
-import { Array, Effect, Option, pipe, String } from "effect";
+import { Array, Effect, Match, Option, pipe, String } from "effect";
 import { loadCircleMembers } from "./circleMembers";
 
 const MAX_KEYTERMS = 50;
@@ -12,10 +13,36 @@ const TRACK_PARTICIPANT_SELECT = {
   id: true,
   identity: true,
   kind: true,
+  memberId: true,
+  personId: true,
+  enrollsVoice: true,
+  roomDevice: true,
   guestName: true,
   actor: { select: { externalWorkspaceName: true } },
   member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
 } satisfies Prisma.CallParticipantSelect;
+
+type TrackParticipantRow = Prisma.CallParticipantGetPayload<{
+  select: typeof TRACK_PARTICIPANT_SELECT;
+}>;
+
+const voiceOwnerOf = (participant: TrackParticipantRow) =>
+  Match.value(participant.kind).pipe(
+    Match.when("member", () =>
+      Option.map(
+        Option.fromNullable(participant.memberId),
+        (memberId): VoiceOwner => ({ kind: "member", memberId }),
+      ),
+    ),
+    Match.when("guest", () =>
+      pipe(
+        Option.fromNullable(participant.personId),
+        Option.filter(() => participant.enrollsVoice),
+        Option.map((personId): VoiceOwner => ({ kind: "guest", personId })),
+      ),
+    ),
+    Match.orElse(() => Option.none<VoiceOwner>()),
+  );
 
 export const loadListenerCall = Effect.fn("calls.listener.loadCall")(function* (callId: string) {
   const db = yield* PrismaService;
@@ -131,6 +158,8 @@ export const loadTrackParticipant = Effect.fn("calls.listener.trackParticipant")
       Effect.map((keyterms) => ({
         participantId: participant.id,
         name: displayNameForParticipant(participant),
+        owner: voiceOwnerOf(participant),
+        roomDevice: participant.roomDevice,
         keyterms,
       })),
     ),

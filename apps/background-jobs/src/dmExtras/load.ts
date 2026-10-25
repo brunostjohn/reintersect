@@ -5,9 +5,11 @@ import type { JSONContent } from "@tiptap/core";
 import type { DmPair } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option, Order, pipe, Record } from "effect";
+import { VOICE_MEMO_TEXT_SELECT } from "#ai/voiceMemoTexts";
 import { contentFacts } from "#circleChat/load/content";
 import { userDisplayName } from "#circleChat/load/messages";
 import { peopleName } from "#circleChat/load/people";
+import { PUBLISHED_DM } from "#lib/publishedMessages";
 import { DM_STRUCTURE_WINDOW_MESSAGES } from "./constants.ts";
 
 export const DM_MESSAGE_SELECT = {
@@ -19,12 +21,14 @@ export const DM_MESSAGE_SELECT = {
   toMemberId: true,
   replyToMessageId: true,
   reactions: { select: { emoji: true, memberId: true, createdAt: true } },
+  voiceMemos: { select: VOICE_MEMO_TEXT_SELECT },
 } satisfies Prisma.MemberChatMessageSelect;
 
 export type DmMessageRow = Prisma.MemberChatMessageGetPayload<{ select: typeof DM_MESSAGE_SELECT }>;
 
 export const pairWhere = ({ memberAId, memberBId }: Pick<DmPair, "memberAId" | "memberBId">) =>
   ({
+    ...PUBLISHED_DM,
     OR: [
       { fromMemberId: memberAId, toMemberId: memberBId },
       { fromMemberId: memberBId, toMemberId: memberAId },
@@ -42,7 +46,7 @@ const reactionsOf = (row: DmMessageRow) =>
   );
 
 export const dmChatMessage = (row: DmMessageRow, pair: DmPair): ChatMessage => {
-  const facts = contentFacts(row.content as JSONContent);
+  const facts = contentFacts(row.content as JSONContent, row.voiceMemos);
   const inPair = (memberId: string) => memberId === pair.memberAId || memberId === pair.memberBId;
 
   return {

@@ -34,6 +34,9 @@ const SummaryItem = Schema.Struct({
 const Purpose = Schema.Literal("decide", "explore", "review", "sync", "learn", "pitched", "assess");
 
 export const CallSummarySchema = Schema.Struct({
+  handles: Schema.optional(
+    Schema.Record({ key: Schema.String, value: Schema.Array(Schema.String) }),
+  ),
   headline: Schema.String,
   overview: Schema.Struct({ text: Schema.String, cites: Cites }),
   purposes: Schema.Array(Purpose),

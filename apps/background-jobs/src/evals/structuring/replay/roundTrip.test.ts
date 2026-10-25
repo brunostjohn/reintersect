@@ -25,6 +25,7 @@ import {
   NOW_MS,
   PROPOSAL_THUMB,
   REACTED_AT_MS,
+  SAM_WAIT,
   settledLabel,
 } from "#evals/structuring/replay/testFixtures";
 
@@ -158,6 +159,34 @@ describe("structuring replay round trip", () => {
       expect(result.promptVersion).toBe(STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION);
       expect(initial).toEqual([plan.prompt]);
       expect(promptText(plan.prompt)).toContain("the conversation opened with someone asking");
+    }),
+  );
+
+  it.effect("rebuilds the status prompt with the outside waits the worker listed", () =>
+    Effect.gen(function* () {
+      const { result, initial } = yield* workerPrompts(
+        runStatusTask({ ...environment, context: { ...context, externalWaits: [SAM_WAIT] } }),
+      );
+
+      const decoded = decodeLines({
+        text: loggedLine({
+          id: "row-4",
+          task: "status",
+          createdAtMs: NOW_MS,
+          promptVersion: result.promptVersion,
+          input: result.input,
+        }),
+        schema: StatusLoggedRowSchema,
+      });
+
+      expect(decoded.failures).toEqual([]);
+
+      const row = Option.getOrThrow(Array.head(decoded.rows));
+      const plan = planStatus(row, { phase: "waiting", waitingOn: [] });
+
+      expect(row.input.externalWaits).toEqual([{ handle: "x1", ...SAM_WAIT }]);
+      expect(initial).toEqual([plan.prompt]);
+      expect(promptText(plan.prompt)).toContain("- x1 Sam Lee: Send the security questionnaire");
     }),
   );
 

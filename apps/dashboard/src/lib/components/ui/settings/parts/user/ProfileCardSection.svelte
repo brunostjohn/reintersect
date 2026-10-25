@@ -61,12 +61,14 @@
 
   const updateProfile = useZeroMutation(() => ({
     mutator: mutators.memberProfile.update,
+    notifyError: false,
     onMutate: (args) => markFields(args, false),
     onError: (_failure, args) => markFields(args, true),
     onServerFailure: (_failure, args) => markFields(args, true),
   }));
   const updateContact = useZeroMutation(() => ({
     mutator: mutators.memberProfile.updateContact,
+    notifyError: false,
     onMutate: (args) => markFields(args, false),
     onError: (_failure, args) => markFields(args, true),
     onServerFailure: (_failure, args) => markFields(args, true),

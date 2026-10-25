@@ -6,6 +6,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Data, Duration, Effect, Option, pipe } from "effect";
 import { CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS } from "#chatImport/constants";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { safeChatText } from "#memory/rawChatSource";
 import { clip } from "#memory/transcript";
 import { SMALLTALK_PENDING_HORIZON } from "./window.ts";
@@ -105,7 +106,7 @@ export const loadSmalltalkWindow = Effect.fn("circleChat.smalltalk.load")(functi
     where: {
       teamId,
       kind: "message",
-      message: { is: { chatArchiveMessage: { is: null } } },
+      message: { is: { ...PUBLISHED_COMMENT, chatArchiveMessage: { is: null } } },
       AND: [
         startWhere(start),
         { createdAt: { lte: frozenBefore } },

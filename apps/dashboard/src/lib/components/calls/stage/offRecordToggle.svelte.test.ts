@@ -18,7 +18,10 @@ const deferred = () => {
 
 const makeToggle = (offRecord: CallOffRecord | null) => {
   const setOffRecord = vi.fn((_offRecord: boolean) => Promise.resolve());
-  const toggle = new OffRecordToggle(() => ({ offRecord, setOffRecord }));
+  const toggle = new OffRecordToggle(
+    () => ({ offRecord, setOffRecord }),
+    () => "call",
+  );
 
   return { toggle, setOffRecord };
 };
@@ -57,7 +60,9 @@ describe("OffRecordToggle", () => {
     await toggle.toggle();
 
     expect(toggle.pending).toBe(false);
-    expect(mocks.toastError).toHaveBeenCalledWith(m.calls_stage_off_record_failed());
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      m.calls_stage_off_record_failed({ noun: "call" }),
+    );
   });
 
   it("says it couldn't resume when going back on the record fails", async () => {
@@ -67,6 +72,6 @@ describe("OffRecordToggle", () => {
     await toggle.toggle();
 
     expect(setOffRecord).toHaveBeenCalledWith(false);
-    expect(mocks.toastError).toHaveBeenCalledWith(m.calls_stage_on_record_failed());
+    expect(mocks.toastError).toHaveBeenCalledWith(m.calls_stage_on_record_failed({ noun: "call" }));
   });
 });

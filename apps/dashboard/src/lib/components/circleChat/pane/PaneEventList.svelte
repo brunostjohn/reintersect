@@ -2,6 +2,7 @@
   import type { CircleChatPaneEventRow } from "@reintersect/zero";
   import type { Snippet } from "svelte";
   import type { StatusHistoryItem } from "$lib/components/circleChat/types";
+  import type { PaneMemoTopics } from "./paneMemoTopics.svelte";
   import type { PaneAgreement, PaneDecisionBody, PaneOpening as PaneOpeningRow } from "./paneRows";
   import type { PaneTop } from "./paneTop.svelte";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -15,23 +16,22 @@
     getCircleChatPaneEventsPageQuery,
     queries,
   } from "@reintersect/zero";
-  import { Array, Option, pipe } from "effect";
+  import { Array } from "effect";
   import { untrack } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import ChatListSkeleton from "$lib/components/chatSurface/ChatListSkeleton.svelte";
   import { provideChatExtras } from "$lib/components/chatSurface/chatExtras.svelte";
   import AppInvocationMessages from "$lib/components/circleChat/apps/invocations/AppInvocationMessages.svelte";
-  import { AppInvocationRowHeights } from "$lib/components/circleChat/apps/invocations/appInvocationRowHeights.svelte";
   import { answeredInvocationIds } from "$lib/components/circleChat/apps/invocations/invokedBy";
-  import ChatTypingSlot, {
-    CHAT_TYPING_SLOT_PX,
-  } from "$lib/components/circleChat/chat/ChatTypingSlot.svelte";
+  import ChatListTail from "$lib/components/circleChat/chat/ChatListTail.svelte";
+  import { CHAT_TYPING_SLOT_PX } from "$lib/components/circleChat/chat/ChatTypingSlot.svelte";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import { ChatRowViews } from "$lib/components/circleChat/chat/chatRowViews.svelte";
   import {
     CHAT_SCROLLER_CLASS,
     useSettledOverscan,
   } from "$lib/components/circleChat/chat/chatScroller.svelte";
+  import { ChatTail } from "$lib/components/circleChat/chat/chatTail.svelte";
   import { provideMessageReactions } from "$lib/components/circleChat/chat/messageReactions.svelte";
   import { messageContent } from "$lib/components/circleChat/rowContent";
   import { paneMessageRow } from "$lib/components/circleChat/rows";
@@ -69,6 +69,7 @@
     top?: Snippet;
     bar?: Snippet;
     paneTop?: PaneTop;
+    topics?: PaneMemoTopics;
     onjump: (messageId: string) => void;
   }
 
@@ -89,6 +90,7 @@
     top,
     bar,
     paneTop,
+    topics,
     onjump,
   }: Props = $props();
 
@@ -104,11 +106,17 @@
   let scrollElement = $state<HTMLDivElement | null>(null);
   let contentElement = $state<HTMLDivElement | null>(null);
   let controller = $state.raw<ZeroVirtualListController<CircleChatPaneEventRow>>();
-  const invocationHeights = new AppInvocationRowHeights();
+  const tail = new ChatTail({
+    controller: () => controller,
+    invocations: () => invocations,
+    rowOf: (event) => views.rowOf(event),
+    agentMessageId: ({ reply }) => (reply?.authorId === CIRCLE_AGENT_ACTOR_ID ? reply.id : null),
+  });
   const scroller = usePaneScrollGeometry({
     scrollElement: () => scrollElement,
     contentElement: () => contentElement,
-    invocationsHeight: () => invocationsHeight,
+    invocationsHeight: () => tail.invocationsHeight,
+    stagedHeight: () => tail.stagedHeight,
   });
 
   const context = $derived({ viewerId: auth.memberId, teamSlug });
@@ -116,6 +124,7 @@
     entries: () => controller?.loadedRows ?? [],
     context: () => context,
     toRow: paneMessageRow,
+    decorate: (row, event) => (topics === undefined ? row : topics.decorate(row, event)),
   });
 
   const estimates = $derived.by(() => {
@@ -135,7 +144,9 @@
   });
 
   const estimateRowSize = (event: CircleChatPaneEventRow) =>
-    untrack(() => estimates.get(paneRowKey(event))) ?? PANE_ITEM_SIZE;
+    tail.estimate(paneRowKey(event)) ??
+    untrack(() => estimates.get(paneRowKey(event))) ??
+    PANE_ITEM_SIZE;
 
   const covered = $derived(
     (permalink.id !== null && controller?.provenStart !== true) ||
@@ -151,11 +162,6 @@
   const laneShown = $derived(
     PANE_SCROLL_DRIVEN && top !== undefined && collapseStyle !== undefined,
   );
-  const typingShown = $derived(
-    (controller?.loadedRows.length ?? 0) > 0 &&
-      controller?.provenEnd === true &&
-      !controller.openingPending,
-  );
   const answered = $derived(
     answeredInvocationIds(Array.map(controller?.loadedRows ?? [], ({ reply }) => reply)),
   );
@@ -165,22 +171,11 @@
       (invocation) => invocation.postId === postId && !answered.has(invocation.id),
     ),
   );
-  const invocationsHeight = $derived(typingShown ? invocationHeights.total(invocations) : 0);
-  const latestAgentMessageId = $derived(
-    pipe(
-      Array.findLast(
-        controller?.loadedRows ?? [],
-        ({ reply }) => reply?.authorId === CIRCLE_AGENT_ACTOR_ID,
-      ),
-      Option.flatMap(({ reply }) => Option.fromNullable(reply?.id)),
-      Option.getOrNull,
-    ),
-  );
   const landed = $derived(
     controller !== undefined &&
       (controller.loadedRows.length > 0 || controller.complete || controller.error !== undefined),
   );
-  const coldSkeleton = $derived(knownNonEmpty && !eventsWarm && !landed && (hold || !eventsReady));
+  const coldSkeleton = $derived(knownNonEmpty && !landed && (hold || !(eventsWarm || eventsReady)));
   const decisionJump = usePaneDecisionJump({
     teamId: () => teamId,
     postId: () => postId,
@@ -208,6 +203,8 @@
       editLastOwnMessage,
     }),
   );
+
+  $effect(() => topics?.connect({ controller: () => controller, permalink: () => permalink.id }));
 
   $effect(() =>
     paneTop?.connect({
@@ -295,6 +292,7 @@
                   options: { ttl: "1m" },
                 })}
                 getRowKey={paneRowKey}
+                hiddenRowKeys={topics?.heldKeys}
                 compareRows={comparePaneEvents}
                 permalinkID={permalink.id}
                 pageSize={CIRCLE_CHAT_PANE_PAGE_SIZE}
@@ -313,6 +311,7 @@
                     {agreement}
                     {teamId}
                     {teamSlug}
+                    viewerId={auth.memberId}
                     {now}
                     {onjump}
                     messageOf={views.rowOf}
@@ -361,15 +360,15 @@
         </PaneListMenu>
       {/if}
 
-      <div class="absolute inset-x-0" style:bottom="{CHAT_TYPING_SLOT_PX}px">
-        {#if typingShown}
-          <AppInvocationMessages {invocations} heights={invocationHeights} />
-        {/if}
-      </div>
-
-      <div class="absolute inset-x-0 bottom-0">
-        <ChatTypingSlot shown={typingShown} {latestAgentMessageId} />
-      </div>
+      <ChatListTail
+        {tail}
+        source={{ kind: "circle", teamId, postId }}
+        bottom={scroller.endInset}
+        listed={(messageId) =>
+          !(topics?.heldKeys.has(messageId) ?? false) &&
+          (controller?.loadedRows ?? []).some((event) => paneRowKey(event) === messageId)}
+        {now}
+      />
     </div>
   </div>
   {#if laneShown}

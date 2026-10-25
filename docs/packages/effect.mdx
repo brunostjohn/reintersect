@@ -76,6 +76,7 @@ own heap setting; other build tasks continue hashing `NODE_OPTIONS`.
   `@reintersect/effect/test/posthog`, and `@reintersect/effect/test/meilisearch`
   (individual fixture modules)
 - `@reintersect/effect/test/slackEmulator`
+- `@reintersect/effect/test/voice` (scripted voice service doubles)
 - `@reintersect/effect/test/discordEmulator`
 - `@reintersect/effect/previewUrls`
 - `@reintersect/effect/codingTerminal`
@@ -1410,10 +1411,13 @@ events are under [Public link events](#public-link-events).
 
 ## Services
 
-`src/services/index.ts` exports services for Analytics, code.storage, Coding repositories cache, Deepgram live
-transcription, Discord, Drizzle, Expo, the GitHub Repositories App, Granola, hosted repositories, image transform, link fetch, LiveKit, live transcription,
-logging, Meilisearch (including the search token cache), Mux, PostHog, Prisma, Recent activity,
-Redis, Redis KV, Resend, S3, Slack, Stripe, TypeSafe, Vercel Sandbox, WaitTokens, and Web Push.
+`src/services/index.ts` exports services for Analytics, batch transcription, code.storage, Coding
+repositories cache, Deepgram live and prerecorded transcription, Discord, Drizzle, Expo, the GitHub
+Repositories App, Granola, hosted repositories, image transform, link fetch, LiveKit, live transcription,
+logging, Meilisearch (including the search token cache), Mux, people (`Persons`), PostHog, Prisma,
+Recent activity, Redis, Redis KV, Resend, S3, Slack, Stripe, TypeSafe, Vercel Sandbox, the Modal voice
+service (`SpeakerEmbedding`, `SpeakerDiarization`), voiceprints (`Voiceprints`), WaitTokens, and Web
+Push.
 
 ### File access and object reads
 
@@ -1889,7 +1893,7 @@ once.
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.
 
-`src/types/meilisearch.ts` owns the stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AssetPartsIndexDocument`, `AgentMessagesIndexDocument`, `AgentConversationsIndexDocument`, `LinksIndexDocument`, `ImportedMessagesIndexDocument`, and `CallsIndexDocument`), `IMPORTED_MESSAGES_SEMANTIC_RATIO` (0.5) for hybrid queries over the imported Slack and Discord archives, the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. The agent contracts hold agent chats and Conversations only. `CallsIndexDocument` is the `calls` index document: `kind` (`CallsIndexDocumentKindSchema`: `call`, `summary`, `turn`, `chat`), `orgId`, `circleIds`, `callId`, `postId`, `teamSlug`, `title`, `text`, `createdAt` in epoch milliseconds, and the nullable `speakerName`, `speakerMemberId`, `summaryKind` (`CallSummaryDocumentKindSchema`: `overview`, `nextStep` and every topic item kind of `CallSummaryItemKindSchema` from `@reintersect/calls`), `segmentSeq`, `startMs` and `messageId`. `callChatMessageId(documentId)` reads a chat message id back from any part of a `callchat_` document id. `callMirrorDocumentId(mirrorId)` names the one `call` document a Connect call mirror gets in the peer workspace (`callmirror_<mirrorId>`), and `callMirrorIdOfDocument(documentId)` reads the mirror id back, which the worker's reindex and the dashboard's palette use to tell a mirror from a call. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
+`src/types/meilisearch.ts` owns the stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AssetPartsIndexDocument`, `AgentMessagesIndexDocument`, `AgentConversationsIndexDocument`, `LinksIndexDocument`, `ImportedMessagesIndexDocument`, and `CallsIndexDocument`), `IMPORTED_MESSAGES_SEMANTIC_RATIO` (0.5) for hybrid queries over the imported Slack and Discord archives, the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. The agent contracts hold agent chats and Conversations only. `CallsIndexDocument` is the `calls` index document: `kind` (`CallsIndexDocumentKindSchema`: `call`, `summary`, `turn`, `chat`), `orgId`, `circleIds`, `callId`, `postId`, `teamSlug`, `title`, `text`, `createdAt` in epoch milliseconds, `speakerProbable` (whether a turn's speaker is credited only through a guessed voice), and the nullable `speakerName`, `speakerMemberId`, `summaryKind` (`CallSummaryDocumentKindSchema`: `overview`, `nextStep` and every topic item kind of `CallSummaryItemKindSchema` from `@reintersect/calls`), `segmentSeq`, `startMs` and `messageId`. `callChatMessageId(documentId)` reads a chat message id back from any part of a `callchat_` document id. `callMirrorDocumentId(mirrorId)` names the one `call` document a Connect call mirror gets in the peer workspace (`callmirror_<mirrorId>`), and `callMirrorIdOfDocument(documentId)` reads the mirror id back, which the worker's reindex and the dashboard's palette use to tell a mirror from a call. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
 
 `src/types/meilisearchManifest.ts` holds that schema. Each index declares exactly one Voyage `rest` embedder whose name must start with the index name: the ten text indexes use `<index>-text` on `voyage-4-large`, with Voyage's document and query retrieval prefixes written into `indexingFragments` and `searchFragments`, and `assets` uses `assets-multimodal` on `voyage-multimodal-3.5` with a text fragment and an `image_url` fragment over `thumbnailUrl`. The fragment embedders take no `documentTemplate`, so no `documentTemplateMaxBytes` limit applies to them. `EMBEDDER_NAME_BY_INDEX` maps each index name to its embedder name; search callers in the dashboard and the worker's `ReintersectSearch` read it rather than hard-coding a name. A hybrid query with `semanticRatio: 0` makes no embedder call, which is how keyword-only mode avoids Voyage.
 
@@ -1953,10 +1957,99 @@ Two services back video calls on a conversation. `LiveKit` reads its secrets wit
   `InvalidMessage`. `finish` sends `CloseStream` and waits up to 3 seconds for the close; a close
   before `finish` is a retryable `Closed`, and a 401 or 403 is a non-retryable `Unauthorized`. The
   socket sits behind `DeepgramLiveSocketFactory` so tests replace it. It reads `DEEPGRAM_API_KEY`.
-  There is no batch Deepgram service; `DeepgramError` and `toDeepgramError` remain only to
-  classify SDK failures.
+  `DeepgramError` and `toDeepgramError` classify live SDK failures.
+- `BatchTranscription` (`services/batchTranscription`) is the provider-neutral prerecorded contract:
+  `transcribe({ audioUrl, keyterms })` returns `{ durationMs, language, words }` with each word's
+  `startMs`, `endMs`, `text` and `confidence`, or fails with `BatchTranscriptionError` (`provider`,
+  `reason` `Unauthorized`, `RateLimited`, `Upstream`, `Network` or `InvalidResponse`, and
+  `retryable`). `DeepgramBatchTranscriptionLive` (`services/deepgram/prerecorded.ts`) implements it
+  over Deepgram's prerecorded URL API behind `DeepgramPrerecordedClient`, so tests replace the
+  client: `nova-3` with `detect_language`, smart formatting, punctuation and up to 50 `keyterm`
+  values; `language` is the first channel's `detected_language`. With `detect_language` Deepgram
+  serves a language Nova-3 lacks with the next model down (Nova-2, Nova-1, Enhanced, Base), and
+  `keyterm` is Nova-3 only, so a 400 on a request that sent keyterms is sent once more without them
+  (logged with the keyterm count, span `deepgram.keyterms_dropped`); a 400 without keyterms, or a
+  second 400, fails as `Upstream`, not retryable. Beyond that one request it makes no retry;
+  callers compose any retry.
 
-The backend provides `LiveKit`; the worker provides `LiveKit` and `DeepgramLiveTranscriptionLive`.
+The backend provides `LiveKit`, `Persons`, `Voiceprints` and `SpeakerDiarization` (to warm the
+voice service); the worker provides `LiveKit`, `DeepgramLiveTranscriptionLive`, and in its jobs
+`DeepgramBatchTranscriptionLive`, `SpeakerDiarizationLive`, `SpeakerEmbeddingLive`, `Persons` and
+`Voiceprints`.
+
+### Voice identity services
+
+- `SpeakerEmbedding` and `SpeakerDiarization` (`services/voice`) are the Modal voice service
+  clients, configured by `VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN`, `VOICE_SERVICE_PROXY_KEY`,
+  `VOICE_SERVICE_PROXY_SECRET` (the last three redacted) and `VOICE_IDENTITY_ENABLED` (default
+  `true`). Every request and the `/stream` upgrade send `modal-key`, `modal-secret` and
+  `x-voice-token` (`voiceServiceHeaders`); HTTP calls add those names to
+  `Headers.currentRedactedNames` so spans never record them. `embed(pcm)` posts 0.5 to 30
+  seconds of 16 kHz PCM to `/embed`; `diarize({ audioUrl })` posts to `/diarize`; `stream()` opens
+  the scoped `/stream` socket and returns `{ send, finish, events }`; `warm` pings `/warm` and
+  only logs a failure. Failures are `VoiceServiceError` with `reason` `Unauthorized`,
+  `Unavailable`, `BadAudio`, `Overloaded`, `Internal`, `Disabled` or `Idle` (the service closed a
+  stream that received no audio for 15 minutes; not transient, so callers decide whether to
+  reopen). An error body `{ reason, message }` with `reason` `Unauthorized`, `BadAudio` or
+  `Internal` wins; otherwise the status decides: 401 and 403 are
+  `Unauthorized`, 400, 413, 415 and 422 `BadAudio`, 429 and 503 `Overloaded`, any other 5xx
+  `Unavailable`, and any other 4xx `Internal`. So a 500 that names `Internal` is not transient.
+  Only `Unavailable` and `Overloaded` are transient (`isTransientVoiceServiceError`) and retry on
+  `VOICE_SERVICE_RETRY`. With identity off or any of the four endpoint variables unset, the live
+  layers answer every request with `Disabled` and `warm` does nothing. `scriptedSpeakerEmbedding` and `scriptedSpeakerDiarization` are the test
+  doubles, imported from `@reintersect/effect/test/voice`. The service's `embedder` field decodes
+  to `{ model, modelVersion }`, and `modelKey` builds the one cache key from it. See [Voice](/packages/voice) for the matching logic these feed.
+- `Voiceprints` (`services/voiceprints`) stores speaker embeddings. Prisma cannot see the
+  `vector(256)` columns, so every read and write is raw SQL through `PrismaService`: vectors go in
+  as `'[...]'::vector` text, come back as `embedding::text` decoded by `EmbeddingTextSchema`, and
+  timestamps come back as ISO text. `enroll` (insert, then `enforceCaps` for that person and
+  model; memo, refine and live enrollment all use it), `insert`, `loadCandidates({ organizationId, personIds?, model,
+  modelVersion })` (at most 5000 samples, grouped into `VoiceCandidate`s), `searchWorkspace`
+  (an exact `<=>` scan, best similarity per person), `enforceCaps` (`samplesToEvict` with
+  `VOICE_CAPS`), `deleteForPerson`, `putClip({ organizationId, pcm })` (a 16 kHz mono WAV at
+  `voice/clips/<organizationId>/<ulid>.wav` in the `aphrodite` bucket, the ULID minted from the
+  upload time by `storedVoiceClipKey`; returns the key),
+  `clipUrl(key)` (a five minute signed GET), `insertSpeakerClip`, `loadSpeakerClips` and
+  `promoteSpeakerClips` (a session speaker's clips become `label` voiceprints for one person, any
+  copies for someone else are dropped, then caps apply), plus `deleteByIds` and
+  `deleteSpeakerClips` (the nightly GC and refine merges). `deleteUnreferencedClips(clips)` deletes
+  the stored objects of the given clips that no voiceprint or speaker clip still uses
+  (`orphanClipKeysSql`); every delete above goes through it, and the GC's orphan sweep calls it
+  directly. Only real stored keys are deleted (`isStoredVoiceClipKey`, prefix
+  `STORED_VOICE_CLIP_PREFIX` `voice/clips/`); memo pseudo-keys
+  `memo:<fileUploadId>#<startMs>-<endMs>` never reach storage. `parseStoredVoiceClipKey(key)`
+  returns `{ organizationId, clipKey, createdAtMs }` for a `voice/clips/<organizationId>/<ulid>.wav`
+  key (the time decoded from the ULID), or none for anything else. Spans carry counts, ids and model
+  names, never vectors, audio or URLs.
+- `Persons` (`services/people`) owns the Person identity rules, split into `identity.ts`, `merge.ts`
+  (`repointPerson`) and `suggestions.ts` behind one service. `ensureMemberPerson(memberId)`
+  claims a live external Person with the member's email in place (kind, `memberId`, names) or
+  creates one; `upsertByEmail` and `createExternal` return the live root for an email that is
+  already known, hand a member's email to `ensureMemberPerson`, and otherwise insert an external.
+  Names follow the `person-members` backfill: `userDisplayName` for members and
+  `normalizePersonName` (`@reintersect/effect/schema`, a copy of the memory entity fold kept equal by
+  a parity test in `apps/backend`, because `@reintersect/agent-memory` depends on this package).
+  `resolve` follows `mergedIntoId` at most `PERSON_MERGE_HOPS_MAX` hops. `merge` follows the
+  target's `mergedIntoId` chain to its root and succeeds without changes when the source is that
+  root. Otherwise it locks the source and the root and, in one transaction, repoints every
+  `personId` onto the root (deduplicating `ConversationExternalWait` and
+  `MemberPromisePersonCounterpart` on their unique keys, and giving accepted room voices the root's
+  `memberId`), deletes the source's suggestions, flattens earlier merges, sets `mergedIntoId`, and
+  bumps `speakerRevision` on affected calls and memos. Repeating a merge that already landed only
+  repeats no-op statements. After commit it enforces the voiceprint caps for the root once per
+  model version and returns `{ rootId, affectedCallIds, affectedMemoIds }`. It fails with
+  `PersonNotFound` or `PersonMergeConflict` (`source_merged` when the source was merged into a
+  different root, `target_merged` when the root was merged between resolution and the lock,
+  `member_source`). `linkPersonByEmail` upserts by email and may resolve to a member's Person; the
+  guest enter route uses it for an invite guest who entered with the invite's email, and the
+  counterpart registry for an email a member's sent invite went to. `linkExternalPersonByEmail` (for
+  an email a guest typed) returns only an external Person, reusing or creating one, and nothing when
+  a member of the workspace holds that email (see [Voice: Identity](/architecture/voice#identity)).
+  `suggestMerges(personId)` upserts `PersonMergeSuggestion` rows (ordered pair, never over a
+  dismissed one, keeping the higher score): `email` (0.9) for a namesake on the same company domain
+  in a shared circle, `name` (0.6) for a namesake anywhere in the workspace, and `voice` (the
+  similarity) for a centroid match at `VOICE_THRESHOLDS.mergeSuggest.accept` or above. Two members are never
+  suggested.
 
 The call core in `@reintersect/effect/calls` carries the listener's side of the room:
 
@@ -1981,6 +2074,33 @@ The call core in `@reintersect/effect/calls` carries the listener's side of the 
   seconds) and `CALL_LIVE_DO_ITS_MAX` (20). The minute pass adds `callLiveTopicsKey` (`::topics`,
   `CALL_LIVE_TOPICS_TTL`, five hours) and `callLiveMinuteBudgetKey` (`::minuteBudget`, an `INCR`
   counter, `CALL_LIVE_MINUTE_BUDGET_TTL`, five hours) with `CALL_LIVE_MINUTE_PASSES_MAX` (240).
+  Room voices add `callLiveSpeakersKey` (`::speakers`, `CALL_LIVE_SPEAKERS_TTL`, five hours),
+  `callLiveBufferKey` (`::buffer`, `CALL_LIVE_BUFFER_TTL`, six hours, never cleared by the
+  listener) and `callRoomBufferObjectKey({ callId, trackSid, chunk })` for the R2 chunk keys.
+- `calls/voiceParticipants.ts`: `upsertVoiceParticipant({ callId, deviceParticipantId,
+  voiceIndex })` creates the `voice` participant `voice:<deviceParticipantId>:<voiceIndex>`
+  (`voiceIdentity` and `parseVoiceIdentity` in `calls/identity.ts`), and
+  `resolveVoiceParticipant` writes a machine resolution (`MACHINE_VOICE_RESOLUTIONS`: `pending`,
+  `auto`, `unknown`), with the Person's `memberId` for `auto` and `null` otherwise, returning the
+  row instead when a person labeled or confirmed it. `settleVoiceParticipant` is the after-meeting
+  writer: it also accepts `confirmed`, writes `memberId` for `auto` and `confirmed`, and touches
+  only voices that are still machine-resolved. Every accepted resolution (`auto`, `confirmed`,
+  `labeled`) carries the Person's `memberId`. `voiceNumberName(n)` is "Voice n".
+  `displayNameForParticipant` (`calls/chat.ts`) names a voice by its member, then its Person
+  (`person`), then `voiceNumberName(voiceNumber)`, falling back to `voiceIndex + 1` when the caller
+  passes no `voiceNumber` (`voiceDisplayNumbers` in `@reintersect/calls` gives it). It stays plain:
+  UI, quote validation and the search documents use it. Agent and model-facing text uses
+  `agentDisplayNameForParticipant`, the same name through `probablyNamed(name, probable)`, which
+  appends " (probably)" when the participant's `voiceResolution` is probable (`isProbableResolution`
+  from `@reintersect/voice`, `auto` only), so a guessed voice reads "Bruno (probably)".
+  `summaryHandlesByParticipant` lives in `@reintersect/calls` (`calls/recap.ts` re-exports it): it
+  requires `memberId`, `personId` and `personMemberId` and keys handles on
+  `memberId ?? personMemberId ?? personId ?? id`, so every participant of one human shares a handle.
+  Readers of a stored summary use `resolveSummaryHandles` from `@reintersect/calls` instead, which
+  prefers the summary's stored `handles`.
+- `calls/join.ts`: `mintMemberJoin({ roomDevice })` adds the `reintersect.room = "1"` attribute.
+  `markCallLive` (`calls/lifecycle.ts`) skips `call-started` for `origin: "room"`, captures
+  `call_started { origin }` and forks `SpeakerDiarization.warm` when the service is in the runtime.
 - `calls/nudge.ts`: the one-per-member-per-call nudge budget shared by the worker and the backend.
   `claimNudge` sets `callLiveNudgeKey` with `setIfAbsent` and answers whether it won,
   `releaseNudge` deletes it after a failed send, and `nudgeSpent` reads it. `spendNudge({ budget,
@@ -2054,7 +2174,11 @@ the participant attribute name `CALL_AWAY_UNTIL_ATTRIBUTE` (`away_until`), and t
 kept | missing | guest`, plus `memberId` and `action`, a nullable `CallEchoAction` `askToJoin`),
 `CallListenerWire` (`CallListenerState` `listening | paused | down`), `CallMomentWire` (with
 `CallMomentKind` `agreement | promise | mention`) and `CallHeadlineWire` `{ text, atMs }`.
-`CallLiveSchema` is `{ listener, echoes, headline, moments }` for `GET /calls/:callId/live`. See
+`CallLiveSchema` is `{ listener, echoes, headline, moments }` for `GET /calls/:callId/live`. Room
+voices add `CALL_SPEAKER_TOPIC` (`call.speaker`, `CallSpeakerWire`), the attribute
+`CALL_ROOM_ATTRIBUTE` (`reintersect.room`), an
+optional `voices` (`CallVoiceTrackWire` `{ deviceIdentity, mode }`) on `CallListenerWire`, and
+optional `voices` and `speakers` on `CallLiveSchema`. See
 [Calls: The room hears](/architecture/calls#the-room-hears) and
 [Calls: The absent seat](/architecture/calls#the-absent-seat).
 
@@ -2095,7 +2219,10 @@ same field. The analytics registry adds `call_quote_posted` (`CallQuotePostedPro
 memory it adds `counterpart_promise_kept { call_id, via }` (`via` `call` or `tap`),
 `counterpart_promise_overdue_notified { call_id }`, and the `counterpart_promises`,
 `counterpart_facts`, `told_counterpart` and `kept_by_call` counts on
-`agent_memory_mirrored_from_call`.
+`agent_memory_mirrored_from_call`. Outside people's promises add
+`external_promise_overdue_notified { person_promise_id }`, and `external_wait_resolved
+{ mechanism, target }` is captured for `auto` and `relayed` closes as well as `manual` ones (see
+[Voice: Externals](/architecture/voice#closing-the-loop)).
 
 #### Public recap reads
 

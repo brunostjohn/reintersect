@@ -27,6 +27,9 @@ const isKind =
 const viewsOf = (items: ReadonlyArray<AttachmentTrayItem>, kind: "media" | "file") =>
   Array.map(Array.filter(items, isKind(kind)), ({ view }) => view);
 
+export const trayVoiceMemos = (items: ReadonlyArray<AttachmentTrayItem>) =>
+  Array.filter(items, isKind("voice"));
+
 export const splitTray = (items: ReadonlyArray<AttachmentTrayItem>) => {
   const [images, videos] = Array.partition(viewsOf(items, "media"), isVideoView);
   const [files, previews] = Array.partition(viewsOf(items, "file"), hasFilePreview);

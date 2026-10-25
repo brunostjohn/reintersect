@@ -2,8 +2,10 @@ import { execFileSync } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CIRCLE_AGENT_TURN_SHAPE } from "./circleAgentTurnShape.ts";
+import { VECTOR_EXTENSION_SQL } from "./extensions.ts";
 import { renderGroup } from "./render.ts";
 
 const SEED = `
@@ -36,10 +38,10 @@ const insertTurn = (pglite: PGlite, turn: string) =>
   );
 
 describe("circle agent turn shape objects", () => {
-  const pglite = new PGlite();
+  const pglite = new PGlite({ extensions: { vector } });
 
   beforeAll(async () => {
-    await pglite.exec(schemaSql());
+    await pglite.exec(`${VECTOR_EXTENSION_SQL}\n${schemaSql()}`);
     await pglite.exec(renderGroup(CIRCLE_AGENT_TURN_SHAPE));
     await pglite.exec(SEED);
   }, 120_000);

@@ -30,9 +30,28 @@ export type AgentCompactionSystemEventPayload =
   | AgentCompactionPendingPayload
   | AgentCompactionDonePayload;
 
-export interface AgentExecuteCallWindowPayload {
+export interface AgentExecuteLiveCallWindowPayload {
   readonly callId: string;
   readonly echoId: string;
+  readonly fromMs: number;
+  readonly toMs: number;
+  readonly source?: "live";
+}
+
+export interface AgentExecuteRecapCallWindowPayload {
+  readonly callId: string;
+  readonly source: "recap";
+  readonly nextStepIndex: number;
+  readonly fromMs: number;
+  readonly toMs: number;
+}
+
+export type AgentExecuteCallWindowPayload =
+  | AgentExecuteLiveCallWindowPayload
+  | AgentExecuteRecapCallWindowPayload;
+
+export interface AgentExecuteVoiceMemoWindowPayload {
+  readonly memoId: string;
   readonly fromMs: number;
   readonly toMs: number;
 }
@@ -50,6 +69,7 @@ export interface AgentExecuteSystemEventPayload {
   readonly focusReplyId?: string;
   readonly note?: JSONContent;
   readonly call?: AgentExecuteCallWindowPayload;
+  readonly voiceMemo?: AgentExecuteVoiceMemoWindowPayload;
   readonly model?: AgentExecuteModelPayload;
 }
 

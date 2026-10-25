@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { voiceMemoNode } from "@reintersect/tiptap/isomorphic";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { loadDirectMessageDocument } from "./directMessageDocuments";
@@ -15,6 +16,7 @@ const ROW = {
     ],
   },
   attachments: [{ id: "asset-invoice", fileName: "invoice.pdf", mimeType: "application/pdf" }],
+  voiceMemos: [],
   createdAt: new Date("2026-10-01T09:00:00.000Z"),
   editedAt: null,
   fromMemberId: "member-1",
@@ -23,6 +25,36 @@ const ROW = {
     organizationId: "org-1",
     user: { name: "Ada Lovelace", firstName: "Ada", lastName: "Lovelace" },
   },
+};
+
+const MEMO_UPLOAD_ID = "upload-memo";
+
+const MEMO_DURATION_MS = 19_000;
+
+const TRANSCRIBING_MEMO = {
+  ...ROW,
+  content: {
+    type: "doc",
+    content: [
+      voiceMemoNode({
+        id: MEMO_UPLOAD_ID,
+        durationMs: MEMO_DURATION_MS,
+        peaks: [],
+        mimeType: "audio/webm",
+        size: 48_000,
+      }),
+    ],
+  },
+  attachments: [],
+  voiceMemos: [
+    {
+      fileUploadId: MEMO_UPLOAD_ID,
+      durationMs: MEMO_DURATION_MS,
+      status: "transcribing",
+      summary: null,
+      segments: [],
+    },
+  ],
 };
 
 const rowLayer = (row: unknown) =>
@@ -57,5 +89,11 @@ describe("loadDirectMessageDocument", () => {
         }),
       ),
     ),
+  );
+
+  it.effect("skips a voice memo that has no words yet", () =>
+    Effect.gen(function* () {
+      expect(yield* loadDirectMessageDocument("dm-1")).toEqual(Option.none());
+    }).pipe(Effect.provide(rowLayer(TRANSCRIBING_MEMO))),
   );
 });

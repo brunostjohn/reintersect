@@ -105,7 +105,7 @@ describe("CallSummaryReadyNotification", () => {
       expect(createManyAndReturn).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
-            subject: "The summary of the call in Pricing page is ready",
+            subject: "The summary of the meeting in Pricing page is ready",
             body: "Ship the annual plan first",
             deleteKeys: [
               NotificationKeys.team(CALL_TEAM_ID),

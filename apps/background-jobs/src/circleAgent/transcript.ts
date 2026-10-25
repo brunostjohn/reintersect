@@ -11,6 +11,7 @@ import {
   replyMessageInput,
 } from "#ai/agentMessages/index";
 import { actorLabel } from "#ai/execute/text";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { messageImageIds } from "./turnImages";
 
 export const CIRCLE_AGENT_THREAD_REPLY_LIMIT = AGENT_MESSAGE_BUDGETS.thread.count;
@@ -65,11 +66,14 @@ export const loadCircleAgentThread = Effect.fn("circleAgent.loadThread")(functio
 }: LoadCircleAgentThreadOptions) {
   const db = yield* PrismaService;
 
-  const underRoot = { postId, repliesToId: threadRootId };
+  const underRoot = { ...PUBLISHED_COMMENT, postId, repliesToId: threadRootId };
   const [root, recent, total] = yield* Effect.all(
     [
       db.teamMessageBoardPostComment
-        .findFirst({ where: { id: threadRootId, postId }, select: AGENT_MESSAGE_REPLY_SELECT })
+        .findFirst({
+          where: { ...PUBLISHED_COMMENT, id: threadRootId, postId },
+          select: AGENT_MESSAGE_REPLY_SELECT,
+        })
         .pipe(Effect.map(Option.fromNullable)),
       db.teamMessageBoardPostComment.findMany({
         where: underRoot,

@@ -19,6 +19,7 @@ import {
   relevanceScoringEnabledForPost,
 } from "#notifications/relevance";
 import { NotificationKeys } from "#notifications/utils";
+import { documentVoiceMemoHeadlines } from "#voiceMemos/headlines";
 
 const PROMOTED_EXCERPT_LENGTH = 280;
 const UNKNOWN_PROMOTER_NAME = "A member";
@@ -75,7 +76,13 @@ export const NewPostNotification = createNotification({
             userDisplayName(promoter, UNKNOWN_PROMOTER_NAME),
           );
           const title = yield* convertToPlainText("title", post.title);
-          const content = yield* convertToPlainText("posts", post.content);
+          const voiceMemos = yield* documentVoiceMemoHeadlines({
+            organizationId: post.team.orgId,
+            documents: [post.content],
+          });
+          const content = yield* convertToPlainText("posts", post.content, {
+            voiceMemos,
+          });
 
           return {
             subject: `${promoterFirstName} moved "${title}" into ${circle}.`,

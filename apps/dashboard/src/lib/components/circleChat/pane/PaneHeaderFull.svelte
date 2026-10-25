@@ -4,10 +4,13 @@
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import type { ConversationCard, StatusHistoryItem } from "$lib/components/circleChat/types";
+  import type { PersonCardAudience } from "$lib/components/persons";
   import type { PanePlacement } from "./ConversationPaneLayout.svelte";
   import type { PaneAgreement, PaneDecision } from "./paneRows";
   import { m } from "@reintersect/copy/messages";
   import { cn, Skeleton } from "@reintersect/ui";
+  import { Array } from "effect";
+  import { reveal } from "$lib/components/agents/queue/queueMotion.svelte";
   import ConversationTitleInput from "$lib/components/circleChat/corrections/ConversationTitleInput.svelte";
   import {
     MachineText,
@@ -15,12 +18,13 @@
     StatusChip,
     statusChipLabel,
   } from "$lib/components/circleChat/primitives";
+  import { ExternalWaitChip, externalWaitAuthor } from "$lib/components/persons";
   import PaneActions from "./PaneActions.svelte";
   import PaneDecisionJump from "./PaneDecisionJump.svelte";
   import PanePeople from "./PanePeople.svelte";
   import PaneSections from "./PaneSections.svelte";
   import PaneStatusHistory from "./PaneStatusHistory.svelte";
-  import { panePeople } from "./paneRows";
+  import { panePeople, withWaitingAuthors } from "./paneRows";
 
   interface Props {
     card: ConversationCard | null;
@@ -72,7 +76,25 @@
     leading,
   }: Props = $props();
 
-  const people = $derived(card === null ? [] : panePeople(card));
+  const waits = $derived(card?.externalWaits ?? []);
+  const audience = $derived.by((): PersonCardAudience => {
+    if (post?.teamId === undefined) return null;
+
+    return { kind: "circle", teamId: post.teamId, teamSlug };
+  });
+  const externalOnly = $derived.by(
+    (): boolean =>
+      card !== null &&
+      card.status.phase === "waiting" &&
+      card.status.label === null &&
+      Array.every(card.status.waitingOn, ({ personId }) => personId !== undefined) &&
+      waits.length > 0,
+  );
+  const leadWait = $derived(externalOnly ? waits[0] : undefined);
+  const moreWaits = $derived(externalOnly ? waits.slice(1) : waits);
+  const people = $derived(
+    card === null ? [] : withWaitingAuthors(panePeople(card), Array.map(waits, externalWaitAuthor)),
+  );
   const decided = $derived(decision !== null && card?.status.phase === "decided");
   const showHistory = $derived(history.length > (decided ? 0 : 1));
   const titleClass = "text-[15px] font-semibold leading-5 [text-wrap:pretty]";
@@ -156,6 +178,8 @@
         {@render reason()}
       {:else if decision && decided}
         <PaneDecisionJump {decision} label={statusChipLabel(card.status)} onjump={decisionJump} />
+      {:else if leadWait}
+        <ExternalWaitChip wait={leadWait} {audience} />
       {:else}
         <StatusChip status={card.status} size="row" class="min-w-0" {onjump} />
       {/if}
@@ -163,8 +187,20 @@
         <PaneStatusHistory {history} {agreement} {onjump} />
       {/if}
       {@render publicChip?.()}
-      <PanePeople {people} class="ms-auto" />
+      <PanePeople {people} context={{ audience, waits }} class="ms-auto" />
     </div>
+
+    {#if moreWaits.length > 0}
+      <div
+        class="flex min-w-0 flex-wrap items-center gap-x-3"
+        in:reveal
+        data-pane-external-waits=""
+      >
+        {#each moreWaits as wait (wait.id)}
+          <ExternalWaitChip {wait} {audience} />
+        {/each}
+      </div>
+    {/if}
 
     {#if decision && !decided}
       <PaneDecisionJump

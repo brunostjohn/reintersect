@@ -42,6 +42,7 @@
   );
   const toNames = $derived(NAMES.format(view?.to.map(({ firstName }) => firstName) ?? []));
   const ClosedGlyph = $derived(PROMISE_GLYPHS[view?.state ?? "open"]);
+  const probableMark = $derived(view?.probable ? "" : undefined);
   const status = $derived.by(() => {
     if (view) return view.state;
     if (promise.failed) return "failed";
@@ -84,19 +85,30 @@
           {/if}
 
           {#if view.mine && view.to.length > 0}
-            <li class={ROW} data-promise-people="to">
+            <li class={ROW} data-promise-people="to" data-promise-probable={probableMark}>
               <span class="flex shrink-0 items-center -space-x-1">
                 {#each view.to as person (person.id)}
                   <ActivityFace {person} class="size-4" />
                 {/each}
               </span>
-              <span class="min-w-0 truncate">{m.activity_promise_to({ names: toNames })}</span>
+              <span class="min-w-0 truncate">
+                {view.probable
+                  ? m.activity_promise_probably_to({ names: toNames })
+                  : m.activity_promise_to({ names: toNames })}
+              </span>
+            </li>
+          {:else if view.mine && view.probable}
+            <li class={ROW} data-promise-people="you" data-promise-probable="">
+              <span class={ICON} aria-hidden="true"></span>
+              <span class="min-w-0 truncate">{m.activity_promise_probably_yours()}</span>
             </li>
           {:else if !view.mine && view.owner}
-            <li class={ROW} data-promise-people="by">
+            <li class={ROW} data-promise-people="by" data-promise-probable={probableMark}>
               <span class={ICON}><ActivityFace person={view.owner} class="size-4" /></span>
               <span class="min-w-0 truncate">
-                {m.activity_promise_by({ name: view.owner.firstName })}
+                {view.probable
+                  ? m.activity_promise_probably_by({ name: view.owner.firstName })
+                  : m.activity_promise_by({ name: view.owner.firstName })}
               </span>
             </li>
           {/if}

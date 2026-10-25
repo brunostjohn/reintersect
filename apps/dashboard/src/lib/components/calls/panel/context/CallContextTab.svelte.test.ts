@@ -78,7 +78,7 @@ const openBackground = (target: HTMLElement) => {
 };
 
 const itemRows = (target: HTMLElement) =>
-  [...target.querySelectorAll("ul[aria-label='Caught in this call'] > li")].map((node) =>
+  [...target.querySelectorAll("ul[aria-label='Caught in this meeting'] > li")].map((node) =>
     node.textContent?.replace(/\s+/gu, " ").trim(),
   );
 
@@ -129,17 +129,17 @@ describe("CallContextTab", () => {
   it("shows each section with content and reports it once", async () => {
     const { target } = render({ args: argsFor(["member-1"]), source: resolving(STORY_CONTEXT) });
 
-    await vi.waitFor(() => expect(target.textContent).toContain("Last call"));
+    await vi.waitFor(() => expect(target.textContent).toContain("Last meeting"));
 
     expect(headings(target)).toEqual([
       "Related · R&D grant sign-off",
       "Background",
       "Settled",
       "Open",
-      "Last call",
+      "Last meeting",
     ]);
     expect(target.textContent).toContain("Checklist ships behind a flag");
-    expect(target.textContent).toContain("Yours from that call");
+    expect(target.textContent).toContain("Yours from that meeting");
     expect(capture).toHaveBeenCalledTimes(1);
     expect(capture).toHaveBeenCalledWith("call_context_shown", {
       call_id: "call-1",
@@ -157,7 +157,7 @@ describe("CallContextTab", () => {
     });
 
     await vi.waitFor(() => expect(target.textContent).toContain("Open"));
-    expect(target.textContent).not.toContain("Last call");
+    expect(target.textContent).not.toContain("Last meeting");
   });
 
   it("shows three settled rows until asked for all of them", async () => {
@@ -200,7 +200,7 @@ describe("CallContextTab", () => {
   it("reports which kind of row was opened", async () => {
     const { target } = render({ args: argsFor(["member-1"]), source: resolving(STORY_CONTEXT) });
 
-    await vi.waitFor(() => expect(target.textContent).toContain("Last call"));
+    await vi.waitFor(() => expect(target.textContent).toContain("Last meeting"));
     openBackground(target);
     const lastCall = target.querySelector<HTMLAnchorElement>(
       "a[href='/circles/launch/conversation/post-story/call/call-previous/summary']",
@@ -261,7 +261,7 @@ describe("CallContextTab", () => {
       source: resolving(STORY_CONTEXT),
     });
 
-    await vi.waitFor(() => expect(target.textContent).toContain("Last call"));
+    await vi.waitFor(() => expect(target.textContent).toContain("Last meeting"));
     const rows = [...target.querySelectorAll("ul[aria-label='Echoes'] > li")].map((node) =>
       node.textContent?.replace(/\s+/gu, " ").trim(),
     );
@@ -350,7 +350,7 @@ describe("CallContextTab", () => {
     await vi.waitFor(() => expect(source).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(target.textContent).toContain("Still open"));
     const open = [...target.querySelectorAll("ul[aria-label='Still open from last time'] > li")];
-    const covered = [...target.querySelectorAll("ul[aria-label='Covered in this call'] > li")];
+    const covered = [...target.querySelectorAll("ul[aria-label='Covered in this meeting'] > li")];
 
     expect(target.querySelector("h3")?.textContent?.trim()).toBe("Still open");
     expect(open).toHaveLength(2);
@@ -507,7 +507,7 @@ describe("CallContextTab", () => {
     });
     const rows = itemRows(target);
 
-    expect(headings(target).slice(0, 2)).toEqual(["This call", "Still open"]);
+    expect(headings(target).slice(0, 2)).toEqual(["This meeting", "Still open"]);
     expect(rows).toHaveLength(6);
     expect(rows[0]).toContain(`Agreed · ${STORY_ITEMS.agreement.text}`);
     expect(rows[1]).toContain(`Asked: Anyone · ${STORY_ITEMS.ask.text}`);
@@ -537,7 +537,7 @@ describe("CallContextTab", () => {
       }),
       enabled: false,
     });
-    const rows = [...target.querySelectorAll("ul[aria-label='Caught in this call'] > li")];
+    const rows = [...target.querySelectorAll("ul[aria-label='Caught in this meeting'] > li")];
     const doItIn = (row: Element | undefined) =>
       [...(row?.querySelectorAll("button") ?? [])].find(
         (node) => node.textContent?.trim() === "Do it",

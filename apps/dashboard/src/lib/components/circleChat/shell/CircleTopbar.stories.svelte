@@ -72,6 +72,45 @@
     await expect(document.querySelector("[data-circle-call-menu-item]")).toBeEnabled();
   };
 
+  const opensMeetingMenu = async ({ canvasElement }: PlayContext) => {
+    const trigger = canvasElement.querySelector<HTMLElement>("[data-circle-call-menu]");
+
+    await expect(trigger).not.toBeNull();
+    if (trigger) await userEvent.click(trigger);
+    await expect(await within(document.body).findByRole("menu")).toBeVisible();
+  };
+
+  const showsRecordTooltip = async ({ canvasElement }: PlayContext) => {
+    const record = within(canvasElement).getByRole("button", { name: m.calls_room_record() });
+
+    await userEvent.hover(record);
+    await expect(record).toHaveAttribute("aria-keyshortcuts", "Alt+R");
+  };
+
+  const joinsWhileLive = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+
+    await expect(
+      canvas.getByRole("button", { name: m.circle_chat_shell_topbar_join_meeting() }),
+    ).toHaveAttribute("aria-keyshortcuts", "Alt+R");
+    await expect(canvas.queryByRole("button", { name: m.calls_room_record() })).toBeNull();
+    await expect(
+      canvas.getByRole("button", { name: m.circle_chat_shell_topbar_meeting_live({ count: 3 }) }),
+    ).toBeVisible();
+  };
+
+  const joinsFromPhoneMenuWhileLive = async ({ canvasElement }: PlayContext) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("button", { name: m.circles_actions_more() }),
+    );
+
+    const item = document.querySelector("[data-record-room-menu-item]");
+
+    await expect(item).toHaveTextContent(m.circle_chat_shell_topbar_join_meeting());
+    await expect(item).not.toHaveTextContent(m.calls_room_record());
+    await expect(item).toBeEnabled();
+  };
+
   const showsExternalMembers = async ({ canvasElement }: PlayContext) => {
     const canvas = within(canvasElement);
 
@@ -130,6 +169,34 @@
 
 <Story name="Starting a call, dark" args={{ theme: "dark", callPending: true }} />
 
+<Story name="Meeting menu, dark" args={{ theme: "dark" }} play={opensMeetingMenu} />
+
+<Story
+  name="Meeting menu while live, dark"
+  args={{ theme: "dark", callLive: true }}
+  play={opensMeetingMenu}
+/>
+
+<Story
+  name="Meeting menu while live, light"
+  args={{ theme: "light", callLive: true }}
+  play={opensMeetingMenu}
+/>
+
+<Story name="Record the room tooltip, dark" args={{ theme: "dark" }} play={showsRecordTooltip} />
+
+<Story
+  name="Record the room while a meeting is live joins it, dark"
+  args={{ theme: "dark", callLive: true }}
+  play={joinsWhileLive}
+/>
+
+<Story
+  name="Record the room while a meeting is live joins it, light"
+  args={{ theme: "light", callLive: true }}
+  play={joinsWhileLive}
+/>
+
 <Story
   name="Narrow container, dark"
   args={{ theme: "dark", narrow: true }}
@@ -144,6 +211,20 @@
 />
 
 <Story name="Phone, light" args={{ theme: "light", placement: "phone" }} globals={PHONE} />
+
+<Story
+  name="Phone menu while a meeting is live joins it, dark"
+  args={{ theme: "dark", placement: "phone", callLive: true }}
+  globals={PHONE}
+  play={joinsFromPhoneMenuWhileLive}
+/>
+
+<Story
+  name="Phone menu while a meeting is live joins it, light"
+  args={{ theme: "light", placement: "phone", callLive: true }}
+  globals={PHONE}
+  play={joinsFromPhoneMenuWhileLive}
+/>
 
 <Story
   name="Phone board view, dark"

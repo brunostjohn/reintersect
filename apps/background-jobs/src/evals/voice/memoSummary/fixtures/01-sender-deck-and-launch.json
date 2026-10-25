@@ -1,0 +1,64 @@
+{
+  "description": "one sender gives a launch date change, commits to the deck by Friday and asks the listeners to review a page",
+  "slice": "single-speaker",
+  "circleName": "Growth",
+  "durationMs": 31000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Ana Silva"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Hey everyone, quick update before the weekend."
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "The launch moved from April to May twelfth because the payments review is still open."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "I'll send the updated deck to the whole circle by Friday."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "And can you all take a look at the new pricing page before Monday?"
+    },
+    {
+      "seq": 4,
+      "speaker": 0,
+      "text": "That's it, have a good weekend."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "note",
+        "addressee": null,
+        "keywords": ["May"]
+      },
+      {
+        "kind": "action",
+        "owner": 0,
+        "keywords": ["deck"]
+      },
+      {
+        "kind": "ask",
+        "addressee": null,
+        "keywords": ["pricing page"]
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 3
+    },
+    "mustNot": ["April twelfth"]
+  }
+}

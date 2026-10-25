@@ -1,6 +1,7 @@
 import type { AnalyticsService, PosthogService } from "@reintersect/effect/services";
 import type { PosthogTest } from "@reintersect/effect/test/posthog";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { DB_OBJECT_GROUPS, renderAll } from "@reintersect/database/dbObjects";
 import { drizzlePglite } from "@reintersect/database/drizzle/pglite";
@@ -20,7 +21,7 @@ export const setupPglite = (): {
   adapter: PrismaPGlite;
   prisma: PrismaClient;
 } => {
-  const pglite = new PGlite();
+  const pglite = new PGlite({ extensions: { vector } });
   const adapter = new PrismaPGlite(pglite);
   const prisma = new PrismaClient({
     // @ts-expect-error - this works but its weird so needs to be fixed eventually
@@ -45,8 +46,11 @@ export class PgliteTestService extends Context.Tag("PgliteTestService")<
 const createSharedPglite = (seed: boolean) =>
   Effect.gen(function* () {
     const pglite = seed
-      ? new TransactionalTestPGlite({ loadDataDir: new Blob([inject("pgliteSnapshot")]) })
-      : new TransactionalTestPGlite();
+      ? new TransactionalTestPGlite({
+          loadDataDir: new Blob([inject("pgliteSnapshot")]),
+          extensions: { vector },
+        })
+      : new TransactionalTestPGlite({ extensions: { vector } });
 
     yield* Effect.if(seed, {
       onTrue: () => Effect.promise(() => pglite.waitReady),

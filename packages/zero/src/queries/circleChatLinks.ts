@@ -3,7 +3,13 @@ import type { CircleChatScope } from "#helpers/circleChat";
 import { pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccessToTeam, paginate, WithPagination, withActorIdentity } from "#helpers/index";
+import {
+  hasAccessToTeam,
+  paginate,
+  visibleComment,
+  WithPagination,
+  withActorIdentity,
+} from "#helpers/index";
 import { ilikeContains, SearchTermSchema } from "#helpers/search";
 
 export const CIRCLE_LINKS_PAGE_SIZE = 60;
@@ -33,7 +39,7 @@ const matchingLinkSearch = (search: string | undefined) => (q: LinkShares) => {
 };
 
 const withLinkShareRow =
-  (teamId: string) =>
+  ({ ctx, teamId }: CircleChatScope) =>
   <T extends LinkShares>(q: T) =>
     q
       .related("resource", (resource) =>
@@ -42,14 +48,16 @@ const withLinkShareRow =
             .where("teamId", "=", teamId)
             .orderBy("createdAt", "desc")
             .limit(CIRCLE_LINK_SHARES_MAX)
-            .related("reply", (reply) => reply.related("author", withActorIdentity))
+            .related("reply", (reply) =>
+              visibleComment(ctx)(reply).related("author", withActorIdentity),
+            )
             .related("post", (post) =>
               post.where("teamId", "=", teamId).related("author", withActorIdentity),
             ),
         ),
       )
       .related("reply", (reply) =>
-        reply
+        visibleComment(ctx)(reply)
           .related("author", withActorIdentity)
           .related("referenceContexts", (context) => context.where("status", "=", "ready")),
       )
@@ -71,7 +79,7 @@ export const circleChatLinkQueries = {
     }).pipe(WithPagination()),
     ({ args: { teamId, search, dir, limit, start, inclusive }, ctx }) =>
       paginate(
-        withLinkShareRow(teamId)(
+        withLinkShareRow({ ctx, teamId })(
           pipe(
             circleLinkShares({ ctx, teamId }).where("latestInCircle", "=", true),
             matchingLinkSearch(search),
@@ -83,7 +91,9 @@ export const circleChatLinkQueries = {
   link: defineQuery(
     Schema.Struct({ teamId: Schema.String, id: Schema.String }),
     ({ args: { teamId, id }, ctx }) =>
-      withLinkShareRow(teamId)(circleLinkShares({ ctx, teamId }).where("id", "=", id)).one(),
+      withLinkShareRow({ ctx, teamId })(
+        circleLinkShares({ ctx, teamId }).where("id", "=", id),
+      ).one(),
   ),
 };
 

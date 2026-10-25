@@ -6,7 +6,7 @@ import { Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { retryCallProcessing } from "@/components/calls/callApi";
 import { joinedParticipants } from "@/components/calls/callCardState";
-import { toCallPerson } from "@/components/calls/callPeople";
+import { toCallPeople } from "@/components/calls/callPeople";
 import { RecapChatPane } from "@/components/calls/recap/RecapChatPane";
 import { RecapHeader } from "@/components/calls/recap/RecapHeader";
 import { RecapSummaryPane } from "@/components/calls/recap/RecapSummaryPane";
@@ -114,7 +114,7 @@ export const DmRecapDocument = ({
         startedAt: call.startedAt,
         durationSeconds: call.durationSeconds,
         degradedGapMinutes: call.degraded ? call.degradedGapMinutes : null,
-        people: joinedParticipants(call.participants).map(toCallPerson),
+        people: toCallPeople(joinedParticipants(call.participants), call.participants),
       }}
       title={recap.title}
       status={recap.status}

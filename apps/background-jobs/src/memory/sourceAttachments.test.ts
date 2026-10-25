@@ -47,6 +47,7 @@ const image = (overrides: Partial<MemoryAttachment> = {}): MemoryAttachment => (
   transcriptCues: [],
   transcriptPending: false,
   videoDurationMs: null,
+  voiceMemo: null,
   ...overrides,
 });
 
@@ -62,6 +63,7 @@ const file = (overrides: Partial<MemoryAttachment> = {}): MemoryAttachment => ({
   transcriptCues: [],
   transcriptPending: false,
   videoDurationMs: null,
+  voiceMemo: null,
   ...overrides,
 });
 
@@ -78,6 +80,7 @@ const video = (overrides: Partial<MemoryAttachment> = {}): MemoryAttachment => (
   ],
   transcriptPending: false,
   videoDurationMs: 83_400,
+  voiceMemo: null,
   ...overrides,
 });
 

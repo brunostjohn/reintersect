@@ -20,6 +20,6 @@
     style:width="{width}px"
     style:height="{height}px"
   >
-    <CallPipView {room} onLeave={noop} />
+    <CallPipView {room} noun="meeting" onLeave={noop} />
   </div>
 </CallStoryFrame>

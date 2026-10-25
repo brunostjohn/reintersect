@@ -10,3 +10,4 @@ export * from "./searchSync";
 export * from "./services";
 export * from "./transformImage";
 export * from "./videoIngest";
+export * from "./voiceMemos";

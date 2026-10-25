@@ -43,7 +43,7 @@ export const callTitle = ({ title }: Pick<ViewCall, "title">) =>
     Option.fromNullable(title),
     Option.map(String.trim),
     Option.filter(String.isNonEmpty),
-    Option.getOrElse(() => m.calls_recap_call_title_fallback()),
+    Option.getOrElse(() => m.calls_recap_call_title_fallback({ noun: "meeting" })),
   );
 
 export const joinedCallPeople = ({ people }: CallPeopleInput) =>

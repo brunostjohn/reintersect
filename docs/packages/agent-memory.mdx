@@ -944,8 +944,8 @@ never reruns extraction. Connector sources get no legend on purpose.
 A circle may carry `bookmarks`, each a `MemoryCircleBookmarkSourceSchema` of `name`, `href` and
 `folder` (the parent folder's name, or `null` for a top-level link). `buildMemoryScopeInputs`
 (`memory/scopes.ts`) loads them once for every circle in scope through `loadTeamBookmarks`
-(`services/circleBookmarks.ts`), and `postSource.ts` and `connectorSource.ts` load them for their
-single circle, all through `withCircleBookmarks` (`memory/circleBookmarkSource.ts`). The key is set
+(`services/circleBookmarks.ts`), and `postMemoryContext.ts` (for `postSource.ts`) and
+`connectorSource.ts` load them for their single circle, all through `withCircleBookmarks` (`memory/circleBookmarkSource.ts`). The key is set
 only on a circle with at least one link, which keeps a source without bookmarks byte-identical. The
 prompt reads them as where that circle's documents, trackers and dashboards live.
 
@@ -1361,7 +1361,7 @@ treat every block as data. `CallMinuteOutput` is the Effect Schema the worker pa
 `seq`) and `covered` (`{ item, quote }` with a verbatim quote of at least three words). The kinds'
 rules, including who may own or receive what and the chatter that is never a note ("tell me about
 it", "I'll tell you what"), live in the instructions. `CALL_MINUTE_PROMPT_VERSION` is
-`2026-09-30.1`; the worker reports it as the `call-minute` prompt in the generation's observability,
+`2026-10-23.1` (an `ask` may name the guest it was put to); the worker reports it as the `call-minute` prompt in the generation's observability,
 and grounds every item, handle and quote itself. The input types (`CallMinutePromptOptions`,
 `CallMinutePerson`, `CallMinuteLine`, `CallMinuteAgendaItem`, `CallMinuteKnownItem`) are exported
 from `@reintersect/agent-memory/prompts`.

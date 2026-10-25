@@ -9,6 +9,7 @@ import { logReactionRemovals } from "#mutations/circleChat/serverHooks";
 import { joinCircle } from "#mutations/circleMembership";
 import { assertCircleWritable, findLockedCircleMessage } from "#mutations/lockedEntities";
 import { assertReactionRemovable } from "#mutations/reactionRemoval";
+import { rejectStagedMessage } from "#mutations/stagedMessages";
 
 interface SessionTeamMemberOptions {
   readonly teamId: string;
@@ -72,8 +73,9 @@ export const commentReactionClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      const { teamId } = yield* findLockedCircleMessage({ commentId, ctx });
+      const { comment, teamId } = yield* findLockedCircleMessage({ commentId, ctx });
 
+      yield* rejectStagedMessage(comment);
       yield* assertCircleWritable(teamId);
       yield* joinCircle({ teamId, ctx, source: "reaction" });
 

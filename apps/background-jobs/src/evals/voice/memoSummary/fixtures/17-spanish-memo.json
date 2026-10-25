@@ -1,0 +1,58 @@
+{
+  "description": "a Spanish memo with a pilot note, a proposal commitment and an ask for someone who is not a speaker",
+  "slice": "non-english",
+  "circleName": "Ventas",
+  "durationMs": 32000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Lucía Fernández"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Hola equipo, un resumen rápido de la reunión con Valencia Foods."
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "Quieren empezar el piloto en junio con tres tiendas."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "Yo envío la propuesta revisada el viernes."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "Carlos, cuando escuches esto, ¿puedes preparar el presupuesto de logística?"
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": ["note", "agreement"],
+        "keywords": ["junio", "June"]
+      },
+      {
+        "kind": "action",
+        "owner": 0,
+        "keywords": ["propuesta", "proposal"]
+      },
+      {
+        "kind": "ask",
+        "addressee": null,
+        "keywords": ["logística", "logistica", "logistics"]
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    },
+    "gistKeywords": ["piloto", "propuesta", "tiendas", "junio"]
+  }
+}

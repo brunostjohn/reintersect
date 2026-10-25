@@ -15,6 +15,7 @@
   } from "@reintersect/tiptap-svelte";
   import { Button, cn, IsPhone } from "@reintersect/ui";
   import { setContext, untrack } from "svelte";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import ReplySendButton from "$lib/components/teams/postView/ReplySendButton.svelte";
   import { insertPickedEmoji } from "$lib/customEmoji";
   import { useSendKeyPreferences } from "$lib/preferences";
@@ -31,6 +32,8 @@
   }
 
   const { viewer, teamId = null, onSend, disabled = false, class: className }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   const sendKeys = useSendKeyPreferences();
   const conversation = useCallChatConversation();
@@ -54,7 +57,7 @@
 
   const tiptap = createTiptap({
     type: "comments",
-    placeholder: m.calls_panel_chat_composer_label(),
+    placeholder: m.calls_panel_chat_composer_label({ noun: callNoun() }),
     allowUploads: false,
     mentions: untrack(() => viewer === "member"),
     tables: false,
@@ -82,7 +85,7 @@
   >
     <Tiptap
       controller={tiptap}
-      aria-label={m.calls_panel_chat_composer_label()}
+      aria-label={m.calls_panel_chat_composer_label({ noun: callNoun() })}
       class="max-h-40 overflow-y-auto overscroll-none text-sm"
       fuckYourPadding
       disableDragHandle

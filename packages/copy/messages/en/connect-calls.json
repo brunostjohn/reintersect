@@ -1,9 +1,9 @@
 {
   "connect_calls_person_workspace": "{name} · {workspace}",
-  "connect_calls_card_label": "Call hosted by {workspace}",
-  "connect_calls_card_scheduled_label": "Scheduled call hosted by {workspace}",
+  "connect_calls_card_label": "Meeting hosted by {workspace}",
+  "connect_calls_card_scheduled_label": "Scheduled meeting hosted by {workspace}",
   "connect_calls_card_detached": "No longer shared",
-  "connect_calls_doorway_detached": "This call isn't shared with this circle anymore.",
-  "connect_calls_join_read_only": "This call isn't shared here anymore, so you can't join it.",
-  "connect_calls_recap_hosted": "{workspace} hosted this call. The transcript and chat stay with them."
+  "connect_calls_doorway_detached": "This meeting isn't shared with this circle anymore.",
+  "connect_calls_join_read_only": "This meeting isn't shared here anymore, so you can't join it.",
+  "connect_calls_recap_hosted": "{workspace} hosted this meeting. The transcript and chat stay with them."
 }

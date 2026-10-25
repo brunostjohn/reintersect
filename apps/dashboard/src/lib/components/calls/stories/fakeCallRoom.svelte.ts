@@ -2,32 +2,36 @@
 
 import type { JSONContent } from "@tiptap/core";
 import type {
-  CallAgenda,
-  CallAwayState,
   CallCapabilities,
-  CallCatchUp,
-  CallChatMessage,
-  CallConnectionQuality,
   CallDeviceError,
   CallDeviceKind,
   CallDevices,
   CallDisconnectReason,
+  CallLocalState,
+  CallPhase,
+  CallRoomView,
+  CallScreenShare,
+  CallSystemNotice,
+} from "$lib/components/calls/room/types";
+import type {
+  CallAgenda,
+  CallAwayState,
+  CallCatchUp,
+  CallChatMessage,
+  CallConnectionQuality,
   CallDoIt,
   CallEcho,
   CallHeadline,
   CallListenerState,
   CallLiveItem,
-  CallLocalState,
   CallMoment,
   CallNudgeOutcome,
   CallOffRecord,
   CallParticipantView,
-  CallPhase,
-  CallRoomView,
-  CallScreenShare,
-  CallSystemNotice,
   CallTopics,
+  CallTrackVoices,
   CallTranscriptLine,
+  CallVoice,
 } from "$lib/components/calls/types";
 import { chatAuthorOf, reduceCallChat } from "$lib/components/calls/room/callChat";
 import { catchUpFor } from "$lib/components/calls/room/catchUp";
@@ -42,6 +46,7 @@ import {
   upsertItem,
 } from "$lib/components/calls/room/liveItems";
 import { mergeMoments } from "$lib/components/calls/room/liveMoments";
+import { renameVoiceLines, upsertVoice } from "$lib/components/calls/room/liveSpeakers";
 import { reduceTranscript } from "$lib/components/calls/room/transcriptBuffer";
 import { STORY_DEVICES, STORY_NOW } from "./fixtures";
 
@@ -71,6 +76,11 @@ export interface FakeCallRoomInit {
   readonly nudgeOutcome?: CallNudgeOutcome;
   readonly timelineOriginMs?: number;
   readonly offRecord?: CallOffRecord | null;
+  readonly voices?: readonly CallVoice[];
+  readonly trackModes?: readonly CallTrackVoices[] | null;
+  readonly roomDevice?: boolean;
+  readonly micSubscribed?: boolean;
+  readonly joinedAtMs?: number | null;
 }
 
 const OFF_RECORD_DELAY_MS = 600;
@@ -117,6 +127,10 @@ export class FakeCallRoom implements CallRoomView {
   returnedCatchUp = $state.raw<CallCatchUp | null>(null);
   nudgeOutcome = $state<CallNudgeOutcome>("sent");
   offRecord = $state.raw<CallOffRecord | null>(null);
+  voices = $state.raw<readonly CallVoice[]>([]);
+  trackModes = $state.raw<readonly CallTrackVoices[] | null>(null);
+  roomDevice = $state(false);
+  micSubscribed = $state(false);
   readonly timelineOriginMs: number;
 
   constructor(init: FakeCallRoomInit = {}) {
@@ -146,7 +160,18 @@ export class FakeCallRoom implements CallRoomView {
     this.nudgeOutcome = init.nudgeOutcome ?? "sent";
     this.timelineOriginMs = init.timelineOriginMs ?? Date.now() - 30 * 60_000;
     this.offRecord = init.offRecord ?? null;
+    this.voices = init.voices ?? [];
+    this.trackModes = init.trackModes ?? null;
+    this.roomDevice = init.roomDevice ?? false;
+    this.micSubscribed = init.micSubscribed ?? false;
+    this.joinedAtMs = init.joinedAtMs === undefined ? this.joinedAtMs : init.joinedAtMs;
+    this.transcript = renameVoiceLines(this.transcript, this.voices);
   }
+
+  pushVoice = (voice: CallVoice) => {
+    this.voices = upsertVoice(this.voices, voice);
+    this.transcript = renameVoiceLines(this.transcript, this.voices);
+  };
 
   pushMoment = (moment: CallMoment) => {
     this.moments = mergeMoments(this.moments, [moment]);
@@ -224,7 +249,7 @@ export class FakeCallRoom implements CallRoomView {
   nudge = (_memberId: string) => Promise.resolve(this.nudgeOutcome);
 
   pushSegment = (segment: CallTranscriptLine) => {
-    this.transcript = reduceTranscript(this.transcript, segment);
+    this.transcript = renameVoiceLines(reduceTranscript(this.transcript, segment), this.voices);
   };
 
   pushEcho = (echo: CallEcho) => {

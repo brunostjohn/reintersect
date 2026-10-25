@@ -17,6 +17,7 @@ const ANSWERS: Record<string, unknown> = {
     waitingOnRoom: false,
     evidenceMessageIds: [],
     confidence: 0.6,
+    relayed: [],
   },
   line: { line: "Bruno asked Reintersect to check the deploy" },
   title: { title: "Deploy check" },

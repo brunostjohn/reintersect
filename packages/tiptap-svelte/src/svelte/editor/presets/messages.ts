@@ -47,6 +47,7 @@ import { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
 import { getSvelteTableExtensions } from "#svelte/nodes/table/extension.ts";
 import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
 import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
+import { VoiceMemo } from "#svelte/nodes/voiceMemo/index.ts";
 import { richTextStarterKit } from "#svelte/readOnlyPresets/starterKits.ts";
 import { richTextLink, sharedEmoji, typography } from "./sharedExtensions";
 
@@ -120,6 +121,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     Image.configure({ contexts }),
     VideoPlaceholder.configure({ contexts }),
     Video.configure({ contexts }),
+    VoiceMemo,
     EditorMention.configure({ contexts }),
     VideoMoment.configure({ contexts }),
     ExternalReference.configure({ contexts }),

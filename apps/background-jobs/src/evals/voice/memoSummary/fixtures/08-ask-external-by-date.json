@@ -1,0 +1,66 @@
+{
+  "description": "the sender asks an outside speaker for the security questionnaire by Friday the fourteenth",
+  "slice": "ask-by-date",
+  "circleName": "Security",
+  "durationMs": 24000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Grace Liu"
+    },
+    {
+      "index": 1,
+      "name": "Daniel Ortiz",
+      "external": true
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Daniel, thanks for jumping on."
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "Before legal can sign, we need your completed security questionnaire."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "Can you get it back to us by Friday the fourteenth?"
+    },
+    {
+      "seq": 3,
+      "speaker": 1,
+      "text": "Should be fine, I'll loop in our IT lead."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": ["ask", "action"],
+        "owner": 1,
+        "addressee": 1,
+        "keywords": ["questionnaire"]
+      },
+      {
+        "kind": "action",
+        "owner": 1,
+        "keywords": ["IT lead"],
+        "optional": true
+      },
+      {
+        "kind": "note",
+        "keywords": ["legal"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    },
+    "gistKeywords": ["Friday", "fourteenth", "14"]
+  }
+}

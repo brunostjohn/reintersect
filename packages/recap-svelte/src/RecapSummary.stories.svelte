@@ -42,6 +42,13 @@
 
 <Story name="Pitched, external" args={{ fixture: "pitched" }} />
 
+<Story name="Reintersect owns a step" args={{ fixture: "decide", reintersectStep: true }} />
+
+<Story
+  name="Reintersect owns a step, external"
+  args={{ fixture: "pitched", reintersectStep: true }}
+/>
+
 <Story name="Assess, external" args={{ fixture: "assess" }} />
 
 <Story name="External, guest view" args={{ fixture: "assess", viewer: "guest" }} />
@@ -55,6 +62,20 @@
 <Story name="Notes with every tag" args={{ fixture: "everything", part: "notes" }} />
 
 <Story name="Debrief slots" args={{ fixture: "everything", slots: true }} />
+
+<Story name="Probable voice" args={{ fixture: "everything", probable: "g1" }} />
+
+<Story name="Probable voice, yours" args={{ fixture: "everything", probable: "m1" }} />
+
+<Story
+  name="Probable voice, guest view"
+  args={{ fixture: "everything", viewer: "guest", timestamps: false, probable: "g1" }}
+/>
+
+<Story
+  name="Probable voice, filtered to next steps"
+  args={{ fixture: "everything", view: "next-steps", probable: "m2" }}
+/>
 
 <Story name="Filtered, next steps" args={{ fixture: "everything", view: "next-steps" }} />
 

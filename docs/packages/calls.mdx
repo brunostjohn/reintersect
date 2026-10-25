@@ -10,12 +10,37 @@ model calls, and email delivery live in the backend and workers that consume thi
 
 ## Source organization
 
-- `schema/summary.ts` owns the stored `CallSummary` schema (v2), its item and topic schemas,
+- `schema/summary.ts` owns the stored `CallSummary` schema (v2 and v3), its item and topic schemas,
   `CALL_SUMMARY_LIMITS`, and the shared `boundedText` and `cites` builders;
-  `schema/generation.ts` owns the pattern-free generation variants the model answers with.
+  `schema/generation.ts` owns the pattern-free generation variants the model answers with. A next
+  step's `owner` is a handle, null, or `CALL_SUMMARY_REINTERSECT_OWNER` (`"reintersect"`) when the
+  people on the call asked Reintersect to do it; validation accepts it only there, and
+  `callSummaryHandleSide` reads it as "us". Every renderer names owners through
+  `callSummaryOwnerName({ owner, nameOf, reintersect })`, which returns the caller's Reintersect
+  label for that owner and never shows it as unassigned or probable.
 - `schema/debrief.ts` and `debrief/` own the member-only debrief. Its `summaryCitedSeqs` (every
   segment a summary cites, once) is exported for the recap renderers and the public recap chrome too.
 - `transcript` owns speaker-turn grouping and transcript line rendering.
+- `participants/` owns the browser-safe participant helpers every surface shares.
+  `summaryHandlesByParticipant({ participants, speakerIds })` rebuilds the summary's `m<n>` and
+  `g<n>` handles: participants of one human (key `memberId ?? personMemberId ?? personId ?? id`,
+  all three required, `string | null`) share a handle, agents get none, a human is handled when
+  one of their rows joined, is a voice, or spoke, the prefix is `m` when any row has a member, and
+  humans are numbered by first join. `summaryHandleGroups(handles)` turns that map into the stored
+  `handles` record (handle to participant ids). `resolveSummaryHandles({ participants, speakerIds,
+  stored })` is what every renderer calls: it reads the stored `handles` of a v3 summary and falls
+  back to `summaryHandlesByParticipant` for a summary without them, so a relabel never changes
+  which participants a stored handle names. `participantIdByHandle` inverts the resolved map,
+  preferring a non-voice row. `summaryHandleCredits({ handles, participants })` gives each handle
+  the sorted distinct credit keys of its participants (`memberId ?? personRootId ?? id`, where
+  `personRootId` is the person's merge root), and `sameHandleCredits` compares two such records.
+  `summaryItemProbable({ handle, segmentSeqs, handles, participants, segments })` (`probable.ts`)
+  is true when every participant of the handle who spoke in the cited segments is a voice row with
+  a probable (`auto`) resolution, or, when none of the cited lines is theirs, when all of the
+  handle's participants are; `summaryProbableRefs` lists the debrief refs (`nextStep` and `item`)
+  whose credit is probable. `voiceDisplayNumbers(participants)` maps each voice row to the 1-based
+  rank of its `voiceIndex` among the voice rows of the same device, which every "Voice n" label
+  uses.
 - `summary` owns token estimates, prompt context rendering, prompt rules and builders, map/reduce
   chunking and topic merging, normalisation and post-model validation, `callSummarySpine`, and the
   item helpers `callSummaryHandleSide` and `callSummaryItemText`.
@@ -27,9 +52,18 @@ model calls, and email delivery live in the backend and workers that consume thi
 
 ## Summary schema
 
-`CallSummarySchema` is exactly the JSON stored on `Call.summary`, at `schemaVersion: 2`. Calls had
-not shipped when v2 replaced v1, so there is no v1 decoder. The summary is built only from what was
-said in the room (see [Summary prompt](#summary-prompt)).
+`CallSummarySchema` is exactly the JSON stored on `Call.summary`. New summaries are written at
+`CALL_SUMMARY_SCHEMA_VERSION` 3 and the schema still decodes `schemaVersion: 2`, which production
+summaries carry. Calls had not shipped when v2 replaced v1, so there is no v1 decoder. The summary
+is built only from what was said in the room (see [Summary prompt](#summary-prompt)).
+
+v3 adds two optional records the worker writes at generation, outside the model's answer:
+`handles` (handle to the participant ids it named, `summaryHandleGroups`) and `handleCredits`
+(handle to its sorted credit keys, `summaryHandleCredits`). Renderers resolve handles from
+`handles` when present. Re-attribution recomputes the credits from the current participants and,
+when any handle's credits differ, refreshes the summary (see
+[Calls: summary refresh](/architecture/calls#summary-refresh-after-a-relabel)). A summary without
+`handleCredits` never refreshes.
 
 | Field | Shape |
 | --- | --- |

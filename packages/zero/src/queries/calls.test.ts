@@ -13,7 +13,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { createAllDbsLayer, runZQL, seedPerson } from "#__test__/index";
 import { callQueries } from "#queries/calls";
 
 type CallStatus = "scheduled" | "live" | "ended" | "cancelled";
@@ -137,6 +137,64 @@ describe("calls.byId", () => {
         expect(visible?.id).toBe(callId);
         expect(visible?.participants).toHaveLength(1);
         expect(hidden).toBeUndefined();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "relates each voice participant's person and the member behind a member person",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const callId = yield* seedCall({
+          postId: testPostId(0),
+          teamId: FRENS_TEAM_ID,
+          status: "ended",
+        });
+        const device = yield* db.callParticipant.findFirstOrThrow({
+          where: { callId },
+          select: { id: true },
+        });
+        const externalId = yield* seedPerson({ name: "Dana Okafor" });
+        const memberPersonId = yield* seedPerson({
+          name: "Bruno",
+          kind: "member",
+          memberId: BRUNO_MEMBER_ID,
+        });
+
+        yield* db.callParticipant.createMany({
+          data: [
+            {
+              callId,
+              kind: "voice",
+              identity: `voice:${device.id}:0`,
+              deviceParticipantId: device.id,
+              voiceIndex: 0,
+              voiceResolution: "auto",
+              personId: externalId,
+            },
+            {
+              callId,
+              kind: "voice",
+              identity: `voice:${device.id}:1`,
+              deviceParticipantId: device.id,
+              voiceIndex: 1,
+              voiceResolution: "labeled",
+              personId: memberPersonId,
+              memberId: BRUNO_MEMBER_ID,
+            },
+          ],
+        });
+
+        const call = yield* runZQL(callQueries.byId.fn({ args: { callId }, ctx: brunoCtx }));
+        const voices = (call?.participants ?? [])
+          .filter(({ kind }) => kind === "voice")
+          .sort((left, right) => (left.voiceIndex ?? 0) - (right.voiceIndex ?? 0));
+
+        expect(voices.map(({ person }) => person?.name)).toStrictEqual(["Dana Okafor", "Bruno"]);
+        expect(voices[0]?.person?.member ?? null).toBeNull();
+        expect(voices[1]?.person?.member?.user?.id).toBe(BRUNO_USER_ID);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

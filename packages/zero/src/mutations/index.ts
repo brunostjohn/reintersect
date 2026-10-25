@@ -112,6 +112,7 @@ import {
   DeclineDmCallArgsSchema,
   StartDmCallArgsSchema,
 } from "#mutations/calls.dm";
+import { callDmScheduleClientMutators, ScheduleDmArgsSchema } from "#mutations/calls.dmSchedule";
 import {
   CHAT_IMPORT_FOLDS_MAX,
   CHAT_IMPORT_GROUPS_MAX,
@@ -206,6 +207,7 @@ import {
 import { memberProfileClientMutators } from "#mutations/memberProfile";
 import { messageCoreClientMutators } from "#mutations/message";
 import { messageReadStateClientMutators } from "#mutations/message.readState";
+import { messageStagedClientMutators } from "#mutations/message.staged";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
 import {
   ModelPoolAccountArgsSchema,
@@ -232,6 +234,8 @@ import {
   RenamePanelTabArgsSchema,
   ReorderPanelTabArgsSchema,
 } from "#mutations/panelTab";
+import { peopleClientMutators } from "#mutations/people";
+import { conversationClientMutators, personPromiseClientMutators } from "#mutations/personItems";
 import { personPinClientMutators } from "#mutations/personPin";
 import { pollClientMutators } from "#mutations/poll";
 import {
@@ -290,6 +294,7 @@ import {
   DeleteVideoMomentReactionArgsSchema,
   videoMomentReactionClientMutators,
 } from "#mutations/videoMomentReaction";
+import { voiceClientMutators } from "#mutations/voice";
 import {
   DisconnectWorkspaceIntegrationArgsSchema,
   ImportWindowNotAllowedError,
@@ -314,6 +319,7 @@ export const commentClientMutators = {
 export const messageClientMutators = {
   ...messageCoreClientMutators,
   ...messageReadStateClientMutators,
+  ...messageStagedClientMutators,
 };
 
 const __clientMutators = {
@@ -323,7 +329,7 @@ const __clientMutators = {
   apiKey: apiKeyClientMutators,
   brief: briefClientMutators,
   home: homeClientMutators,
-  calls: { ...callClientMutators, ...callDmClientMutators },
+  calls: { ...callClientMutators, ...callDmClientMutators, ...callDmScheduleClientMutators },
   circleAgentNotepad: circleAgentNotepadClientMutators,
   circleChat: circleChatClientMutators,
   circleMembership: circleMembershipClientMutators,
@@ -332,6 +338,7 @@ const __clientMutators = {
   appStream: appStreamClientMutators,
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
+  conversation: conversationClientMutators,
   conversationNudges: conversationNudgeClientMutators,
   customEmoji: customEmojiClientMutators,
   decision: decisionClientMutators,
@@ -349,7 +356,9 @@ const __clientMutators = {
   notifications: notificationsClientMutators,
   org: orgClientMutators,
   panelTab: panelTabClientMutators,
+  people: peopleClientMutators,
   personPin: personPinClientMutators,
+  personPromise: personPromiseClientMutators,
   post: postClientMutators,
   postDraft: postDraftClientMutators,
   promise: promiseClientMutators,
@@ -364,6 +373,7 @@ const __clientMutators = {
   teamBookmark: teamBookmarkClientMutators,
   teamMember: teamMemberClientMutators,
   videoMomentReaction: videoMomentReactionClientMutators,
+  voice: voiceClientMutators,
   workspaceIntegrations: workspaceIntegrationsClientMutators,
 };
 
@@ -385,6 +395,7 @@ export {
   type NotepadSurface,
   NotepadSurfaceSchema,
 } from "#mutations/circleAgentNotepad";
+export { chatSendFloorMs, findStagedChatMessage } from "#mutations/circleChat/index";
 export * from "#mutations/circleChat/schemas";
 export {
   SharedConversationExternalCircleError,
@@ -405,7 +416,15 @@ export {
 } from "#mutations/member";
 export * from "#mutations/memberProfile";
 export * from "#mutations/message.call";
+export {
+  DropStagedDirectMessageArgsSchema,
+  findStagedDirectMessage,
+  MarkStagedDirectMessageFailedArgsSchema,
+  PublishStagedDirectMessageArgsSchema,
+} from "#mutations/message.staged";
 export * from "#mutations/notificationMute";
+export * from "#mutations/people";
+export * from "#mutations/personItems";
 export * from "#mutations/personPin";
 export {
   findLockedPoll,
@@ -420,7 +439,9 @@ export {
   proactiveReadClientMutators,
   SetProactiveReadArgsSchema,
 } from "#mutations/proactiveRead";
+export { rejectStagedMessage, STAGED_MESSAGE_REFUSAL } from "#mutations/stagedMessages";
 export * from "#mutations/turnState";
+export * from "#mutations/voice";
 export {
   AddFavouriteArgsSchema,
   AddMessageReactionArgsSchema,
@@ -472,6 +493,7 @@ export {
   CreateVideoMomentReactionArgsSchema,
   callClientMutators,
   callDmClientMutators,
+  callDmScheduleClientMutators,
   chatConversationTitle,
   chatImportClientMutators,
   circleAgentMutators,
@@ -608,6 +630,7 @@ export {
   resolveAppendPosition,
   resolveBetweenPosition,
   reviewCommentClientMutators,
+  ScheduleDmArgsSchema,
   SETUP_ITEM_SLUGS,
   SendQueuedMessageNowArgsSchema,
   SetAgentChatAutoShareArgsSchema,

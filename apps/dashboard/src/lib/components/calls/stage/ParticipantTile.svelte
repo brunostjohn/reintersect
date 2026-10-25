@@ -15,6 +15,9 @@
   import { useStageAway } from "./stageAway";
   import { formatAwayClock } from "./stepOutTime";
   import TileAvatar from "./TileAvatar.svelte";
+  import TileRoomLabel from "./TileRoomLabel.svelte";
+  import TileVoiceStack from "./TileVoiceStack.svelte";
+  import { useTileVoices } from "./tileVoices.svelte";
 
   type TileSize = "grid" | "strip" | "spotlight";
 
@@ -43,6 +46,7 @@
 
   const stageAway = useStageAway();
   const tileNote = useTileNote(() => participant.identity);
+  const room = useTileVoices(() => participant);
 
   let nowMs = $state(Date.now());
 
@@ -101,6 +105,15 @@
         muted
         {@attach attachTrack(participant.cameraTrack)}
       ></video>
+    {:else if room.grouped && room.voices.length > 0 && size !== "strip"}
+      <span class={cn(DIM, awayUntilMs !== null && "opacity-45")}>
+        <TileVoiceStack
+          voices={room.voices}
+          current={room.current}
+          speaking={participant.isSpeaking}
+          size="center"
+        />
+      </span>
     {:else}
       <TileAvatar
         {participant}
@@ -176,7 +189,19 @@
         <MicOff class="size-3 shrink-0" aria-label={m.calls_stage_tile_muted()} />
       {/if}
 
-      <span class="truncate">{participant.name}</span>
+      {#if room.grouped}
+        <TileRoomLabel
+          name={participant.name}
+          sharing={participant.screenTrack !== null}
+          voices={room.voices}
+          current={room.current}
+          speaking={participant.isSpeaking}
+          stacked={participant.cameraTrack !== null || size === "strip"}
+          compact={size === "strip"}
+        />
+      {:else}
+        <span class="truncate">{participant.name}</span>
+      {/if}
 
       {#if participant.isLocal}
         <span class="shrink-0 text-muted-foreground">{m.common_labels_you()}</span>

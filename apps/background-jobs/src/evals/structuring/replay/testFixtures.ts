@@ -1,5 +1,6 @@
 import type { ChatMessage } from "@reintersect/chat-structuring/contract";
 import type { TimedReaction } from "@reintersect/chat-structuring/status";
+import type { OpenExternalWait } from "#circleChat/cards/externalWaits";
 import type { CardModelRequest, CardModelResponse } from "#circleChat/cards/model";
 import type { CardContext } from "#circleChat/cards/types";
 import type { StructuringPrompt } from "#circleChat/prompts/cache";
@@ -43,6 +44,14 @@ export const PROPOSAL_THUMB: TimedReaction = {
   emoji: "👍",
   actorId: "ada",
   atMs: REACTED_AT_MS,
+};
+
+export const SAM_WAIT: OpenExternalWait = {
+  id: "wait-1",
+  personId: "person-sam",
+  name: "Sam Lee",
+  why: "Send the security questionnaire",
+  sinceMs: BASE_MS - 60_000,
 };
 
 export const cardContextOf = (
@@ -108,6 +117,7 @@ export const cardContextOf = (
   statusSet: DEFAULT_STATUS_SET,
   events: [],
   privacy: true,
+  externalWaits: [],
 });
 
 export interface LoggedLineOptions {

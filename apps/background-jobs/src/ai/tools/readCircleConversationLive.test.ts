@@ -165,6 +165,37 @@ describe("ReadConversation on a conversation gathered from chat", () => {
   );
 
   it.effect(
+    "leaves out a message still uploading, from the page and as a cursor",
+    () =>
+      Effect.gen(function* () {
+        yield* seedBusyConversation;
+        yield* seedChatMessage({
+          id: "staged",
+          text: "Here's the deck",
+          at: minute(6),
+          postId: "busy",
+          uploadStaged: true,
+        });
+
+        const latest = yield* read({ conversationId: "busy", limit: 3 });
+        const exit = yield* read({
+          conversationId: "busy",
+          position: { kind: "around", messageId: "staged" },
+        }).pipe(Effect.exit);
+
+        expect(Array.map(latest.messages ?? [], ({ id }) => id)).toEqual(["m3", "m4", "m5"]);
+        expect(exit).toMatchObject({
+          _tag: "Failure",
+          cause: {
+            _tag: "Fail",
+            error: { _tag: "InvalidConversationMessageCursorError", cursor: "staged" },
+          },
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "rejects a before cursor from another conversation",
     () =>
       Effect.gen(function* () {

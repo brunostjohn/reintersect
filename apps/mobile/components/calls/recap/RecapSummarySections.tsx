@@ -22,6 +22,7 @@ export interface SummaryCiteContext {
   citeTimes: ReadonlyMap<number, number>;
   annotations: ReadonlyMap<string, readonly RecapDebriefNote[]>;
   handles: ReadonlyMap<string, CallPerson>;
+  probable: ReadonlySet<string>;
   onCite?: (seq: number) => void;
 }
 
@@ -59,22 +60,26 @@ interface OwnerLabelOptions {
   line: SummaryLine;
   handles: ReadonlyMap<string, CallPerson>;
   myMemberId: string;
+  probable: boolean;
 }
 
-const ownerLabel = ({ line, handles, myMemberId }: OwnerLabelOptions) => {
+const ownerLabel = ({ line, handles, myMemberId, probable }: OwnerLabelOptions) => {
   if (line.owner === undefined) return undefined;
 
   const owner = line.owner === null ? undefined : handles.get(line.owner);
 
   if (owner === undefined) return m.calls_recap_unassigned();
-  if (owner.memberId === myMemberId) return m.calls_recap_owner_you({ name: owner.name });
 
-  return owner.name;
+  const name =
+    owner.memberId === myMemberId ? m.calls_recap_owner_you({ name: owner.name }) : owner.name;
+
+  return probable ? m.calls_recap_voice_probably({ name }) : name;
 };
 
 const LineRow = ({ line, context }: { line: SummaryLine; context: SummaryCiteContext }) => {
   const myMemberId = useMyMemberId();
-  const ownerName = ownerLabel({ line, handles: context.handles, myMemberId });
+  const probable = context.probable.has(line.key);
+  const ownerName = ownerLabel({ line, handles: context.handles, myMemberId, probable });
   const notes = context.annotations.get(line.key) ?? [];
 
   return (
@@ -83,7 +88,9 @@ const LineRow = ({ line, context }: { line: SummaryLine; context: SummaryCiteCon
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-body">
           {ownerName === undefined ? null : (
-            <Text className="font-semibold">{`${ownerName}: `}</Text>
+            <Text className={probable ? "font-semibold text-muted-foreground" : "font-semibold"}>
+              {`${ownerName}: `}
+            </Text>
           )}
           {line.text}
           {line.due ? (

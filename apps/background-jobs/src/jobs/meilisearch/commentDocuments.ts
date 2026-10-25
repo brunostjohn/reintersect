@@ -4,6 +4,8 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Either, Option, Struct } from "effect";
 import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
+import { VOICE_MEMO_TEXT_SELECT, voiceMemoStructuringMap } from "#ai/voiceMemoTexts";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { assetText, assetTextField } from "./assetText";
 import { searchAuthorFields } from "./authorFields";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
@@ -13,6 +15,7 @@ export const COMMENT_SEARCH_INCLUDE = {
   attachments: MESSAGE_ATTACHMENTS_SELECT,
   team: { select: { id: true, orgId: true } },
   streamEntry: { select: { id: true } },
+  voiceMemos: { select: VOICE_MEMO_TEXT_SELECT },
   post: {
     include: {
       appStream: { select: { id: true, name: true } },
@@ -38,6 +41,7 @@ export const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument"
   if (Option.isNone(circle)) return Option.none();
 
   const content = comment.content as JSONContent;
+  const voiceMemos = voiceMemoStructuringMap(comment.voiceMemos);
   const authorFields = yield* searchAuthorFields({
     author: comment.author,
     appStream: comment.post?.appStream ?? null,
@@ -60,8 +64,8 @@ export const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument"
     ...(comment.postId === null ? {} : { post: comment.postId }),
     createdAt: Math.floor((comment.saidAt ?? comment.createdAt).getTime() / 1000),
     content: comment.content,
-    contentMarkdown: yield* convertToMarkdown("comments", content),
-    contentWithoutMarkdown: yield* convertToPlainText("comments", content),
+    contentMarkdown: yield* convertToMarkdown("comments", content, { voiceMemos }),
+    contentWithoutMarkdown: yield* convertToPlainText("comments", content, { voiceMemos }),
     ...assetTextField(assetText({ content, attachments: comment.attachments })),
   });
 });
@@ -72,7 +76,10 @@ export const loadCommentDocument = Effect.fn("meilisearch.loadCommentDocument")(
   const db = yield* PrismaService;
 
   const comment = yield* db.teamMessageBoardPostComment
-    .findUnique({ where: { id: commentId }, include: COMMENT_SEARCH_INCLUDE })
+    .findUnique({
+      where: { id: commentId, ...PUBLISHED_COMMENT },
+      include: COMMENT_SEARCH_INCLUDE,
+    })
     .pipe(Effect.map(Option.fromNullable));
 
   return yield* Option.match(comment, {
@@ -89,7 +96,7 @@ export const loadCommentDocumentsPage = Effect.fn("meilisearch.loadCommentDocume
       include: COMMENT_SEARCH_INCLUDE,
       orderBy: { id: "asc" },
       take: REINDEX_PAGE_SIZE,
-      where: getReindexWhere(cursor),
+      where: { ...getReindexWhere(cursor), ...PUBLISHED_COMMENT },
     });
     const results = yield* Effect.forEach(comments, (comment) =>
       buildCommentDocument(comment).pipe(
@@ -118,7 +125,7 @@ export const loadLiveCommentDocumentIds = Effect.fn("meilisearch.loadLiveComment
 
     const comments = yield* db.teamMessageBoardPostComment.findMany({
       select: { id: true },
-      where: { id: { in: Array.fromIterable(documentIds) } },
+      where: { id: { in: Array.fromIterable(documentIds) }, ...PUBLISHED_COMMENT },
     });
     return Array.map(comments, ({ id }) => id);
   },

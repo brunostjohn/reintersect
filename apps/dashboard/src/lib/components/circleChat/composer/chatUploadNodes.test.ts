@@ -6,6 +6,7 @@ import {
   LONG_TEXT_ATTACHMENT_MIN_CHARS,
   summarizeLongText,
   videoUploadNode,
+  voiceUploadNode,
 } from "./chatUploadNodes";
 
 const UPLOADED = {
@@ -58,6 +59,15 @@ describe("upload nodes", () => {
     };
 
     expect(videoUploadNode(attrs)).toEqual({ type: "video", attrs });
+  });
+
+  it("carries a recorded memo's waveform and duration on its voice memo node", () => {
+    const recording = { durationMs: 42_000, peaks: [0, 0.5, 1], mimeType: "audio/webm" };
+
+    expect(voiceUploadNode({ id: "upload-voice", fileSize: 250_000 }, recording)).toEqual({
+      type: "voiceMemo",
+      attrs: { id: "upload-voice", size: 250_000, ...recording },
+    });
   });
 });
 

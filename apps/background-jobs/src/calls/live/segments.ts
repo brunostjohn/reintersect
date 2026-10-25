@@ -65,6 +65,7 @@ const toSegment = ({ listen, draft, seq }: ToSegmentOptions): LiveTranscriptSegm
   listenSessionId: listen.sessionId,
   trackSid: draft.trackSid,
   transcriptVersion: listen.transcriptVersion,
+  memberId: draft.memberId ?? null,
 });
 
 export interface SegmentWriterOptions {

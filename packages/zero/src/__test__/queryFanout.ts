@@ -36,6 +36,7 @@ import { dmContextQueries } from "#queries/dmContext";
 import { dmExtrasQueries } from "#queries/dmExtras";
 import { editorDraftQueries } from "#queries/editorDrafts";
 import { eventQueries } from "#queries/events";
+import { externalWaitQueries } from "#queries/externalWaits";
 import { favouriteQueries } from "#queries/favourites";
 import { fileQueries } from "#queries/files";
 import { homeQueries } from "#queries/home";
@@ -52,6 +53,7 @@ import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
 import { panelTabQueries } from "#queries/panelTabs";
 import { personQueries } from "#queries/people";
+import { personIdentityQueries } from "#queries/persons";
 import { pollQueries } from "#queries/polls";
 import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
@@ -61,6 +63,7 @@ import { repliesQueries } from "#queries/replies";
 import { reviewCommentQueries } from "#queries/reviewComments";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
+import { voiceQueries } from "#queries/voice";
 import { schema } from "#schema";
 
 export const QUERY_DEFINITIONS = {
@@ -82,6 +85,7 @@ export const QUERY_DEFINITIONS = {
   circleChatLinks: circleChatLinkQueries,
   connect: connectQueries,
   connectorResources: connectorResourceQueries,
+  conversation: externalWaitQueries,
   conversationNudges: conversationNudgeQueries,
   customEmoji: customEmojiQueries,
   decisions: decisionQueries,
@@ -90,7 +94,7 @@ export const QUERY_DEFINITIONS = {
   drafts: editorDraftQueries,
   orgs: orgQueries,
   panelTabs: panelTabQueries,
-  people: personQueries,
+  people: { ...personQueries, ...personIdentityQueries },
   postDrafts: postDraftQueries,
   reviewComments: reviewCommentQueries,
   posts: postQueries,
@@ -119,6 +123,7 @@ export const QUERY_DEFINITIONS = {
   proactiveReads: proactiveReadQueries,
   videoAssets: videoAssetQueries,
   videoMomentReactions: videoMomentReactionQueries,
+  voice: voiceQueries,
   chatArchive: chatArchiveQueries,
   chatImports: chatImportQueries,
 };

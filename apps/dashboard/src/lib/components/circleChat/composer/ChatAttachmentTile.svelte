@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ChatComposerAttachment } from "./chatComposerAttachments.svelte";
+  import type { ChatComposerAttachment } from "./types";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import VideoIcon from "@lucide/svelte/icons/video";
@@ -22,12 +22,13 @@
 
   const failed = $derived(attachment.status === "failed");
   const working = $derived(attachment.status === "queued" || attachment.status === "uploading");
-  const retryable = $derived(failed && attachment.file !== undefined);
-  const name = $derived(
-    attachment.kind === "longText"
-      ? attachment.excerpt || m.circle_chat_composer_pasted_text()
-      : attachment.fileName,
-  );
+  const name = $derived.by(() => {
+    if (attachment.kind === "longText") {
+      return attachment.excerpt || m.circle_chat_composer_pasted_text();
+    }
+
+    return attachment.fileName;
+  });
   const detail = $derived(
     attachment.durationMs === undefined
       ? formatAttachmentSize(attachment.fileSize)
@@ -111,7 +112,7 @@
       >
     {/if}
     {@render progress()}
-    {#if retryable}
+    {#if failed}
       <div class="absolute inset-0 grid place-items-center">{@render retryButton(true)}</div>
     {/if}
   </div>
@@ -147,7 +148,7 @@
         <div class="truncate text-[11px] text-muted-foreground tabular-nums">{detail}</div>
       {/if}
     </div>
-    {#if retryable}
+    {#if failed}
       {@render retryButton(false)}
     {/if}
     {@render progress()}

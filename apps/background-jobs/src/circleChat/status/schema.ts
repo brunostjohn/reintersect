@@ -19,6 +19,12 @@ export const ConversationStatusEventSchema = Schema.Union(
     itemId: Schema.String,
     statement: Schema.String,
   }),
+  Schema.TaggedStruct("MemoAgreedItem", {
+    memoId: Schema.String,
+    itemId: Schema.String,
+    statement: Schema.String,
+  }),
+  Schema.TaggedStruct("ExternalWaits", {}),
 );
 
 export type ConversationStatusEvent = typeof ConversationStatusEventSchema.Type;
@@ -45,11 +51,13 @@ export const statusEventId = (event: ConversationStatusEvent) =>
       Linear: ({ reference, state }) => `linear-${reference}-${state}`,
       DecisionPublished: ({ decisionId }) => `decision-${decisionId}`,
       CallAgreedItem: ({ callId, itemId }) => `call-${callId}-${itemId}`,
+      MemoAgreedItem: ({ memoId, itemId }) => `memo-${memoId}-${itemId}`,
+      ExternalWaits: () => "external-waits",
     }),
   );
 
 const canRepeat = (event: ConversationStatusEvent) =>
-  event._tag === "PullRequest" || event._tag === "Linear";
+  event._tag === "PullRequest" || event._tag === "Linear" || event._tag === "ExternalWaits";
 
 export type StatusEventKeyOptions = Pick<
   ConversationStatusEventPayload,

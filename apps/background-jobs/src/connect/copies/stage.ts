@@ -5,6 +5,7 @@ import {
   getMatchingNodes,
   getUploadAssetIds,
   VideoMomentAttrsSchema,
+  VOICE_MEMO,
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashMap, HashSet, Option, Schema } from "effect";
 import { stageCopy } from "#connect/copies/create";
@@ -140,7 +141,16 @@ export const stageCopies = Effect.fn("connect.copies.stage")(function* ({
   source,
   documents,
 }: StageCopiesOptions) {
-  const uploads = Array.dedupe(Array.flatMap(documents, getUploadAssetIds));
+  const memos = HashSet.fromIterable(
+    Array.flatMap(documents, (document) =>
+      Array.filterMap(getMatchingNodes(document, VOICE_MEMO), (node) =>
+        Schema.decodeUnknownOption(Schema.NonEmptyString)(node.attrs?.id),
+      ),
+    ),
+  );
+  const uploads = Array.dedupe(
+    Array.filter(Array.flatMap(documents, getUploadAssetIds), (id) => !HashSet.has(memos, id)),
+  );
   const moments = Array.dedupe(
     Array.filterMap(
       Array.flatMap(documents, (document) => getMatchingNodes(document, "videoMoment")),

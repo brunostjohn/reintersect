@@ -1,5 +1,5 @@
 {
-  "version": "2026-10-23.3",
+  "version": "2026-10-24.2",
   "shapes": {
     "ChatMessage": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4896,6 +4896,36 @@
               }
             },
             "additionalProperties": false
+          },
+          "externalWaits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["handle", "name", "why"],
+              "properties": {
+                "handle": {
+                  "type": "string",
+                  "description": "a string at most 240 character(s) long",
+                  "title": "maxLength(240)",
+                  "minLength": 1,
+                  "maxLength": 240
+                },
+                "name": {
+                  "type": "string",
+                  "description": "a string at most 120 character(s) long",
+                  "title": "maxLength(120)",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "why": {
+                  "type": "string",
+                  "description": "a string at most 40000 character(s) long",
+                  "title": "maxLength(40000)",
+                  "maxLength": 40000
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
@@ -4941,6 +4971,30 @@
             "title": "between(0, 1)",
             "minimum": 0,
             "maximum": 1
+          },
+          "relayed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["wait", "messageId"],
+              "properties": {
+                "wait": {
+                  "type": "string",
+                  "description": "a string at most 240 character(s) long",
+                  "title": "maxLength(240)",
+                  "minLength": 1,
+                  "maxLength": 240
+                },
+                "messageId": {
+                  "type": "string",
+                  "description": "a string at most 240 character(s) long",
+                  "title": "maxLength(240)",
+                  "minLength": 1,
+                  "maxLength": 240
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false

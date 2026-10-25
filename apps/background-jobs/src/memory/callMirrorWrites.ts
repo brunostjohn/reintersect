@@ -1,9 +1,21 @@
 import type { MemoryWrite } from "@reintersect/agent-memory";
-import type { CallSummary, CallSummaryAgreement, CallSummaryItem } from "@reintersect/calls";
+import type {
+  CallSummary,
+  CallSummaryAgreement,
+  CallSummaryItem,
+  CallSummaryNextStep,
+} from "@reintersect/calls";
 import type { CallCounterparts } from "#calls/counterparts/types";
 import type { MirrorCall, MirrorParticipant, MirrorSegment } from "#memory/callSelect";
 import type { MirrorContext, MirrorOwner } from "#memory/types";
-import { summaryHandlesByParticipant } from "@reintersect/effect/calls";
+import {
+  callSummaryOwnerName,
+  resolveSummaryHandles,
+  segmentCiteSeqs,
+  summaryItemProbable,
+} from "@reintersect/calls";
+import { m } from "@reintersect/copy/messages";
+import { probablyNamed } from "@reintersect/effect/calls";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { Array, HashMap, Option, pipe, String } from "effect";
 import { counterpartWrites, isTheirs } from "#memory/callMirrorCounterpart";
@@ -30,13 +42,24 @@ const guestName = ({ guestName: name }: MirrorParticipant) =>
     Option.getOrNull,
   );
 
-const summaryOwners = (call: MirrorCall, segments: ReadonlyArray<MirrorSegment>) => {
-  const handles = summaryHandlesByParticipant({
-    participants: call.participants,
+interface MirrorHandlesOptions {
+  readonly call: MirrorCall;
+  readonly segments: ReadonlyArray<MirrorSegment>;
+  readonly summary: CallSummary;
+}
+
+const summaryHandles = ({ call, segments, summary }: MirrorHandlesOptions) =>
+  resolveSummaryHandles({
+    participants: Array.map(call.participants, (participant) => ({
+      ...participant,
+      personMemberId: participant.person?.memberId ?? null,
+    })),
     speakerIds: new Set(segments.map(({ participantId }) => participantId)),
+    stored: summary.handles,
   });
 
-  return pipe(
+const summaryOwners = (call: MirrorCall, handles: ReadonlyMap<string, string>) =>
+  pipe(
     call.participants,
     Array.filterMap((participant) =>
       pipe(
@@ -64,7 +87,6 @@ const summaryOwners = (call: MirrorCall, segments: ReadonlyArray<MirrorSegment>)
     ),
     HashMap.fromIterable,
   );
-};
 
 const isAgreement = (item: CallSummaryItem): item is CallSummaryAgreement =>
   item._tag === "agreement";
@@ -99,6 +121,29 @@ const agreementWrites = (summary: CallSummary, context: MirrorContext) =>
     }),
   );
 
+const stepOwnerName = (step: CallSummaryNextStep, context: MirrorContext) =>
+  callSummaryOwnerName({
+    owner: step.owner,
+    nameOf: (handle) =>
+      pipe(
+        HashMap.get(context.owners, handle),
+        Option.flatMapNullable(({ name }) => name),
+        Option.map((name) =>
+          probablyNamed(
+            name,
+            summaryItemProbable({
+              handle,
+              segmentSeqs: segmentCiteSeqs(step.cites),
+              handles: context.handles,
+              participants: context.call.participants,
+              segments: context.segments,
+            }),
+          ),
+        ),
+      ),
+    reintersect: m.common_labels_reintersect(),
+  });
+
 const ourStepWrites = (summary: CallSummary, context: MirrorContext) =>
   pipe(
     summary.nextSteps,
@@ -126,13 +171,10 @@ const ourStepWrites = (summary: CallSummary, context: MirrorContext) =>
         relations: [],
         salience: "useful",
         tag: null,
-        text: pipe(
-          Option.flatMap(owner, ({ name }) => Option.fromNullable(name)),
-          Option.match({
-            onNone: () => step.text,
-            onSome: (name) => `${name}: ${step.text}`,
-          }),
-        ),
+        text: Option.match(stepOwnerName(step, context), {
+          onNone: () => step.text,
+          onSome: (name) => `${name}: ${step.text}`,
+        }),
       });
     }),
   );
@@ -160,10 +202,12 @@ export const callMirrorWrites = ({
   summary,
   transcriptVersion,
 }: CallMirrorWritesOptions) => {
-  const owners = summaryOwners(call, segments);
+  const handles = summaryHandles({ call, segments, summary });
+  const owners = summaryOwners(call, handles);
   const context: MirrorContext = {
     call,
     counterparts,
+    handles,
     originMs: timelineOrigin(call),
     owners,
     properNouns: properNounTokens([
@@ -174,6 +218,7 @@ export const callMirrorWrites = ({
     ]),
     recordedAt,
     scope: { kind: "circle", organizationId: call.organizationId, teamId: call.teamId },
+    segments,
     segmentsBySeq: HashMap.fromIterable(segments.map((segment) => [segment.seq, segment] as const)),
     speakerMembers: pipe(
       call.participants,

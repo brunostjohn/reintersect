@@ -8,6 +8,10 @@ import { inDmCallPair } from "#queries/calls";
 
 export const CALL_RECAP_CITED_SEGMENTS_MAX = 200;
 
+export const CALL_RECAP_VOICES_MAX = 16;
+
+export const CALL_RECAP_VOICE_SEGMENTS_MAX = 400;
+
 interface RecapCallOptions {
   readonly callId: string;
   readonly teamId: string | null;
@@ -77,6 +81,17 @@ export const callRecapQueries = {
         .where("seq", "IN", [...seqs])
         .orderBy("seq", "asc"),
   ),
+  voiceSegments: defineQuery(
+    Schema.Struct({
+      ...RECAP_TRANSCRIPT_FIELDS,
+      participantIds: Schema.Array(Schema.String).pipe(Schema.maxItems(CALL_RECAP_VOICES_MAX)),
+    }),
+    ({ args: { callId, teamId, transcriptVersion, participantIds }, ctx }) =>
+      recapTranscript(ctx, { callId, teamId, transcriptVersion })
+        .where("participantId", "IN", [...participantIds])
+        .orderBy("seq", "asc")
+        .limit(CALL_RECAP_VOICE_SEGMENTS_MAX),
+  ),
   chatMessages: defineQuery(
     Schema.Struct({ ...RECAP_CALL_FIELDS, inclusive: Schema.optional(Schema.Boolean) }).pipe(
       WithPagination(),
@@ -98,3 +113,5 @@ export type CallRecapSegmentRow = NonNullable<
 export type CallRecapChatMessageRow = NonNullable<
   QueryResultType<typeof callRecapQueries.chatMessage>
 >;
+
+export type CallRecapVoiceSegmentsResult = QueryResultType<typeof callRecapQueries.voiceSegments>;

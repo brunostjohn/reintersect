@@ -2,6 +2,7 @@
   import type { CallRewindLine } from "$lib/components/calls/types";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
+  import MorphName from "$lib/components/calls/recorder/MorphName.svelte";
   import { emerge, LIVE_CARD, sink } from "./liveCard";
 
   interface Props {
@@ -29,9 +30,10 @@
         <ol class="flex flex-col gap-3">
           {#each lines as line (line.id)}
             <li class="flex flex-col gap-0.5">
-              <span class="text-[12px] font-medium leading-4 text-muted-foreground">
-                {line.name}
-              </span>
+              <MorphName
+                name={line.name}
+                class="text-[12px] font-medium leading-4 text-muted-foreground"
+              />
               <p class="text-[13px] leading-snug text-pretty">
                 {#each line.segments as segment (segment.id)}
                   <span class={cn(!segment.final && "text-foreground/70")}>{segment.text}</span>

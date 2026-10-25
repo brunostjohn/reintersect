@@ -66,7 +66,7 @@ const loadReplyParticipants = Effect.fn("circleChat.loadReplyParticipants")(func
 
   const replies = yield* db.teamMessageBoardPostComment.groupBy({
     by: ["authorId"],
-    where: { postId, internal: false },
+    where: { postId, internal: false, uploadStaged: false },
     _count: { _all: true },
     _max: { createdAt: true },
   });

@@ -1,5 +1,5 @@
 import { DateTime, Option, pipe, Schema } from "effect";
-import { CALL_SUMMARY_SCHEMA_VERSION } from "#versions";
+import { CALL_SUMMARY_SCHEMA_VERSIONS } from "#versions";
 
 export const CALL_SUMMARY_LIMITS = {
   headline: 120,
@@ -28,6 +28,8 @@ export const isCalendarDate = (value: string) =>
 export const CallSummaryCiteSchema = Schema.String.pipe(Schema.pattern(/^s\d+$/));
 
 export const CallSummaryHandleSchema = Schema.String.pipe(Schema.pattern(/^(m|g)\d+$/));
+
+export const CALL_SUMMARY_REINTERSECT_OWNER = "reintersect";
 
 export const CallSummaryDateSchema = Schema.String.pipe(
   Schema.filter(isCalendarDate, { message: () => "Expected a calendar date as YYYY-MM-DD" }),
@@ -142,13 +144,27 @@ export const CallSummaryTopicSchema = Schema.Struct({
 
 export const CallSummaryNextStepSchema = Schema.Struct({
   text: itemText,
-  owner: Handle,
+  owner: Schema.NullOr(
+    Schema.Union(CallSummaryHandleSchema, Schema.Literal(CALL_SUMMARY_REINTERSECT_OWNER)),
+  ),
   due: Schema.NullOr(CallSummaryDateSchema),
   cites: cites(CALL_SUMMARY_LIMITS.itemCites),
 });
 
+export const CallSummaryHandlesSchema = Schema.Record({
+  key: CallSummaryHandleSchema,
+  value: Schema.Array(Schema.String).pipe(Schema.minItems(1)),
+});
+
+export const CallSummaryHandleCreditsSchema = Schema.Record({
+  key: CallSummaryHandleSchema,
+  value: Schema.Array(Schema.String).pipe(Schema.minItems(1)),
+});
+
 export const CallSummarySchema = Schema.Struct({
-  schemaVersion: Schema.Literal(CALL_SUMMARY_SCHEMA_VERSION),
+  schemaVersion: Schema.Literal(...CALL_SUMMARY_SCHEMA_VERSIONS),
+  handles: Schema.optional(CallSummaryHandlesSchema),
+  handleCredits: Schema.optional(CallSummaryHandleCreditsSchema),
   headline: boundedText(CALL_SUMMARY_LIMITS.headline),
   overview: Schema.Struct({
     text: boundedText(CALL_SUMMARY_LIMITS.overviewText),
@@ -198,5 +214,9 @@ export type CallSummaryItem = typeof CallSummaryItemSchema.Type;
 export type CallSummaryTopic = typeof CallSummaryTopicSchema.Type;
 
 export type CallSummaryNextStep = typeof CallSummaryNextStepSchema.Type;
+
+export type CallSummaryHandles = typeof CallSummaryHandlesSchema.Type;
+
+export type CallSummaryHandleCredits = typeof CallSummaryHandleCreditsSchema.Type;
 
 export type CallSummary = typeof CallSummarySchema.Type;

@@ -1,8 +1,8 @@
+import type { CallRoomView } from "$lib/components/calls/room/types";
 import type {
   CallContextTabArgs,
   CallParticipantView,
   CallReassignTarget,
-  CallRoomView,
 } from "$lib/components/calls/types";
 import { Array } from "effect";
 import { parseCallIdentity } from "$lib/components/calls/room/participantView";

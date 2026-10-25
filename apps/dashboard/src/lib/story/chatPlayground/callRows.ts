@@ -46,6 +46,8 @@ export const callRows = ({ script, events, atMs, at }: CallScope) => {
         startedAt: at(started.atMs),
         durationSeconds: endedAtMs === null ? null : Math.round((endedAtMs - started.atMs) / 1000),
         endReason: null,
+        processingStatus: endedAtMs === null ? "pending" : "ready",
+        origin: "call",
         liveHeadline: null,
         summary: null,
         createdById: memberIdOf(host.id),

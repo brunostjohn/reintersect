@@ -5,6 +5,9 @@ import {
   externalReferenceLabel,
   TABLE_TEXT_CELL_SEPARATOR,
   tableRowCells,
+  VOICE_MEMO,
+  voiceMemoAttrsOption,
+  voiceMemoText,
 } from "@reintersect/tiptap/isomorphic";
 import { Array, HashSet, Option, pipe, Schema } from "effect";
 
@@ -45,6 +48,12 @@ const externalReferenceNodes = (attrs: unknown) =>
     }),
   );
 
+const voiceMemoNodes = (attrs: unknown) =>
+  Option.match(voiceMemoAttrsOption(attrs), {
+    onNone: () => NO_INLINE_NODES,
+    onSome: (memo) => [LINE_BREAK, textNode(voiceMemoText(memo)), LINE_BREAK],
+  });
+
 const cellNodes = (cell: JSONContent) =>
   Array.map(flattenNode(cell), (node) => (isLineBreak(node) ? textNode(" ") : node));
 
@@ -63,6 +72,7 @@ const flattenNode = (node: JSONContent): ReadonlyArray<JSONContent> => {
   if (node.type === "text") return [textNode((node.text ?? "").replace(WHITESPACE_RUN, " "))];
   if (node.type === "hardBreak") return [LINE_BREAK];
   if (node.type === "externalReference") return externalReferenceNodes(node.attrs);
+  if (node.type === VOICE_MEMO) return voiceMemoNodes(node.attrs);
   if (node.type === "table") return tableNodes(node);
   if (HashSet.has(INLINE_ATOM_TYPES, node.type ?? ""))
     return [{ type: node.type, attrs: node.attrs }];

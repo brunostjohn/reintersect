@@ -4,6 +4,7 @@ import {
   IsoTimestampSchema,
   PeopleSchema,
   SettledInputSchema,
+  StatusExternalWaitSchema,
   StatusInputSchema,
   StatusOutputSchema,
 } from "@reintersect/chat-structuring/contract";
@@ -69,9 +70,17 @@ export const SettledLoggedInputSchema = Schema.Struct({
   ask: SettledAskInputSchema.fields.ask,
 }).annotations(STRICT_INPUT);
 
+const LoggedExternalWaitSchema = Schema.Struct({
+  ...StatusExternalWaitSchema.fields,
+  id: IdSchema,
+  personId: IdSchema,
+  sinceMs: Schema.Number,
+});
+
 export const StatusLoggedInputSchema = Schema.Struct({
   ...StatusInputSchema.fields,
   ...sharedInputFields,
+  externalWaits: Schema.optionalWith(Schema.Array(LoggedExternalWaitSchema), { exact: true }),
   closingReplyIds: Schema.optionalWith(Schema.Array(IdSchema), { exact: true }),
 }).annotations(STRICT_INPUT);
 

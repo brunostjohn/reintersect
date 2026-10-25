@@ -4,6 +4,7 @@ import type {
 } from "@reintersect/effect/services";
 import type { SendClock } from "./sendClock";
 import type { LiveSegmentDraft, LiveTrack, TrackSocketState } from "./types";
+import type { TimedFrame } from "./voiceTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { LiveTranscription } from "@reintersect/effect/services";
 import {
@@ -18,6 +19,7 @@ import {
   Ref,
   Schedule,
   Stream,
+  SynchronizedRef,
 } from "effect";
 import { withCallEventSpan } from "./eventSpan";
 import { EMPTY_SEND_CLOCK, pruneBefore, recordSend, wallMsAt } from "./sendClock";
@@ -29,6 +31,7 @@ const BATCH_WINDOW = Duration.millis(100);
 const KEEPALIVE_INTERVAL = Duration.seconds(5);
 const FINISH_GRACE = Duration.seconds(1);
 const STABLE_SOCKET = Duration.seconds(10);
+const PENDING_BATCHES_MAX = 300;
 
 export const TRACK_REARM_INTERVAL = Duration.minutes(1);
 
@@ -42,14 +45,19 @@ interface OpenSocket {
   readonly clock: Ref.Ref<SendClock>;
 }
 
+interface SocketSlot {
+  readonly socket: Option.Option<OpenSocket>;
+  readonly pending: ReadonlyArray<Chunk.Chunk<TimedFrame>>;
+}
+
 type AttemptOutcome = "finished" | "dropped" | "rearmed";
 
-const toPcm = (frames: Chunk.Chunk<Int16Array>) => {
-  const merged = new Int16Array(Chunk.reduce(frames, 0, (total, frame) => total + frame.length));
+const toPcm = (frames: Chunk.Chunk<TimedFrame>) => {
+  const merged = new Int16Array(Chunk.reduce(frames, 0, (total, { pcm }) => total + pcm.length));
 
-  Chunk.reduce(frames, 0, (offset, frame) => {
-    merged.set(frame, offset);
-    return offset + frame.length;
+  Chunk.reduce(frames, 0, (offset, { pcm }) => {
+    merged.set(pcm, offset);
+    return offset + pcm.length;
   });
 
   return merged;
@@ -57,7 +65,7 @@ const toPcm = (frames: Chunk.Chunk<Int16Array>) => {
 
 export interface RunTrackTranscriptionOptions<R> {
   readonly track: LiveTrack;
-  readonly audio: Stream.Stream<Int16Array>;
+  readonly audio: Stream.Stream<TimedFrame>;
   readonly stop: Effect.Effect<void>;
   readonly keyterms: ReadonlyArray<string>;
   readonly timelineOriginMs: number;
@@ -78,25 +86,46 @@ export const runTrackTranscription = Effect.fn("calls.live.trackTranscription")(
 
   yield* Effect.annotateCurrentSpan({ "call.track_sid": track.trackSid });
 
-  const current = yield* Ref.make(Option.none<OpenSocket>());
+  const slot = yield* SynchronizedRef.make<SocketSlot>({ socket: Option.none(), pending: [] });
   const utterance = yield* Ref.make(Option.none<string>());
   const pumpDone = yield* Deferred.make<void>();
 
-  const sendBatch = Effect.fnUntraced(function* (frames: Chunk.Chunk<Int16Array>) {
-    const socket = yield* Ref.get(current);
-
-    if (Option.isNone(socket)) return;
-
+  const transmit = Effect.fnUntraced(function* (
+    socket: OpenSocket,
+    frames: Chunk.Chunk<TimedFrame>,
+  ) {
     const pcm = toPcm(frames);
-    const nowMs = yield* Clock.currentTimeMillis;
+    const wallMs = Option.match(Chunk.head(frames), {
+      onNone: () => 0,
+      onSome: (first) => first.wallMs,
+    });
 
-    yield* Ref.update(socket.value.clock, (clock) =>
-      recordSend({ clock, durationMs: pcm.length / SAMPLES_PER_MS, wallMs: nowMs }),
+    yield* Ref.update(socket.clock, (clock) =>
+      recordSend({ clock, durationMs: pcm.length / SAMPLES_PER_MS, wallMs }),
     );
-    yield* socket.value.connection
+    yield* socket.connection
       .send(new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength))
       .pipe(Effect.catchTag("LiveTranscriptionError", () => Effect.void));
   }, withCallEventSpan("calls.live.sendAudio"));
+
+  const sendBatch = (frames: Chunk.Chunk<TimedFrame>) =>
+    SynchronizedRef.updateEffect(slot, (current) =>
+      Option.match(current.socket, {
+        onNone: () =>
+          Effect.succeed({
+            ...current,
+            pending: Array.takeRight(Array.append(current.pending, frames), PENDING_BATCHES_MAX),
+          }),
+        onSome: (socket) => Effect.as(transmit(socket, frames), current),
+      }),
+    );
+
+  const openSlot = (socket: OpenSocket) =>
+    SynchronizedRef.updateEffect(slot, ({ pending }) =>
+      Effect.forEach(pending, (frames) => transmit(socket, frames), { discard: true }).pipe(
+        Effect.as<SocketSlot>({ socket: Option.some(socket), pending: [] }),
+      ),
+    );
 
   const utteranceId = Ref.get(utterance).pipe(
     Effect.flatMap(
@@ -150,6 +179,12 @@ export const runTrackTranscription = Effect.fn("calls.live.trackTranscription")(
         ? result.words.length
         : text.split(/\s+/).length,
       final: result.final,
+      words: Array.map(result.words, (word) => ({
+        startMs: timeline(word.startSeconds * 1000),
+        endMs: timeline(word.endSeconds * 1000),
+        text: word.word,
+        confidence: word.confidence,
+      })),
     });
   }, withCallEventSpan("calls.live.trackResult"));
 
@@ -163,8 +198,10 @@ export const runTrackTranscription = Effect.fn("calls.live.trackTranscription")(
     const socket = { connection, clock: yield* Ref.make(EMPTY_SEND_CLOCK) };
     const openedAtMs = yield* Clock.currentTimeMillis;
 
-    yield* Ref.set(current, Option.some(socket));
-    yield* Effect.addFinalizer(() => Ref.set(current, Option.none()));
+    yield* openSlot(socket);
+    yield* Effect.addFinalizer(() =>
+      SynchronizedRef.update(slot, (current) => ({ ...current, socket: Option.none() })),
+    );
     yield* onState("open");
     yield* Effect.sleep(KEEPALIVE_INTERVAL).pipe(
       Effect.zipRight(connection.keepAlive),
@@ -228,9 +265,9 @@ export const runTrackTranscription = Effect.fn("calls.live.trackTranscription")(
   );
 
   const stoppedWhileDisconnected = Deferred.await(pumpDone).pipe(
-    Effect.zipRight(Ref.get(current)),
-    Effect.flatMap(
-      Option.match({
+    Effect.zipRight(SynchronizedRef.get(slot)),
+    Effect.flatMap(({ socket }) =>
+      Option.match(socket, {
         onNone: () => Effect.void,
         onSome: () => Effect.never,
       }),

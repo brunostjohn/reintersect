@@ -5,6 +5,7 @@ import { paragraphNode, textParagraphNode } from "#isomorphic/contentBuilders.ts
 import { INTEGRATION_BLOCK, integrationBlockLines } from "#isomorphic/integrationBlock/attrs.ts";
 import { pollText } from "#isomorphic/poll/attrs.ts";
 import { tableRowCells } from "#isomorphic/table/grid.ts";
+import { VOICE_MEMO } from "#isomorphic/voiceMemo/attrs.ts";
 import {
   isQuoteNode,
   QUOTE_NODE_TYPE,
@@ -19,6 +20,7 @@ const QUOTE_MEDIA_NODE_TYPES: ReadonlySet<string> = new Set([
   "filePlaceholder",
   "imagePlaceholder",
   "mediaPlaceholder",
+  VOICE_MEMO,
 ]);
 
 const EMPTYABLE_TEXTBLOCK_TYPES: ReadonlySet<string> = new Set([

@@ -620,18 +620,20 @@ const OTHER_PAIR = pairFromMembers(FABIA_MEMBER_ID, AUSTIN_MEMBER_ID, REINTERSEC
 interface SeedMessageLinkOptions {
   readonly url: string;
   readonly toMemberId: string;
+  readonly uploadStaged?: boolean;
 }
 
 const seedMessageLink = Effect.fn("test.seedMessageLink")(function* ({
   url,
   toMemberId,
+  uploadStaged = false,
 }: SeedMessageLinkOptions) {
   const db = yield* PrismaService;
 
   yield* seedWebPage({ url, title: "Plan", text: "Plan\nThe rollout starts on the sixth." });
 
   const message = yield* db.memberChatMessage.create({
-    data: { fromMemberId: BRUNO_MEMBER_ID, toMemberId, content: doc(url) },
+    data: { fromMemberId: BRUNO_MEMBER_ID, toMemberId, content: doc(url), uploadStaged },
   });
 
   yield* db.referenceOccurrence.create({
@@ -724,6 +726,28 @@ describe("stored web pages under a pair audience", () => {
         expect(forOutsiders).toStrictEqual({ ...neverShared, url: PAIR_LINK });
         expect(found.matches).toStrictEqual([]);
         expect(found.note).toBe(neverShared.note);
+      }).pipe(Effect.provide(webPageToolLayer())),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "stay unshared while the only message carrying the link is still uploading",
+    () =>
+      Effect.gen(function* () {
+        yield* seedMessageLink({ url: PAIR_LINK, toMemberId: FABIA_MEMBER_ID, uploadStaged: true });
+        yield* seedWebPage({
+          url: "https://example.com/never-shared",
+          text: "x",
+          reference: false,
+        });
+
+        const view = (url: string) => ViewLinkLive({ url }).pipe(inPair(FABIA));
+
+        const staged = yield* view(PAIR_LINK);
+        const neverShared = yield* view("https://example.com/never-shared");
+
+        expect(staged).toStrictEqual({ ...neverShared, url: PAIR_LINK });
+        expect(staged.text).toBeUndefined();
       }).pipe(Effect.provide(webPageToolLayer())),
     TEST_TIMEOUT,
   );

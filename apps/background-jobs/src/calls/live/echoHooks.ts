@@ -30,6 +30,7 @@ import {
 import { decideEcho } from "./echoGate";
 import { echoGateReadsLive } from "./echoReads";
 import { claimEchoSlot, type EchoCall, isThrottled, keepShownEcho, listEchoes } from "./echoStore";
+import { keepExternalItems } from "./externalKept";
 import { callsLiveEnabled } from "./flag";
 import { CallLiveHooks, QUIET_MINUTE } from "./hooks";
 import { confirmMinuteItems } from "./items";
@@ -190,7 +191,11 @@ export const CallLiveHooksLive = Layer.effect(
         const detection = yield* Effect.fork(findKept({ event, reads }));
         const kept = Fiber.join(detection);
         const [echo] = yield* Effect.all(
-          [showEcho({ event, kept, reads, appending, room }), keepPromise({ event, kept })],
+          [
+            showEcho({ event, kept, reads, appending, room }),
+            keepPromise({ event, kept }),
+            keepExternalItems(event),
+          ],
           { concurrency: "unbounded" },
         );
 

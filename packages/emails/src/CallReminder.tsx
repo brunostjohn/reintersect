@@ -1,4 +1,4 @@
-import type { EmailSender, EmailWorkspace } from "#types";
+import type { EmailCallNoun, EmailSender, EmailWorkspace } from "#types";
 import { Actions, Button, Heading, MetaLine, Workspace } from "#components";
 import { guestCallTitle } from "#guestCall";
 import { EmailShell } from "#shell";
@@ -9,6 +9,7 @@ interface CallReminderEmailProps {
   readonly workspace: EmailWorkspace;
   readonly startsAtLabel: string;
   readonly sender?: EmailSender;
+  readonly noun: EmailCallNoun;
   readonly assetOrigin: string;
 }
 
@@ -22,21 +23,22 @@ export const CallReminderEmail = ({
   workspace,
   startsAtLabel,
   sender,
+  noun,
   assetOrigin,
 }: CallReminderEmailProps) => (
   <EmailShell
     assetOrigin={assetOrigin}
     sender={sender}
-    preview={`Your call with ${workspace.name} starts in 10 minutes.`}
-    why="You're getting this because you were invited to this call on Reintersect."
+    preview={`Your ${noun} with ${workspace.name} starts in 10 minutes.`}
+    why={`You're getting this because you were invited to this ${noun} on Reintersect.`}
   >
-    <Heading>Your call starts in 10 minutes</Heading>
+    <Heading>{`Your ${noun} starts in 10 minutes`}</Heading>
     <Heading level={2} spacing="tight">
-      {guestCallTitle(callTitle, workspace)}
+      {guestCallTitle({ callTitle, workspaceName: workspace.name, noun })}
     </Heading>
     <MetaLine>{startsAtLabel}</MetaLine>
     <Workspace {...workspace} size="meta" spacing="section" />
-    <Actions primary={<Button href={url}>Join the call</Button>} spacing="block" />
+    <Actions primary={<Button href={url}>{`Join the ${noun}`}</Button>} spacing="block" />
     <MetaLine spacing="none">You don't need an account to join.</MetaLine>
   </EmailShell>
 );

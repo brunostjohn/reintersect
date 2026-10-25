@@ -6,7 +6,7 @@ export const endCall = (callId: string) =>
   createMemberCallApi({ callId })
     .end()
     .catch(() => {
-      toast.error(m.calls_end_failed());
+      toast.error(m.calls_end_failed({ noun: "meeting" }));
     });
 
 export const retryCallProcessing = (callId: string) =>

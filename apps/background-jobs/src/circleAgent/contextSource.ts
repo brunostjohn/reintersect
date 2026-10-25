@@ -3,6 +3,7 @@ import type { CircleAgentContextTurn, CircleAgentThread } from "./contextTypes";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
 import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { checkBackIdFromSourceKey } from "./checkBackTypes";
 import { circleAgentModeTraits } from "./modes";
 
@@ -58,7 +59,7 @@ export const loadCircleAgentSource = Effect.fn("circleAgent.loadSource")(functio
   const replyContent = yield* Effect.transposeMapOption(sourceReplyId, (replyId) =>
     db.teamMessageBoardPostComment
       .findFirst({
-        where: { id: replyId, postId: turn.postId },
+        where: { ...PUBLISHED_COMMENT, id: replyId, postId: turn.postId },
         select: { content: true, attachments: MESSAGE_ATTACHMENTS_SELECT },
       })
       .pipe(

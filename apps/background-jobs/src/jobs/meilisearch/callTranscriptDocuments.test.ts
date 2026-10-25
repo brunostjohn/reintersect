@@ -51,6 +51,7 @@ describe("buildCallTurnDocuments", () => {
         text: "We ship Friday. After the review.",
         createdAt: callEpochMs(0),
         speakerName: "Ada Lovelace",
+        speakerProbable: false,
         speakerMemberId: "member-1",
         segmentSeq: 0,
         startMs: 0,
@@ -61,6 +62,7 @@ describe("buildCallTurnDocuments", () => {
         text: "Works for me.",
         createdAt: callEpochMs(5000),
         speakerName: "Sam",
+        speakerProbable: false,
         speakerMemberId: null,
         segmentSeq: 2,
         startMs: 5000,
@@ -71,6 +73,7 @@ describe("buildCallTurnDocuments", () => {
         text: "Noted the launch date.",
         createdAt: callEpochMs(7000),
         speakerName: null,
+        speakerProbable: false,
         speakerMemberId: null,
         segmentSeq: 3,
         startMs: 7000,
@@ -163,6 +166,58 @@ describe("buildCallTurnDocuments", () => {
     expect(documents[1]?.text.startsWith(words(48, 12))).toBe(true);
     expect(documents[1]?.text.endsWith(words(60, 60))).toBe(true);
   });
+
+  it("keeps a guessed room voice's plain name, flags it probable and numbers the unnamed", () => {
+    const voice = (
+      voiceIndex: number,
+      voiceResolution: "auto" | "labeled" | "unknown",
+      person: { readonly name: string; readonly memberId: string | null } | null,
+    ) => ({
+      id: `voice-${voiceIndex}`,
+      kind: "voice" as const,
+      memberId: null,
+      personId: person === null ? null : `person-${voiceIndex}`,
+      deviceParticipantId: "participant-ada",
+      voiceIndex,
+      voiceResolution,
+      guestName: null,
+      firstJoinedAt: null,
+      createdAt: new Date(CALL_ORIGIN_MS),
+      member: null,
+      actor: null,
+      person,
+    });
+    const segment = (seq: number, participantId: string) => ({
+      id: `voice-segment-${seq}`,
+      seq,
+      participantId,
+      startMs: seq * 10_000,
+      endMs: seq * 10_000 + 2000,
+      text: `Line ${seq}.`,
+    });
+
+    const documents = buildCallTurnDocuments({
+      call: {
+        ...CALL_ROW,
+        participants: [
+          ...CALL_ROW.participants,
+          voice(2, "auto", { name: "Priya Shah", memberId: null }),
+          voice(5, "labeled", { name: "Sam Okoro", memberId: null }),
+          voice(7, "unknown", null),
+        ],
+      },
+      segments: [segment(1, "voice-2"), segment(2, "voice-5"), segment(3, "voice-7")],
+      title: "Launch plan",
+    });
+
+    expect(
+      documents.map(({ speakerName, speakerProbable }) => ({ speakerName, speakerProbable })),
+    ).toEqual([
+      { speakerName: "Priya Shah", speakerProbable: true },
+      { speakerName: "Sam Okoro", speakerProbable: false },
+      { speakerName: "Voice 3", speakerProbable: false },
+    ]);
+  });
 });
 
 describe("buildCallChatDocuments", () => {
@@ -178,6 +233,7 @@ describe("buildCallChatDocuments", () => {
           text: "Here is the launch doc.",
           createdAt: callEpochMs(3000),
           speakerName: "Sam",
+          speakerProbable: false,
           speakerMemberId: null,
           segmentSeq: null,
           startMs: null,

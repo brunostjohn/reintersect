@@ -5,6 +5,7 @@ import type {
   CallPresenceSnapshot,
 } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { isProbableResolution } from "@reintersect/voice";
 import { Array, Effect, Match, Option, pipe, Schema } from "effect";
 import {
   CallAccessDeniedError,
@@ -27,6 +28,7 @@ import {
   CALL_CHAT_TOPIC,
 } from "./constants";
 import { guestState } from "./guest";
+import { voiceNumberName } from "./voiceParticipants";
 
 export const GUEST_FALLBACK_NAME = "Guest";
 
@@ -85,7 +87,26 @@ export const displayNameForParticipant = (participant: CallParticipantDisplaySou
         workspaceName: participant.actor?.externalWorkspaceName ?? null,
       }),
     ),
+    Match.when("voice", () =>
+      Option.match(Option.fromNullable(participant.member), {
+        onSome: ({ user }) => userDisplayName(user),
+        onNone: () =>
+          participant.person?.name ??
+          voiceNumberName(participant.voiceNumber ?? (participant.voiceIndex ?? 0) + 1),
+      }),
+    ),
     Match.orElse(() => participant.guestName ?? GUEST_FALLBACK_NAME),
+  );
+
+export const probablyNamed = (name: string, probable: boolean) =>
+  probable ? `${name} (probably)` : name;
+
+export const agentDisplayNameForParticipant = (
+  participant: CallParticipantDisplaySource & Pick<CallParticipant, "voiceResolution">,
+) =>
+  probablyNamed(
+    displayNameForParticipant(participant),
+    isProbableResolution(participant.voiceResolution),
   );
 
 interface ChatAuthorRow extends Pick<CallParticipant, "kind" | "guestName" | "memberId"> {

@@ -1,9 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import { StructuringSchedulingLive } from "@reintersect/background-jobs";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
+import {
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  PrismaService,
+} from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { RedisTestLayer } from "@reintersect/effect/test/redis";
+import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Layer } from "effect";
+import { createFileUpload } from "#__test__/index";
 import {
   CircleChatStructuringSchedulerLive,
   scheduleCircleChatStructuring,
@@ -18,6 +27,56 @@ const scheduledKeys = Effect.flatMap(
   BackgroundJobsTest,
   ({ getScheduledJobs }) => getScheduledJobs,
 ).pipe(Effect.map(Array.map(({ jobId, idempotencyKey }) => ({ jobId, idempotencyKey }))));
+
+interface SeedFiledMemoOptions {
+  readonly status: "pending" | "ready";
+  readonly ambientAt?: Date;
+}
+
+const seedFiledMemo = Effect.fn("test.circleChat.seedFiledMemo")(function* ({
+  status,
+  ambientAt,
+}: SeedFiledMemoOptions) {
+  const db = yield* PrismaService;
+
+  const commentId = createId();
+  const { orgId } = yield* db.team.findUniqueOrThrow({
+    where: { id: ALL_HANDS_TEAM_ID },
+    select: { orgId: true },
+  });
+
+  yield* db.teamMessageBoardPostComment.create({
+    data: {
+      id: commentId,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      authorId: BRUNO_MEMBER_ID,
+      content: { type: "doc", content: [] },
+    },
+  });
+
+  const upload = yield* createFileUpload({ fileName: "memo.webm", mimeType: "audio/webm" });
+  const memo = yield* db.voiceMemo.create({
+    data: {
+      organizationId: orgId,
+      fileUploadId: upload.id,
+      teamId: ALL_HANDS_TEAM_ID,
+      commentId,
+      senderMemberId: BRUNO_MEMBER_ID,
+      durationMs: 3000,
+      status,
+      ambientAt: ambientAt ?? null,
+    },
+    select: { id: true },
+  });
+
+  return { memoId: memo.id, commentId };
+});
+
+const claimOf = (memoId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.voiceMemo.findUniqueOrThrow({ where: { id: memoId }, select: { ambientAt: true } }),
+  ).pipe(Effect.map(({ ambientAt }) => ambientAt));
 
 describe("CircleChatStructuringScheduler", () => {
   it.effect(
@@ -116,5 +175,91 @@ describe("CircleChatStructuringScheduler", () => {
           { jobId: "circle-agent-ambient", idempotencyKey: "circle-agent-ambient:team-1-31000" },
         ]);
       }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "claims a transcribed memo a person filed, at the filing's activity time, before advancing the ambient window",
+    () =>
+      Effect.gen(function* () {
+        const { memoId, commentId } = yield* seedFiledMemo({ status: "ready" });
+
+        yield* scheduleCircleChatStructuring({
+          teamId: ALL_HANDS_TEAM_ID,
+          unfiledMessageIds: [],
+          filedMessageIds: [commentId],
+          conversationIds: [ALL_HANDS_LAUNCH_RETRO_POST_ID],
+          activity: { id: createUlid(1000), occurredAt: 1000 },
+        });
+
+        expect(yield* claimOf(memoId)).toEqual(new Date(1000));
+        expect(yield* scheduledKeys).toContainEqual({
+          jobId: "circle-agent-ambient",
+          idempotencyKey: `circle-agent-ambient:${ALL_HANDS_TEAM_ID}-31000`,
+        });
+      }).pipe(Effect.provide(Layer.merge(testLayer, createAllDbsLayer({ seed: true })))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "claims a transcribed memo a person moved into a conversation and opens the ambient window for it",
+    () =>
+      Effect.gen(function* () {
+        const { memoId, commentId } = yield* seedFiledMemo({ status: "ready" });
+
+        yield* scheduleCircleChatStructuring({
+          teamId: ALL_HANDS_TEAM_ID,
+          unfiledMessageIds: [],
+          correctedMessageIds: [commentId],
+          conversationIds: [ALL_HANDS_LAUNCH_RETRO_POST_ID],
+          activity: { id: createUlid(1000), occurredAt: 1000 },
+        });
+
+        expect(yield* claimOf(memoId)).toEqual(new Date(1000));
+        expect(yield* scheduledKeys).toContainEqual({
+          jobId: "circle-agent-ambient",
+          idempotencyKey: `circle-agent-ambient:${ALL_HANDS_TEAM_ID}-31000`,
+        });
+      }).pipe(Effect.provide(Layer.merge(testLayer, createAllDbsLayer({ seed: true })))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves the ambient window alone when a correction moves no unclaimed memo",
+    () =>
+      Effect.gen(function* () {
+        yield* scheduleCircleChatStructuring({
+          teamId: ALL_HANDS_TEAM_ID,
+          unfiledMessageIds: [],
+          correctedMessageIds: ["typed-message"],
+          conversationIds: [ALL_HANDS_LAUNCH_RETRO_POST_ID],
+          activity: { id: createUlid(1000), occurredAt: 1000 },
+        });
+
+        expect(
+          Array.filter(yield* scheduledKeys, ({ jobId }) => jobId === "circle-agent-ambient"),
+        ).toEqual([]);
+      }).pipe(Effect.provide(Layer.merge(testLayer, createAllDbsLayer({ seed: true })))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves a filed memo that is still transcribing or was already claimed alone",
+    () =>
+      Effect.gen(function* () {
+        const pending = yield* seedFiledMemo({ status: "pending" });
+        const claimed = yield* seedFiledMemo({ status: "ready", ambientAt: new Date(500) });
+
+        yield* scheduleCircleChatStructuring({
+          teamId: ALL_HANDS_TEAM_ID,
+          unfiledMessageIds: [],
+          filedMessageIds: [pending.commentId, claimed.commentId],
+          conversationIds: [ALL_HANDS_LAUNCH_RETRO_POST_ID],
+          activity: { id: createUlid(1000), occurredAt: 1000 },
+        });
+
+        expect(yield* claimOf(pending.memoId)).toBeNull();
+        expect(yield* claimOf(claimed.memoId)).toEqual(new Date(500));
+      }).pipe(Effect.provide(Layer.merge(testLayer, createAllDbsLayer({ seed: true })))),
+    { timeout: 60_000 },
   );
 });

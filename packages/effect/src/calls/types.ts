@@ -2,11 +2,16 @@ import type { Call, CallParticipant } from "@reintersect/database/generatedClien
 import type { Effect } from "effect";
 import type { CallChatCustomEmoji, CallChatReactionSummary } from "#schema/callChatReaction";
 
-export type CallIdentityKind = "member" | "guest" | "agent" | "external";
+export type CallIdentityKind = "member" | "guest" | "agent" | "external" | "voice";
 
 export interface ParsedCallIdentity {
   readonly kind: CallIdentityKind;
   readonly id: string;
+}
+
+export interface ParsedVoiceIdentity {
+  readonly deviceParticipantId: string;
+  readonly voiceIndex: number;
 }
 
 export type CallActor =
@@ -84,6 +89,9 @@ export interface CallParticipantDisplaySource extends Pick<CallParticipant, "kin
     };
   } | null;
   readonly actor?: { readonly externalWorkspaceName: string | null } | null;
+  readonly person?: { readonly name: string } | null;
+  readonly voiceIndex?: number | null;
+  readonly voiceNumber?: number | null;
 }
 
 export interface CallChatMessageView {

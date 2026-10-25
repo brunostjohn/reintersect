@@ -476,6 +476,50 @@ describe("loadAgentMessages", () => {
     );
   });
 
+  it.effect("looks reply targets up among published messages only, in circles and DMs", () => {
+    const findComments = vi.fn((_args: unknown) => Effect.succeed([]));
+    const findDirectMessages = vi.fn((_args: unknown) => Effect.succeed([]));
+
+    return Effect.gen(function* () {
+      const messages = yield* loadAgentMessages({
+        rows: [
+          row({ id: "reply-2", replyToMessageId: "chat-staged" }),
+          row({
+            id: "dm-2",
+            origin: "direct",
+            postId: null,
+            replyToMessageId: "dm-staged",
+          }),
+        ],
+        audience: PAIR,
+        viewer: Option.some(VIEWER),
+        budget: { perMessage: 1500 },
+      });
+
+      expect(Array.map(messages, ({ header }) => header)).toStrictEqual([
+        "### Ada Lovelace (member) at 2026-10-12T09:00:00.000Z (reply-2)",
+        "### Ada Lovelace (member) at 2026-10-12T09:00:00.000Z (dm-2)",
+      ]);
+      expect(findComments).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { uploadStaged: false, id: { in: ["chat-staged"] } },
+        }),
+      );
+      expect(findDirectMessages).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ uploadStaged: false, id: { in: ["dm-staged"] } }),
+        }),
+      );
+    }).pipe(
+      Effect.provide(
+        prismaWith({
+          teamMessageBoardPostComment: { ...EMPTY_DELEGATE, findMany: findComments },
+          memberChatMessage: { ...EMPTY_DELEGATE, findMany: findDirectMessages },
+        }),
+      ),
+    );
+  });
+
   it.effect("returns nothing for no rows without touching the database", () =>
     Effect.gen(function* () {
       expect(

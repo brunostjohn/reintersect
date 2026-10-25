@@ -4,6 +4,7 @@ import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { findAgentBlocks } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option, Order, pipe } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CircleAgentHandoff } from "./contextTypes";
 import { isLongReply } from "./longReply";
 
@@ -90,7 +91,11 @@ export const loadCircleAgentHandoff = Effect.fn("circleAgent.loadHandoff")(funct
 }: LoadCircleAgentHandoffOptions) {
   const db = yield* PrismaService;
 
-  const inThread = { postId, OR: [{ id: threadRootId }, { repliesToId: threadRootId }] };
+  const inThread = {
+    ...PUBLISHED_COMMENT,
+    postId,
+    OR: [{ id: threadRootId }, { repliesToId: threadRootId }],
+  };
   const [replies, agentReplies] = yield* Effect.all(
     [
       db.teamMessageBoardPostComment.findMany({

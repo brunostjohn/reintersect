@@ -4,25 +4,28 @@ import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { lockCirclePosts, lockSystemCircle } from "#mutations/circleChat/access";
-import { applyCardUpdate, recordAgreement } from "#mutations/circleChat/cards";
+import {
+  applyCardUpdate,
+  recordAgreement,
+  titleUntitledConversation,
+} from "#mutations/circleChat/cards";
 import { circleMessages } from "#mutations/circleChat/groups";
 import { recordPhaseChange } from "#mutations/circleChat/phase";
 import { insertProactiveNote } from "#mutations/circleChat/proactive";
 import {
   ApplyStructuringArgsSchema,
   AttachCallTopicsArgsSchema,
-  newConversationKey,
+  AttachVoiceMemoTopicsArgsSchema,
   PostProactiveArgsSchema,
   ProposeStatusesArgsSchema,
 } from "#mutations/circleChat/schemas";
 import {
-  createMachineConversation,
   liveConversationIds,
   placeTarget,
   selectCurrentPlacements,
 } from "#mutations/circleChat/structuring";
 import { circleChatOverlapMutators } from "#mutations/circleChat/system.overlap";
-import { adjustPostCounts } from "#mutations/turnState";
+import { attachTopicEvents } from "#mutations/circleChat/topicEvents";
 
 export const circleChatSystemMutators = {
   applyStructuring: defineEffectMutator(
@@ -155,79 +158,45 @@ export const circleChatSystemMutators = {
   attachCallTopics: defineEffectMutator(
     AttachCallTopicsArgsSchema,
     Effect.fn("circleChat.attachCallTopics")(function* ({
-      args: { teamId, callId, newConversations, topics },
+      args: { teamId, callId, newConversations, topics, ownConversation },
     }) {
       const tx = yield* TransactionService;
-      const now = yield* Clock.currentTimeMillis;
 
       yield* lockSystemCircle(teamId);
       yield* tx
         .run(builder.call.where("id", "=", callId).where("teamId", "=", teamId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
-      const liveTargets = yield* liveConversationIds(
+      yield* Effect.transposeMapOption(Option.fromNullable(ownConversation), (conversation) =>
+        titleUntitledConversation({ teamId, ...conversation }),
+      );
+
+      return yield* attachTopicEvents({
         teamId,
-        Array.map(topics, ({ conversation }) => conversation),
-      );
-      const attachable = Array.filter(
+        source: { kind: "call", callId },
+        newConversations,
         topics,
-        ({ conversation }) =>
-          HashSet.has(liveTargets, conversation) || newConversationKey(conversation) !== undefined,
-      );
+      });
+    }),
+  ),
+  attachVoiceMemoTopics: defineEffectMutator(
+    AttachVoiceMemoTopicsArgsSchema,
+    Effect.fn("circleChat.attachVoiceMemoTopics")(function* ({
+      args: { teamId, memoId, newConversations, topics },
+    }) {
+      const tx = yield* TransactionService;
 
-      yield* lockCirclePosts(teamId, Array.fromIterable(liveTargets));
+      yield* lockSystemCircle(teamId);
+      yield* tx
+        .run(builder.voiceMemo.where("id", "=", memoId).where("teamId", "=", teamId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
 
-      const created = yield* Effect.forEach(
-        Array.dedupe(
-          Array.filterMap(attachable, ({ conversation }) =>
-            Option.fromNullable(newConversationKey(conversation)),
-          ),
-        ),
-        (key) =>
-          createMachineConversation({ teamId, key, newConversations, createdAt: now }).pipe(
-            Effect.map((postId) => [key, postId] as const),
-          ),
-      );
-      const attached = yield* Effect.forEach(
-        attachable,
-        Effect.fn("circleChat.attachCallTopic")(function* ({ index, conversation, eventId }) {
-          const key = newConversationKey(conversation);
-          const postId = pipe(
-            Array.findFirst(created, ([createdKey]) => createdKey === key),
-            Option.match({
-              onNone: () => conversation,
-              onSome: ([, createdPostId]) => createdPostId,
-            }),
-          );
-          const existing = yield* tx.run(
-            builder.teamMessageBoardPostEvent
-              .where("rootPostId", "=", postId)
-              .where("callId", "=", callId)
-              .where("callTopicIndex", "=", index)
-              .one(),
-          );
-
-          if (existing !== undefined) return Option.none<string>();
-
-          yield* tx.mutate.teamMessageBoardPostEvent.insert({
-            id: eventId,
-            kind: "callTopic",
-            rootPostId: postId,
-            parentId: null,
-            sortPath: eventId,
-            callId,
-            callTopicIndex: index,
-          });
-          yield* adjustPostCounts({ postId, commentDelta: 0, eventDelta: 1 });
-
-          return Option.some(postId);
-        }),
-      );
-
-      return {
-        attachedPostIds: Array.dedupe(Array.getSomes(attached)),
-        createdPostIds: Array.map(created, ([, postId]) => postId),
-      };
+      return yield* attachTopicEvents({
+        teamId,
+        source: { kind: "memo", memoId },
+        newConversations,
+        topics,
+      });
     }),
   ),
   postProactive: defineEffectMutator(

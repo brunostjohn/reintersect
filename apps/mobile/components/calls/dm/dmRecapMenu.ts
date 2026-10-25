@@ -24,7 +24,7 @@ export const dmRecapMenu = ({ recap, partnerMemberId, onRetry, onDeleted }: DmRe
   const confirmDelete = () =>
     confirmDestructive({
       title: m.calls_recap_delete_title(),
-      message: m.calls_recap_delete_description(),
+      message: m.calls_recap_delete_description({ noun: "call" }),
       confirmLabel: m.common_actions_delete(),
       onConfirm: () =>
         void deleteCallRecap(call.id).then((deleted) => {

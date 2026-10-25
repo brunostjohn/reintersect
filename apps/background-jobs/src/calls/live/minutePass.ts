@@ -27,12 +27,12 @@ import { groundCoverage, quotableFinals } from "./agendaCheck";
 import { readAgenda } from "./agendaStore";
 import { cleanHeadline, clipAtWord } from "./headline";
 import {
-  handlesBy,
   heldItems,
   knownItems,
   MINUTE_PARTICIPANT_SELECT,
   MINUTE_STORED_ITEM_SELECT,
   minutePeople,
+  minuteSpeakerHandles,
   openAgenda,
 } from "./minuteInputs";
 import { CallMinuteModel } from "./minuteModel";
@@ -47,30 +47,39 @@ interface ItemTarget {
   readonly kind: CallLiveItemKind;
   readonly ownerParticipantId: Option.Option<string>;
   readonly addresseeMemberId: Option.Option<string>;
+  readonly addresseePersonId: Option.Option<string>;
+  readonly addresseeParticipantId: Option.Option<string>;
 }
 
 const unowned = (kind: CallLiveItemKind): ItemTarget => ({
   kind,
   ownerParticipantId: Option.none(),
   addresseeMemberId: Option.none(),
+  addresseePersonId: Option.none(),
+  addresseeParticipantId: Option.none(),
 });
 
 const ownedAction = (participantId: string): ItemTarget => ({
-  kind: "action",
+  ...unowned("action"),
   ownerParticipantId: Option.some(participantId),
-  addresseeMemberId: Option.none(),
 });
 
 const addressedNote = (memberId: string): ItemTarget => ({
-  kind: "note",
-  ownerParticipantId: Option.none(),
+  ...unowned("note"),
   addresseeMemberId: Option.some(memberId),
 });
 
-const personKey = ({ ownerParticipantId, addresseeMemberId }: ItemTarget) =>
+const askedOnCall = ({ externalPersonId, participantId }: MinutePerson): ItemTarget => ({
+  ...unowned("ask"),
+  addresseePersonId: Option.flatMap(participantId, () => externalPersonId),
+  addresseeParticipantId: participantId,
+});
+
+const personKey = ({ ownerParticipantId, addresseeMemberId, addresseePersonId }: ItemTarget) =>
   pipe(
     ownerParticipantId,
     Option.orElse(() => addresseeMemberId),
+    Option.orElse(() => addresseePersonId),
     Option.getOrElse(() => "none"),
   );
 
@@ -138,6 +147,13 @@ export const groundMinuteOutput = ({
           Option.some,
         ),
       ),
+      Match.when("ask", () =>
+        pipe(
+          personOf(addressee),
+          Option.match({ onNone: () => unowned("ask"), onSome: askedOnCall }),
+          Option.some,
+        ),
+      ),
       Match.orElse((other) => Option.some(unowned(other))),
     );
 
@@ -162,6 +178,8 @@ export const groundMinuteOutput = ({
         speakerParticipantId: line.participantId,
         ownerParticipantId: target.ownerParticipantId,
         addresseeMemberId: target.addresseeMemberId,
+        addresseePersonId: target.addresseePersonId,
+        addresseeParticipantId: target.addresseeParticipantId,
       }),
     ),
     Array.filter(
@@ -247,7 +265,7 @@ export const runMinutePass = Effect.fn("calls.live.minutePass")(
       { concurrency: "unbounded" },
     );
     const people = minutePeople({ participants, finals: spoken, roster, ...presence });
-    const speakers = handlesBy(people, ({ participantId }) => participantId);
+    const speakers = minuteSpeakerHandles({ participants, finals: spoken });
     const lines = Array.filterMap(spoken, (line) =>
       Option.map(HashMap.get(speakers, line.participantId), (speaker) => ({ line, speaker })),
     );
@@ -268,7 +286,7 @@ export const runMinutePass = Effect.fn("calls.live.minutePass")(
             guest,
           })),
           agenda: Array.map(open, ({ handle, item }) => ({ id: handle, text: item.text })),
-          known: knownItems({ items: stored, people }),
+          known: knownItems({ items: stored, people, participants, speakers }),
           previousHeadline: Option.getOrNull(previousHeadline),
         }),
       })

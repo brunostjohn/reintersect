@@ -11,6 +11,7 @@
   import { setIsPhoneContext } from "@reintersect/ui";
   import { Option, Schema } from "effect";
   import { COMPLETE } from "$lib/components/agents/storyZero";
+  import { provideCallNoun } from "$lib/components/calls/callNoun.svelte";
   import MemberRecapChat from "$lib/components/calls/recap/MemberRecapChat.svelte";
   import MemberRecapDocument from "$lib/components/calls/recap/MemberRecapDocument.svelte";
   import MemberRecapTranscript from "$lib/components/calls/recap/MemberRecapTranscript.svelte";
@@ -20,6 +21,7 @@
   import {
     provideRecapStoryZero,
     RECAP_STORY_CALL_ID,
+    RECAP_STORY_POST_ID,
     RECAP_STORY_TEAM_ID,
   } from "$lib/components/calls/recap/recapStoryZero.svelte";
   import { DEBRIEF_STORY_FIXTURES } from "./debriefFixtures";
@@ -54,6 +56,7 @@
   const decodeSourcesArgs = Schema.decodeUnknownOption(SourcesArgs);
 
   setIsPhoneContext();
+  provideCallNoun(() => "meeting");
 
   let page = $state<HTMLElement | null>(null);
 
@@ -111,6 +114,7 @@
   <MemberRecapDocument
     {call}
     callId={RECAP_STORY_CALL_ID}
+    postId={RECAP_STORY_POST_ID}
     teamId={RECAP_STORY_TEAM_ID}
     summaryAt={SUMMARY_AT}
     transcriptVersion={0}

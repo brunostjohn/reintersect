@@ -8,6 +8,7 @@ import type {
   DmSharedAgentChatRow,
   DmSharedCircleRow,
   DmWaitingConversationRow,
+  PairExternalPromisesResult,
 } from "@reintersect/zero";
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
 import type { DmStoryMessage, DmStoryPerson } from "$lib/components/dms/dmStoryFixtures";
@@ -36,13 +37,15 @@ export type DmContextStoryState = "loading" | "error" | "empty" | "populated" | 
 
 export type DmContextStoryWaiting = "viewer" | "partner" | "both" | "nobody";
 
-export type DmContextPromiseChange = "done" | "removed" | "moved";
+export type DmContextPromiseChange = "done" | "removed" | "moved" | "probable";
 
 export type DmContextStoryProfile = "none" | "compact" | "banner";
 
 type PromiseRow = DmPromisesResult[number];
 
 type MemoryRow = DmPairMemoriesResult[number];
+
+type ExternalPromiseRow = PairExternalPromisesResult[number];
 
 type PairStateRow = NonNullable<DmPairStateResult>;
 
@@ -432,6 +435,7 @@ const call = (overrides: Partial<CallRow> & Pick<CallRow, "id" | "status">): Cal
   dmMemberBId: null,
   ringOutcome: null,
   createdById: PARTNER.id,
+  origin: "call",
   title: null,
   scheduledFor: null,
   durationMinutes: 30,
@@ -453,6 +457,7 @@ const call = (overrides: Partial<CallRow> & Pick<CallRow, "id" | "status">): Cal
   presentMemberCount: 0,
   timelineOriginMs: null,
   transcriptVersion: 0,
+  speakerRevision: 0,
   processingStatus: "pending",
   processingFailure: null,
   processingAttempt: 0,
@@ -559,6 +564,7 @@ const promise = ({
   dueNotifiedAt: null,
   overdueNotifiedAt: null,
   confidence: 0.9,
+  probable: false,
   extractorVersion: "story",
   createdAt,
   updatedAt: createdAt,
@@ -733,9 +739,54 @@ const pairState = (waitingOn: DmContextStoryWaiting): PairStateRow => ({
   updatedAt: DM_STORY_NOW - 2 * MINUTE,
 });
 
+const STORY_VENUE_MANAGER = {
+  id: "person-marta",
+  organizationId: "organization-story",
+  kind: "external" as const,
+  memberId: null,
+  name: "Marta Ruiz",
+  normalizedName: "marta ruiz",
+  email: "marta@terracehall.com",
+  domain: "terracehall.com",
+  mergedIntoId: null,
+  createdById: null,
+  createdAt: DM_STORY_NOW - 10 * DAY,
+  updatedAt: DM_STORY_NOW - 10 * DAY,
+};
+
+export const STORY_EXTERNAL_PROMISES: ReadonlyArray<ExternalPromiseRow> = [
+  {
+    id: "person-promise-floor-plan",
+    organizationId: "organization-story",
+    personId: STORY_VENUE_MANAGER.id,
+    teamId: null,
+    postId: null,
+    owedToMemberId: VIEWER.id,
+    text: "Send the terrace floor plan with the heater positions marked",
+    quote: null,
+    dueAt: DM_STORY_NOW + DAY,
+    source: "call",
+    sourceKey: "call:story-venue:3",
+    callId: "call-story-venue",
+    voiceMemoId: null,
+    probable: false,
+    status: "open",
+    resolvedAt: null,
+    resolvedById: null,
+    resolution: null,
+    resolutionRef: null,
+    overdueNotifiedAt: null,
+    createdAt: DM_STORY_NOW - DAY,
+    updatedAt: DM_STORY_NOW - DAY,
+    person: STORY_VENUE_MANAGER,
+    owedTo: VIEWER,
+  },
+];
+
 export interface DmContextStoryRows {
   readonly call: DmNextCallRow | undefined;
   readonly promises: ReadonlyArray<PromiseRow>;
+  readonly externalPromises: ReadonlyArray<ExternalPromiseRow>;
   readonly closedPromises: ReadonlyArray<PromiseRow>;
   readonly waiting: ReadonlyArray<DmWaitingConversationRow>;
   readonly decisions: ReadonlyArray<DmJointDecisionRow>;
@@ -747,6 +798,7 @@ export interface DmContextStoryRows {
 const NOTHING: DmContextStoryRows = {
   call: undefined,
   promises: [],
+  externalPromises: [],
   closedPromises: [],
   waiting: [],
   decisions: [],
@@ -762,6 +814,7 @@ export const STORY_ROWS: Record<DmContextStoryState, DmContextStoryRows> = {
   populated: {
     call: STORY_DIRECT_CALL,
     promises: STORY_PROMISES,
+    externalPromises: STORY_EXTERNAL_PROMISES,
     closedPromises: [],
     waiting: STORY_WAITING,
     decisions: STORY_DECISIONS,
@@ -780,6 +833,7 @@ export const STORY_ROWS: Record<DmContextStoryState, DmContextStoryRows> = {
 const CONTEXT_ROWS: Record<string, (rows: DmContextStoryRows) => unknown> = {
   "dmContext.nextCall": ({ call: row }) => row,
   "dmExtras.pairPromises": ({ promises }) => promises,
+  "people.pairExternalPromises": ({ externalPromises }) => externalPromises,
   "dmExtras.pairPromisesClosedByReintersect": ({ closedPromises }) => closedPromises,
   "dmContext.waitingConversations": ({ waiting: rows }) => rows,
   "dmContext.jointDecisions": ({ decisions }) => decisions,
@@ -813,7 +867,10 @@ interface PromiseChangeStory {
   readonly promises: ReadonlyArray<PromiseRow>;
   readonly closedPromises: ReadonlyArray<PromiseRow>;
   readonly messages: ReadonlyArray<DmStoryMessage>;
+  readonly externalPromises?: ReadonlyArray<ExternalPromiseRow>;
 }
+
+const PROBABLE_PROMISE_IDS: ReadonlySet<string> = new Set(["promise-shortlist", "promise-intro"]);
 
 const [STILL_OPEN, CONTRACT_PROMISES] = Array.partition(
   STORY_PROMISES,
@@ -863,6 +920,14 @@ const PROMISE_CHANGES: Record<DmContextPromiseChange, PromiseChangeStory> = {
     ),
     closedPromises: [],
     messages: [],
+  },
+  probable: {
+    promises: Array.map(STORY_PROMISES, (row) =>
+      PROBABLE_PROMISE_IDS.has(row.id) ? { ...row, probable: true } : row,
+    ),
+    closedPromises: [],
+    messages: [],
+    externalPromises: Array.map(STORY_EXTERNAL_PROMISES, (row) => ({ ...row, probable: true })),
   },
 };
 
@@ -916,6 +981,7 @@ export const dmContextViewFor = ({
     ...rows,
     promises: Array.filter(listed.promises, ({ id }) => !closedPromiseIds.has(id)),
     closedPromises: listed.closedPromises,
+    externalPromises: change?.externalPromises ?? rows.externalPromises,
     circles:
       sharedCircles === undefined ? rows.circles : Array.take(STORY_ALL_CIRCLES, sharedCircles),
   };

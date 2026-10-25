@@ -8,6 +8,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option } from "effect";
 import { loadCircleAgentNotepad } from "#circleAgent/notepad/load";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { loadProactiveCard } from "./load.ts";
 import { SceneCandidate } from "./types.ts";
 
@@ -43,7 +44,7 @@ export const loadSubject = Effect.fn("circleChat.proactive.signals.subject")(fun
 
   const anchorLookup = Effect.transposeMapOption(anchorMessageId, (id) =>
     db.teamMessageBoardPostComment.findFirst({
-      where: { id, teamId: scope.teamId, postId },
+      where: { ...PUBLISHED_COMMENT, id, teamId: scope.teamId, postId },
       select: STRUCTURING_MESSAGE_SELECT,
     }),
   );

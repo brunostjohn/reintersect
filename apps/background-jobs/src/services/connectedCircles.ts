@@ -11,6 +11,7 @@ import {
   CONNECT_RECEIVING_PEER_STATUSES,
 } from "@reintersect/effect/schema";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const CONNECT_LOCAL_AUTHOR_KINDS = [
   "app",
@@ -21,6 +22,7 @@ export const CONNECT_LOCAL_AUTHOR_KINDS = [
 const SHARED_AUTHOR_WHERE = { kind: { notIn: [...CONNECT_LOCAL_AUTHOR_KINDS] } };
 
 export const CONNECT_SHARED_REPLY_WHERE = {
+  ...PUBLISHED_COMMENT,
   internal: false,
   author: SHARED_AUTHOR_WHERE,
   OR: [
@@ -30,12 +32,14 @@ export const CONNECT_SHARED_REPLY_WHERE = {
 } satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
 export const CONNECT_MIRRORED_CHAT_MESSAGE_WHERE = {
+  ...PUBLISHED_COMMENT,
   internal: false,
   streamEntry: { isNot: null },
   author: SHARED_AUTHOR_WHERE,
 } satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
 const UNMIRRORED_PERSON_MESSAGE_WHERE = {
+  ...PUBLISHED_COMMENT,
   internal: false,
   streamEntry: { is: null },
   author: SHARED_AUTHOR_WHERE,

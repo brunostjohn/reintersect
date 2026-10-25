@@ -10,6 +10,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { StructuringMessage } from "#circleChat/types";
 import type { MessageDescriptions } from "./types.ts";
 import { Array, Match, Option, pipe, Record } from "effect";
+import { VOICE_MEMO_TEXT_SELECT } from "#ai/voiceMemoTexts";
 import { contentFacts } from "./content.ts";
 
 export const STRUCTURING_MESSAGE_SELECT = {
@@ -47,6 +48,7 @@ export const STRUCTURING_MESSAGE_SELECT = {
     },
   },
   attachments: { select: { id: true, fileName: true, mimeType: true } },
+  voiceMemos: { select: VOICE_MEMO_TEXT_SELECT },
   connectReplica: { select: { object: { select: { originPeer: { select: { kind: true } } } } } },
   chatArchiveMessage: { select: { provider: true } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
@@ -155,7 +157,7 @@ const blocksOf = (described: Option.Option<MessageDescriptions>) =>
   );
 
 const toChatMessage = (row: DescribableMessageRow): ChatMessage => {
-  const facts = contentFacts(row.content as JSONContent);
+  const facts = contentFacts(row.content as JSONContent, row.voiceMemos);
   const described = Option.fromNullable(row.described);
 
   return {

@@ -1,8 +1,12 @@
+import type { SummarySegmentSpeaker } from "@reintersect/calls";
 import type { Prisma } from "@reintersect/database";
 import type { AgentCall, AgentCallPerson, AgentCallSummary } from "./types";
-import { CallSummarySchema } from "@reintersect/calls";
+import { CallSummarySchema, resolveSummaryHandles } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
-import { displayNameForParticipant, summaryHandlesByParticipant } from "@reintersect/effect/calls";
+import {
+  agentDisplayNameForParticipant,
+  displayNameForParticipant,
+} from "@reintersect/effect/calls";
 import {
   getCallPermalink,
   getCallRecapPermalink,
@@ -11,9 +15,12 @@ import {
 } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
-import { Array, Data, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
+import { isProbableResolution } from "@reintersect/voice";
+import { Array, Data, Effect, HashMap, HashSet, Option, Order, pipe, Schema } from "effect";
 import { promptContextValue } from "#ai/prompts/index";
 import { callDocumentTitle } from "#jobs/meilisearch/callTranscriptDocuments";
+import { numberedParticipants } from "./participants";
+import { callSpeakerIds, citedVoiceSegments } from "./voices";
 
 const PERSON_NAME_SELECT = {
   select: { user: { select: { name: true, firstName: true, lastName: true } } },
@@ -48,11 +55,17 @@ const AGENT_CALL_SELECT = {
       id: true,
       kind: true,
       guestName: true,
+      memberId: true,
+      personId: true,
+      deviceParticipantId: true,
+      voiceIndex: true,
+      voiceResolution: true,
       firstJoinedAt: true,
       createdAt: true,
       invitedAt: true,
       rsvp: true,
       member: PERSON_NAME_SELECT,
+      person: { select: { name: true, memberId: true } },
     },
   },
   invites: {
@@ -114,6 +127,8 @@ const agentCallRow = ({
 
 type AgentCallParticipantRow = AgentCallRow["participants"][number];
 
+type NumberedParticipant = ReturnType<typeof numberedParticipants<AgentCallParticipantRow>>[number];
+
 export const agentCallTranscriptVersion = (
   call: Pick<AgentCallRow, "summaryTranscriptVersion" | "transcriptVersion">,
 ) => call.summaryTranscriptVersion ?? call.transcriptVersion;
@@ -141,10 +156,16 @@ export const agentCallTitle = (call: Pick<AgentCallRow, "home" | "title" | "part
     Direct: () => Effect.succeed(promptContextValue(directCallTitle(call))),
   });
 
-const personOf = (participant: AgentCallParticipantRow): AgentCallPerson => ({
-  name: promptContextValue(displayNameForParticipant(participant)),
+const personOf = (participant: AgentCallParticipantRow, name: string): AgentCallPerson => ({
+  name: promptContextValue(name),
   guest: participant.kind === "guest",
 });
+
+const handleParticipants = ({ participants }: Pick<AgentCallRow, "participants">) =>
+  Array.map(participants, (participant) => ({
+    ...participant,
+    personMemberId: participant.person?.memberId ?? null,
+  }));
 
 const callUrl = (call: AgentCallRow, viewerMemberId: Option.Option<string>) =>
   AgentCallHome.$match(call.home, {
@@ -166,51 +187,64 @@ const callUrl = (call: AgentCallRow, viewerMemberId: Option.Option<string>) =>
 
 interface SummaryOptions {
   readonly call: AgentCallRow;
-  readonly speakerIds: HashSet.HashSet<string>;
+  readonly handles: ReadonlyMap<string, string>;
+  readonly segments: ReadonlyArray<SummarySegmentSpeaker>;
 }
 
-const agentCallSummary = ({ call, speakerIds }: SummaryOptions) =>
+const agentCallSummary = ({ call, handles, segments }: SummaryOptions) =>
   pipe(
     Schema.decodeUnknownOption(CallSummarySchema)(call.summary),
     Option.filter(() => call.processingStatus === "ready"),
-    Option.map((summary): AgentCallSummary => {
-      const handles = summaryHandlesByParticipant({
-        participants: call.participants,
-        speakerIds: new Set(speakerIds),
-      });
-
-      return {
+    Option.map(
+      (summary): AgentCallSummary => ({
         ...summary,
         people: HashMap.fromIterable(
-          Array.filterMap(call.participants, (participant) =>
+          Array.filterMap(numberedParticipants(call), (participant) =>
             Option.map(
               Option.fromNullable(handles.get(participant.id)),
-              (handle) => [handle, personOf(participant)] as const,
+              (handle) =>
+                [handle, personOf(participant, displayNameForParticipant(participant))] as const,
             ),
           ),
         ),
-      };
-    }),
+        voices: { handles, participants: call.participants, segments },
+      }),
+    ),
   );
 
 interface AgentCallOfOptions {
   readonly call: AgentCallRow;
   readonly speakerIds: HashSet.HashSet<string>;
+  readonly segments: ReadonlyArray<SummarySegmentSpeaker>;
   readonly viewerMemberId: Option.Option<string>;
 }
+
+const certainFirst = Order.mapInput(Order.boolean, ({ voiceResolution }: AgentCallParticipantRow) =>
+  isProbableResolution(voiceResolution),
+);
+
+const namedPerson = (participant: NumberedParticipant) =>
+  personOf(participant, agentDisplayNameForParticipant(participant));
 
 const agentCallOf = Effect.fn("ai.calls.agentCallOf")(function* ({
   call,
   speakerIds,
+  segments,
   viewerMemberId,
 }: AgentCallOfOptions) {
   const title = yield* agentCallTitle(call);
 
-  const people = Array.filter(call.participants, ({ kind }) => kind !== "agent");
+  const handles = resolveSummaryHandles({
+    participants: handleParticipants(call),
+    speakerIds: new Set(speakerIds),
+    stored: call.summary?.handles,
+  });
+  const people = Array.filter(numberedParticipants(call), ({ kind }) => kind !== "agent");
   const [invited, attended] = Array.partition(
     people,
-    ({ firstJoinedAt }) => firstJoinedAt !== null,
+    ({ firstJoinedAt, kind }) => firstJoinedAt !== null || kind === "voice",
   );
+  const humanOf = ({ id }: AgentCallParticipantRow) => handles.get(id) ?? id;
 
   return {
     id: call.id,
@@ -227,11 +261,16 @@ const agentCallOf = Effect.fn("ai.calls.agentCallOf")(function* ({
     plannedMinutes: Option.fromNullable(call.durationMinutes),
     startedAt: Option.fromNullable(call.startedAt),
     durationSeconds: Option.fromNullable(call.durationSeconds),
-    attended: Array.map(attended, personOf),
-    invited: Array.map(invited, personOf),
+    attended: pipe(
+      attended,
+      Array.sort(certainFirst),
+      Array.dedupeWith((left, right) => humanOf(left) === humanOf(right)),
+      Array.map(namedPerson),
+    ),
+    invited: Array.map(invited, namedPerson),
     guestInvites: Array.filter(call.invites, ({ participants }) => participants.length === 0)
       .length,
-    summary: agentCallSummary({ call, speakerIds }),
+    summary: agentCallSummary({ call, handles, segments }),
     liveHeadline: Option.map(
       Option.filter(Option.fromNullable(call.liveHeadline), () => call.status === "live"),
       promptContextValue,
@@ -240,40 +279,6 @@ const agentCallOf = Effect.fn("ai.calls.agentCallOf")(function* ({
     degradedGapMinutes: Option.fromNullable(call.degradedGapMinutes),
     chatCount: call._count.chatMessages,
   } satisfies AgentCall;
-});
-
-const speakerIdsByCall = Effect.fn("ai.calls.speakerIds")(function* (
-  calls: ReadonlyArray<AgentCallRow>,
-) {
-  const db = yield* PrismaService;
-
-  const summarised = Array.filter(calls, ({ summary }) => summary !== null);
-
-  if (!Array.isNonEmptyReadonlyArray(summarised)) {
-    return HashMap.empty<string, HashSet.HashSet<string>>();
-  }
-
-  const rows = yield* db.callTranscriptSegment.findMany({
-    where: {
-      OR: Array.map(summarised, (call) => ({
-        callId: call.id,
-        transcriptVersion: agentCallTranscriptVersion(call),
-      })),
-    },
-    distinct: ["callId", "participantId"],
-    select: { callId: true, participantId: true },
-  });
-
-  return Array.reduce(rows, HashMap.empty<string, HashSet.HashSet<string>>(), (speakers, row) =>
-    HashMap.modifyAt(speakers, row.callId, (current) =>
-      Option.some(
-        HashSet.add(
-          Option.getOrElse(current, () => HashSet.empty<string>()),
-          row.participantId,
-        ),
-      ),
-    ),
-  );
 });
 
 export interface LoadAgentCallRowsOptions {
@@ -301,12 +306,21 @@ export const agentCallsOf = Effect.fn("ai.calls.agentCallsOf")(function* (
   rows: ReadonlyArray<AgentCallRow>,
 ) {
   const viewer = yield* Effect.serviceOption(CurrentUser);
-  const speakers = yield* speakerIdsByCall(rows);
+
+  const sources = Array.map(rows, (call) => ({
+    id: call.id,
+    summary: call.summary,
+    summaryVersion: agentCallTranscriptVersion(call),
+    participants: call.participants,
+  }));
+  const speakers = yield* callSpeakerIds(sources);
+  const voices = yield* citedVoiceSegments(sources);
 
   return yield* Effect.forEach(rows, (call) =>
     agentCallOf({
       call,
       speakerIds: Option.getOrElse(HashMap.get(speakers, call.id), () => HashSet.empty<string>()),
+      segments: Option.getOrElse(HashMap.get(voices, call.id), () => []),
       viewerMemberId: Option.map(viewer, ({ memberId }) => memberId),
     }),
   );

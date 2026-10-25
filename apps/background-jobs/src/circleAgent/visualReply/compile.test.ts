@@ -153,6 +153,66 @@ describe("compileVisualReply quotes", () => {
   );
 
   it.effect(
+    "names a guessed voice as probably that person and an unnamed one by its number",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const callId = createId();
+
+        yield* seedCall({ callId });
+
+        const person = yield* db.person.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            kind: "external",
+            name: "Priya Patel",
+            normalizedName: "priya patel",
+          },
+          select: { id: true },
+        });
+        const voice = (index: number, resolution: "auto" | "unknown") => ({
+          id: `${callId}-voice-${index}`,
+          callId,
+          kind: "voice" as const,
+          identity: `voice:${callId}:${index}`,
+          deviceParticipantId: `${callId}-member`,
+          voiceIndex: index,
+          voiceResolution: resolution,
+          personId: resolution === "auto" ? person.id : null,
+        });
+
+        yield* db.callParticipant.createMany({ data: [voice(0, "auto"), voice(1, "unknown")] });
+
+        const session = yield* seedListenSession({
+          callId,
+          startedAt: new Date("2026-09-22T10:00:00.000Z"),
+        });
+        const spoken = (participantId: string, startMs: number, text: string) =>
+          seedSegments({
+            callId,
+            listenSessionId: session.id,
+            transcriptVersion: 0,
+            participantId,
+            trackSid: "track_room",
+            lines: [{ startMs, endMs: startMs + 900, text }],
+          });
+
+        yield* spoken(`${callId}-voice-0`, 1000, "Pricing goes out Monday.");
+        yield* spoken(`${callId}-voice-1`, 2000, "I'll check the numbers.");
+
+        const { document } = yield* compile(
+          `Priya set the date.\n\n<Quote call="${callId}" segments="s0-s1" />`,
+        );
+        const [quote] = nodesOfType(document, QUOTE_NODE_TYPE);
+        const turns = Option.getOrThrow(callQuoteTurns(quote ?? {}));
+
+        expect(Array.map(turns, ({ name }) => name)).toEqual(["Priya Patel (probably)", "Voice 2"]);
+      }).pipe(Effect.provide(DbLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "drops a quote it can't load and keeps the surrounding prose",
     () =>
       Effect.gen(function* () {

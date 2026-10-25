@@ -50,6 +50,8 @@ const ACTION: GroundedMinuteItem = {
   speakerParticipantId: FABIA_PARTICIPANT,
   ownerParticipantId: Option.some(FABIA_PARTICIPANT),
   addresseeMemberId: Option.none(),
+  addresseePersonId: Option.none(),
+  addresseeParticipantId: Option.none(),
 };
 
 const ASK: GroundedMinuteItem = {
@@ -63,6 +65,8 @@ const ASK: GroundedMinuteItem = {
   speakerParticipantId: GUEST_PARTICIPANT,
   ownerParticipantId: Option.none(),
   addresseeMemberId: Option.none(),
+  addresseePersonId: Option.none(),
+  addresseeParticipantId: Option.none(),
 };
 
 const GUEST_ACTION: GroundedMinuteItem = {
@@ -87,6 +91,20 @@ const EXTERNAL_ACTION: GroundedMinuteItem = {
   ownerParticipantId: Option.some(EXTERNAL_PARTICIPANT),
 };
 
+const GRETA_PERSON = "person_items_greta";
+
+const ASKED_GRETA: GroundedMinuteItem = {
+  ...ASK,
+  id: `${CALL_ID}_ask_10_${GRETA_PERSON}`,
+  text: "Send the security questionnaire.",
+  quote: "Greta, can you send the security questionnaire?",
+  seq: 10,
+  atMs: 95_000,
+  speakerParticipantId: BRUNO_PARTICIPANT,
+  addresseePersonId: Option.some(GRETA_PERSON),
+  addresseeParticipantId: Option.some(GUEST_PARTICIPANT),
+};
+
 const NOTE: GroundedMinuteItem = {
   id: `${CALL_ID}_note_7_${AUSTIN_MEMBER_ID}`,
   kind: "note",
@@ -98,6 +116,8 @@ const NOTE: GroundedMinuteItem = {
   speakerParticipantId: BRUNO_PARTICIPANT,
   ownerParticipantId: Option.none(),
   addresseeMemberId: Option.some(AUSTIN_MEMBER_ID),
+  addresseePersonId: Option.none(),
+  addresseeParticipantId: Option.none(),
 };
 
 const SECOND_NOTE: GroundedMinuteItem = {
@@ -311,6 +331,50 @@ describe("confirmMinuteItems", () => {
       });
 
       expect(next.map(({ id }) => id)).toStrictEqual([ASK.id]);
+    }).pipe(Effect.provide(testLayer(log)));
+  });
+
+  it.effect("stores the voice an outside ask was put to beside its Person", () => {
+    const log = itemsLog();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed;
+      yield* db.person.create({
+        data: {
+          id: GRETA_PERSON,
+          organizationId: REINTERSECT_ORG_ID,
+          kind: "external",
+          name: "Greta Guest",
+          normalizedName: "greta guest",
+        },
+      });
+      yield* db.callParticipant.update({
+        where: { id: GUEST_PARTICIPANT },
+        data: { personId: GRETA_PERSON },
+      });
+      yield* confirmMinuteItems({
+        call: CALL,
+        nowMs: 120_000,
+        items: [ASKED_GRETA],
+        remembering: false,
+      });
+
+      expect(
+        yield* db.callLiveItem.findUniqueOrThrow({
+          where: { id: ASKED_GRETA.id },
+          select: {
+            addresseeMemberId: true,
+            addresseePersonId: true,
+            addresseeParticipantId: true,
+          },
+        }),
+      ).toStrictEqual({
+        addresseeMemberId: null,
+        addresseePersonId: GRETA_PERSON,
+        addresseeParticipantId: GUEST_PARTICIPANT,
+      });
     }).pipe(Effect.provide(testLayer(log)));
   });
 

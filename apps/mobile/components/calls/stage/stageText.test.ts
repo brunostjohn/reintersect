@@ -28,8 +28,10 @@ it("attributes off the record to whoever started it", () => {
     offRecordLine({ offRecord: { byMemberId }, selfMemberId: "ada", names });
 
   expect(offRecordLine({ offRecord: null, selfMemberId: "ada", names })).toBeNull();
-  expect(line("ada")).toBe(m.calls_stage_off_record_notice_you());
-  expect(line("grace")).toBe(m.calls_stage_off_record_notice_by({ name: "Grace Hopper" }));
-  expect(line("someone-else")).toBe(m.calls_stage_off_record_notice());
-  expect(line(null)).toBe(m.calls_stage_off_record_notice());
+  expect(line("ada")).toBe(m.calls_stage_off_record_notice_you({ noun: "call" }));
+  expect(line("grace")).toBe(
+    m.calls_stage_off_record_notice_by({ name: "Grace Hopper", noun: "call" }),
+  );
+  expect(line("someone-else")).toBe(m.calls_stage_off_record_notice({ noun: "call" }));
+  expect(line(null)).toBe(m.calls_stage_off_record_notice({ noun: "call" }));
 });

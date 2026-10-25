@@ -68,6 +68,7 @@ export interface MachinePhaseChangeOptions {
   readonly why: Option.Option<string>;
   readonly whyMessageId: Option.Option<string>;
   readonly evidenceMessageIds: ReadonlyArray<string>;
+  readonly external?: boolean;
 }
 
 export const machinePhaseChange = ({
@@ -80,6 +81,7 @@ export const machinePhaseChange = ({
   why,
   whyMessageId,
   evidenceMessageIds,
+  external = false,
 }: MachinePhaseChangeOptions): MachinePhaseChange => ({
   postId,
   phase: change.to,
@@ -91,6 +93,6 @@ export const machinePhaseChange = ({
   whyMessageId: Option.getOrNull(whyMessageId),
   evidenceMessageIds,
   waitingOnMemberIds: change.waitingOn,
-  waitingOnRoom: isRoomWait(change),
+  waitingOnRoom: !external && isRoomWait(change),
   provenance: Option.getOrUndefined(provenance),
 });

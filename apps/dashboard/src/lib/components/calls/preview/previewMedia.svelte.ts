@@ -1,9 +1,5 @@
-import type {
-  CallDeviceIds,
-  CallDeviceKind,
-  CallDevices,
-  CallMediaChoice,
-} from "$lib/components/calls/types";
+import type { CallDeviceKind, CallDevices } from "$lib/components/calls/room/types";
+import type { CallDeviceIds, CallMediaChoice } from "$lib/components/calls/types";
 import { EMPTY_DEVICES, listDevices } from "$lib/components/calls/room/devices";
 
 type MediaSource = Pick<MediaDevices, "getUserMedia">;

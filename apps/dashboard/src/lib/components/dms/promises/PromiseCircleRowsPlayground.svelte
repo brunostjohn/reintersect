@@ -29,6 +29,7 @@
 
   interface Props {
     redated?: boolean;
+    probable?: boolean;
     recheck?: CircleRecheckScenario;
     load?: PromiseStoryLoad;
     failActions?: boolean;
@@ -38,6 +39,7 @@
 
   const {
     redated = false,
+    probable = false,
     recheck,
     load = "ready",
     failActions = false,
@@ -66,7 +68,12 @@
   const rows = $derived([...story.rows, ...added]);
   const viewFor: ChatStoryViewFor = $derived(
     recheck === undefined
-      ? circlePromisesViewFor({ teamId: CHAT_STORY_TEAM.id, now: CHAT_STORY_NOW, redated })
+      ? circlePromisesViewFor({
+          teamId: CHAT_STORY_TEAM.id,
+          now: CHAT_STORY_NOW,
+          redated,
+          probable,
+        })
       : circleRecheckViewFor({
           scenario: recheck,
           teamId: CHAT_STORY_TEAM.id,

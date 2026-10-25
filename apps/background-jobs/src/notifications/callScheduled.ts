@@ -47,7 +47,7 @@ export const CallScheduledNotification = createNotification({
       readKeys: [NotificationKeys.call(callId)],
       subject: callTitle
         ? `${organiserName} scheduled “${callTitle}” for ${startsAt}`
-        : `${organiserName} scheduled a call for ${startsAt}`,
+        : `${organiserName} scheduled a meeting for ${startsAt}`,
       body: note ? `${conversationTitle}\n${note}` : conversationTitle,
       avatar: yield* getFileIfKey({ key: call.createdBy.user.image }),
       data: { ...data, workflow: "call-scheduled" },

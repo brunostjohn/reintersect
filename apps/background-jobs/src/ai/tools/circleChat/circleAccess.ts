@@ -3,6 +3,7 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Option, pipe } from "effect";
 import { Audience, readableCircleWhere, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
 import { withSafeToolFailure } from "#ai/tools/lib";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_POST_WHERE, CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { CircleReadInputError, CircleUnavailableError } from "./types";
 
@@ -25,7 +26,7 @@ export const entryVisibilityWhere = (sharedOnly: boolean): Prisma.CircleStreamEn
       }
     : {
         OR: [
-          { kind: "message" },
+          { kind: "message", message: { is: PUBLISHED_COMMENT } },
           { kind: "conversation", post: { is: LIVE_CONVERSATION } },
           { kind: "call" },
         ],

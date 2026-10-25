@@ -48,6 +48,7 @@ const answersFor =
         waitingOnRoom: false,
         evidenceMessageIds: [proposal],
         confidence: 0.9,
+        relayed: [],
       };
     }
     if (task === "settled" && prompt.includes(MICRO_AGREEMENT)) return settledAnswer();

@@ -3,10 +3,11 @@ import type { JSONContent } from "@tiptap/core";
 import { withAiTrace } from "@reintersect/effect/services";
 import { profileName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Config, Effect, Option } from "effect";
+import { Config, Effect, type HashMap, Option } from "effect";
 import { generateText } from "#ai";
 import { withDiscordContentPrivacy } from "#ai/discordPrivacy";
 import { customEmojiLegendBlock, customEmojiLegendForTexts } from "#emoji/legendForTexts";
+import { documentVoiceMemoHeadlines } from "#voiceMemos/headlines";
 
 export const PERSON_MENTION_PROMPT_VERSION = "2026-08-28.1";
 
@@ -68,14 +69,24 @@ const replaceRecipientMentionText = (
   return content ? { ...node, content } : { ...node };
 };
 
-export const renderRecipientMentionSource = Effect.fn("renderRecipientMentionSource")(function* (
-  sourceType: MentionSourceType,
-  sourceContent: JSONContent,
-  recipient: MentionPerson,
-) {
+export interface RenderRecipientMentionSourceOptions {
+  readonly sourceType: MentionSourceType;
+  readonly sourceContent: JSONContent;
+  readonly recipient: MentionPerson;
+  readonly voiceMemos: HashMap.HashMap<string, string>;
+}
+
+export const renderRecipientMentionSource = Effect.fn("renderRecipientMentionSource")(function* ({
+  sourceType,
+  sourceContent,
+  recipient,
+  voiceMemos,
+}: RenderRecipientMentionSourceOptions) {
   const marker = `REINTERSECT_RECIPIENT_MENTION_${recipient.id}`;
   const markedContent = replaceRecipientMentionText(sourceContent, recipient.id, marker);
-  const sourceText = yield* convertToPlainText(CONTENT_TYPE_BY_SOURCE[sourceType], markedContent);
+  const sourceText = yield* convertToPlainText(CONTENT_TYPE_BY_SOURCE[sourceType], markedContent, {
+    voiceMemos,
+  });
   const recipientName = profileName(recipient.user, "the recipient");
 
   return sourceText.replaceAll(
@@ -130,7 +141,13 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
   postTitle,
   team,
 }: SummarizePersonMentionOptions) {
-  const sourceText = yield* convertToPlainText(CONTENT_TYPE_BY_SOURCE[sourceType], sourceContent);
+  const voiceMemos = yield* documentVoiceMemoHeadlines({
+    organizationId,
+    documents: [sourceContent],
+  });
+  const sourceText = yield* convertToPlainText(CONTENT_TYPE_BY_SOURCE[sourceType], sourceContent, {
+    voiceMemos,
+  });
   const fallback = fallbackSummary(sourceText);
   const inPlaywright = yield* Config.boolean("IN_PLAYWRIGHT").pipe(Config.withDefault(false));
 
@@ -150,7 +167,12 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
     const prompt = buildPersonMentionPrompt({
       actorName: authorName,
       recipientName,
-      sourceText: yield* renderRecipientMentionSource(sourceType, sourceContent, recipient),
+      sourceText: yield* renderRecipientMentionSource({
+        sourceType,
+        sourceContent,
+        recipient,
+        voiceMemos,
+      }),
       sourceType,
       location,
       customEmojiLegend,

@@ -92,6 +92,7 @@ import { SendAppDeliveriesDisabledEmailDefinition } from "#jobDefinitions/disabl
 import { DmAgentTurnDefinition } from "#jobDefinitions/dmAgentTurn";
 import { DmAgentVideoWaitDefinition } from "#jobDefinitions/dmAgentVideoWait";
 import { DrainQueuedMessagesDefinition } from "#jobDefinitions/drainQueuedMessages";
+import { DropAbandonedStagedMessagesDefinition } from "#jobDefinitions/dropAbandonedStagedMessages";
 import { EndCallAtCapDefinition } from "#jobDefinitions/endCallAtCap";
 import { ExpireStuckAppInvocationsDefinition } from "#jobDefinitions/expireStuckAppInvocations";
 import { ExportStructuringTrainingDataDefinition } from "#jobDefinitions/exportStructuringTrainingData";
@@ -110,12 +111,17 @@ import { FinalizeCallDefinition } from "#jobDefinitions/finalizeCall";
 import { FindConversationOverlapDefinition } from "#jobDefinitions/findConversationOverlap";
 import { FlushConversationLoopChangesDefinition } from "#jobDefinitions/flushConversationLoopChanges";
 import { FoldChatImportChannelDefinition } from "#jobDefinitions/foldChatImportChannel";
+import { FollowUpMeetingStepsDefinition } from "#jobDefinitions/followUpMeetingSteps";
 import { ForceReleaseStuckGenerationsDefinition } from "#jobDefinitions/forceReleaseStuckGenerations";
+import { ForgetRemovedMemberVoiceDefinition } from "#jobDefinitions/forgetRemovedMemberVoice";
+import { ForgetVoiceDefinition } from "#jobDefinitions/forgetVoice";
 import { GatherPostDecisionDefinition } from "#jobDefinitions/gatherPostDecision";
+import { GcVoiceprintsDefinition } from "#jobDefinitions/gcVoiceprints";
 import { GenerateHomeBriefDefinition } from "#jobDefinitions/generateHomeBrief";
 import { IngestVideoToMuxDefinition } from "#jobDefinitions/ingestVideoToMux";
 import { KillCodingTerminalSessionDefinition } from "#jobDefinitions/killCodingTerminalSession";
 import { LearnAnswerStyleDefinition } from "#jobDefinitions/learnAnswerStyle";
+import { LearnLabeledVoiceDefinition } from "#jobDefinitions/learnLabeledVoice";
 import { ListenCallDefinition } from "#jobDefinitions/listenCall";
 import {
   McpToolSnapshotDefinition,
@@ -155,6 +161,7 @@ import { SyncPostDecisionToMeilisearchDefinition } from "#jobDefinitions/meilise
 import { SyncPostToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncPostToMeilisearch";
 import { SyncUserMembersToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncUserMembersToMeilisearch";
 import { MemoryClarificationDefinition } from "#jobDefinitions/memoryClarification";
+import { MergePersonsDefinition } from "#jobDefinitions/mergePersons";
 import { MirrorCallMemoryDefinition } from "#jobDefinitions/mirrorCallMemory";
 import { MirrorDecisionMemoryDefinition } from "#jobDefinitions/mirrorDecisionMemory";
 import { MoveHostedRepositoryToGithubDefinition } from "#jobDefinitions/moveHostedRepositoryToGithub";
@@ -169,6 +176,7 @@ import { PromoteChatImportThreadsDefinition } from "#jobDefinitions/promoteChatI
 import { ProposeCircleStatusesDefinition } from "#jobDefinitions/proposeCircleStatuses";
 import { PurgeCallRecapDefinition } from "#jobDefinitions/purgeCallRecap";
 import { QueuePushNotificationDismissalsDefinition } from "#jobDefinitions/queuePushNotificationDismissals";
+import { ReattributeVoiceSessionDefinition } from "#jobDefinitions/reattributeVoiceSession";
 import { RecomputeTopCommentersDefinition } from "#jobDefinitions/recomputeTopCommenters";
 import { ReconcileCallsDefinition } from "#jobDefinitions/reconcileCalls";
 import { ReconcileDeactivatedMemberOwnershipDefinition } from "#jobDefinitions/reconcileDeactivatedMemberOwnership";
@@ -183,10 +191,12 @@ import { RecordUserCreatedWorkspaceInMarketingDefinition } from "#jobDefinitions
 import { RecordUserSignupInMarketingDefinition } from "#jobDefinitions/recordUserSignupInMarketing";
 import { RecoverBackfillsDefinition } from "#jobDefinitions/recoverBackfills";
 import { ReExtractEditedMessageDefinition } from "#jobDefinitions/reExtractEditedMessage";
+import { RefineCallSpeakersDefinition } from "#jobDefinitions/refineCallSpeakers";
 import { RefreshConversationCardDefinition } from "#jobDefinitions/refreshConversationCard";
 import { RefreshIntegrationTokensDefinition } from "#jobDefinitions/refreshIntegrationTokens";
 import { RefreshMemoryProfileDefinition } from "#jobDefinitions/refreshMemoryProfile";
 import { RefreshReferenceContextsDefinition } from "#jobDefinitions/refreshReferenceContexts";
+import { RefreshVoiceMemoSummaryDefinition } from "#jobDefinitions/refreshVoiceMemoSummary";
 import { ReinforceMemoriesDefinition } from "#jobDefinitions/reinforceMemories";
 import { RelayCallDoItDefinition } from "#jobDefinitions/relayCallDoIt";
 import { RemoveCircleMemberNotificationsDefinition } from "#jobDefinitions/removeCircleMemberNotifications";
@@ -209,6 +219,7 @@ import { RunRepositorySetupDefinition } from "#jobDefinitions/runRepositorySetup
 import { SaveCodingCachesDefinition } from "#jobDefinitions/saveCodingCaches";
 import { ScanAgentInitiationsDefinition } from "#jobDefinitions/scanAgentInitiations";
 import { ScanOverdueCounterpartPromisesDefinition } from "#jobDefinitions/scanOverdueCounterpartPromises";
+import { ScanOverdueExternalPromisesDefinition } from "#jobDefinitions/scanOverdueExternalPromises";
 import { ScoreNotificationRelevanceDefinition } from "#jobDefinitions/scoreNotificationRelevance";
 import { ScoreProactiveOutcomesDefinition } from "#jobDefinitions/scoreProactiveOutcomes";
 import { SeedChatImportMemoryDefinition } from "#jobDefinitions/seedChatImportMemory";
@@ -226,6 +237,7 @@ import { StructureChatBatchDefinition } from "#jobDefinitions/structureChatBatch
 import { StructureChatPlaceDefinition } from "#jobDefinitions/structureChatPlace";
 import { StructureChatRecheckDefinition } from "#jobDefinitions/structureChatRecheck";
 import { StructureDmPairDefinition } from "#jobDefinitions/structureDmPair";
+import { StructureVoiceMemoTopicsDefinition } from "#jobDefinitions/structureVoiceMemoTopics";
 import { SummarizeCallDefinition } from "#jobDefinitions/summarizeCall";
 import { SummarizeDocumentDefinition } from "#jobDefinitions/summarizeDocument";
 import { SummarizeImportedPostDefinition } from "#jobDefinitions/summarizeImportedPost";
@@ -240,6 +252,7 @@ import { SweepExpiredCodingSandboxesDefinition } from "#jobDefinitions/sweepExpi
 import { SweepHostedRepositoriesDefinition } from "#jobDefinitions/sweepHostedRepositories";
 import { SweepModelLimitSchedulesDefinition } from "#jobDefinitions/sweepModelLimitSchedules";
 import { SweepPendingTaskContinuationsDefinition } from "#jobDefinitions/sweepPendingTaskContinuations";
+import { SweepPendingVoiceMemosDefinition } from "#jobDefinitions/sweepPendingVoiceMemos";
 import { SweepRepositoryMemoryAvailabilityDefinition } from "#jobDefinitions/sweepRepositoryMemoryAvailability";
 import { SweepStaleGenerationsDefinition } from "#jobDefinitions/sweepStaleGenerations";
 import { SweepStaleQueuedMessagesDefinition } from "#jobDefinitions/sweepStaleQueuedMessages";
@@ -248,6 +261,7 @@ import { SyncConnectorResourceDefinition } from "#jobDefinitions/syncConnectorRe
 import { SyncOrganizationSubscriptionSeatsDefinition } from "#jobDefinitions/syncOrganizationSubscriptionSeats";
 import { SyncOrgMarketingPropertiesDefinition } from "#jobDefinitions/syncOrgMarketingProperties";
 import { TeardownCodingSandboxDefinition } from "#jobDefinitions/teardownCodingSandbox";
+import { TranscribeVoiceMemoDefinition } from "#jobDefinitions/transcribeVoiceMemo";
 import { TransformImageDefinition } from "#jobDefinitions/transformImage";
 import { VerifyAppDomainDefinition } from "#jobDefinitions/verifyAppDomain";
 import { VerifyProactiveCandidateDefinition } from "#jobDefinitions/verifyProactiveCandidate";
@@ -333,6 +347,7 @@ export const jobDefinitions = [
   DeletedFileCleanupDefinition,
   DmAgentTurnDefinition,
   DrainQueuedMessagesDefinition,
+  DropAbandonedStagedMessagesDefinition,
   EmitAppConversationAgreedEventsDefinition,
   EmitAppConversationEventsDefinition,
   EmitAppConversationUpdatedEventsDefinition,
@@ -353,8 +368,12 @@ export const jobDefinitions = [
   FinalizeCallDefinition,
   FlushConversationLoopChangesDefinition,
   FoldChatImportChannelDefinition,
+  FollowUpMeetingStepsDefinition,
   ForceReleaseStuckGenerationsDefinition,
+  ForgetRemovedMemberVoiceDefinition,
+  ForgetVoiceDefinition,
   GatherPostDecisionDefinition,
+  GcVoiceprintsDefinition,
   GenerateHomeBriefDefinition,
   IndexChatArchiveDefinition,
   IndexChatImportConversationsDefinition,
@@ -363,10 +382,12 @@ export const jobDefinitions = [
   IntegrationBlockPendingSweepDefinition,
   KillCodingTerminalSessionDefinition,
   LearnAnswerStyleDefinition,
+  LearnLabeledVoiceDefinition,
   ListenCallDefinition,
   McpToolSnapshotDefinition,
   McpToolSnapshotSweepDefinition,
   MemoryClarificationDefinition,
+  MergePersonsDefinition,
   MirrorCallMemoryDefinition,
   MirrorDecisionMemoryDefinition,
   MoveHostedRepositoryToGithubDefinition,
@@ -383,6 +404,8 @@ export const jobDefinitions = [
   PurgeCallRecapDefinition,
   QueuePushNotificationDismissalsDefinition,
   ReExtractEditedMessageDefinition,
+  ReattributeVoiceSessionDefinition,
+  RefreshVoiceMemoSummaryDefinition,
   RecomputeTopCommentersDefinition,
   ReconcileCallsDefinition,
   ReconcileDeactivatedMemberOwnershipDefinition,
@@ -396,6 +419,7 @@ export const jobDefinitions = [
   RecordUserCreatedWorkspaceInMarketingDefinition,
   RecordUserSignupInMarketingDefinition,
   RecoverBackfillsDefinition,
+  RefineCallSpeakersDefinition,
   RefreshConversationCardDefinition,
   RefreshIntegrationTokensDefinition,
   RefreshMemoryProfileDefinition,
@@ -438,6 +462,7 @@ export const jobDefinitions = [
   SaveCodingCachesDefinition,
   ScanAgentInitiationsDefinition,
   ScanOverdueCounterpartPromisesDefinition,
+  ScanOverdueExternalPromisesDefinition,
   ScoreNotificationRelevanceDefinition,
   SeedChatImportMemoryDefinition,
   SendAppDeliveriesDisabledEmailDefinition,
@@ -455,6 +480,7 @@ export const jobDefinitions = [
   StructureChatPlaceDefinition,
   StructureChatRecheckDefinition,
   StructureDmPairDefinition,
+  StructureVoiceMemoTopicsDefinition,
   SummarizeCallDefinition,
   SummarizeDocumentDefinition,
   SummarizeImportedPostDefinition,
@@ -466,6 +492,7 @@ export const jobDefinitions = [
   SweepHostedRepositoriesDefinition,
   SweepModelLimitSchedulesDefinition,
   SweepPendingTaskContinuationsDefinition,
+  SweepPendingVoiceMemosDefinition,
   SweepRepositoryMemoryAvailabilityDefinition,
   SweepStaleGenerationsDefinition,
   SweepStaleQueuedMessagesDefinition,
@@ -490,6 +517,7 @@ export const jobDefinitions = [
   SyncPostToMeilisearchDefinition,
   SyncUserMembersToMeilisearchDefinition,
   TeardownCodingSandboxDefinition,
+  TranscribeVoiceMemoDefinition,
   TransformImageDefinition,
   VerifyAppDomainDefinition,
   VerifyProactiveCandidateDefinition,

@@ -111,7 +111,7 @@ describe("database synchronization", () => {
       expect(mocks.waitFor.mock.invocationCallOrder[0]).toBeLessThan(
         mocks.runCommand.mock.invocationCallOrder[0] ?? 0,
       );
-      expect(mocks.runCommand).toHaveBeenCalledTimes(3);
+      expect(mocks.runCommand).toHaveBeenCalledTimes(4);
       expect(mocks.runCommand).toHaveBeenNthCalledWith(1, {
         command: "pnpm",
         args: ["exec", "turbo", "run", "db:generate", "--filter", "@reintersect/database"],
@@ -121,6 +121,14 @@ describe("database synchronization", () => {
         }),
       });
       expect(mocks.runCommand).toHaveBeenNthCalledWith(2, {
+        command: "pnpm",
+        args: ["--filter", "@reintersect/database", "db:extensions"],
+        cwd: runtime.cwd,
+        environment: expect.objectContaining({
+          STACK_DATABASE_URL: expect.stringContaining("postgresql://"),
+        }),
+      });
+      expect(mocks.runCommand).toHaveBeenNthCalledWith(3, {
         command: "pnpm",
         args: [
           "--filter",

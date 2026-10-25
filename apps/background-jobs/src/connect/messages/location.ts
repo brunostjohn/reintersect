@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
 import { ChatMessageAnchor } from "#connect/messages/types";
 import { CONNECT_PARENT_PENDING_CODE, ConnectApplyRetryableError } from "#connect/types";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const THREADED_FILINGS: ReadonlyArray<string> = ["explicit", "corrected"];
 
@@ -74,6 +75,7 @@ const earliestMirroredMessage = Effect.fn("connect.messages.earliestMirrored")(f
   const mirrored = { peerId: chatPeerId, state: "live", chatMessageId: { not: null } } as const;
   const earliest = yield* db.teamMessageBoardPostComment.findFirst({
     where: {
+      ...PUBLISHED_COMMENT,
       postId,
       ...Option.match(exceptMessageId, {
         onNone: () => ({}),

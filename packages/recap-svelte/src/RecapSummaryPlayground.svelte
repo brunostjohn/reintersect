@@ -3,7 +3,11 @@
   import type { Attachment } from "svelte/attachments";
   import type { RecapSummaryFixture } from "./recapSummaryFixtures";
   import type { RecapCiteContext, RecapSummaryView, RecapViewer } from "./types";
-  import { callDebriefRef } from "@reintersect/calls";
+  import {
+    CALL_SUMMARY_REINTERSECT_OWNER,
+    callDebriefRef,
+    summaryProbableRefs,
+  } from "@reintersect/calls";
   import RecapCites from "./RecapCites.svelte";
   import RecapNotes from "./RecapNotes.svelte";
   import RecapSummary from "./RecapSummary.svelte";
@@ -19,6 +23,8 @@
     view?: RecapSummaryView;
     scrolled?: number;
     timestamps?: boolean;
+    probable?: string;
+    reintersectStep?: boolean;
     onCite?: (seq: number) => void;
     onViewChange?: (view: RecapSummaryView) => void;
   }
@@ -31,17 +37,42 @@
     view = "all",
     scrolled = 0,
     timestamps = true,
+    probable,
+    reintersectStep = false,
     onCite = () => undefined,
     onViewChange,
   }: Props = $props();
 
   const ANNOTATED = new Set(["n0", "t0.i0", "t1.i0", "t1.i1", "t0.i3", "t2.i2", "t2.i3"]);
+  const REINTERSECT_STEP = {
+    owner: CALL_SUMMARY_REINTERSECT_OWNER,
+    text: "Draft the pricing sheet.",
+    due: null,
+    cites: ["s5"],
+  };
 
   const guest = $derived(viewer === "guest");
+  const fixtureSummary = $derived(RECAP_SUMMARY_FIXTURES[fixture]);
+  const summary = $derived(
+    reintersectStep
+      ? { ...fixtureSummary, nextSteps: [...fixtureSummary.nextSteps, REINTERSECT_STEP] }
+      : fixtureSummary,
+  );
+  const probableRefs = $derived(
+    probable === undefined
+      ? []
+      : summaryProbableRefs({
+          summary,
+          handles: new Map([["room-voice", probable]]),
+          participants: [{ id: "room-voice", kind: "voice", voiceResolution: "auto" }],
+          segments: [],
+        }),
+  );
   const call = $derived(
     recapCallFixture({
-      summary: RECAP_SUMMARY_FIXTURES[fixture],
+      summary,
       viewerParticipantIds: guest ? ["priya"] : ["ada"],
+      probableRefs,
     }),
   );
   const times = segmentTimes(recapTranscriptFixture);
@@ -84,6 +115,7 @@
         summary={call.summary}
         inSpine={new Set()}
         people={recapPeopleByHandle(call.people)}
+        probableRefs={new Set(probableRefs)}
         {times}
         {onCite}
       />

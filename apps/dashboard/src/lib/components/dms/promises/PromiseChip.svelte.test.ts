@@ -36,6 +36,7 @@ const promise = (overrides: Partial<ChatPromise>): ChatPromise => ({
   state: "open",
   machine: null,
   canReopen: false,
+  probable: false,
   ...overrides,
 });
 
@@ -140,5 +141,29 @@ describe("PromiseChip for a promise Reintersect closed", () => {
     expect(container.querySelector("button[data-promise-why-trigger]")?.textContent).toContain(
       "Reintersect marked this done",
     );
+  });
+});
+
+describe("PromiseChip for a promise from a guessed voice", () => {
+  afterEach(() => cleanup());
+
+  it("names the owner as probable and marks the chip", () => {
+    const { container } = render(PromiseChip, {
+      promise: promise({ probable: true }),
+      now: NOW,
+      live: false,
+    });
+    const chip = container.querySelector<HTMLElement>('[data-chat-promise="promise-1"]');
+
+    expect(chip?.dataset.promiseProbable).toBe("");
+    expect(chip?.textContent).toContain("Probably Kai, due tomorrow");
+  });
+
+  it("leaves a promise from a confirmed voice unmarked", () => {
+    const { container } = render(PromiseChip, { promise: promise({}), now: NOW, live: false });
+    const chip = container.querySelector<HTMLElement>('[data-chat-promise="promise-1"]');
+
+    expect(chip?.dataset.promiseProbable).toBeUndefined();
+    expect(chip?.textContent).toContain("Kai, due tomorrow");
   });
 });

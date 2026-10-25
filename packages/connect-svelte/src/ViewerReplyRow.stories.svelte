@@ -106,13 +106,13 @@
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByTestId("connect-viewer-event")).toHaveLength(3);
-    await expect(canvas.getByText("started a call")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Call ended" })).toHaveAttribute(
+    await expect(canvas.getByText("started a meeting")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Meeting ended" })).toHaveAttribute(
       "href",
       STORY_RECAP_PATH,
     );
     await expect(canvas.getByText("· 42 min · 5 people")).toBeVisible();
-    await expect(canvas.getByText(/^moved the call to /)).toBeVisible();
+    await expect(canvas.getByText(/^moved the meeting to /)).toBeVisible();
   }}
 >
   {@render rows(CALL_THREAD, false, false, CALL_RESOURCES)}

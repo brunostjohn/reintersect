@@ -5,6 +5,7 @@ import { Array, Duration, Effect, HashSet, Option, Order } from "effect";
 import { STRUCTURE_LIVE_PENDING_WINDOW } from "#chatImport/structure/constants";
 import { PLACE_TARGET_LIMIT } from "#circleChat/constants";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const OLDEST_FIRST = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
@@ -79,6 +80,7 @@ export const hasLivePending = Effect.fn("chatImport.structure.hasLivePending")(f
 
   const pending = yield* db.teamMessageBoardPostComment.findFirst({
     where: {
+      ...PUBLISHED_COMMENT,
       teamId,
       filing: "pending",
       streamEntry: { isNot: null },

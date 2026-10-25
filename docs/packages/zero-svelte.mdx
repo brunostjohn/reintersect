@@ -119,10 +119,14 @@ Every structured client or server failure reaches two separate sinks exactly onc
 supplied to `ZeroProvider` sends the error plus safe mutation name and phase metadata to Sentry. The
 dashboard notifier shows a production toast only when the definition supplies `errorMessage`;
 development shows a diagnostic toast for every failure. Omitting `errorMessage` is the background
-mutation escape hatch, not an observability opt-out. Mutation arguments are not included in either
-sink. Expected structured failures resolve the public callable after their handlers run, so callers
-do not need `try/catch`. Unexpected lifecycle defects still reject, with an internal rejection
-observer so an intentionally ignored task does not become an unhandled promise rejection.
+mutation escape hatch, not an observability opt-out. A definition whose `onError` shows its own
+message (an inline problem, its own toast, a failed-send row) sets `notifyError: false`: the failure
+still reaches the reporter, but the notifier skips it, so development shows no diagnostic toast next
+to the designed one. A defect thrown from that handler still notifies. Mutation arguments are not
+included in either sink. Expected structured failures resolve the public callable after their
+handlers run, so callers do not need `try/catch`. Unexpected lifecycle defects still reject, with
+an internal rejection observer so an intentionally ignored task does not become an unhandled
+promise rejection.
 
 Use `z.mutateRaw(request)` when a flow genuinely needs Zero's exact `{ client, server }` promises.
 Raw consumers must inspect each resolved result's `type` discriminant themselves.

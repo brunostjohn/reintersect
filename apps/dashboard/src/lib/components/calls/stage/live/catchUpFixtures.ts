@@ -133,6 +133,8 @@ const QUIET = {
   doIts: [],
   topics: null,
   offRecordSince: null,
+  voices: null,
+  speakers: [],
 } as const;
 
 export const LIVE_FIXTURES = {

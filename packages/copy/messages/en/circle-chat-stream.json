@@ -17,7 +17,7 @@
   "circle_chat_stream_delete_failed": "Couldn't delete the message. Try again.",
   "circle_chat_stream_anchor_activity": "{replies} · last {time}",
   "circle_chat_stream_anchor_no_replies": "No replies yet",
-  "circle_chat_stream_call_untitled": "Call",
+  "circle_chat_stream_call_untitled": "{noun, select, meeting {Meeting} other {Call}}",
   "circle_chat_stream_call_live": "Live now",
   "circle_chat_stream_call_scheduled": "Scheduled for {time}",
   "circle_chat_stream_call_waiting": "Nobody's in yet",
@@ -39,5 +39,11 @@
   "circle_chat_stream_edit_cancel": "Esc to cancel",
   "circle_chat_stream_edit_save": "{key} to save",
   "circle_chat_stream_edit_failed": "Couldn't save your edit. Try again.",
-  "circle_chat_stream_edit_unsupported": "Part of this message can't be edited here."
+  "circle_chat_stream_edit_unsupported": "Part of this message can't be edited here.",
+  "circle_chat_stream_call_voices_need_names": "{count, plural, one {{count} voice needs a name} other {{count} voices need names}}",
+  "circle_chat_stream_call_name_them": "Name them",
+  "circle_chat_stream_staged_uploading": "Uploading…",
+  "circle_chat_stream_staged_queued": "Waiting to send…",
+  "circle_chat_stream_staged_not_sent": "Not sent",
+  "circle_chat_stream_staged_not_sent_elsewhere": "Not sent from your other device"
 }

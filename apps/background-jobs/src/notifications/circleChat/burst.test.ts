@@ -134,6 +134,33 @@ describe("scheduleChatBurstNotifications", () => {
   );
 
   it.effect(
+    "leaves a staged message out of the bursts",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { question, reply } = yield* seedConversation;
+
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: reply },
+          data: { uploadStaged: true },
+        });
+        yield* scheduleChatBurstNotifications({
+          teamId: CHAT_TEAM_ID,
+          messageIds: [question, reply],
+        });
+
+        expect(Array.map(yield* scheduledBursts, ({ idempotencyKey }) => idempotencyKey)).toEqual([
+          question,
+        ]);
+      }).pipe(
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(ChatNotificationsTestLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "schedules nothing while the notification switch is off",
     () =>
       Effect.gen(function* () {

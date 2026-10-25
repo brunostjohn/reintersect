@@ -1,3 +1,5 @@
+import type { ExecuteSource } from "$lib/analytics/types";
+
 export type EchoActionVariant = "pill" | "inline";
 
 export interface EchoActionClasses {
@@ -8,4 +10,11 @@ export interface EchoActionClasses {
   readonly link: string;
   readonly icon: string;
   readonly label: string;
+}
+
+export interface CallDoItTarget {
+  readonly id: string;
+  readonly task: string;
+  readonly atMs: number | null;
+  readonly source: Extract<ExecuteSource, "call_request" | "call_item">;
 }

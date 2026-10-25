@@ -82,6 +82,7 @@ export const insertProactiveNote = Effect.fn("circleChat.insertProactiveNote.cli
         authorId: CIRCLE_AGENT_ACTOR_ID,
         triggeredByMemberId: null,
         internal: false,
+        uploadStaged: false,
       }),
     onSome: (filedPost) =>
       insertReplyEventRows({

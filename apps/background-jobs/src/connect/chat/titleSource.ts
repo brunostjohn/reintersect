@@ -12,6 +12,7 @@ import {
   TITLE_VOICE_SAMPLE_COUNT,
 } from "#chatImport/constants";
 import { boundVoiceSample, clipText } from "#chatImport/titleVoice";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 interface SampleMessage {
   readonly type: TiptapContentType;
@@ -58,7 +59,7 @@ export const loadChatTitleSource = Effect.fn("connect.chat.loadTitleSource")(fun
 
   const post = found.value;
   const replies = yield* db.teamMessageBoardPostComment.findMany({
-    where: { postId, author: { sourcePeerId: chatPeerId } },
+    where: { ...PUBLISHED_COMMENT, postId, author: { sourcePeerId: chatPeerId } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: TITLE_VOICE_REPLY_COUNT,
     select: { content: true, authorId: true, author: { select: ACTOR_IDENTITY_SELECT } },
@@ -70,7 +71,12 @@ export const loadChatTitleSource = Effect.fn("connect.chat.loadTitleSource")(fun
     select: { content: true, createdAt: true },
   });
   const earlierReplies = yield* db.teamMessageBoardPostComment.findMany({
-    where: { authorId: post.authorId, postId: { not: postId }, post: { teamId: post.teamId } },
+    where: {
+      ...PUBLISHED_COMMENT,
+      authorId: post.authorId,
+      postId: { not: postId },
+      post: { teamId: post.teamId },
+    },
     orderBy: { createdAt: "desc" },
     take: TITLE_VOICE_SAMPLE_COUNT,
     select: { content: true, createdAt: true },

@@ -127,6 +127,13 @@ unavailable metadata. A failed summary does not hide an available original trans
 Segments with invalid provenance metadata, including reversed time ranges, are omitted before
 selection and make coverage partial. If none remain valid, the call carries `provider_error`.
 
+A part spoken by a guessed room voice (a voice row whose resolution is `auto`, per
+`isProbableResolution` from `@reintersect/voice`) carries `probable: true`. The field is optional
+on `DecisionCallResourcePartSchema`, so captured fixtures without it still decode. Only the
+extraction projection uses it: the model reads the author as "Dana Okafor (probably)", while the
+part's stored `author` and the rendered provenance keep the plain name. This change moved
+`DECISION_GATHER_VERSION` and `EXTRACTION_PROMPT_VERSION` to `2026-10-23.1`.
+
 A decoded summary from the same transcript version contributes at most 2,000 characters of
 `summaryContext`; it is not a citation target. Explicit member acceptance in an original call
 transcript can establish the decision and chosen option without repetition in the thread. A later

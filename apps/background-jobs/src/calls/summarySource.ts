@@ -1,6 +1,8 @@
+import type { CallParticipant } from "@reintersect/database/generatedClient";
 import type { CallSummarySource } from "./types";
+import { voiceDisplayNumbers } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
-import { externalSpeakerName } from "@reintersect/effect/calls";
+import { externalSpeakerName, voiceNumberName } from "@reintersect/effect/calls";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { Array, DateTime, Effect, Match, Option, pipe, String } from "effect";
 import { circleFirstName } from "#calls/live/circleMembers";
@@ -28,6 +30,13 @@ const localCallDate = (at: Date | null, timeZone: string | null) =>
     ),
     Option.map(DateTime.formatIsoDate),
     Option.getOrNull,
+  );
+
+const summaryKindOf = ({ kind, memberId }: Pick<CallParticipant, "kind" | "memberId">) =>
+  Match.value(kind).pipe(
+    Match.when("external", () => "guest" as const),
+    Match.when("voice", () => (memberId === null ? ("guest" as const) : ("member" as const))),
+    Match.orElse((other) => other),
   );
 
 interface LoadCallSummarySourceOptions {
@@ -58,6 +67,9 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
           id: true,
           kind: true,
           memberId: true,
+          personId: true,
+          deviceParticipantId: true,
+          voiceIndex: true,
           guestName: true,
           guestEmail: true,
           invite: { select: { email: true } },
@@ -65,6 +77,7 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
           createdAt: true,
           member: { select: { user: USER_NAME_SELECT } },
           actor: { select: { externalWorkspaceName: true } },
+          person: { select: { name: true, email: true, memberId: true } },
         },
       },
       chatMessages: {
@@ -103,6 +116,7 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
   });
 
   const chat = yield* readableCallChat(call.chatMessages);
+  const voiceNumbers = voiceDisplayNumbers(call.participants);
   const addresseeNames = new Map(
     Array.filterMap(addressees, ({ id, user }) =>
       Option.map(circleFirstName(user), (firstName) => [id, firstName] as const),
@@ -117,8 +131,10 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
     creatorMemberId: call.createdById,
     participants: Array.map(call.participants, (participant) => ({
       id: participant.id,
-      kind: participant.kind === "external" ? "guest" : participant.kind,
+      kind: summaryKindOf(participant),
       memberId: participant.memberId,
+      personId: participant.personId,
+      personMemberId: participant.person?.memberId ?? null,
       name: Match.value(participant).pipe(
         Match.when({ kind: "external" }, ({ guestName, actor }) =>
           externalSpeakerName({
@@ -126,11 +142,17 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
             workspaceName: actor?.externalWorkspaceName ?? null,
           }),
         ),
+        Match.when({ kind: "voice" }, ({ id, member, person, voiceIndex }) =>
+          member === null
+            ? (person?.name ?? voiceNumberName(voiceNumbers.get(id) ?? (voiceIndex ?? 0) + 1))
+            : userDisplayName(member.user),
+        ),
         Match.orElse(({ guestName, member }) =>
           member === null ? (guestName ?? GUEST_FALLBACK_NAME) : userDisplayName(member.user),
         ),
       ),
-      email: participant.invite?.email ?? participant.guestEmail,
+      email:
+        participant.invite?.email ?? participant.guestEmail ?? participant.person?.email ?? null,
       joinedAtMs: participant.firstJoinedAt?.getTime() ?? null,
       createdAtMs: participant.createdAt.getTime(),
     })),

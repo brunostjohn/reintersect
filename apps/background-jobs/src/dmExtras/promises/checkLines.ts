@@ -16,6 +16,7 @@ import {
 } from "#circleChat/load/messages";
 import { DM_MESSAGE_SELECT, dmChatMessage, pairWhere } from "#dmExtras/load";
 import { pairFromMembers } from "#dmExtras/pair";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { timelineOrigin } from "#memory/callTurns";
 import { loadCallMessages, speakerMembers } from "./call.ts";
 import { lineKeyOf } from "./open.ts";
@@ -106,7 +107,7 @@ export const conversationLines = Effect.fn("dmExtras.promises.check.conversation
 }: ConversationLinesOptions) {
   const db = yield* PrismaService;
 
-  const readable = includeInternal ? {} : { internal: false };
+  const readable = includeInternal ? PUBLISHED_COMMENT : { ...PUBLISHED_COMMENT, internal: false };
   const [upTo, since, sinceCount] = yield* Effect.all([
     db.teamMessageBoardPostComment.findMany({
       where: { teamId, postId, saidAt: null, ...readable, createdAt: { lte: at } },
@@ -157,7 +158,7 @@ export const callLines = Effect.fn("dmExtras.promises.check.callLines")(function
 }: CallLinesOptions) {
   if (callId === null || call === null) return Array.empty<ChatMessage>();
 
-  const turns = yield* loadCallMessages({
+  const { messages } = yield* loadCallMessages({
     callId,
     transcriptVersion: call.transcriptVersion,
     speakers: speakerMembers(call.participants),
@@ -166,11 +167,11 @@ export const callLines = Effect.fn("dmExtras.promises.check.callLines")(function
   const turnId = lineKeyOf(sourceKey).slice("call:".length);
 
   return Option.match(
-    Array.findFirstIndex(turns, ({ id }) => id === turnId),
+    Array.findFirstIndex(messages, ({ id }) => id === turnId),
     {
       onNone: () => Array.empty<ChatMessage>(),
       onSome: (index) =>
-        Array.takeRight(Array.take(turns, index + 1), PROMISE_CHECK_CONTEXT_MAX + 1),
+        Array.takeRight(Array.take(messages, index + 1), PROMISE_CHECK_CONTEXT_MAX + 1),
     },
   );
 });

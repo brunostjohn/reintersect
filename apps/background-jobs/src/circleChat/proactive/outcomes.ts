@@ -89,6 +89,7 @@ const intervalOf = (duration: Duration.Duration) => `${Duration.toMillis(duratio
 const PERSON_MESSAGE = Prisma.sql`
   FROM "TeamMessageBoardPostComment" AS message
   JOIN "Actor" AS author ON author."id" = message."authorId" AND author."kind" = 'member'
+    AND message."uploadStaged" = false
 `;
 
 const loadSignals = Effect.fn("circleChat.proactive.outcomes.signals")(function* (

@@ -2,6 +2,7 @@
   import PhoneOff from "@lucide/svelte/icons/phone-off";
   import { m } from "@reintersect/copy/messages";
   import { AlertDialog, buttonVariants } from "@reintersect/ui";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import CallSpinner from "./CallSpinner.svelte";
 
   interface Props {
@@ -11,12 +12,14 @@
   }
 
   let { open = $bindable(false), pending = false, onConfirm }: Props = $props();
+
+  const callNoun = useCallNoun();
 </script>
 
 <AlertDialog.Root bind:open={() => open, (next) => (open = next || pending)}>
   <AlertDialog.Content class="max-w-md">
     <AlertDialog.Header>
-      <AlertDialog.Title>{m.calls_stage_end_dialog_title()}</AlertDialog.Title>
+      <AlertDialog.Title>{m.calls_stage_end_dialog_title({ noun: callNoun() })}</AlertDialog.Title>
       <AlertDialog.Description>{m.calls_stage_end_dialog_description()}</AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

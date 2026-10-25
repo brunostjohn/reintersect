@@ -17,7 +17,7 @@ export const DERIVATION_REVISIONS = {
   document: 3,
   spreadsheet: 3,
   presentation: 3,
-  audio: 1,
+  audio: 2,
   font: 1,
   iwork: 2,
   video: 2,

@@ -1,12 +1,25 @@
-import type { CallSummary, CallSummaryItem } from "@reintersect/calls";
+import type {
+  CallSummary,
+  CallSummaryItem,
+  ProbableParticipant,
+  SummarySegmentSpeaker,
+} from "@reintersect/calls";
 import type {
   CallParticipantDisplaySource,
   SummaryHandleParticipant,
 } from "@reintersect/effect/calls";
 import type { CallSummaryDocumentKind, CallsIndexDocument } from "@reintersect/effect/types";
 import type { CallDocumentCall } from "./callTranscriptDocuments";
-import { CallSummarySchema, callSummaryItemText } from "@reintersect/calls";
-import { displayNameForParticipant, summaryHandlesByParticipant } from "@reintersect/effect/calls";
+import {
+  CallSummarySchema,
+  callSummaryItemText,
+  callSummaryOwnerName,
+  resolveSummaryHandles,
+  segmentCiteSeqs,
+  summaryItemProbable,
+} from "@reintersect/calls";
+import { m } from "@reintersect/copy/messages";
+import { displayNameForParticipant } from "@reintersect/effect/calls";
 import { callSummaryDocumentId } from "@reintersect/effect/services";
 import { Array, HashMap, Match, Option, pipe, Schema, String } from "effect";
 import { safeMessageText } from "./agentMessageText";
@@ -14,7 +27,11 @@ import { callDocumentBase } from "./callTranscriptDocuments";
 
 const CITE_PATTERN = /^s(\d+)$/u;
 
-export type CallSummaryParticipant = SummaryHandleParticipant & CallParticipantDisplaySource;
+export type CallSummaryParticipant = Omit<SummaryHandleParticipant, "personMemberId"> &
+  CallParticipantDisplaySource &
+  Pick<ProbableParticipant, "voiceResolution"> & {
+    readonly person: { readonly name: string; readonly memberId: string | null } | null;
+  };
 
 export interface CallSummaryDocumentCall extends CallDocumentCall {
   readonly summary: unknown;
@@ -28,7 +45,10 @@ interface SummaryEntry {
   readonly cites: ReadonlyArray<string>;
 }
 
-type Names = HashMap.HashMap<string, string>;
+interface Credits {
+  readonly names: HashMap.HashMap<string, string>;
+  readonly probable: (handle: string, cites: ReadonlyArray<string>) => boolean;
+}
 
 const citedSeq = (cites: ReadonlyArray<string>) =>
   pipe(
@@ -37,48 +57,87 @@ const citedSeq = (cites: ReadonlyArray<string>) =>
     Option.map(Number),
   );
 
-const participantNames = (call: CallSummaryDocumentCall, speakerIds: ReadonlySet<string>) => {
-  const handles = summaryHandlesByParticipant({ participants: call.participants, speakerIds });
+interface SummaryCreditsOptions {
+  readonly call: CallSummaryDocumentCall;
+  readonly summary: CallSummary;
+  readonly segments: ReadonlyArray<SummarySegmentSpeaker>;
+}
 
-  return HashMap.fromIterable(
-    Array.filterMap(call.participants, (participant) =>
-      Option.map(
-        Option.fromNullable(handles.get(participant.id)),
-        (handle) => [handle, displayNameForParticipant(participant)] as const,
+const summaryCredits = ({ call, summary, segments }: SummaryCreditsOptions): Credits => {
+  const handles = resolveSummaryHandles({
+    participants: Array.map(call.participants, (participant) => ({
+      ...participant,
+      personMemberId: participant.person?.memberId ?? null,
+    })),
+    speakerIds: new Set(Array.map(segments, ({ participantId }) => participantId)),
+    stored: summary.handles,
+  });
+
+  return {
+    names: HashMap.fromIterable(
+      Array.filterMap(call.participants, (participant) =>
+        Option.map(
+          Option.fromNullable(handles.get(participant.id)),
+          (handle) => [handle, displayNameForParticipant(participant)] as const,
+        ),
       ),
     ),
-  );
+    probable: (handle, cites) =>
+      summaryItemProbable({
+        handle,
+        segmentSeqs: segmentCiteSeqs(cites),
+        handles,
+        participants: call.participants,
+        segments,
+      }),
+  };
 };
 
-const attributed = (names: Names, handle: string | null, text: string) =>
+interface AttributedOptions {
+  readonly credits: Credits;
+  readonly handle: string | null;
+  readonly cites: ReadonlyArray<string>;
+  readonly text: string;
+}
+
+const attributed = ({ credits, handle, cites, text }: AttributedOptions) =>
   Option.match(
-    Option.flatMap(Option.fromNullable(handle), (known) => HashMap.get(names, known)),
+    callSummaryOwnerName({
+      owner: handle,
+      nameOf: (known) =>
+        Option.map(HashMap.get(credits.names, known), (name) =>
+          credits.probable(known, cites) ? m.calls_recap_owner_probably({ name }) : name,
+        ),
+      reintersect: m.common_labels_reintersect(),
+    }),
     { onNone: () => text, onSome: (name) => `${name}: ${text}` },
   );
 
-const itemText = (names: Names, item: CallSummaryItem) =>
-  Match.valueTags(item, {
+const itemText = (credits: Credits, item: CallSummaryItem) => {
+  const by = (handle: string | null, text: string) =>
+    attributed({ credits, handle, cites: item.cites, text });
+
+  return Match.valueTags(item, {
     point: ({ text, details }) => [text, ...details].join("\n"),
     agreement: ({ text }) => text,
     question: ({ text, askedBy, answer }) =>
       [
-        attributed(names, askedBy, text),
+        by(askedBy, text),
         ...Option.toArray(
-          Option.map(Option.fromNullable(answer), (answered) =>
-            attributed(names, answered.by, answered.text),
-          ),
+          Option.map(Option.fromNullable(answer), (answered) => by(answered.by, answered.text)),
         ),
       ].join("\n"),
-    figure: (figure) => attributed(names, figure.statedBy, callSummaryItemText(figure)),
-    claim: ({ text, statedBy }) => attributed(names, statedBy, text),
-    concern: ({ text, raisedBy }) => attributed(names, raisedBy, text),
-    idea: ({ text, by }) => attributed(names, by, text),
+    figure: (figure) => by(figure.statedBy, callSummaryItemText(figure)),
+    claim: ({ text, statedBy }) => by(statedBy, text),
+    concern: ({ text, raisedBy }) => by(raisedBy, text),
+    idea: ({ text, by: idea }) => by(idea, text),
     lesson: ({ text }) => text,
-    update: ({ text, owner }) => attributed(names, owner, text),
-    quote: ({ text, by }) => attributed(names, by, text),
+    update: ({ text, owner }) => by(owner, text),
+    quote: ({ text, by: quoted }) => by(quoted, text),
   });
+};
 
-const topicEntries = (summary: CallSummary, names: Names) => {
+const topicEntries = (summary: CallSummary, credits: Credits) => {
   const [, entries] = Array.mapAccum(
     Array.flatMap(summary.topics, ({ items }) => items),
     HashMap.empty<CallSummaryItem["_tag"], number>(),
@@ -87,7 +146,7 @@ const topicEntries = (summary: CallSummary, names: Names) => {
 
       return [
         HashMap.set(seen, item._tag, index + 1),
-        { summaryKind: item._tag, index, text: itemText(names, item), cites: item.cites },
+        { summaryKind: item._tag, index, text: itemText(credits, item), cites: item.cites },
       ] as const;
     },
   );
@@ -95,7 +154,7 @@ const topicEntries = (summary: CallSummary, names: Names) => {
   return entries;
 };
 
-const summaryEntries = (summary: CallSummary, names: Names) => [
+const summaryEntries = (summary: CallSummary, credits: Credits) => [
   {
     summaryKind: "overview" as const,
     index: 0,
@@ -107,31 +166,31 @@ const summaryEntries = (summary: CallSummary, names: Names) => [
     ({ owner, text, cites }, index): SummaryEntry => ({
       summaryKind: "nextStep",
       index,
-      text: attributed(names, owner, text),
+      text: attributed({ credits, handle: owner, cites, text }),
       cites,
     }),
   ),
-  ...topicEntries(summary, names),
+  ...topicEntries(summary, credits),
 ];
 
 export interface BuildCallSummaryDocumentsOptions {
   readonly call: CallSummaryDocumentCall;
   readonly createdAt: number;
-  readonly speakerIds: ReadonlySet<string>;
+  readonly segments: ReadonlyArray<SummarySegmentSpeaker>;
   readonly title: string;
 }
 
 export const buildCallSummaryDocuments = ({
   call,
   createdAt,
-  speakerIds,
+  segments,
   title,
 }: BuildCallSummaryDocumentsOptions) =>
   Option.match(Schema.decodeUnknownOption(CallSummarySchema)(call.summary), {
     onNone: () => Array.empty<CallsIndexDocument>(),
     onSome: (summary) =>
       Array.filterMap(
-        summaryEntries(summary, participantNames(call, speakerIds)),
+        summaryEntries(summary, summaryCredits({ call, summary, segments })),
         ({ summaryKind, index, text, cites }) =>
           pipe(
             safeMessageText(text),
@@ -144,6 +203,7 @@ export const buildCallSummaryDocuments = ({
                 text: safe,
                 createdAt,
                 speakerName: null,
+                speakerProbable: false,
                 speakerMemberId: null,
                 summaryKind,
                 segmentSeq: Option.getOrNull(citedSeq(cites)),

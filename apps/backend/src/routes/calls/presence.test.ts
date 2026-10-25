@@ -3,7 +3,13 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { ALL_HANDS_TEAM_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
-import { applySessionJoined, applySessionLeft, loadPresentPeople } from "@reintersect/effect/calls";
+import {
+  applySessionJoined,
+  applySessionLeft,
+  loadPresentPeople,
+  upsertVoiceParticipant,
+  voiceIdentity,
+} from "@reintersect/effect/calls";
 import { Effect, Ref, Schema } from "effect";
 import { CallsConfigProvider, callRoutesTestLayer, seedCall, seedGuest } from "./callTestFixtures";
 
@@ -32,6 +38,60 @@ const recordingRemovals = () => {
 
   return { removed, layer };
 };
+
+describe("call presence with room voices", () => {
+  it.effect("never counts a room voice as someone in the call", () => {
+    const { removed, layer } = recordingRemovals();
+
+    return Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const callId = createId();
+
+      yield* seedCall({ callId, status: "live", startedAt: new Date(0) });
+
+      const joined = yield* applySessionJoined({
+        callId,
+        participantSid: "PA_room",
+        identity: FABIA_IDENTITY,
+        displayName: "Fabia",
+        nowMs: 1000,
+      });
+      const device = yield* db.callParticipant.findUniqueOrThrow({
+        where: { callId_identity: { callId, identity: FABIA_IDENTITY } },
+      });
+
+      yield* upsertVoiceParticipant({ callId, deviceParticipantId: device.id, voiceIndex: 0 });
+      yield* upsertVoiceParticipant({ callId, deviceParticipantId: device.id, voiceIndex: 1 });
+
+      const unknown = yield* applySessionJoined({
+        callId,
+        participantSid: "PA_voice",
+        identity: voiceIdentity({ deviceParticipantId: device.id, voiceIndex: 0 }),
+        displayName: "Voice 1",
+        nowMs: 2000,
+      });
+      const people = yield* loadPresentPeople(callId);
+      const left = yield* applySessionLeft({
+        callId,
+        participantSid: "PA_room",
+        reason: "participant_left",
+        nowMs: 3000,
+      });
+
+      expect(joined).toMatchObject({ presentCount: 1, presentMemberCount: 1 });
+      expect(unknown).toMatchObject({ presentCount: 1, presentMemberCount: 1 });
+      expect(people.map(({ identity }) => identity)).toStrictEqual([FABIA_IDENTITY]);
+      expect(left).toMatchObject({ presentCount: 0, presentMemberCount: 0 });
+      expect(yield* Ref.get(removed)).toEqual([
+        voiceIdentity({ deviceParticipantId: device.id, voiceIndex: 0 }),
+      ]);
+      expect(
+        yield* db.callParticipant.count({ where: { callId, kind: "voice", present: true } }),
+      ).toBe(0);
+    }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(layer));
+  });
+});
 
 describe("call presence", () => {
   it.effect("removes connected guests when the last member leaves", () => {

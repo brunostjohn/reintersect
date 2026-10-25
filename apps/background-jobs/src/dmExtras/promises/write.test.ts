@@ -35,6 +35,7 @@ const DM_PROMISE: PromiseRow = {
   pairMemberAId: BRUNO_MEMBER_ID,
   pairMemberBId: FABIA_MEMBER_ID,
   confidence: 0.92,
+  probable: false,
   taskLogId: "task-dm",
 };
 
@@ -54,6 +55,7 @@ const CIRCLE_PROMISE: PromiseRow = {
   pairMemberAId: null,
   pairMemberBId: null,
   confidence: 0.81,
+  probable: true,
   taskLogId: "task-circle",
 };
 
@@ -103,6 +105,7 @@ describe("writePromises", () => {
               teamId: true,
               pairMemberAId: true,
               pairMemberBId: true,
+              probable: true,
               extractorVersion: true,
             },
             orderBy: { source: "asc" },
@@ -119,6 +122,7 @@ describe("writePromises", () => {
             teamId: null,
             pairMemberAId: BRUNO_MEMBER_ID,
             pairMemberBId: FABIA_MEMBER_ID,
+            probable: false,
             extractorVersion: PROMISE_PROMPT_VERSION,
           },
           {
@@ -132,6 +136,7 @@ describe("writePromises", () => {
             teamId: ALL_HANDS_TEAM_ID,
             pairMemberAId: null,
             pairMemberBId: null,
+            probable: true,
             extractorVersion: PROMISE_PROMPT_VERSION,
           },
         ]);

@@ -9,20 +9,28 @@ interface PaneScrollGeometryOptions {
   readonly scrollElement: () => HTMLElement | null;
   readonly contentElement: () => HTMLElement | null;
   readonly invocationsHeight: () => number;
+  readonly stagedHeight: () => number;
 }
 
 class PaneScrollGeometry {
   readonly #scrollElement: () => HTMLElement | null;
   readonly #invocationsHeight: () => number;
+  readonly #stagedHeight: () => number;
   #listWidth = $state(0);
   #gutter = $state(0);
   #fadeReach = $state(0);
   readonly #fadeMask = $derived(chatFadeMaskStyle(this.#fadeReach));
   readonly #laneWidth = $derived(Math.max(this.#gutter, HEADER_END_PAD_PX));
 
-  constructor({ scrollElement, contentElement, invocationsHeight }: PaneScrollGeometryOptions) {
+  constructor({
+    scrollElement,
+    contentElement,
+    invocationsHeight,
+    stagedHeight,
+  }: PaneScrollGeometryOptions) {
     this.#scrollElement = scrollElement;
     this.#invocationsHeight = invocationsHeight;
+    this.#stagedHeight = stagedHeight;
 
     $effect(() => {
       const element = scrollElement();
@@ -70,7 +78,7 @@ class PaneScrollGeometry {
   }
 
   get endInset() {
-    return CHAT_TYPING_SLOT_PX + this.#invocationsHeight();
+    return CHAT_TYPING_SLOT_PX + this.#invocationsHeight() + this.#stagedHeight();
   }
 }
 

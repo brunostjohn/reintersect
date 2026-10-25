@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { RecapPerson, RecapTranscriptSegment } from "./types";
   import { formatCallTimestamp } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
@@ -11,9 +12,10 @@
     previous: RecapTranscriptSegment | null | undefined;
     person: RecapPerson | undefined;
     highlighted?: boolean;
+    speaker?: Snippet<[string]>;
   }
 
-  const { segment, previous, person, highlighted = false }: Props = $props();
+  const { segment, previous, person, highlighted = false, speaker }: Props = $props();
 
   const turnStart = $derived(startsRecapTurn(segment, previous));
   const name = $derived(person?.name ?? m.calls_recap_someone());
@@ -40,7 +42,11 @@
     <div class="body">
       {#if turnStart}
         <p class="head">
-          <span class="name">{name}</span>
+          {#if speaker}
+            {@render speaker(name)}
+          {:else}
+            <span class="name">{name}</span>
+          {/if}
           <span class="time">{formatCallTimestamp(segment.startMs)}</span>
         </p>
       {/if}

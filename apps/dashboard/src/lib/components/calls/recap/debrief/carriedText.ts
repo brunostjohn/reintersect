@@ -10,6 +10,8 @@ const NAME_LABEL =
 
 const COMPANY_SUFFIX = / \([^()\n]{1,80}\)$/u;
 
+const PROBABLE_MARK = / \(probably\)$/u;
+
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 const ownerName = (label: string) =>
@@ -20,25 +22,34 @@ const ownerName = (label: string) =>
     Option.getOrNull,
   );
 
+const withoutProbableMark = (label: string) => label.trim().replace(PROBABLE_MARK, "");
+
+const ownerOf = (label: string) => {
+  const owner = ownerName(withoutProbableMark(label));
+
+  return { owner, probable: owner !== null && PROBABLE_MARK.test(label.trim()) };
+};
+
 export interface CarriedText {
   readonly text: string;
   readonly owner: string | null;
+  readonly probable: boolean;
 }
 
 const colonForm = (text: string) =>
   Option.map(
     Option.fromNullable(OWNER_PREFIX.exec(text)),
-    ([, label = "", deed = ""]): CarriedText => ({ text: deed.trim(), owner: ownerName(label) }),
+    ([, label = "", deed = ""]): CarriedText => ({ text: deed.trim(), ...ownerOf(label) }),
   );
 
 const promiserForm = (text: string) =>
   pipe(
     Option.fromNullable(PROMISER_PREFIX.exec(text)),
-    Option.filter(([, label = ""]) => NAME_LABEL.test(label)),
+    Option.filter(([, label = ""]) => NAME_LABEL.test(withoutProbableMark(label))),
     Option.map(
       ([, label = "", deed = ""]): CarriedText => ({
         text: capitalized(deed.trim()),
-        owner: ownerName(label),
+        ...ownerOf(label),
       }),
     ),
   );
@@ -49,7 +60,7 @@ export const carriedText = (raw: string) => {
   return pipe(
     colonForm(text),
     Option.orElse(() => promiserForm(text)),
-    Option.getOrElse((): CarriedText => ({ text, owner: null })),
+    Option.getOrElse((): CarriedText => ({ text, owner: null, probable: false })),
   );
 };
 

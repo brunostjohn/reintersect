@@ -55,6 +55,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 Dev-only CLIs live in `src/scripts` and run inside the worktree stack with the worker's Infisical environment.
 
 - `src/scripts/rebuildSearchIndexes.ts` rebuilds every Meilisearch index: `pnpm stack exec -- pnpm --filter @reintersect/background-jobs search:rebuild`.
+- `src/scripts/exportVoiceEval.ts --call <id> [--out <dir>] [--delete]` (`voice:eval:export`) exports an eval-capture meeting for the voice-id eval: it lists `voice/eval/<callId>/`, writes `<out>/manifest.json` (default `voice-eval/<callId>`) with each track's participant kind, room-device flag, member and Person and 24-hour download links per chunk, ordered by `startMs`. `--delete` removes those objects and the `::eval` index instead and writes no manifest. The package script uses the dev stack environment; run it against production with `infisical run --env=prod -- bun run src/scripts/exportVoiceEval.ts --call <id>`. See [Eval capture](/architecture/voice#eval-capture).
 - `src/scripts/circleAgentShowcase.ts` seeds one `Reintersect showcase` conversation in the seeded `frens` circle with every circle agent reply shape, and prints its `/circles/frens/conversation/<id>` path. Its first run is a real generation on the `fixture:execute-run` model, so the worker must be running with `AGENT_FIXTURE_MODELS=1`. Re-running it deletes the earlier showcase (found by that title among the owner's conversations in `frens`) with its replies, decisions and run conversations, then recreates it; nothing else is touched.
 
 ```bash
@@ -339,6 +340,12 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `DmAgentVideoWait` (`dm-agent-video-wait`): the direct message counterpart of
   `CircleAgentVideoWait`.
 - `DrainQueuedMessages`
+- `DropAbandonedStagedMessages` (`drop-abandoned-staged-messages`, payload `{}`, cron
+  `drop-abandoned-staged-messages-frequent` every ten minutes): deletes circle chat comments and
+  direct messages still `uploadStaged` more than 24 hours after they were written. Those are
+  messages whose uploads never finished: the device lost them, or never came back to resume them
+  (an iOS home-screen app can't upload while it's closed, so it gets a day). Described under
+  [Staged messages](#staged-messages).
 - `EndCallAtCap` (`end-call-at-cap`, payload `{ callId, startedAtMs, phase: "warn" | "end" }`):
   enforces the four-hour call cap. `markCallLive` schedules the `warn` phase through
   `CallSideEffects.scheduleCap` ten minutes before the cap (deduplication id `cap:<callId>:warn`).
@@ -359,8 +366,12 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   live listener to let go. While the `calls:listener:<callId>` lease is held it reschedules itself
   every 30 seconds (key `finalize:<callId>:<attempt>:<processingAttempt>`). At attempt 20, or as
   soon as the lease is free, it force-releases a lease still held (with a warning), closes every
-  open `CallListenSession` with `endReason: "finalize_timeout"`, and runs the summary gate
-  (`maybeSummarizeCall`). It makes no LiveKit call.
+  open `CallListenSession` with `endReason: "finalize_timeout"`. When voice identity is available
+  and the call has a room buffer (the `::buffer` stream is not empty) it hands off to
+  `refine-call-speakers` (key `refine:<callId>:<processingAttempt>`), which runs the summary gate
+  when it is done; otherwise it deletes any room buffer right away (`discardRoomBuffer`; a failed
+  delete is logged and left to the nightly GC), schedules the unlabeled-voices nudge and runs the
+  summary gate (`maybeSummarizeCall`) itself. It makes no LiveKit call.
 - `ForceReleaseStuckGenerations`
 - `GatherPostDecision`
 - `IngestVideoToMux`
@@ -493,6 +504,10 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `ScanOverdueCounterpartPromises` (`scan-overdue-counterpart-promises`, payload `{}`, hourly cron):
   notifies the organiser once about an overdue counterpart promise. Described under
   [Calls in the memory loop](#calls-in-the-memory-loop).
+- `ScanOverdueExternalPromises` (`scan-overdue-external-promises`, payload `{}`, hourly cron):
+  claims each open `PersonPromise` past due with `overdueNotifiedAt` and sends
+  `external-promise-overdue` once. Described in
+  [Voice: Externals](/architecture/voice#closing-the-loop).
 - `ScoreNotificationRelevance`
 - `ScoreProactiveOutcomes` (`score-proactive-outcomes`, payload `{}`, concurrency 1, hourly at
   :30): scores proactive notes 1 hour to 3 days old as acted, replied, dismissed or ignored.
@@ -554,7 +569,14 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   for the prompt's `<heard_live>` section), generates and validates the summary with one repair pass, then stores it, queues
   `call-summary-ready`, schedules `mirror-call-memory` when agent memory is on, and schedules
   `sync-call-transcript-to-meilisearch`. The model is `AI_CALL_SUMMARY_MODEL`, falling back to the
-  memory summary model.
+  memory summary model. With `mode: "refresh"` in the payload it is the summary refresh
+  re-attribution enqueues after a relabel changed who a handle credits, delayed 15 minutes
+  (`SUMMARY_REFRESH_QUIET`) and debounced under the deduplication id `refresh:<callId>`: it reads
+  the call when it runs, does nothing when the stored credits already match the current people,
+  otherwise regenerates the summary of a `ready` call once without touching `processingStatus`,
+  notifications, recap emails or call topics, then reruns the memory mirror, memory extraction and
+  promise extraction. See
+  [Calls: summary refresh](/architecture/calls#summary-refresh-after-a-relabel).
 - `SummarizeDocument`
 - `SweepChatStructuring` (`sweep-chat-structuring`, payload `{}`, concurrency 1, every 5 minutes):
   restarts stalled circle chat place and card windows, moves idle conversations to Quiet, and
@@ -4570,6 +4592,44 @@ prunes the row; `deleted-file-cleanup` accepts the `"mux"` bucket, deletes the M
 the `VideoAsset` (cascading cues and reactions). A `MuxError` is reported under the failure category
 `video-provider`. `deleteAssetVariants` also removes a video's poster ladder.
 
+## Staged messages
+
+A circle chat comment or direct message sent while its uploads are still in flight is written with
+`uploadStaged: true`. Only its author sees it. It has no stream entry, and the backend runs none of
+a send's follow-up work until `publishStaged` sets `uploadStaged: false` and moves `createdAt` to
+the publish time. Every worker read that picks messages for anyone other than the author excludes
+staged rows: structuring, ambient, run steer, cards, promises, memory, search documents,
+notifications and unread counts, Connect, apps, the agent's message loaders and voice memo loaders.
+The filter is `PUBLISHED_COMMENT` or `PUBLISHED_DM` from `src/lib/publishedMessages.ts`. The shared
+where-builders carry it: `structuringInputWhere` and `postInputWhere`
+(`circleChat/load/crossable.ts`), the stream constant in `circleChat/load/rows.ts`, the Connect
+shared-reply constants in `services/connectedCircles.ts`, and `pairMessageWhere`
+(`ai/tools/audience.ts`). A new loader starts from one of those or spreads the filter itself.
+Windowed loaders keep reading `createdAt`, so a message published late enters the window its
+publish woke.
+
+`drop-abandoned-staged-messages` runs every ten minutes and deletes staged rows in both tables
+whose `createdAt` is more than 24 hours old. Uploads run in the dashboard's service worker and resume
+on the next app start, so a day gives a device that was closed, such as an iOS home-screen app,
+time to come back and publish. A message queued behind another (`queuedBehind`) is a staged row
+like any other and is swept the same way.
+
+## Voice memos
+
+The worker owns the asynchronous half of [Voice memos](/architecture/voice).
+
+| Job | Payload | Behavior |
+| --- | --- | --- |
+| `TranscribeVoiceMemo` (`transcribe-voice-memo`) | `{ memoId }` | Concurrency 4. Skips a missing or settled memo, sets `transcribing`, signs the audio for 15 minutes, runs Deepgram prerecorded and the voice service `/diarize` in parallel (any voice service error degrades to one voice, the sender), joins words to voices, identifies them against the sender, circle members and Persons heard in the circle, rewrites speakers and segments in one transaction, stores the sender's voiceprint and label clips (best effort), summarizes on `AI_VOICE_MEMO_MODEL`, sets `ready`, then fans out (placement windows, card, memory, search, asset, topics). A non-retryable Deepgram error or an unsignable upload marks the memo `failed`; `onFinalFailure` does the same and still releases placement. Scheduled by the backend's send overrides with `TRANSCRIBE_VOICE_MEMO_JOB_OPTIONS` (three attempts, exponential from 5 s) and the key `voice-memo:<memoId>:<attempt>` (`src/exports/voiceMemos.ts`). |
+| `RefineCallSpeakers` (`refine-call-speakers`) | `{ callId }` | Concurrency 2, two attempts (exponential from 30 s, `REFINE_CALL_SPEAKERS_JOB_OPTIONS`). The after-meeting speaker pass (`src/calls/refine/`): per room track it stitches the buffer chunks into one WAV, runs `/diarize`, re-plans the track's voices, settles and enrolls them, then deletes the buffer, bumps `Call.speakerRevision`, captures `call_speakers_resolved`, schedules the nudge and runs the summary gate. A non-transient voice service error skips that track; a transient one fails the attempt. `onFinalFailure` deletes the buffer (a typed failure is logged; a defect propagates) and still runs the nudge and the summary gate. See [After the meeting](/architecture/voice#after-the-meeting). |
+| `ReattributeVoiceSession` (`reattribute-voice-session`) | `{ kind: "call" \| "memo", id, speakerRevision }` | Scheduled by the labeling mutators and Person merges with key `<kind>:<id>:<speakerRevision>`. Skips a missing session and a revision a newer label superseded. Calls: re-syncs the transcript to search and, once the summary covers the current transcript, retracts the call's extracted memories, deletes open untouched call promises (member and outside `PersonPromise` rows) whose turn now belongs to someone else, deletes open call waits whose Person is no longer an outside participant or whose cited ask is now that Person's own line (scheduling the `ExternalWaits` status event for their conversations), and re-enqueues `mirror-call-memory`, `extract-call-memories` and `extract-call-promises` with keys ending `speakers-<speakerRevision>`. Memos (when `ready`): conversation memory, promises and message search for a circle memo, the DM window and DM search for a DM memo, and the asset sync; when the model summary's stored `credits` no longer match the speakers' Person roots it follows the memo's outside waits and promises now and leaves the rest to `refresh-voice-memo-summary`. |
+| `RefreshVoiceMemoSummary` (`refresh-voice-memo-summary`) | `{ memoId }` | Enqueued by memo re-attribution when a voice was named, corrected or merged, `SUMMARY_REFRESH_QUIET` (2 minutes) later, deduplicated per memo (`memo-refresh:<memoId>`, `extend` and `replace`), so it runs once, 2 minutes after the last label; 2 attempts (exponential from 30 s, jitter 0.2). Skips a memo that isn't `ready`, has no model summary, or whose credits already match. Rewrites the summary with the current names (`summarizeMemo`, no `<open>` section), keeps the stored topics unless the rewrite has as many, stores it only while `speakerRevision` is unchanged, and keeps the earlier summary when the model fails. Except when superseded, every outcome then runs the memo follow-ups (`voiceMemos/followUps.ts`: outside waits and promises, memory, promises, search, asset). `onFinalFailure` logs the memo id; the earlier summary stays. |
+| `MergePersons` (`merge-persons`) | `{ organizationId, sourceId, targetId, mergedById }` | Enqueued by `people.merge` after commit with key `merge:<sourceId>:<targetId>`, 5 attempts (exponential from 2 s, jitter 0.2). Runs `Persons.merge`, which follows the target's merge chain to its root and treats a merge that already landed as done, then schedules `reattribute-voice-session` for every affected call and memo at its current revision and runs `suggestMerges` for the root. `onFinalFailure` logs the payload's ids as an error. |
+| `ForgetVoice` (`forget-voice`) | `{ personId, requestedByMemberId, scope: "self" \| "other" }` | Enqueued by `people.forgetVoice` and `voice.resetOwnVoice` with key `forget:<personId>:<ulid>`, 5 attempts. Deletes the person's voiceprints and their clips (`Voiceprints.deleteForPerson`), then captures `voice_forgotten { scope }` for the member who asked. `onFinalFailure` logs the payload's ids as an error. |
+| `LearnLabeledVoice` (`learn-labeled-voice`) | `{ organizationId, personId, owner: { callParticipantId } \| { memoSpeakerId } }` | Enqueued by the labeling mutators with key `learn:<ownerId>:<speakerRevision>`, 5 attempts. Skips a label a newer relabel replaced; otherwise promotes the speaker's clips to `label` voiceprints for the person's root and runs `suggestMerges`. `onFinalFailure` logs the payload's ids as an error. |
+| `GcVoiceprints` (`gc-voiceprints`) | `{}` | Nightly at 20:55 `America/Los_Angeles`, concurrency 1, batches of 500 (`src/voiceGc/`). Enforces voiceprint caps for persons enrolled in the last 24 hours, deletes label clips older than 30 days whose voice is still `pending` or `unknown`, deletes `voice/buffers/` and `voice/refine/` objects of calls that ended more than 2 hours ago or no longer exist (with their `::buffer` index), deletes `voice/eval/` objects of calls that ended more than 14 days ago or no longer exist (with their `::eval` index), deletes voiceprints older than 18 months, and sweeps orphaned clips: `voice/clips/<organizationId>/<ulid>.wav` keys more than an hour old (by ULID time, at most 20,000 a run) that no Voiceprint or `VoiceSpeakerClip` row references. R2 deletes only touch real `voice/clips/` keys that no other row still references. |
+| `StructureVoiceMemoTopics` (`structure-voice-memo-topics`) | `{ teamId, memoId, transcriptRevision, filingWaits? }` | Scheduled 30 s after a circle memo turns `ready`, key `<memoId>-<transcriptRevision>`. While the memo's message is still `filing: pending` it reschedules itself 60 s later with `filingWaits` + 1 (key `<memoId>-<transcriptRevision>-filing-<n>`), up to 5 times, then logs a warning and treats the memo as unfiled. Records external waits and promises (skipping a wait that already exists for the same Person and ask in any conversation, open or answered), attaches `voiceMemoTopic` events for the topics that belong to other conversations (`attachVoiceMemoTopics`), and schedules `MemoAgreedItem` status events. Skips a memo that is no longer `ready` at that revision. |
+
 ## Poll closures and result snapshots
 
 `process-poll-closures` accepts `{ pollId?: string }` and runs every minute in both deployed and
@@ -4721,6 +4781,8 @@ that already have an outcome for that day.
 
 `scan-overdue-counterpart-promises-hourly` also sits in the frequent registry, on `10 */1 * * *`,
 for the same reason: it nudges each organiser at 08:00 in their own time zone.
+`scan-overdue-external-promises-hourly` does the same for outside people's promises, on
+`20 */1 * * *`.
 
 `scan-agent-initiations-hourly` sits in the frequent registry instead, on `0 */1 * * *`, because it delivers at 08:00 in each member's own timezone: every tick it keeps only the members whose local time is inside the 08:00 hour, computes their triggers at that moment, and enqueues `open-agent-initiated-conversation` for each pending row. Its `manualRunPayload` is `{ forceAllHours: true }`, so the devtools force-run ignores that gate and a local run can be exercised at any hour.
 
@@ -4740,7 +4802,8 @@ writes a placeholder. See
 candidate set, the backoff and the gone, lost-access and terminal-state rules.
 
 `frequentCrons` holds the sub-daily entries: `refresh-integration-tokens-half-hourly`,
-`sweep-stale-queued-messages-frequent` and `sweep-stale-generations-frequent` every ten minutes, and
+`sweep-stale-queued-messages-frequent`, `sweep-stale-generations-frequent` and
+`drop-abandoned-staged-messages-frequent` every ten minutes, and
 `sweep-pending-task-continuations-frequent`, `force-release-stuck-generations-frequent` and
 `expire-stuck-app-invocations-frequent` every minute, `reconcile-video-assets-frequent` every two minutes, `connect-conversion-transitions-hourly` at five to every hour, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. The circle agent adds `sweep-circle-agent-routines-minutely` (every minute), `sweep-circle-agent-watches-frequent` and `sweep-workspace-model-pools-frequent` (every 5 minutes), `sweep-circle-agent-notes-frequent` (every 10 minutes) and `score-proactive-outcomes-hourly` (at :30 every hour, Pacific), all also in `localDevelopmentCrons`. The per-minute entries are user visible when they miss a tick: a conversation whose task
 finished stays silent until the first runs, a conversation whose worker died keeps spinning

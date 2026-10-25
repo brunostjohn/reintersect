@@ -1,0 +1,81 @@
+{
+  "description": "two named members and an unnamed third voice settle on Postmark; the third voice is asked for the DNS records and takes them",
+  "slice": "unnamed-voice",
+  "circleName": "Platform",
+  "durationMs": 47000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Jonas Berg"
+    },
+    {
+      "index": 1,
+      "name": "Sam Patel"
+    },
+    {
+      "index": 2,
+      "name": null
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Okay we're recording, this is about the transactional email switch."
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "I compared Postmark and SES, and Postmark's deliverability numbers were better for us."
+    },
+    {
+      "seq": 2,
+      "speaker": 2,
+      "text": "Agreed, and the migration is maybe two days of work."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "So we're going with Postmark."
+    },
+    {
+      "seq": 4,
+      "speaker": 0,
+      "text": "And you, can you send me the DNS records we need to add? You know the setup best."
+    },
+    {
+      "seq": 5,
+      "speaker": 2,
+      "text": "Yep, I'll send the DNS records this afternoon."
+    },
+    {
+      "seq": 6,
+      "speaker": 1,
+      "text": "I'll write the cutover plan for Thursday."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "agreement",
+        "keywords": ["Postmark"]
+      },
+      {
+        "kind": ["ask", "action"],
+        "owner": 2,
+        "addressee": 2,
+        "keywords": ["DNS"]
+      },
+      {
+        "kind": "action",
+        "owner": 1,
+        "keywords": ["cutover"]
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    }
+  }
+}

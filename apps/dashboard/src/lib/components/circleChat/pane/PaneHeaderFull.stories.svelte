@@ -3,6 +3,7 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, waitFor, within } from "storybook/test";
   import ConversationMenuPlayground from "$lib/components/circleChat/corrections/ConversationMenuPlayground.svelte";
+  import PaneHeaderWaitsPlayground from "./PaneHeaderWaitsPlayground.svelte";
 
   const { Story } = defineMeta({
     title: "Dashboard/Circle chat/Pane title",
@@ -34,6 +35,37 @@
   };
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
+
+  const leadWaitWithRow = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll("[data-external-wait-chip]")).toHaveLength(2),
+    );
+    await expect(canvasElement.querySelector("[data-pane-external-waits]")).not.toBeNull();
+  };
+
+  const answeredHistory = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: m.circle_chat_pane_history_open() }),
+    );
+    await waitFor(() =>
+      expect(
+        within(canvasElement.ownerDocument.body).getByText(
+          m.circle_chat_status_waiting_on({ name: "Sam Lee" }),
+        ),
+      ).toBeVisible(),
+    );
+  };
+
+  const openOutsidePeople = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: /people in this conversation/i }),
+    );
+    await waitFor(() =>
+      expect(
+        within(canvasElement.ownerDocument.body).getAllByText(m.people_card_external()).length,
+      ).toBeGreaterThan(0),
+    );
+  };
 </script>
 
 <Story name="Heading, dark" args={{ theme: "dark" }} />
@@ -60,3 +92,39 @@
 />
 
 <Story name="Rename failed" args={{ renameFails: true, theme: "light" }} play={renameFailure} />
+
+<Story asChild name="Waiting only on outside people, dark" play={leadWaitWithRow}>
+  <PaneHeaderWaitsPlayground theme="dark" />
+</Story>
+
+<Story asChild name="Waiting only on outside people, light" play={leadWaitWithRow}>
+  <PaneHeaderWaitsPlayground theme="light" />
+</Story>
+
+<Story asChild name="Waiting on a member and outside people, dark">
+  <PaneHeaderWaitsPlayground scenario="withMember" theme="dark" />
+</Story>
+
+<Story
+  asChild
+  name="History keeps the outside name after they answered, dark"
+  play={answeredHistory}
+>
+  <PaneHeaderWaitsPlayground scenario="answered" theme="dark" />
+</Story>
+
+<Story
+  asChild
+  name="History keeps the outside name after they answered, light"
+  play={answeredHistory}
+>
+  <PaneHeaderWaitsPlayground scenario="answered" theme="light" />
+</Story>
+
+<Story asChild name="People with outside people, dark" play={openOutsidePeople}>
+  <PaneHeaderWaitsPlayground theme="dark" />
+</Story>
+
+<Story asChild name="People with outside people, light" play={openOutsidePeople}>
+  <PaneHeaderWaitsPlayground theme="light" />
+</Story>

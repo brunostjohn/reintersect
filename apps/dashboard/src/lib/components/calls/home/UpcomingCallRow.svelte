@@ -44,7 +44,7 @@
     if (partner === null) return plainPostTitle(call.post?.title, call.post?.aiGeneratedTitle);
 
     return partner.name === null
-      ? m.circle_chat_stream_call_untitled()
+      ? m.circle_chat_stream_call_untitled({ noun: "call" })
       : m.calls_dm_title({ name: partner.name });
   });
   const title = $derived(callTitle(call, conversationTitle));

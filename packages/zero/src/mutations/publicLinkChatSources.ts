@@ -12,6 +12,7 @@ import {
   type SessionCtx,
 } from "#helpers/index";
 import { chatConversationTitle } from "#mutations/ai/executeTitle";
+import { rejectStagedMessage } from "#mutations/stagedMessages";
 
 export interface ChatSourceOptions {
   readonly sourceId: string;
@@ -51,6 +52,7 @@ export const chatMessageSource = Effect.fn("publicLinks.chatMessageSource.client
     .pipe(Effect.andThen(Option.fromNullable));
   const team = yield* Option.fromNullable(message.team);
 
+  yield* rejectStagedMessage(message);
   yield* requireShareableChatCircle(team);
 
   if (message.internal)

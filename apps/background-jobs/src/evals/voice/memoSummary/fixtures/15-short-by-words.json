@@ -1,0 +1,27 @@
+{
+  "description": "a five word memo goes down the short memo path without a model call",
+  "slice": "short",
+  "circleName": "Ops",
+  "durationMs": 2600,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Ruth Adeyemi"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "On my way, five minutes."
+    }
+  ],
+  "expected": {
+    "short": true,
+    "topics": {
+      "min": 0,
+      "max": 0
+    }
+  }
+}

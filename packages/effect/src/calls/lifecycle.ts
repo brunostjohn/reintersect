@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
 import { AnotherCallLiveError } from "#errors/index";
 import { AnalyticsService } from "#services/analytics/index";
+import { SpeakerDiarization } from "#services/voice/index";
 import { writeCallEvent } from "./activity";
 import { loadMemberSubject } from "./analytics";
 import { lockCallForUpdate } from "./rows";
@@ -55,6 +56,15 @@ const claimPostLiveCall = Effect.fn("calls.claimPostLiveCall")(function* (call: 
 
   return yield* new AnotherCallLiveError({ postId: call.postId, callId: expected ?? call.id });
 });
+
+const warmVoiceService = Effect.serviceOption(SpeakerDiarization).pipe(
+  Effect.flatMap(
+    Option.match({
+      onNone: () => Effect.void,
+      onSome: (diarization) => Effect.asVoid(Effect.forkDaemon(diarization.warm)),
+    }),
+  ),
+);
 
 export interface MarkCallLiveOptions {
   readonly callId: string;
@@ -115,10 +125,11 @@ export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
   });
 
   const circle = circleScopeOf(result.call);
+  const announced =
+    result.call.origin !== "room" && (Option.isSome(circle) || result.call.scheduledFor !== null);
 
-  yield* sideEffects
-    .notifyStarted({ callId, starter })
-    .pipe(Effect.when(() => Option.isSome(circle) || result.call.scheduledFor !== null));
+  yield* warmVoiceService;
+  yield* sideEffects.notifyStarted({ callId, starter }).pipe(Effect.when(() => announced));
   yield* sideEffects.scheduleCap({ callId, startedAtMs: nowMs });
   yield* sideEffects.scheduleListen({ callId });
   yield* invalidateCallInvitePages(callId);
@@ -130,6 +141,7 @@ export const markCallLive = Effect.fn("calls.markCallLive")(function* ({
         post_id: scope.postId,
         scheduled: result.call.scheduledFor !== null,
         starter_kind: starter.kind,
+        origin: result.call.origin,
       }),
   });
 

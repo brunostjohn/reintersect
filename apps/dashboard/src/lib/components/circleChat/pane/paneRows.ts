@@ -121,6 +121,29 @@ export const panePeople = (card: ConversationCard) => {
   );
 };
 
+const waitingFirst = Order.mapInput(
+  Order.reverse(Order.boolean),
+  ({ waiting }: PanePerson) => waiting,
+);
+
+export const withWaitingAuthors = (
+  people: ReadonlyArray<PanePerson>,
+  waiting: ReadonlyArray<ChatAuthor>,
+) => {
+  const waitingPeople = Array.map(
+    waiting,
+    (author): PanePerson => ({ author, waiting: true, started: false }),
+  );
+
+  return Array.sort(
+    Array.dedupeWith(
+      [...people, ...waitingPeople],
+      (first, second) => first.author.actorId === second.author.actorId,
+    ),
+    waitingFirst,
+  );
+};
+
 export const paneDecision = (post: DecisionSource | undefined) =>
   pipe(
     Option.fromNullable(post?.currentDecision),

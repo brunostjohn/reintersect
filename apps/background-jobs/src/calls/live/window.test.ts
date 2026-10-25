@@ -16,6 +16,7 @@ import { Array, Effect } from "effect";
 import {
   appendLiveSegment,
   clearLiveWindow,
+  listenerWire,
   readLiveWindow,
   setListenerState,
 } from "#calls/live/window";
@@ -62,6 +63,24 @@ describe("live window", () => {
       expect(JSON.parse((yield* redis.get(callLiveStateKey(CALL_ID))) ?? "null")).toEqual({
         state: "paused",
       });
+    }).pipe(Effect.provide(RedisTestLayer)),
+  );
+
+  it.effect("marks the listener state when the meeting's audio is kept for a voice test", () =>
+    Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const voices = [{ deviceIdentity: "member:bruno", mode: "multi" as const }];
+
+      yield* setListenerState({ callId: CALL_ID, state: "listening", voices, evalCapture: true });
+
+      const kept = JSON.parse((yield* redis.get(callLiveStateKey(CALL_ID))) ?? "null");
+
+      expect(kept).toEqual({ state: "listening", voices, evalCapture: true });
+      expect(listenerWire({ state: "listening", voices, evalCapture: false })).toStrictEqual({
+        state: "listening",
+        voices,
+      });
+      expect(listenerWire({ state: "down" })).toStrictEqual({ state: "down" });
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 

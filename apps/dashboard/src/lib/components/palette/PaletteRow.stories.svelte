@@ -54,6 +54,7 @@
     STORY_SETTINGS_ACTION,
     STORY_SHEET_MATCH_FILE,
     STORY_UNPLACED_CALL,
+    STORY_VOICE_MEMO_MESSAGE,
   } from "./storyFixtures";
 
   const { Story } = defineMeta({
@@ -90,6 +91,12 @@
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_CHAT_MESSAGE} {onSelect} />
     <PaletteResultRow result={STORY_FILED_CHAT_MESSAGE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Voice memo message">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_VOICE_MEMO_MESSAGE} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

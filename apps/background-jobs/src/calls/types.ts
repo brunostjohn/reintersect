@@ -58,6 +58,8 @@ export interface CallSummarySourceParticipant {
   readonly id: string;
   readonly kind: CallSummaryParticipantKind;
   readonly memberId: string | null;
+  readonly personId?: string | null;
+  readonly personMemberId?: string | null;
   readonly name: string;
   readonly email: string | null;
   readonly joinedAtMs: number | null;

@@ -88,7 +88,7 @@ const PlannedCallActions = ({
         <NativeDropdown items={menu} label={call?.title ?? undefined}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={m.calls_recap_card_actions_label()}
+            accessibilityLabel={m.calls_recap_card_actions_label({ noun: "call" })}
             className="size-7 items-center justify-center rounded-md active:bg-muted"
             testID="chatPlannedCallMenu"
           >
@@ -142,7 +142,7 @@ export const PlannedCallEventRow = ({
       testID={`chatPlannedCall-${event.callId}`}
       author={row.author.name}
       at={row.createdAt}
-      title={call?.title ?? m.circle_chat_stream_call_untitled()}
+      title={call?.title ?? m.circle_chat_stream_call_untitled({ noun: "call" })}
       flash={flash}
       icon={cancelled ? CalendarX : CalendarClock}
       status={

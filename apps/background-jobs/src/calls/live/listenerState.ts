@@ -1,5 +1,5 @@
 import type { CallListenerState } from "@reintersect/effect/schema/callLive";
-import type { ListenerState } from "./types";
+import type { ListenerState, TrackSocketState } from "./types";
 import { HashSet, Option } from "effect";
 
 export const INITIAL_STATE: ListenerState = {
@@ -11,6 +11,27 @@ export const INITIAL_STATE: ListenerState = {
   published: "listening",
   deepgramDropReported: false,
 };
+
+export const withTrackStarted = (trackSid: string) => (state: ListenerState) => ({
+  ...state,
+  tracks: HashSet.add(state.tracks, trackSid),
+  tracksSeen: HashSet.add(state.tracksSeen, trackSid),
+});
+
+export const withTrackSocket =
+  (trackSid: string, socket: TrackSocketState) => (state: ListenerState) => ({
+    ...state,
+    downTracks:
+      socket === "down"
+        ? HashSet.add(state.downTracks, trackSid)
+        : HashSet.remove(state.downTracks, trackSid),
+  });
+
+export const withoutTrack = (trackSid: string) => (state: ListenerState) => ({
+  ...state,
+  tracks: HashSet.remove(state.tracks, trackSid),
+  downTracks: HashSet.remove(state.downTracks, trackSid),
+});
 
 const derivedState = ({ tracks, downTracks }: ListenerState): CallListenerState =>
   HashSet.size(tracks) > 0 && HashSet.every(tracks, (trackSid) => HashSet.has(downTracks, trackSid))

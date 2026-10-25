@@ -10,6 +10,7 @@
   import { faviconSrc, faviconSrcset } from "@reintersect/tiptap-svelte";
   import { Badge, Command, cn } from "@reintersect/ui";
   import { SvelteSet } from "svelte/reactivity";
+  import { textWithoutTranscriptMarkers } from "$lib/search/snippet";
   import { answerItemValue, citationKey, isCallCitation } from "./answerItems";
   import SearchAnswerProse from "./SearchAnswerProse.svelte";
 
@@ -98,7 +99,7 @@
     </span>
     {#if citation.kind === "conversation" && citation.snippet}
       <SearchAnswerProse
-        content={citation.snippet}
+        content={textWithoutTranscriptMarkers(citation.snippet)}
         class="mt-1 line-clamp-2 text-[13px] text-muted-foreground"
         {onOpen}
       />

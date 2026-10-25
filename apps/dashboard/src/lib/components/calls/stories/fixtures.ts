@@ -1,10 +1,10 @@
 // i18n-ignore-file: Storybook fixture data, never rendered by the app
 
 import type { JSONContent } from "@tiptap/core";
+import type { CallDevices } from "$lib/components/calls/room/types";
 import type {
   CallCatchUp,
   CallChatMessage,
-  CallDevices,
   CallHeadline,
   CallMeta,
   CallParticipantView,
@@ -97,6 +97,7 @@ export const makeParticipant = (
   isSpeaking: false,
   quality: "good",
   awayUntilMs: null,
+  roomDevice: false,
   ...overrides,
 });
 

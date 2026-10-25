@@ -103,6 +103,22 @@
       SETTLE,
     );
   };
+
+  const marksGuessedVoices = async ({ canvasElement }: PlayContext) => {
+    const own = await shownChip(canvasElement, "probable-own-day");
+
+    expect(own.dataset.promiseProbable).toBe("");
+    expect(own.textContent).toContain("Probably you, due");
+    expect(chipOf(canvasElement, "probable-own-open")?.textContent).toContain(
+      "You probably promised",
+    );
+    expect(chipOf(canvasElement, "probable-their-tomorrow")?.textContent).toContain(
+      "Probably Alex, due tomorrow",
+    );
+    expect(chipOf(canvasElement, "probable-their-open")?.textContent).toContain(
+      "Alex probably promised",
+    );
+  };
 </script>
 
 <Story name="Every state, dark" args={{ theme: "dark" }} play={readsEachState} />
@@ -119,6 +135,20 @@
   name="The owner sees the move in the menu"
   args={{ theme: "dark" }}
   play={ownerSeesTheMoveInTheMenu}
+/>
+
+<Story
+  name="From a guessed voice, dark"
+  args={{ probable: true, theme: "dark" }}
+  play={marksGuessedVoices}
+/>
+
+<Story name="From a guessed voice, light" args={{ probable: true, theme: "light" }} />
+
+<Story
+  name="From a guessed voice, phone"
+  args={{ probable: true, theme: "dark" }}
+  globals={PHONE}
 />
 
 <Story name="Narrow container" args={{ theme: "dark", width: "narrow" }} />

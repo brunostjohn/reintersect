@@ -131,6 +131,7 @@
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
     "@reintersect/virtual-svelte": "workspace:*",
+    "@reintersect/voice": "workspace:*",
     "@reintersect/zero": "workspace:*",
     "@reintersect/zero-svelte": "workspace:*",
     "@reintersect/zero-virtual-list": "workspace:*",

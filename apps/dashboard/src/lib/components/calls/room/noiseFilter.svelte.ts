@@ -1,7 +1,7 @@
 import type { KrispNoiseFilterProcessor } from "@livekit/krisp-noise-filter";
 import type { LocalTrackPublication, Room } from "livekit-client";
-import type { NoiseFilterState } from "$lib/components/calls/types";
 import type { NoiseFilterFactory, NoiseFilterLoader } from "./roomFactory";
+import type { NoiseFilterState } from "./types";
 
 const isMicrophone = (publication: LocalTrackPublication) => {
   const source: string = publication.source;

@@ -1,7 +1,7 @@
 import type { ExecuteCallWindow } from "@reintersect/effect/schema";
-import { formatCallTimestamp } from "@reintersect/calls";
+import { formatCallTimestamp, voiceDisplayNumbers } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
-import { displayNameForParticipant } from "@reintersect/effect/calls";
+import { agentDisplayNameForParticipant } from "@reintersect/effect/calls";
 import { Array, Effect, Option, pipe, String } from "effect";
 import { promptContextValue } from "#ai/prompts/index";
 import { safeText } from "#memory/callTurns";
@@ -73,42 +73,68 @@ export const loadCallWindow = Effect.fn("ai.execute.loadCallWindow")(function* (
   const db = yield* PrismaService;
 
   const call = yield* db.call
-    .findFirst({ where: { id: window.callId, postId }, select: { transcriptVersion: true } })
+    .findFirst({
+      where: { id: window.callId, postId },
+      select: {
+        transcriptVersion: true,
+        participants: {
+          select: {
+            id: true,
+            kind: true,
+            guestName: true,
+            deviceParticipantId: true,
+            voiceIndex: true,
+            voiceResolution: true,
+            person: { select: { name: true } },
+            member: {
+              select: { user: { select: { name: true, firstName: true, lastName: true } } },
+            },
+          },
+        },
+      },
+    })
     .pipe(Effect.map(Option.fromNullable));
 
   if (Option.isNone(call)) return Option.none<ReadonlyArray<CallWindowLine>>();
 
+  const { participants, transcriptVersion } = call.value;
+  const voiceNumbers = voiceDisplayNumbers(participants);
+  const speakers = new Map(
+    Array.map(participants, (participant) => [
+      participant.id,
+      {
+        name: speakerName(
+          agentDisplayNameForParticipant({
+            ...participant,
+            voiceNumber: voiceNumbers.get(participant.id) ?? null,
+          }),
+        ),
+        guest: participant.kind === "guest",
+      },
+    ]),
+  );
   const segments = yield* db.callTranscriptSegment.findMany({
     where: {
       callId: window.callId,
-      transcriptVersion: call.value.transcriptVersion,
+      transcriptVersion,
       startMs: { gte: window.fromMs, lte: window.toMs },
     },
     orderBy: { seq: "desc" },
     take: CALL_WINDOW_MAX_LINES,
-    select: {
-      text: true,
-      participant: {
-        select: {
-          kind: true,
-          guestName: true,
-          member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
-        },
-      },
-    },
+    select: { text: true, participantId: true },
   });
 
   return Option.some(
     pipe(
       Array.reverse(segments),
-      Array.filterMap(({ text, participant }) =>
+      Array.filterMap(({ text, participantId }) =>
         pipe(
           safeText(text).replace(/\s+/g, " ").slice(0, CALL_WINDOW_LINE_MAX_CHARS),
           Option.liftPredicate(String.isNonEmpty),
           Option.map(
             (clipped): CallWindowLine => ({
-              name: speakerName(displayNameForParticipant(participant)),
-              guest: participant.kind === "guest",
+              name: speakers.get(participantId)?.name ?? UNNAMED_SPEAKER,
+              guest: speakers.get(participantId)?.guest ?? false,
               text: clipped,
             }),
           ),

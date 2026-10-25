@@ -2,7 +2,12 @@ import type { ConnectCallMirrorPerson } from "@reintersect/database/browser";
 import type { RecapCall, RecapPersonKind } from "@reintersect/recap-svelte";
 import type { CallMirrorRecord } from "$lib/components/calls/callMirror";
 import { Array, Option } from "effect";
-import { mirrorPeople, mirrorPersonName, mirrorSummary } from "$lib/components/calls/callMirror";
+import {
+  mirrorPeople,
+  mirrorPersonName,
+  mirrorProbableRefs,
+  mirrorSummary,
+} from "$lib/components/calls/callMirror";
 import { callSubtitle, callTitle } from "$lib/components/calls/callRecord";
 import { parseCallIdentity } from "$lib/components/calls/room/participantView";
 import { recapStatus } from "./recapModel";
@@ -39,6 +44,7 @@ export const recapFromMirror = ({
   memberId,
 }: RecapFromMirrorOptions) => {
   const people = mirrorPeople(mirror);
+  const summary = mirrorSummary(mirror);
 
   return {
     title: callTitle(mirror, conversationTitle),
@@ -48,7 +54,7 @@ export const recapFromMirror = ({
     status: recapStatus(mirror),
     degraded: mirror.degraded && mirror.recapDeletedAt === null,
     degradedGapMinutes: mirror.degradedGapMinutes,
-    summary: mirrorSummary(mirror),
+    summary,
     people: Array.map(people, (person) => ({
       id: person.key,
       name: mirrorPersonName(person),
@@ -62,5 +68,6 @@ export const recapFromMirror = ({
     viewerParticipantIds: Array.filterMap(people, (person) =>
       isViewer(person, memberId) ? Option.some(person.key) : Option.none(),
     ),
+    probableRefs: mirrorProbableRefs(people, summary),
   } satisfies RecapCall;
 };

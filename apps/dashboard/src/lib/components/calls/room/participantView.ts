@@ -7,7 +7,7 @@ import type {
 } from "$lib/components/calls/types";
 import type { CallNamePerspective } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { CALL_AWAY_UNTIL_ATTRIBUTE } from "@reintersect/effect/schema";
+import { CALL_AWAY_UNTIL_ATTRIBUTE, CALL_ROOM_ATTRIBUTE } from "@reintersect/effect/schema";
 import { Match } from "effect";
 import { buildAvatarSrcset } from "$lib/attachments/imageSources";
 
@@ -52,7 +52,7 @@ export const NO_PERSPECTIVE: CallNamePerspective = { memberWorkspace: null, home
 
 const LIVEKIT_AGENT_KIND: ParticipantKind = 4;
 
-const IDENTITY_PATTERN = /^(member|guest|agent|external):(.+)$/u;
+const IDENTITY_PATTERN = /^(member|guest|agent|external|voice):(.+)$/u;
 
 const QUALITIES = new Map<string, CallConnectionQuality>([
   ["excellent", "excellent"],
@@ -66,6 +66,7 @@ const FALLBACK_NAMES: Record<CallParticipantKind, () => string> = {
   guest: m.calls_recap_guest_fallback_name,
   agent: m.calls_stage_agent_fallback_name,
   external: m.calls_recap_guest_fallback_name,
+  voice: m.calls_stage_voice_fallback_name,
 };
 
 export const parseCallIdentity = (identity: string): ParsedCallIdentity => {
@@ -73,7 +74,13 @@ export const parseCallIdentity = (identity: string): ParsedCallIdentity => {
   const kind = match?.[1];
   const id = match?.[2];
 
-  if (kind === "member" || kind === "guest" || kind === "agent" || kind === "external")
+  if (
+    kind === "member" ||
+    kind === "guest" ||
+    kind === "agent" ||
+    kind === "external" ||
+    kind === "voice"
+  )
     return { kind, id: id ?? "" };
 
   return { kind: "guest", id: identity };
@@ -139,6 +146,7 @@ const resolveName = (options: ResolveNameOptions) => {
     guest: [attributeName, ownName],
     agent: [attributeName],
     external: [attributeName, ownName],
+    voice: [attributeName, ownName],
   }[parsed.kind];
   const name =
     candidates.find((candidate) => candidate !== undefined) ?? FALLBACK_NAMES[parsed.kind]();
@@ -182,5 +190,6 @@ export const toParticipantView = (options: ToParticipantViewOptions): CallPartic
     isSpeaking: speakingIdentities.has(participant.identity),
     quality: toQuality(participant.connectionQuality),
     awayUntilMs: readAwayUntil(participant.attributes),
+    roomDevice: participant.attributes[CALL_ROOM_ATTRIBUTE] === "1",
   };
 };

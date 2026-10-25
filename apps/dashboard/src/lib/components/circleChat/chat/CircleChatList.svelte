@@ -25,15 +25,13 @@
     getCircleChatStreamPageQuery,
     queries,
   } from "@reintersect/zero";
-  import { Array, Option, pipe } from "effect";
+  import { Array } from "effect";
   import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import ChatListSkeleton from "$lib/components/chatSurface/ChatListSkeleton.svelte";
   import { provideChatExtras } from "$lib/components/chatSurface/chatExtras.svelte";
-  import AppInvocationMessages from "$lib/components/circleChat/apps/invocations/AppInvocationMessages.svelte";
-  import { AppInvocationRowHeights } from "$lib/components/circleChat/apps/invocations/appInvocationRowHeights.svelte";
   import { answeredInvocationIds } from "$lib/components/circleChat/apps/invocations/invokedBy";
   import ChatSelectionHost from "$lib/components/circleChat/quotes/ChatSelectionHost.svelte";
   import { messageContent } from "$lib/components/circleChat/rowContent";
@@ -43,7 +41,7 @@
   import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
   import ChatListMenu from "./ChatListMenu.svelte";
-  import ChatTypingSlot, { CHAT_TYPING_SLOT_PX } from "./ChatTypingSlot.svelte";
+  import ChatListTail from "./ChatListTail.svelte";
   import CircleChatEntry from "./CircleChatEntry.svelte";
   import { ChatEdges } from "./chatEdges.svelte";
   import { conversationMarks } from "./chatGrouping";
@@ -60,6 +58,7 @@
     useSettledOverscan,
   } from "./chatScroller.svelte";
   import { conversationRails, NO_RAIL } from "./chatStructure";
+  import { ChatTail } from "./chatTail.svelte";
   import { provideMessageReactions } from "./messageReactions.svelte";
   import StreamCardReaders from "./StreamCardReaders.svelte";
   import StreamCardsVeil from "./StreamCardsVeil.svelte";
@@ -101,7 +100,6 @@
 
   let scrollElement = $state<HTMLDivElement | null>(null);
   let controller = $state.raw<ZeroVirtualListController<CircleChatStreamRow>>();
-  const invocationHeights = new AppInvocationRowHeights();
   const unreadLanding = { done: false };
 
   const rowKey = (entry: CircleChatStreamRow) => entry.messageId ?? entry.id;
@@ -134,9 +132,6 @@
     conversationMarks({ items: markItems, provenStart: controller?.provenStart ?? false }),
   );
   const rails = $derived(structure === "rail" ? conversationRails(markItems) : null);
-  const typingShown = $derived(
-    loadedRows.length > 0 && controller?.provenEnd === true && !controller.openingPending,
-  );
   const answered = $derived(answeredInvocationIds(Array.map(loadedRows, ({ message }) => message)));
   const invocations = $derived(
     Array.filter(
@@ -144,21 +139,14 @@
       ({ id, kind, postId }) => (postId == null || kind === "MessageAction") && !answered.has(id),
     ),
   );
-  const invocationsHeight = $derived(typingShown ? invocationHeights.total(invocations) : 0);
-  const listEndInset = $derived(
-    chatListEndInset({
-      endInset,
-      fadeInset,
-      typingSlot: CHAT_TYPING_SLOT_PX + invocationsHeight,
-    }),
-  );
-  const latestAgentMessageId = $derived(
-    pipe(
-      Array.findLast(loadedRows, ({ message }) => message?.authorId === CIRCLE_AGENT_ACTOR_ID),
-      Option.flatMap(({ message }) => Option.fromNullable(message?.id)),
-      Option.getOrNull,
-    ),
-  );
+  const tail = new ChatTail({
+    controller: () => controller,
+    invocations: () => invocations,
+    rowOf: (entry) => views.rowOf(entry),
+    agentMessageId: ({ message }) =>
+      message?.authorId === CIRCLE_AGENT_ACTOR_ID ? message.id : null,
+  });
+  const listEndInset = $derived(chatListEndInset({ endInset, fadeInset, typingSlot: tail.slot }));
 
   const read = useChatReadState({ teamId: () => teamId, rows: () => loadedRows, keyOf: rowKey });
 
@@ -193,7 +181,9 @@
   });
 
   const estimateRowSize = (entry: CircleChatStreamRow) =>
-    untrack(() => estimates.get(rowKey(entry))) ?? CIRCLE_CHAT_ITEM_SIZE;
+    tail.estimate(rowKey(entry)) ??
+    untrack(() => estimates.get(rowKey(entry))) ??
+    CIRCLE_CHAT_ITEM_SIZE;
 
   const edges = new ChatEdges({
     scrollElement: () => scrollElement,
@@ -351,18 +341,16 @@
               {/snippet}
             </ZeroVirtualList>
 
-            <div class="absolute inset-x-0" style:bottom="{listEndInset - invocationsHeight}px">
-              {#if typingShown}
-                <AppInvocationMessages {invocations} heights={invocationHeights} inline />
-              {/if}
-            </div>
-
-            <div
-              class="absolute inset-x-0"
-              style:bottom="{listEndInset - CHAT_TYPING_SLOT_PX - invocationsHeight}px"
-            >
-              <ChatTypingSlot shown={typingShown} {latestAgentMessageId} />
-            </div>
+            <ChatListTail
+              {tail}
+              source={{ kind: "circle", teamId }}
+              bottom={listEndInset}
+              listed={(messageId) =>
+                !cards.heldKeys.has(messageId) &&
+                loadedRows.some((entry) => rowKey(entry) === messageId)}
+              inline
+              {now}
+            />
           </div>
         {/snippet}
       </ChatListMenu>

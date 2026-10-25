@@ -24,11 +24,18 @@
     StoryTheme,
     StoryWidth,
   } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
-  import { setCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
+  import { setCustomEmojiAdapter, UPLOAD_PROVIDER_CONTEXT_KEY } from "@reintersect/tiptap-svelte";
   import { Toaster } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext, untrack } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { provideCallNoun } from "$lib/components/calls/callNoun.svelte";
+  import StagedUploaderProvider from "$lib/components/chatSurface/staged/StagedUploaderProvider.svelte";
+  import { provideChatFileUpload } from "$lib/components/circleChat/composer/chatFileUpload";
+  import {
+    storyFileUpload,
+    storyUploadProvider,
+  } from "$lib/components/circleChat/composer/composerStoryFixtures";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { setNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import { makeStoryCustomEmojiAdapter, STORY_CUSTOM_EMOJI } from "$lib/customEmoji";
@@ -96,12 +103,15 @@
     session,
   );
   setIdleContext();
+  provideCallNoun(() => "meeting");
   setNotificationReadContext();
   setSendKeyPreferencesContext(session.userId);
 
   const typing = untrack(() => typers);
   if (untrack(() => composer)) setStoryComposerContexts(typing);
   else setStoryTypingContext(typing);
+  setContext(UPLOAD_PROVIDER_CONTEXT_KEY, storyUploadProvider);
+  provideChatFileUpload(storyFileUpload);
 
   const queryClient = new QueryClient();
 
@@ -122,7 +132,7 @@
 
 <QueryClientProvider client={queryClient}>
   <PrimitiveStoryFrame {theme} {width} class={className}>
-    {@render children()}
+    <StagedUploaderProvider>{@render children()}</StagedUploaderProvider>
   </PrimitiveStoryFrame>
   <Toaster />
 </QueryClientProvider>

@@ -259,6 +259,94 @@ describe("callRecap.transcriptSegments", () => {
   );
 
   it.effect(
+    "returns the asked voices' segments in transcript order and nothing outside the circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const { callId } = yield* seedAllHandsRecap();
+        const { callId: frensCallId } = yield* seedRecap({
+          postId: testPostId(0),
+          teamId: FRENS_TEAM_ID,
+          status: "ended",
+        });
+
+        const seedVoiceLines = Effect.fn("test.seedVoiceLines")(function* (forCallId: string) {
+          const device = yield* db.callParticipant.findFirstOrThrow({
+            where: { callId: forCallId, kind: "member" },
+            select: { id: true },
+          });
+          const voice = yield* db.callParticipant.create({
+            data: {
+              callId: forCallId,
+              kind: "voice",
+              identity: `voice:${device.id}:0`,
+              deviceParticipantId: device.id,
+              voiceIndex: 0,
+              voiceResolution: "unknown",
+            },
+            select: { id: true },
+          });
+          const session = yield* db.callListenSession.create({
+            data: { callId: forCallId, runId: createId(), startedAt: new Date(STARTED_AT) },
+          });
+
+          yield* db.callTranscriptSegment.createMany({
+            data: Array.map([12, 10], (seq) => ({
+              callId: forCallId,
+              transcriptVersion: 1,
+              seq,
+              participantId: voice.id,
+              listenSessionId: session.id,
+              trackSid: "TR_room",
+              startMs: seq * 1000,
+              endMs: seq * 1000 + 900,
+              text: `voice line ${seq}`,
+              wordCount: 3,
+            })),
+          });
+
+          return voice.id;
+        });
+
+        const voiceId = yield* seedVoiceLines(callId);
+        const frensVoiceId = yield* seedVoiceLines(frensCallId);
+
+        const heard = yield* runZQL(
+          callRecapQueries.voiceSegments.fn({
+            args: {
+              callId,
+              teamId: ALL_HANDS_TEAM_ID,
+              transcriptVersion: 1,
+              participantIds: [voiceId],
+            },
+            ctx: fabiaCtx,
+          }),
+        );
+        const outsider = yield* runZQL(
+          callRecapQueries.voiceSegments.fn({
+            args: {
+              callId: frensCallId,
+              teamId: FRENS_TEAM_ID,
+              transcriptVersion: 1,
+              participantIds: [frensVoiceId],
+            },
+            ctx: fabiaCtx,
+          }),
+        );
+
+        expect(
+          heard.map(({ participantId, seq, text }) => [participantId, seq, text]),
+        ).toStrictEqual([
+          [voiceId, 10, "voice line 10"],
+          [voiceId, 12, "voice line 12"],
+        ]);
+        expect(outsider).toStrictEqual([]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "returns nothing outside the circle, in another workspace or with the wrong circle",
     Effect.fn(
       function* () {

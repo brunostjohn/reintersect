@@ -59,6 +59,7 @@
   let barHeight = $state(0);
 
   const people = $derived(recapPeopleByHandle(call.people));
+  const probableRefs = $derived(new Set(call.probableRefs ?? []));
   const overviewCites = $derived(recapCites(summary.overview.cites));
   const spine = $derived(recapSpine(summary, extraRowKinds));
   const inSpine = $derived(recapSpineKeys(spine));
@@ -146,6 +147,7 @@
           {ourSide}
           extra={extraRowKinds.includes(section.kind)}
           {people}
+          {probableRefs}
           {times}
           {onCite}
           {annotation}
@@ -153,7 +155,7 @@
         />
       {/each}
 
-      <RecapNotes {summary} {inSpine} {people} {times} {onCite} {annotation} />
+      <RecapNotes {summary} {inSpine} {people} {probableRefs} {times} {onCite} {annotation} />
     {:else}
       <RecapViewSection
         view={shown}
@@ -161,6 +163,7 @@
         {call}
         {ourSide}
         {people}
+        {probableRefs}
         {times}
         {onCite}
         {extraRowKinds}

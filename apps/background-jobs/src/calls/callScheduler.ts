@@ -1,6 +1,11 @@
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Layer } from "effect";
 import {
+  REFINE_CALL_SPEAKERS_JOB_OPTIONS,
+  refineCallSpeakersKey,
+  voicesNudgeKey,
+} from "#calls/refine/constants";
+import {
   CallScheduling,
   PUBLIC_RECAP_REVALIDATION_JOB_OPTIONS,
   type ScheduleCallCapEndOptions,
@@ -11,6 +16,8 @@ import {
   type ScheduleDmCallSettleOptions,
   type SchedulePublicRecapRevalidationOptions,
   type ScheduleRecapEmailOptions,
+  type ScheduleRefineSpeakersOptions,
+  type ScheduleVoicesNudgeOptions,
   SUMMARIZE_CALL_JOB_OPTIONS,
 } from "#calls/scheduling";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -119,6 +126,26 @@ export const CallSchedulerLive = Layer.effect(
           payload: options,
           actorId: options.askedByMemberId ?? undefined,
           idempotencyKey: `${options.callId}:${options.memberId}`,
+        });
+      }),
+      scheduleRefineSpeakers: Effect.fn("calls.scheduleRefineSpeakers")(function* ({
+        callId,
+        processingAttempt,
+      }: ScheduleRefineSpeakersOptions) {
+        yield* schedule("refine-call-speakers", {
+          payload: { callId },
+          idempotencyKey: refineCallSpeakersKey(callId, processingAttempt),
+          ...REFINE_CALL_SPEAKERS_JOB_OPTIONS,
+        });
+      }),
+      scheduleVoicesNudge: Effect.fn("calls.scheduleVoicesNudge")(function* ({
+        callId,
+        delayMs,
+      }: ScheduleVoicesNudgeOptions) {
+        yield* notify("meeting-voices-unlabeled", {
+          payload: { callId },
+          idempotencyKey: voicesNudgeKey(callId),
+          delay: delayMs,
         });
       }),
     });

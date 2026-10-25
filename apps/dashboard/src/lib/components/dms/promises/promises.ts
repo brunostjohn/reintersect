@@ -13,6 +13,7 @@ export type PromiseMessageKey = "dmMessageId" | "chatMessageId";
 export interface PromiseSource extends PromiseMachineSource {
   readonly id: string;
   readonly text: string;
+  readonly probable: boolean;
   readonly owner?: MemberSource | null | undefined;
 }
 
@@ -26,6 +27,7 @@ export interface ChatPromise {
   readonly state: PromiseState;
   readonly machine: PromiseMachineChange | null;
   readonly canReopen: boolean;
+  readonly probable: boolean;
 }
 
 export type RelativeDay =
@@ -156,6 +158,7 @@ const chatPromise = (source: PromiseSource, messageId: string, viewerId: string)
     state: source.status === "done" || source.status === "dropped" ? source.status : "open",
     machine: promiseMachineChange(source, viewerId),
     canReopen: canReopenPromise(source, viewerId),
+    probable: source.probable,
   };
 };
 
@@ -243,22 +246,38 @@ const removalReason = (reason: MemberPromiseClosedKind) =>
 export const promiseRemovalReason = (reason: MemberPromiseClosedKind | null) =>
   reason === null ? m.dm_extras_promise_why_not_promise() : removalReason(reason);
 
-export const promiseLabel = (
-  { own, ownerName, dueAt, state, machine }: ChatPromise,
-  now: number,
-) => {
+type PromiseOwner = Pick<ChatPromise, "own" | "ownerName" | "probable">;
+
+const openLabel = ({ own, ownerName, probable }: PromiseOwner) => {
+  if (probable) {
+    return own
+      ? m.dm_extras_promise_probably_own_open()
+      : m.dm_extras_promise_probably_other_open({ name: ownerName });
+  }
+
+  return own ? m.dm_extras_promise_own_open() : m.dm_extras_promise_other_open({ name: ownerName });
+};
+
+const ownerPhrases = ({ own, ownerName, probable }: PromiseOwner) => {
+  if (!probable) return own ? OWN_PHRASES : otherPhrases(ownerName);
+
+  return otherPhrases(
+    own
+      ? m.dm_extras_promise_probably_you()
+      : m.dm_extras_promise_probably_name({ name: ownerName }),
+  );
+};
+
+export const promiseLabel = (promise: ChatPromise, now: number) => {
+  const { dueAt, state, machine } = promise;
   const closed = closedChangeOf(machine);
 
   if (closed !== null) return promiseMachineLabel({ change: closed, dueAt, now });
   if (state === "done") return m.dm_extras_promise_done();
   if (state === "dropped") return m.dm_extras_promise_dropped();
-  if (dueAt === null) {
-    return own
-      ? m.dm_extras_promise_own_open()
-      : m.dm_extras_promise_other_open({ name: ownerName });
-  }
+  if (dueAt === null) return openLabel(promise);
 
-  return duePhrase({ dueAt, now, phrases: own ? OWN_PHRASES : otherPhrases(ownerName) });
+  return duePhrase({ dueAt, now, phrases: ownerPhrases(promise) });
 };
 
 export const isPromiseOverdue = ({ dueAt, state }: ChatPromise, now: number) =>

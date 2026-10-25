@@ -16,7 +16,7 @@ import { Array, Effect, Option } from "effect";
 import { ensureListener } from "./listener";
 
 const isPerson = ({ identity }: LiveKitParticipant) =>
-  Option.exists(parseCallIdentity(identity), ({ kind }) => kind !== "agent");
+  Option.exists(parseCallIdentity(identity), ({ kind }) => kind !== "agent" && kind !== "voice");
 
 const listRoomParticipants = Effect.fn("calls.reconcile.listRoomParticipants")(function* (
   room: string,

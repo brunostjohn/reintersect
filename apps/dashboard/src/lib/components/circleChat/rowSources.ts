@@ -2,7 +2,9 @@ import type { ConversationStatusCause } from "@reintersect/effect/schema";
 import type { CircleChatCardRow, CircleChatStreamRow } from "@reintersect/zero";
 import type { ConversationTurnStateSource, PostCountsSource } from "@reintersect/zero/helpers";
 import type { InvokedBySource } from "$lib/components/circleChat/apps/invocations/invokedBy";
+import type { VoiceMemoSource } from "$lib/components/circleChat/tray/types";
 import type { HostedBlockRelations } from "$lib/components/editor/adapters/integrationBlockRows";
+import type { ExternalWaitSource } from "$lib/components/persons/types";
 import type { TeamReactionActorSource } from "$lib/components/reactions/reactionActors";
 import type { ActorSource, ActorUser } from "$lib/identity/actorIdentity";
 import type { TrayFileSource } from "./rowContent";
@@ -10,6 +12,7 @@ import type { TrayFileSource } from "./rowContent";
 type StreamMessageRow = NonNullable<CircleChatStreamRow["message"]>;
 type AnchorPostRow = NonNullable<CircleChatStreamRow["post"]>;
 type CallRow = NonNullable<CircleChatStreamRow["call"]>;
+type CallParticipantRow = CallRow["participants"][number];
 type ProactiveRow = NonNullable<StreamMessageRow["proactive"]>;
 type HintRow = NonNullable<StreamMessageRow["hint"]>;
 type HintSourceRow = HintRow["sources"][number];
@@ -73,6 +76,7 @@ export interface StatusChangeSource
   readonly toStatus?: Pick<CircleStatusRow, "id" | "label" | "state"> | undefined;
   readonly actorMember?: MemberSource | undefined;
   readonly whyMessage?: CitedSource | undefined;
+  readonly card?: { readonly externalWaits: ReadonlyArray<ExternalWaitSource> } | undefined;
 }
 
 export interface ReplySource extends CitedSource {
@@ -137,6 +141,7 @@ export interface MessageSource
   readonly author?: ActorSource | undefined;
   readonly reactions: ReadonlyArray<TeamReactionActorSource>;
   readonly attachments: ReadonlyArray<TrayFileSource>;
+  readonly voiceMemos?: ReadonlyArray<VoiceMemoSource> | undefined;
   readonly replyToMessage?: ReplySource | undefined;
   readonly proactive?: ProactiveSource | undefined;
   readonly hint?: HintSource | undefined;
@@ -152,6 +157,16 @@ export interface AnchorSource
   readonly reactions: ReadonlyArray<TeamReactionActorSource>;
 }
 
+export interface CallParticipantSource {
+  readonly id: string;
+  readonly kind?: CallParticipantRow["kind"];
+  readonly memberId?: string | null;
+  readonly personId?: string | null;
+  readonly deviceParticipantId?: string | null;
+  readonly firstJoinedAt?: number | null;
+  readonly voiceResolution?: CallParticipantRow["voiceResolution"];
+}
+
 export interface CallSource
   extends Pick<
     CallRow,
@@ -163,12 +178,15 @@ export interface CallSource
     | "startedAt"
     | "durationSeconds"
     | "endReason"
+    | "processingStatus"
+    | "origin"
     | "liveHeadline"
     | "summary"
     | "createdById"
   > {
   readonly createdBy?: MemberSource | undefined;
-  readonly participants: ReadonlyArray<unknown>;
+  readonly post?: Pick<PostRow, "title" | "aiGeneratedTitle"> | null | undefined;
+  readonly participants: ReadonlyArray<CallParticipantSource>;
 }
 
 export interface StreamSource extends Pick<CircleChatStreamRow, "id" | "kind" | "createdAt"> {
@@ -189,6 +207,7 @@ export interface CardMemberSource
 
 export interface CardSummarySource extends CardSource, Pick<CircleChatCardRow, "lineShown"> {
   readonly members: ReadonlyArray<CardMemberSource>;
+  readonly externalWaits?: ReadonlyArray<ExternalWaitSource> | undefined;
   readonly post?:
     | (Pick<PostRow, "id" | "authorId" | "currentDecisionId" | "liveCallId"> &
         PostCountsSource & {
@@ -209,5 +228,6 @@ export interface NudgeSource extends CardSource {
 
 export interface StreamCardSource extends CardSource {
   readonly members?: ReadonlyArray<CardMemberSource>;
+  readonly externalWaits?: ReadonlyArray<ExternalWaitSource> | undefined;
   readonly statusChanges?: ReadonlyArray<StatusChangeSource>;
 }

@@ -2,6 +2,7 @@ import type { AgentWriteMember } from "#circleAgent/writeTypes";
 import type { FiledPlacementOptions, FiledRequest, FileStatusRequestOptions } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { moveRequest } from "./move.ts";
 
 const filingRequest = ({ turn, actions }: FiledPlacementOptions) =>
@@ -20,7 +21,7 @@ export const requestHasThreadReplies = Effect.fn("circleAgent.conversationStatus
     const db = yield* PrismaService;
 
     const reply = yield* db.teamMessageBoardPostComment.findFirst({
-      where: { repliesToId: messageId },
+      where: { ...PUBLISHED_COMMENT, repliesToId: messageId },
       select: { id: true },
     });
 

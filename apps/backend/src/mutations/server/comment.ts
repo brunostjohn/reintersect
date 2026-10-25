@@ -54,6 +54,8 @@ import {
   unfiledChatMessageTeam,
 } from "#mutations/server/unfiledChatMessage";
 import { postMessagePublicLinks } from "#publicLinks/messageLinks";
+import { scheduleVoiceMemos } from "#voiceMemos/schedule";
+import { reconcileEditedVoiceMemos, recordVoiceMemos } from "#voiceMemos/write";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
@@ -423,7 +425,21 @@ export const commentServerMutators = {
           ),
       });
 
+      const voiceMemos = yield* recordVoiceMemos({
+        ctx: { memberId, userId, orgId },
+        host: { kind: "comment", id, teamId: post.teamId },
+        content,
+      });
+
       yield* associateUploads(memberId, "Comment", id, content);
+      yield* defer(
+        scheduleVoiceMemos({
+          ctx: { memberId, userId, orgId },
+          surface: "pane",
+          circleId: post.teamId,
+          memos: voiceMemos,
+        }),
+      ).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(voiceMemos)));
     }),
   ),
 
@@ -476,6 +492,11 @@ export const commentServerMutators = {
         storedContent: comment.content as JSONContent,
       });
 
+      yield* reconcileEditedVoiceMemos({
+        host: { kind: "comment", id, teamId: post.teamId },
+        previous: comment.content as JSONContent,
+        next: content,
+      });
       yield* commentClientMutators.edit.effect({
         args: { id, content, confirmedRemovedPollIds },
         ctx: { memberId, ...restCtx },

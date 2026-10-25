@@ -35,7 +35,7 @@ export const FAKE_TASKS: ReadonlyArray<FakeTask> = [
   { name: "line", keys: ["line", "show"], routes: ["line"], answer: lineAnswer },
   {
     name: "status",
-    keys: ["statusId", "waitingOn", "waitingOnRoom", "evidenceMessageIds", "confidence"],
+    keys: ["statusId", "waitingOn", "waitingOnRoom", "evidenceMessageIds", "confidence", "relayed"],
     routes: ["status"],
     answer: statusAnswer,
   },

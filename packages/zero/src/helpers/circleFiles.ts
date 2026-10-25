@@ -1,4 +1,5 @@
 import type { ExpressionBuilder, LiveSchema, Query } from "@reintersect/database/zero";
+import type { CircleChatScope } from "./circleChat";
 import {
   DOCUMENT_MIME_TYPES,
   EXTENSIONLESS_TEXT_NAMES,
@@ -9,6 +10,7 @@ import {
   TEXT_MIME_TYPES,
 } from "@reintersect/effect/types";
 import { Array, Match, type Record, Schema } from "effect";
+import { visibleComment } from "./comment";
 import { ilikeContains } from "./search";
 
 export const CircleFileTypeSchema = Schema.Literal(
@@ -204,10 +206,12 @@ export const matchingCircleFileSearch =
   };
 
 export const withCircleFileRow =
-  (teamId: string) =>
+  ({ ctx, teamId }: CircleChatScope) =>
   <T extends Query<"fileUpload", LiveSchema>>(q: T) =>
     q
       .related("member", (member) => member.related("user").one())
       .related("comment", (comment) =>
-        comment.related("streamEntry").related("post", (post) => post.where("teamId", "=", teamId)),
+        visibleComment(ctx)(comment)
+          .related("streamEntry")
+          .related("post", (post) => post.where("teamId", "=", teamId)),
       );

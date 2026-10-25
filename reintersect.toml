@@ -16,7 +16,7 @@ uv = "0.10.4"
 
 [docker]
 images = [
-    "postgres:16",
+    "pgvector/pgvector:pg16",
     "redis/redis-stack:latest",
     "getmeili/meilisearch:latest",
     "ghcr.io/rocicorp/zero:1.11.0",

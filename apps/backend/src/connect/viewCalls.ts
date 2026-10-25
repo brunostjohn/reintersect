@@ -176,6 +176,7 @@ export const loadViewCalls = Effect.fn("connect.view.calls")(function* ({
             people: hostCallPeople({
               participants: call.participants,
               summaryReady: hasReadySummary(call),
+              storedHandles: call.summary?.handles,
               speakerIds: Array.map(
                 Option.getOrElse(Record.get(speakersByCall, call.id), () => []),
                 ({ participantId }) => participantId,

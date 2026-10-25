@@ -99,18 +99,21 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
   const startMutation = useZeroMutation(() => ({
     mutator: mutators.ai.startGeneration,
     settlement: "authoritative",
+    notifyError: false,
     onSuccess: (args) => accept(args.userMessage.id),
     onError: (_failure, args) => fail(args.userMessage.id),
   }));
   const enqueueMutation = useZeroMutation(() => ({
     mutator: mutators.ai.enqueueMessage,
     settlement: "authoritative",
+    notifyError: false,
     onSuccess: (args) => accept(args.id),
     onError: (_failure, args) => fail(args.id),
   }));
   const steerMutation = useZeroMutation(() => ({
     mutator: mutators.ai.steerGeneration,
     settlement: "authoritative",
+    notifyError: false,
     onSuccess: (args) => accept(args.userMessage.id),
     onError: (_failure, args) => fail(args.userMessage.id),
   }));

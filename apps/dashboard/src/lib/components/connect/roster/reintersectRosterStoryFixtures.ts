@@ -34,6 +34,7 @@ export const storyReintersectActors = (count: number, prefix = "partner") =>
       externalWorkspaceName: null,
       profileRefreshedAt: null,
       claimedByMemberId: null,
+      personId: null,
       createdAt: 0,
     }),
   );

@@ -1,10 +1,15 @@
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
-import type { CorrectionMadeOptions, MessageSentOptions } from "#circleChat/types";
+import type {
+  ChatMessageSendOptions,
+  CorrectionMadeOptions,
+  MessageSentOptions,
+} from "#circleChat/types";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { AnalyticsService } from "@reintersect/effect/services";
+import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { builder } from "@reintersect/zero";
 import { Array, Effect, Option, pipe } from "effect";
 import {
@@ -12,16 +17,22 @@ import {
   scheduleBindPostResources,
   schedulePostMemoryExtraction,
 } from "#agentMemorySync";
+import { syncIntegrationBlockHost } from "#apps/blocks/hostSync";
+import { scheduleAppConversationEvents } from "#apps/events/schedule";
 import { scheduleChatAgentTurn } from "#circleChat/agentMention";
 import { holdsReferences, scheduleChatMessageReferences } from "#circleChat/messageReferences";
 import { scheduleMessageReferenceContexts } from "#circleChat/referenceContexts";
 import { deferRunSteer } from "#circleChat/runSteer";
 import { scheduleCircleChatStructuring } from "#circleChat/scheduling";
 import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
+import { getMentionNotificationRecipientIds } from "#mentions";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
 import { scheduleDocumentPollEffects } from "#mutations/server/documentPolls";
 import { recordPostMentionEvents } from "#mutations/server/postMentions";
 import { revalidateCorrectedPublicLinks } from "#publicLinks/messageLinks";
+import { scheduleVoiceMemos } from "#voiceMemos/schedule";
+import { recordVoiceMemos } from "#voiceMemos/write";
+import { associateUploads } from "#zero/helpers/files";
 
 const NOTIFICATION_RETRY = {
   attempts: 3,
@@ -63,6 +74,7 @@ export const deferMessageSent = Effect.fn("circleChat.deferMessageSent")(functio
   attachmentCount,
   quoteCount,
   mentionedMemberIds,
+  voiceMemos,
 }: MessageSentOptions) {
   const schedule = yield* BackgroundJobs;
   const analytics = yield* AnalyticsService;
@@ -111,6 +123,14 @@ export const deferMessageSent = Effect.fn("circleChat.deferMessageSent")(functio
     content,
     activity: { id: eventId, occurredAt: createdAt },
   });
+  yield* defer(
+    scheduleVoiceMemos({
+      ctx,
+      surface: Option.isSome(filedPostId) ? "pane" : "circle",
+      circleId: teamId,
+      memos: voiceMemos,
+    }),
+  ).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(voiceMemos)));
   yield* scheduleChatAgentTurn({
     ctx,
     teamId,
@@ -120,6 +140,52 @@ export const deferMessageSent = Effect.fn("circleChat.deferMessageSent")(functio
     content,
     createdAt,
   });
+});
+
+export const completeChatMessageSend = Effect.fn("circleChat.completeChatMessageSend")(function* ({
+  ctx,
+  teamId,
+  messageId,
+  postId,
+  replyToMessageId,
+  content,
+  createdAt,
+  eventId,
+  quoteCount,
+}: ChatMessageSendOptions) {
+  const activity = yield* RecentActivity;
+
+  yield* syncIntegrationBlockHost({ kind: "comment", id: messageId }, ctx);
+  yield* scheduleAppConversationEvents({ kind: "reply", id: messageId, orgId: ctx.orgId });
+
+  yield* Effect.transposeMapOption(Option.fromNullable(postId), (filed) =>
+    recordFiledMessage({ ctx, postId: filed, messageId, content }),
+  );
+
+  const voiceMemos = yield* recordVoiceMemos({
+    ctx,
+    host: { kind: "comment", id: messageId, teamId },
+    content,
+  });
+
+  yield* associateUploads(ctx.memberId, "Comment", messageId, content);
+  yield* deferMessageSent({
+    ctx,
+    teamId,
+    messageId,
+    postId,
+    replyToMessageId,
+    content,
+    createdAt,
+    eventId,
+    attachmentCount: Array.dedupe(getUploadAssetIds(content)).length,
+    quoteCount,
+    mentionedMemberIds: getMentionNotificationRecipientIds(content),
+    voiceMemos,
+  });
+  yield* defer(
+    activity.record(ctx.memberId, { kind: "chatMessageSent", messageId, teamId, postId }),
+  );
 });
 
 export const deferMessageEdited = Effect.fn("circleChat.deferMessageEdited")(function* (
@@ -182,6 +248,7 @@ export const deferCorrectionMade = Effect.fn("circleChat.deferCorrectionMade")(f
   yield* scheduleCircleChatStructuring({
     teamId,
     unfiledMessageIds: [],
+    correctedMessageIds: movedMessageIds,
     conversationIds: conversations,
   }).pipe(defer);
   yield* revalidateCorrectedPublicLinks({ postIds: conversations, messageIds: movedMessageIds });

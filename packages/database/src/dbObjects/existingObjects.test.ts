@@ -2,9 +2,11 @@ import { execFileSync } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ACTOR_SHAPE } from "./actorShape.ts";
 import { AGENT_MEMORY_INDEXES } from "./agentMemoryIndexes.ts";
+import { VECTOR_EXTENSION_SQL } from "./extensions.ts";
 import { renderGroup } from "./render.ts";
 
 const SEED = `
@@ -46,9 +48,10 @@ const insertMemory = (pglite: PGlite, values: string) =>
   );
 
 describe("existing hand-written objects", () => {
-  const pglite = new PGlite();
+  const pglite = new PGlite({ extensions: { vector } });
 
   beforeAll(async () => {
+    await pglite.exec(VECTOR_EXTENSION_SQL);
     await pglite.exec(schemaSql());
     await pglite.exec(renderGroup(ACTOR_SHAPE));
     await pglite.exec(renderGroup(AGENT_MEMORY_INDEXES));

@@ -219,6 +219,138 @@ describe("cardDetail", () => {
   });
 });
 
+describe("external waits", () => {
+  const externalWaits = [
+    {
+      id: "wait-sam",
+      why: "Theo asked Sam to confirm the seat count",
+      since: AT - HOUR,
+      probable: false,
+      person: { id: "person-sam", name: "Sam Lee", kind: "external" as const },
+    },
+    {
+      id: "wait-member",
+      why: "A member wait is not an outside wait",
+      since: AT - HOUR,
+      probable: false,
+      person: { id: "person-ada", name: "Ada Okafor", kind: "member" as const },
+    },
+  ];
+
+  it("lists outside people after the members it waits on", () => {
+    const result = conversationCard({ ...card(), externalWaits }, CONTEXT);
+
+    expect(
+      result.status.waitingOn.map(({ shortName, personId }) => [shortName, personId ?? null]),
+    ).toStrictEqual([
+      ["Theo", null],
+      ["Sam Lee", "person-sam"],
+    ]);
+  });
+
+  it("carries the open outside waits on the card so the pane paints them with it", () => {
+    expect(conversationCard({ ...card(), externalWaits }, CONTEXT).externalWaits).toStrictEqual([
+      {
+        id: "wait-sam",
+        personId: "person-sam",
+        name: "Sam Lee",
+        why: "Theo asked Sam to confirm the seat count",
+        since: AT - HOUR,
+        conversationTitle: null,
+        probable: false,
+      },
+    ]);
+    expect(conversationCard(card(), CONTEXT).externalWaits).toStrictEqual([]);
+  });
+
+  it("adds open outside waits to the current status, not to a past one with no wait then", () => {
+    const detail = cardDetail(
+      {
+        ...card({
+          statusChanges: [
+            {
+              id: "change-2",
+              fromPhase: "discussing",
+              toPhase: "waiting",
+              toStatusId: null,
+              source: "machine",
+              waitingOnMemberIds: [memberIdOf("theo")],
+              createdAt: AT,
+            },
+            {
+              id: "change-1",
+              fromPhase: null,
+              toPhase: "waiting",
+              toStatusId: null,
+              source: "machine",
+              waitingOnMemberIds: [memberIdOf("theo")],
+              createdAt: AT - 2 * HOUR,
+            },
+          ],
+        }),
+        externalWaits,
+      },
+      CONTEXT,
+    );
+
+    expect(detail.history.map(({ status }) => status.waitingOn.length)).toStrictEqual([2, 1]);
+    expect(detail.card.status.waitingOn.map(({ shortName }) => shortName)).toStrictEqual([
+      "Theo",
+      "Sam Lee",
+    ]);
+  });
+});
+
+describe("external waits in the status history", () => {
+  const samWait = (resolvedAt: number | null) => ({
+    id: "wait-sam",
+    why: "Confirm the final number of pilot seats by Thursday",
+    since: AT - HOUR,
+    resolvedAt,
+    probable: true,
+    person: { id: "person-sam", name: "Sam Patel", kind: "external" as const },
+  });
+  const changes = (resolvedAt: number | null) => {
+    const waitsOnCard = { externalWaits: [samWait(resolvedAt)] };
+
+    return [
+      {
+        id: "change-2",
+        fromPhase: "waiting" as const,
+        toPhase: "discussing" as const,
+        toStatusId: null,
+        source: "machine" as const,
+        waitingOnMemberIds: [],
+        createdAt: AT + HOUR,
+        card: waitsOnCard,
+      },
+      {
+        id: "change-1",
+        fromPhase: "discussing" as const,
+        toPhase: "waiting" as const,
+        toStatusId: null,
+        source: "machine" as const,
+        waitingOnMemberIds: [],
+        createdAt: AT,
+        card: waitsOnCard,
+      },
+    ];
+  };
+  const waitedOn = (resolvedAt: number | null) =>
+    cardDetail(
+      card({ phase: "discussing", members: [], statusChanges: changes(resolvedAt) }),
+      CONTEXT,
+    ).history.map(({ status }) => status.waitingOn.map(({ shortName }) => shortName));
+
+  it("keeps the outside person on the Waiting change after their wait is answered", () => {
+    expect(waitedOn(AT + HOUR)).toStrictEqual([[], ["Sam Patel"]]);
+  });
+
+  it("names them while the wait is still open too", () => {
+    expect(waitedOn(null)).toStrictEqual([["Sam Patel"], ["Sam Patel"]]);
+  });
+});
+
 describe("cardDetail provenance", () => {
   it("tells a hand-set Waiting from a detected wait for an answer, with the cause", () => {
     const detail = cardDetail(

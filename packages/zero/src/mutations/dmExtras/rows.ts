@@ -108,6 +108,7 @@ export const insertDmRow = Effect.fn("dmExtras.insertDmRow")(function* (
     toMemberId,
     createdAt,
     updatedAt: createdAt,
+    uploadStaged: false,
   });
   yield* countDmRow({
     fromMemberId,

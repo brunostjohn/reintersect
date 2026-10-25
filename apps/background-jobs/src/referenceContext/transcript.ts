@@ -17,6 +17,7 @@ import {
   replyMessageInput,
 } from "#ai/agentMessages/index";
 import { Audience } from "#ai/tools/audience";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 
 export const REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS = 16_000;
@@ -114,6 +115,7 @@ const CONTEXT_POST_SELECT = {
   content: true,
   createdAt: true,
   author: { select: ACTOR_IDENTITY_SELECT },
+  team: { select: { orgId: true } },
 } satisfies Prisma.TeamMessageBoardPostSelect;
 
 const CONTEXT_REPLY_EVENT_SELECT = {
@@ -136,6 +138,7 @@ export const firstName = (author: ActorIdentitySource) =>
 
 const sharedThreadReplyWhere = (hostKey: string) =>
   ({
+    ...PUBLISHED_COMMENT,
     OR: [{ id: hostKey }, CONNECT_SHARED_REPLY_WHERE],
   }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
@@ -168,7 +171,7 @@ const threadReplies = Effect.fn("referenceContext.transcript.replies")(function*
       rootPostId: postId,
       kind: "reply",
       sortPath: { lte: host.value.sortPath },
-      ...(sharedOnly ? { reply: { is: sharedThreadReplyWhere(hostKey) } } : {}),
+      reply: { is: sharedOnly ? sharedThreadReplyWhere(hostKey) : PUBLISHED_COMMENT },
     },
     orderBy: [{ sortPath: "asc" }, { id: "asc" }],
     select: CONTEXT_REPLY_EVENT_SELECT,
@@ -204,6 +207,7 @@ export const renderContextTranscript = Effect.fn("referenceContext.transcript.re
     viewer: Option.none(),
     budget: AGENT_MESSAGE_BUDGETS.opening,
     replyScope: { circleId: post.value.teamId, sharedOnly },
+    organizationId: post.value.team.orgId,
   });
   const bodies = HashMap.fromIterable(Array.map(rendered, ({ id, body }) => [id, body] as const));
   const bodyOf = (id: string) => Option.getOrElse(HashMap.get(bodies, id), () => "");

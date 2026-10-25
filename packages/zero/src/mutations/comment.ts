@@ -27,6 +27,7 @@ import {
 } from "#mutations/lockedEntities";
 import { validateMemberDocument } from "#mutations/memberDocument";
 import { remapReactionAnchors } from "#mutations/reactionAnchors";
+import { rejectStagedMessage } from "#mutations/stagedMessages";
 
 interface RemoveFiledReplyRowsOptions {
   readonly id: string;
@@ -234,6 +235,7 @@ export const commentCoreClientMutators = {
         Effect.onError(() => Effect.annotateCurrentSpan({ commentFound: false })),
       );
 
+      yield* rejectStagedMessage(comment);
       yield* assertCommentDeletable({ comment, post: { teamId }, ctx });
       yield* assertCircleWritable(teamId);
 
@@ -283,6 +285,7 @@ export const commentCoreClientMutators = {
 
       const { comment, teamId } = yield* findLockedCircleMessage({ commentId: id, ctx });
 
+      yield* rejectStagedMessage(comment);
       yield* assertCommentOwnership({ comment, ctx });
       yield* assertCircleWritable(teamId);
       yield* validateMemberDocument({ type: "comments", document: content });

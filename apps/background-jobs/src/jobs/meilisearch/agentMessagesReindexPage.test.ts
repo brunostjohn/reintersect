@@ -64,6 +64,7 @@ const REPLY = {
   id: "reply-1",
   post: { id: "post-1", team: { id: "circle-1", orgId: "org-1" }, title: paragraph("Replica lag") },
   repliesToId: null,
+  voiceMemos: [],
 };
 
 const PrismaLayer = Layer.succeed(PrismaService, {

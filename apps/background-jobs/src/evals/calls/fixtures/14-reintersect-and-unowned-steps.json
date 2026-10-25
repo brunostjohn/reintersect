@@ -1,0 +1,62 @@
+{
+  "description": "planning: one step the room gave Reintersect, one nobody took and one a person took, so owners split three ways",
+  "workspaceName": "Reintersect",
+  "callTitle": "Pricing review",
+  "callDate": "2026-09-22",
+  "workspaceEmailDomain": "reintersect.com",
+  "outsideRoom": [],
+  "participants": [
+    { "id": "p-ana", "name": "Ana Silva", "kind": "member", "startedTheCall": true },
+    { "id": "p-ben", "name": "Ben Ortiz", "kind": "member" }
+  ],
+  "chat": [],
+  "segments": [
+    {
+      "participantId": "p-ana",
+      "startMs": 2000,
+      "text": "Okay, the new tiers are agreed: starter, team and business."
+    },
+    {
+      "participantId": "p-ana",
+      "startMs": 9000,
+      "text": "Reintersect, can you draft the pricing sheet for the three tiers by Thursday?"
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 18000,
+      "text": "Great. I'll send the reseller contract to legal tomorrow."
+    },
+    {
+      "participantId": "p-ana",
+      "startMs": 27000,
+      "text": "Someone also needs to book the venue for the launch party."
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 34000,
+      "text": "Yeah, we should sort that at some point. Not me this week though."
+    },
+    {
+      "participantId": "p-ana",
+      "startMs": 41000,
+      "text": "Fine, let's leave it open. Thanks both."
+    }
+  ],
+  "durationSeconds": 45,
+  "expected": {
+    "primaryPurposes": ["decide", "sync"],
+    "requiredKinds": [],
+    "absentKinds": [],
+    "counterpart": null,
+    "nextSteps": [
+      { "ownerHandle": "reintersect", "keywords": ["pricing sheet"], "due": "2026-09-24" },
+      { "ownerHandle": "m2", "keywords": ["contract"], "due": "2026-09-23" },
+      { "ownerHandle": null, "keywords": ["venue"], "due": null }
+    ],
+    "agreements": [{ "keywords": ["tiers"] }],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

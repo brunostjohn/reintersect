@@ -1,8 +1,9 @@
 import type { NodeRendererProps } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
 import { cn, RemoteImage, Text } from "@reintersect/ui-react-native";
 import { Option, Schema } from "effect";
-import { Film, Play, SquarePlay } from "lucide-react-native";
+import { AudioLines, Film, Play, SquarePlay } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { customEmojiAttrsOption, customEmojiShortcode } from "#isomorphic/customEmoji/attrs.ts";
@@ -11,6 +12,7 @@ import {
   VideoMomentAttrsSchema,
   videoMomentText,
 } from "#isomorphic/video/attrs.ts";
+import { voiceMemoAttrsOption } from "#isomorphic/voiceMemo/attrs.ts";
 import { ContentCard } from "./card";
 import { InlineChip, LineStrut, useInlineBoxAlignment } from "./chip";
 import { ChipTrail } from "./chipTrail";
@@ -96,6 +98,20 @@ export const VideoMomentNode = ({ node, parent }: NodeRendererProps) => {
         onPress={onPressVideoMoment ? () => onPressVideoMoment(attrs) : undefined}
       />
     </ChipTrail>
+  );
+};
+
+export const VoiceMemoNode = ({ node }: NodeRendererProps) => {
+  const attrs = Option.getOrUndefined(voiceMemoAttrsOption(node.attrs));
+  if (!attrs) return null;
+
+  return (
+    <ContentCard
+      title={m.editor_voice_memo()}
+      subtitle={formatVideoTimestamp(attrs.durationMs)}
+      subtitleClassName="tabular-nums"
+      leading={<ContentIcon icon={AudioLines} size={20} tone="secondary" />}
+    />
   );
 };
 

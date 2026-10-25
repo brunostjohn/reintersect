@@ -1,8 +1,13 @@
+import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Effect, Option } from "effect";
+import { activitySubjectKey } from "@reintersect/effect/schema";
+import { Array, Effect, Option } from "effect";
 import { builder } from "#builder";
 import { NotAllowedException } from "#effect/errors";
-import { isMemberFull, type SessionCtx } from "#helpers/index";
+import { hasName, isMemberFull, type SessionCtx } from "#helpers/index";
+import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { lockConversationPair } from "#mutations/locking";
+import { outsidePairMentionIds, scopeDirectMessageMentions } from "#mutations/message.mentions";
 
 interface DirectMessagePair {
   readonly memberId: string;
@@ -23,7 +28,12 @@ export const latestDirectMessageAt = Effect.fn("message.latestDirectMessageAt.cl
   const tx = yield* TransactionService;
 
   const newest = yield* tx
-    .run(directMessagesBetween(pair).orderBy("createdAt", "desc").one())
+    .run(
+      directMessagesBetween(pair)
+        .where("uploadStaged", "=", false)
+        .orderBy("createdAt", "desc")
+        .one(),
+    )
     .pipe(Effect.map(Option.fromNullable));
 
   return Option.map(newest, ({ createdAt }) => createdAt);
@@ -34,6 +44,122 @@ export const afterLatestDirectMessage = (requestedAt: number, latest: Option.Opt
     onNone: () => requestedAt,
     onSome: (tailTime) => Math.max(requestedAt, tailTime + 1),
   });
+
+interface DirectMessagePairOptions {
+  readonly ctx: SessionCtx;
+  readonly toMemberId: string;
+}
+
+export const lockDirectMessagePair = Effect.fn("message.lockDirectMessagePair.client")(function* ({
+  ctx,
+  toMemberId,
+}: DirectMessagePairOptions) {
+  const tx = yield* TransactionService;
+
+  const assertParticipantsAllowed = Effect.gen(function* () {
+    yield* tx
+      .run(isMemberFull(ctx)(builder.member).one())
+      .pipe(Effect.andThen(Option.fromNullable));
+
+    const recipient = yield* tx
+      .run(
+        builder.member
+          .where("id", "=", toMemberId)
+          .where("organizationId", "=", ctx.orgId)
+          .whereExists("user", hasName)
+          .one(),
+      )
+      .pipe(Effect.andThen(Option.fromNullable));
+    if (recipient.deactivated) {
+      return yield* new NotAllowedException({
+        message: "You are not allowed to message this member",
+      });
+    }
+  });
+
+  yield* assertParticipantsAllowed;
+  yield* lockConversationPair({ fromMemberId: ctx.memberId, toMemberId });
+  yield* assertParticipantsAllowed;
+});
+
+interface ScopeDirectMessageOptions {
+  readonly content: JSONContent;
+  readonly orgId: string;
+  readonly pairMemberIds: ReadonlyArray<string>;
+}
+
+const mentionedOutsideMembers = Effect.fn("message.mentionedOutsideMembers")(function* ({
+  content,
+  orgId,
+  pairMemberIds,
+}: ScopeDirectMessageOptions) {
+  const tx = yield* TransactionService;
+
+  const mentionedIds = outsidePairMentionIds(content, pairMemberIds);
+  if (Array.isEmptyReadonlyArray(mentionedIds)) return [];
+
+  const members = yield* tx.run(
+    builder.member.where("organizationId", "=", orgId).where("id", "IN", [...mentionedIds]),
+  );
+
+  return Array.filter(mentionedIds, (mentionedId) =>
+    Array.some(members, (member) => member.id === mentionedId),
+  );
+});
+
+export const scopeDirectMessage = Effect.fn("message.scopeDirectMessage.client")(function* (
+  options: ScopeDirectMessageOptions,
+) {
+  return {
+    content: scopeDirectMessageMentions(options.content, options.pairMemberIds),
+    mentionedOutsideMemberIds: yield* mentionedOutsideMembers(options),
+  };
+});
+
+interface DeliverDirectMessageOptions {
+  readonly ctx: SessionCtx;
+  readonly toMemberId: string;
+  readonly conversationId: string;
+  readonly reverseConversationId: string;
+  readonly createdAt: number;
+}
+
+export const deliverDirectMessage = Effect.fn("message.deliverDirectMessage.client")(function* ({
+  ctx,
+  toMemberId,
+  conversationId,
+  reverseConversationId,
+  createdAt,
+}: DeliverDirectMessageOptions) {
+  yield* clearActivityItemOnAct({
+    memberId: ctx.memberId,
+    subjectKey: activitySubjectKey("dm", toMemberId),
+    act: "reply",
+  });
+
+  if (toMemberId === ctx.memberId) {
+    yield* touchSenderConversation({
+      fromMemberId: ctx.memberId,
+      toMemberId,
+      conversationId,
+      createdAt,
+    });
+    return;
+  }
+
+  yield* touchRecipientConversation({
+    fromMemberId: ctx.memberId,
+    toMemberId,
+    conversationId,
+    createdAt,
+  });
+  yield* touchSenderConversation({
+    fromMemberId: toMemberId,
+    toMemberId: ctx.memberId,
+    conversationId: reverseConversationId,
+    createdAt,
+  });
+});
 
 interface TouchConversationOptions {
   fromMemberId: string;
@@ -188,6 +314,7 @@ export const decrementUnreadCount = Effect.fn("message.decrementUnreadCount.clie
                 .where("fromMemberId", "=", fromMemberId)
                 .where("toMemberId", "=", toMemberId)
                 .where("id", "!=", messageId)
+                .where("uploadStaged", "=", false)
                 .where("createdAt", "<=", messageCreatedAt)
                 .orderBy("createdAt", "desc")
                 .one(),

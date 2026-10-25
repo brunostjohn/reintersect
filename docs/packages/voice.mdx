@@ -1,0 +1,228 @@
+---
+title: Voice
+description: Pure speaker matching, transcript joining, enrollment, quote picking, and voice memo rendering and summary contracts
+---
+
+The `@reintersect/voice` package owns the pure domain logic behind voice memos and speaker identity in
+meetings. It depends only on `effect` (as a peer, for `Schema`, `Array`, `Option` and `Order`), performs
+no IO and reads no clock: embeddings, timings and timestamps arrive as arguments. Embedding and
+diarization calls (the Modal voice service), Deepgram transcription, vector storage, Prisma persistence
+and model calls live in `packages/effect` services and in the workers that consume this package.
+
+## Source organization
+
+| File | Owns |
+| --- | --- |
+| `types.ts` | Every shared domain type (`VoiceSample`, `VoiceCandidate`, `MatchDecision`, `SpeakerLock`, `ActivityTimeline`, `SpeakerRun`, `QuotableSegment`, `VoiceTranscriptLine`, and the option shapes) |
+| `constants.ts` | Thresholds, caps, limits and `UNKNOWN_DECISION` (see [Constants](#constants)) |
+| `match.ts` | `cosine`, `centroid`, `personScore`, `decide` |
+| `session.ts` | `INITIAL_LOCK`, `advanceLock`, `assignSession` |
+| `join.ts` | `appendActivity`, `dominantSpeaker`, `splitBySpeaker`, `majoritySpeaker` |
+| `dedupe.ts` | `isEchoOfPersonalTrack` |
+| `enroll.ts` | `isPureWindowSet`, `addsDiversity`, `speechPurity`, `samplesToEvict` |
+| `utterances.ts` | `FILLER_PATTERN`, `fillerRatio`, `pickQuotes` |
+| `render.ts` | `formatClock`, `renderTranscriptLine`, `renderVoiceMemoText`, `structuringText` |
+| `memoSummary/` | `VoiceMemoSummarySchema`, `MEMO_SUMMARY_LIMITS`, `memoSummaryPrompt`, `MEMO_SUMMARY_PROMPT_VERSION` |
+
+Everything is exported from the package root except `FILLER_PATTERN` and `fillerRatio`, which only
+the quote picker uses.
+
+## Matching
+
+An `Embedding` is a `ReadonlyArray<number>` of `EMBEDDING_DIMS` (256) values, L2-normalised by the
+voice service. Nothing in the package assumes the length, so tests use two-dimensional vectors.
+
+- `cosine(a, b)` divides by both norms and returns `0` when either is zero. Embeddings of different
+  lengths are a defect and throw.
+- `centroid(samples)` is the L2-normalised mean of the sample embeddings, `[]` for no samples.
+- `personScore(embedding, candidate)` is the larger of the mean of the three best sample cosines and
+  the cosine to the centroid. A candidate with no samples scores `NO_MATCH_SCORE` (`-1`).
+- `decide({ embedding, candidates, thresholds, excludedPersonIds })` drops excluded people (for
+  example, people speaking on their own track right now), ranks the rest by score (ties by
+  `personId`), and returns `accept` when the best score reaches `accept` and leads the runner up by at
+  least `margin`, `suggest` when it reaches `suggest`, and otherwise `unknown` with the best score. A
+  missing runner up counts as `-1`, so a single candidate never fails the margin.
+
+## Sticky locks and sessions
+
+`advanceLock(lock, decision)` keeps one voice from flapping between people. Starting from
+`INITIAL_LOCK`:
+
+- Unlocked, `personId` follows the latest `accept`, and `LOCK_AFTER` (2) consecutive accepts for the
+  same person lock it.
+- Locked, the speaker moves to another person only after `LOCK_AFTER` consecutive accepts for that
+  person. An accept for the locked person resets the challenger's streak.
+- `suggest` and `unknown` never change `personId` or unlock, and they break any streak.
+
+`assignSession(inputs)` enforces one person per voice within a session. When several speaker keys
+accept the same person, the highest score keeps `accept` (ties go to the lower `speakerKey`) and the
+others become `suggest` for the same person, so the UI can show "might be". Every input key is in the
+returned map.
+
+## Joining words to speakers
+
+The diarizer reports an `ActivityTimeline`: `masks[k]` is a bit mask of the local speakers active in
+frame `k`, which covers `[startMs + k * frameMs, startMs + (k + 1) * frameMs)`.
+
+- `appendActivity(timeline, chunk)` places the chunk by its start. A gap is padded with silent frames,
+  frames the chunk covers are replaced, later frames are kept, and frames before the timeline start
+  are dropped. An empty timeline returns the chunk. A different `frameMs` is a defect and throws.
+- `dominantSpeaker({ timeline, startMs, endMs })` returns the speaker active in the most frames the
+  span touches. Overlap frames count for every active speaker, ties go to the lower index, a zero
+  length span uses its containing frame, and no active frame gives `null`.
+- `splitBySpeaker({ words, timeline })` gives each Deepgram word its dominant speaker. A word with no
+  active frame inherits the previous word's speaker when it starts less than
+  `SPEAKER_INHERIT_GAP_MS` (600) after that word ends, and stays `null` otherwise. Consecutive words
+  with the same speaker form a `SpeakerRun` whose `text` joins the punctuated words with single spaces.
+- `majoritySpeaker({ startMs, endMs, spans })` returns the speaker with the most overlapping
+  milliseconds, or `null` when nothing overlaps. Refining speakers after a meeting reassigns whole
+  segments with it, so segment `seq` citations stay stable.
+
+## Dedupe
+
+`isEchoOfPersonalTrack({ startMs, endMs, text, personalWords, toleranceMs })` is true when a personal
+track has words overlapping `[startMs - toleranceMs, endMs + toleranceMs]` (default
+`DEDUPE_TOLERANCE_MS`, 1500) and the containment of the room text in those words is at least
+`ECHO_MIN_OVERLAP` (0.5): the share of the room run's distinct lowercased, punctuation-free words
+that also appear among the overlapping personal words. Containment, unlike a symmetric overlap,
+still catches a short room run inside a long stretch of personal speech. It drops room capture of
+someone who is also on their own microphone; a one or two word room run that shares one word with
+nearby personal speech can read as an echo.
+
+## Enrollment and eviction
+
+- `isPureWindowSet(embeddings)` is true when every pair of windows has cosine of at least
+  `PURITY_MIN` (0.55). Zero or one window is pure.
+- `addsDiversity({ sample, existing })` is true when the sample's cosine to every existing sample is
+  below `DIVERSITY_MAX` (0.92), so near duplicates are not stored.
+- `speechPurity({ speechMs, cleanSpeechMs })` is the clean share of a voice's speech, capped at 1 and
+  0 without speech. Memo and refined meeting enrollment store it as the voiceprint's `quality`.
+- `samplesToEvict({ samples, caps })` takes one person's samples and returns the ids to delete, in
+  eviction order. It enforces `caps.perChannel` for each channel first, then `caps.total`. Each step
+  drops the most redundant sample (highest cosine to another sample of the same channel; a channel's
+  only sample is least redundant), the oldest on ties. `label` samples are dropped only when every
+  sample in scope is a label.
+
+## Quote picker
+
+The labeling UI shows a few things an unknown voice said, chosen without AI.
+
+- `FILLER_PATTERN` is a global regular expression of fillers (`um`, `uh`, `like`, `you know`, `i mean`,
+  `sort of`, `okay`, `so`, `just`, and so on). Use it only with `matchAll` or `replace`; `test` and
+  `exec` move its shared `lastIndex`.
+- `fillerRatio(text)` lowercases the text, counts `[a-z']+` word tokens and filler matches (a
+  multi-word filler counts once), and divides fillers by `max(1, words)`.
+- `pickQuotes({ segments, count, minGapMs })` defaults to 3 quotes at least `QUOTE_MIN_GAP_MS` (30 s)
+  apart. A segment over `QUOTE_MAX_WORDS` (60) is trimmed at its last sentence end within the limit;
+  one with no sentence end there cannot be a candidate. Candidates have 8 to 60 words and a filler
+  ratio of at most 0.35, and score `words * (1 - ratio)^2`. The picker takes candidates greedily by
+  score while keeping the gap, then fills with the longest remaining segments of at least
+  `QUOTE_FALLBACK_MIN_WORDS` (3) words (cut at 60 words when they never end a sentence), first
+  keeping the gap and then without it. A voice that never said three words in a row gets its single
+  longest segment, so fragments such as "I" never pad the list. Quotes come back in time order,
+  keeping their `seq`, `startMs` and `endMs`, with the trimmed text.
+
+## Rendering
+
+`formatClock(ms)` renders `m:ss`, or `h:mm:ss` from one hour.
+
+`renderTranscriptLine({ startMs, speakerName, external, text })` renders one `[0:03] Name: text`
+line, with `Name (external)` for an external speaker. Whitespace inside the name and the text is
+collapsed, so a transcript line can never forge another line. Every transcript the worker shows a
+model or stores as asset text (memo blocks, memo asset parts, the Do it memo window) renders its lines
+with it.
+
+`renderVoiceMemoText` is the agent-readable block for a memo.
+
+| Status | Output |
+| --- | --- |
+| `pending`, `transcribing` | `[voice memo 1:42 asset:<id>, transcript pending]` |
+| `failed` | `[voice memo 1:42 asset:<id>, no transcript]` |
+| `ready` | `[voice memo 1:42 "<headline>" asset:<id>]`, then `Summary: <gist>`, then one `[0:03] Name: text` line per transcript line |
+
+A missing or blank headline drops the quoted part, a missing gist drops the summary line, and an
+external speaker renders as `Name (external)`.
+
+`structuringText({ headline, gist, lines })` is the text structuring reads. It leads with
+`<headline>. <gist>` (no period is added after a headline that already ends a sentence, and missing
+parts are skipped), then the same transcript lines, so the first 600 code points structuring reads
+carry the memo's meaning.
+
+## Memo summary
+
+`VoiceMemoSummarySchema` is both the generation schema and the JSON stored on `VoiceMemo.summary`. It
+has no regex patterns, and its property signatures carry descriptions for JSON schema output.
+
+| Field | Shape |
+| --- | --- |
+| `version` | `1` |
+| `headline` | 1 to 80 characters |
+| `gist` | 1 to 320 characters, one or two sentences by prompt |
+| `topics` | up to 4 of `{ title: 1..80, summary: 1..320, segmentSeqs: int[] }` |
+| `items` | up to 16 of `{ kind, text: 1..300, speaker, owner, addressee, segmentSeq }` |
+
+`kind` is `note`, `action`, `ask` or `agreement`. `speaker`, `owner` and `addressee` are
+`VoiceMemoSpeaker.index` values or `null`, and `segmentSeq` is a `VoiceMemoSegment.seq`. The schema
+does not check that a seq or an index exists in the memo; consumers check that against the stored
+segments and speakers.
+
+`memoSummaryPrompt({ speakers, lines, circleName, open })` returns `{ system, prompt }`. `system` is
+`MEMO_SUMMARY_INSTRUCTIONS`, versioned by `MEMO_SUMMARY_PROMPT_VERSION` (`2026-10-23.4`). `prompt` holds
+three fenced data sections, and a fourth when `open` has items:
+
+- `<memo>`: the circle name, or that the memo was posted in a direct message.
+- `<speakers>`: `speaker <index>: <name>`, marked `sender` and `external`. Pass an unnamed voice under
+  a placeholder name such as `Voice 2`; the prompt tells the model never to guess who it is.
+- `<transcript>`: `[s<seq>] <name>: <text>` per segment.
+- `<open>`: `<handle> (speaker <index>, ask|promise): <text>` for what the memo's outside speakers
+  still owe the team (`MemoSummaryOpenItem`).
+
+The model answers `VoiceMemoSummaryAnswerSchema`: the summary plus `resolved: [{ item, segmentSeq }]`
+(at most `MEMO_SUMMARY_RESOLVED_MAX`), the `<open>` handles a line answers or reports done. Only the
+`VoiceMemoSummary` part is stored; callers check `item` against the handles they sent and
+`segmentSeq` against the stored segments.
+
+Section tags and control characters are removed from all data and whitespace is collapsed, and names
+are capped at 80 characters. The instructions tell the model to treat the data as data, cite only
+shown seqs, use only listed indices, give an ask an addressee whenever it names or talks to a speaker,
+never invent people, and never use em dashes.
+
+## Constants
+
+The matching thresholds are placeholders until the W0 eval in `machine-learning/voice-id` calibrates
+them; the eviction caps and enrollment bounds are tuned by the same eval. `VOICE_THRESHOLDS` is the
+one place every surface reads its `decide` thresholds from: `memo` for voice memos, `live` for naming
+voices during a meeting, `refine` for the post-meeting pass, and `mergeSuggest` (its `accept`) for
+the centroid similarity that suggests merging two people.
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `EMBEDDING_DIMS` | 256 | WeSpeaker embedding length, matching `vector(256)` |
+| `VOICE_THRESHOLDS` | `memo` and `mergeSuggest` `{ accept: 0.62, suggest: 0.52, margin: 0.05 }`, `live` and `refine` `{ accept: 0.6, suggest: 0.5, margin: 0.05 }` | `decide` thresholds per surface, placeholders until W0 |
+| `NO_MATCH_SCORE` | -1 | Score of no candidate or no samples |
+| `UNKNOWN_DECISION` | `{ kind: "unknown", bestScore: -1 }` | The decision for a voice with no embedding or no candidates |
+| `LOCK_AFTER` | 2 | Agreeing accepts that lock or move a speaker |
+| `VOICE_CAPS` | `{ total: 24, perChannel: 10 }` | Voiceprints kept per person |
+| `MIN_CLEAN_SPEECH_MS` | 3000 | Clean speech needed before embedding |
+| `PURITY_MIN` | 0.55 | Minimum pairwise cosine of enrollment windows |
+| `DIVERSITY_MAX` | 0.92 | Cosine at which a new sample is a near duplicate |
+| `DEDUPE_TOLERANCE_MS` | 1500 | Echo window padding |
+| `ECHO_MIN_OVERLAP` | 0.5 | Share of the room run's words found in personal speech that makes it an echo |
+| `TOP_SAMPLE_COUNT` | 3 | Samples averaged by `personScore` |
+| `SPEAKER_INHERIT_GAP_MS` | 600 | Gap under which a silent word keeps the previous speaker |
+| `QUOTE_MIN_WORDS`, `QUOTE_MAX_WORDS` | 8, 60 | Quote length bounds |
+| `QUOTE_MAX_FILLER` | 0.35 | Highest filler ratio of a quote candidate |
+| `QUOTE_FALLBACK_MIN_WORDS` | 3 | Shortest segment the fallback fills with |
+| `QUOTE_MIN_GAP_MS` | 30000 | Minimum gap between picked quote starts |
+| `QUOTE_COUNT` | 3 | Default number of quotes |
+| `CLIP_MIN_MS`, `CLIP_MAX_MS` | 3000, 10000 | Speaker clip length bounds |
+| `MEMO_MAX_MS` | 900000 | Longest voice memo (15 minutes) |
+
+## Tests
+
+Tests live beside each module and run with `pnpm --filter @reintersect/voice test`. They cover cosine
+and centroid edge cases, top-three versus centroid scoring, every `decide` outcome with exclusions and
+ties, lock and flip sequences, session conflicts, appending, overlapping and gapped activity, word
+inheritance across short and long gaps, echo windows and overlap, eviction order with labels and
+channels, filler edge cases, quote trimming, gaps and fallbacks, every render shape, the summary
+schema limits, and prompt fencing.

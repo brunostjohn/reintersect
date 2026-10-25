@@ -1,0 +1,35 @@
+export const WORKSPACE_FALLBACK_MIN_CLEAN_MS = 8000;
+
+export const WORKSPACE_FALLBACK_LIMIT = 5;
+
+export const SCOPED_PERSONS_MAX = 300;
+
+export const SECOND_VOICE_WINDOWS = 2;
+
+export const ENROLL_SPEECH_EVERY_MS = 5000;
+
+export const ENROLL_WINDOW_MIN_MS = 2000;
+
+export const ENROLL_WINDOW_MAX_MS = 4000;
+
+export const ENROLL_PURE_WINDOWS = 3;
+
+export const ENROLL_MAX_PER_MEETING = 3;
+
+export const PCM_RING_MS = 60_000;
+
+export const PERSONAL_WORDS_WINDOW_MS = 20_000;
+
+export const SPEAKING_NOW_MS = 4000;
+
+export const DIARIZED_FINAL_HOLD_MS = 3000;
+
+export const ROOM_BUFFER_CHUNK_MS = 60_000;
+
+export const ACTIVITY_TIMELINE_KEEP_MS = 180_000;
+
+export const DIARIZATION_STABLE_STREAM_MS = 10_000;
+
+export const PCM_SPOOL_UPLOAD_BACKLOG = 2;
+
+export const EMBEDDING_BACKLOG = 8;

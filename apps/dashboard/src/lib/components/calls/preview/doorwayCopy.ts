@@ -3,10 +3,17 @@ import { formatCallStart } from "$lib/components/calls/stage/callTime";
 
 interface PresenceName {
   readonly name: string;
+  readonly room?: boolean;
 }
 
+export const doorwayName = ({ name, room }: PresenceName) =>
+  room === true ? m.calls_room_grouped_name({ name }) : name;
+
+const presenceName = ({ name, room }: PresenceName) =>
+  doorwayName({ name: name.split(" ")[0] || name, room });
+
 export const presenceLine = (people: readonly PresenceName[], count: number) => {
-  const [first, second] = people.map(({ name }) => name.split(" ")[0] || name);
+  const [first, second] = people.map(presenceName);
 
   if (count <= 0) return m.calls_doorway_nobody_in();
   if (first === undefined) return m.calls_doorway_count_in({ count });

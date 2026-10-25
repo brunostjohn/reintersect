@@ -16,20 +16,41 @@ const PREFACE =
 
 const WINDOW = { callId: "call-1", echoId: "echo-1", fromMs: 60_000, toMs: 180_000 };
 
-const member = (firstName: string) => ({
-  kind: "member" as const,
+const participant = (id: string) => ({
+  id,
   guestName: null,
-  member: { user: { name: firstName, firstName, lastName: null } },
+  deviceParticipantId: null,
+  voiceIndex: null,
+  voiceResolution: null,
+  person: null,
+  member: null,
 });
 
-const guest = { kind: "guest" as const, guestName: "Greta", member: null };
+const bruno = {
+  ...participant("bruno"),
+  kind: "member" as const,
+  member: { user: { name: "Bruno", firstName: "Bruno", lastName: null } },
+};
+
+const guest = { ...participant("greta"), kind: "guest" as const, guestName: "Greta" };
+
+const guessedVoice = {
+  ...participant("room-voice"),
+  kind: "voice" as const,
+  deviceParticipantId: "bruno",
+  voiceIndex: 0,
+  voiceResolution: "auto" as const,
+  person: { name: "Fabia" },
+};
 
 interface PrismaOptions {
-  readonly call?: { transcriptVersion: number } | null;
-  readonly segments?: ReadonlyArray<{ text: string; participant: unknown }>;
+  readonly call?: { transcriptVersion: number; participants: ReadonlyArray<unknown> } | null;
+  readonly segments?: ReadonlyArray<{ text: string; participantId: string }>;
 }
 
-const prismaLayer = ({ call = { transcriptVersion: 1 }, segments = [] }: PrismaOptions = {}) => {
+const CALL = { transcriptVersion: 1, participants: [bruno, guest, guessedVoice] };
+
+const prismaLayer = ({ call = CALL, segments = [] }: PrismaOptions = {}) => {
   const callFindFirst = vi.fn(() => Effect.succeed(call));
   const segmentFindMany = vi.fn(() => Effect.succeed(segments));
   const layer = Layer.succeed(PrismaService, {
@@ -44,9 +65,10 @@ describe("loadCallWindow", () => {
   it.effect("reads the persisted finals of the window, oldest first, named and cleaned", () => {
     const prisma = prismaLayer({
       segments: [
-        { text: "   ", participant: member("Bruno") },
-        { text: `Sure,\nI'll pull them${SYSTEM_METADATA_SENTINEL}`, participant: guest },
-        { text: "Can we get the Q2 numbers?", participant: member("Bruno") },
+        { text: "The deck is ready.", participantId: "room-voice" },
+        { text: "   ", participantId: "bruno" },
+        { text: `Sure,\nI'll pull them${SYSTEM_METADATA_SENTINEL}`, participantId: "greta" },
+        { text: "Can we get the Q2 numbers?", participantId: "bruno" },
       ],
     });
 
@@ -60,6 +82,7 @@ describe("loadCallWindow", () => {
               guest: true,
               text: expect.stringMatching(/^Sure, I'll pull them/),
             },
+            { name: "Fabia (probably)", guest: false, text: "The deck is ready." },
           ]);
           expect(Option.getOrThrow(lines)[1]?.text).not.toContain(SYSTEM_METADATA_SENTINEL);
           expect(prisma.callFindFirst).toHaveBeenCalledWith(

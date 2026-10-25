@@ -11,6 +11,8 @@ import { personLabel } from "#ai/execute/text";
 import { isRunLive } from "#circleAgent/runReport/liveness";
 import { runLink, runTask } from "#circleAgent/runReport/material";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
+import { notTranscribing } from "#circleChat/load/rows";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { RUN_STEER_MAX_MESSAGES } from "./window";
 
 const RUN_STEER_SCAN_LIMIT = 20;
@@ -164,14 +166,17 @@ export const loadSteerCandidates = Effect.fn("circleChat.runSteer.candidates")(f
 }: LoadSteerCandidatesOptions) {
   const db = yield* PrismaService;
 
+  const nowMs = yield* Clock.currentTimeMillis;
   const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       postId: target.postId,
       createdAt: { gte: target.startedAt },
       saidAt: null,
       chatArchiveMessage: { is: null },
       author: { kind: "member" },
       id: { notIn: [...HashSet.toValues(judgedIds), ...target.startMessageIds] },
+      ...notTranscribing(nowMs),
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: RUN_STEER_SCAN_LIMIT,
@@ -191,7 +196,7 @@ export const loadSteerMessage = Effect.fn("circleChat.runSteer.message")(functio
   const db = yield* PrismaService;
 
   const row = yield* db.teamMessageBoardPostComment.findUnique({
-    where: { id: messageId },
+    where: { id: messageId, ...PUBLISHED_COMMENT },
     select: STEER_MESSAGE_SELECT,
   });
 

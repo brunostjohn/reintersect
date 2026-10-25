@@ -33,13 +33,13 @@ it("shows neither badge when the conversation has no calls", () => {
   render(LiveCallPillPlayground, { calls: [] });
 
   expect(screen.queryByText(/Live call/)).toBeNull();
-  expect(screen.queryByText(/calls?$/)).toBeNull();
+  expect(screen.queryByText(/meetings?$/)).toBeNull();
 });
 
 it("counts an ended call without a live pill", () => {
   render(LiveCallPillPlayground, { calls: [endedCall("call-ended")] });
 
-  expect(screen.getByText("1 call")).toBeTruthy();
+  expect(screen.getByText("1 meeting")).toBeTruthy();
   expect(screen.queryByText(/Live call/)).toBeNull();
 });
 
@@ -60,15 +60,15 @@ it("shows the live pill beside the count of visible calls", () => {
     ],
   });
 
-  expect(screen.getByText("Live call · 2")).toBeTruthy();
-  expect(screen.getByText("3 calls")).toBeTruthy();
+  expect(screen.getByText("Live meeting · 2")).toBeTruthy();
+  expect(screen.getByText("3 meetings")).toBeTruthy();
 });
 
 it("shows the live pill while a call hosted by a connected workspace is live", () => {
   render(LiveCallPillPlayground, { mirrors: [callMirrorFixture({ presentCount: 2 })] });
 
-  expect(screen.getByText("Live call · 2")).toBeTruthy();
-  expect(screen.getByText("1 call")).toBeTruthy();
+  expect(screen.getByText("Live meeting · 2")).toBeTruthy();
+  expect(screen.getByText("1 meeting")).toBeTruthy();
 });
 
 it("prefers the conversation's own live call over a hosted one", () => {
@@ -77,15 +77,15 @@ it("prefers the conversation's own live call over a hosted one", () => {
     mirrors: [callMirrorFixture({ presentCount: 2 })],
   });
 
-  expect(screen.getByText("Live call · 4")).toBeTruthy();
-  expect(screen.getByText("2 calls")).toBeTruthy();
+  expect(screen.getByText("Live meeting · 4")).toBeTruthy();
+  expect(screen.getByText("2 meetings")).toBeTruthy();
 });
 
 it("hides the pill once nobody is left in the hosted call", () => {
   render(LiveCallPillPlayground, { mirrors: [callMirrorFixture({ presentCount: 0 })] });
 
   expect(screen.queryByText(/Live call/)).toBeNull();
-  expect(screen.getByText("1 call")).toBeTruthy();
+  expect(screen.getByText("1 meeting")).toBeTruthy();
 });
 
 it("ignores hosted calls in a circle without a Reintersect connection", () => {
@@ -95,7 +95,7 @@ it("ignores hosted calls in a circle without a Reintersect connection", () => {
   });
 
   expect(screen.queryByText(/Live call/)).toBeNull();
-  expect(screen.queryByText(/calls?$/)).toBeNull();
+  expect(screen.queryByText(/meetings?$/)).toBeNull();
 });
 
 it("shows neither badge while the calls load or fail", () => {
@@ -106,7 +106,7 @@ it("shows neither badge while the calls load or fail", () => {
   render(LiveCallPillPlayground, { calls, mirrors, state: "error" });
 
   expect(screen.queryByText(/Live call/)).toBeNull();
-  expect(screen.queryByText(/calls?$/)).toBeNull();
+  expect(screen.queryByText(/meetings?$/)).toBeNull();
 });
 
 it("reads only the circle's live calls once and each listed conversation's own calls", () => {
@@ -126,7 +126,7 @@ it("reads only the circle's live calls once and each listed conversation's own c
   expect(count("calls.mirrorsForPost")).toBe(3);
   expect(materialized).not.toContain("calls.forTeam");
   expect(materialized).not.toContain("calls.mirrorsForTeam");
-  expect(screen.getAllByText("Live call · 2")).toHaveLength(1);
+  expect(screen.getAllByText("Live meeting · 2")).toHaveLength(1);
 });
 
 it("counts a hosted call only on its own conversation", () => {
@@ -137,5 +137,5 @@ it("counts a hosted call only on its own conversation", () => {
     postIds: ["post-1", "post-2"],
   });
 
-  expect(screen.getAllByText("1 call")).toHaveLength(1);
+  expect(screen.getAllByText("1 meeting")).toHaveLength(1);
 });

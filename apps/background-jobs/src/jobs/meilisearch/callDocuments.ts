@@ -56,6 +56,7 @@ export const buildCallDocument = ({ call, title }: CallDocumentOptions): CallsIn
   text: callLeadText({ summary: call.summary, title }),
   createdAt: callStartedAtMs(call),
   speakerName: null,
+  speakerProbable: false,
   speakerMemberId: null,
   summaryKind: null,
   segmentSeq: null,
@@ -78,12 +79,10 @@ export const buildCallDocuments = Effect.fn("meilisearch.buildCallDocuments")(fu
   const summary = buildCallSummaryDocuments({
     call,
     createdAt: callStartedAtMs(call),
-    speakerIds: new Set(
-      Option.match(transcript, {
-        onNone: () => Array.empty<string>(),
-        onSome: ({ segments }) => Array.map(segments, ({ participantId }) => participantId),
-      }),
-    ),
+    segments: Option.match(transcript, {
+      onNone: () => [],
+      onSome: ({ segments }) => segments,
+    }),
     title,
   });
 

@@ -1,3 +1,4 @@
+import type { CallNoun } from "$lib/components/calls/callNoun.svelte";
 import type { CallEchoKind } from "$lib/components/calls/types";
 import CheckCheck from "@lucide/svelte/icons/check-check";
 import CircleCheck from "@lucide/svelte/icons/circle-check";
@@ -25,11 +26,11 @@ export const echoGlyph = (kind: CallEchoKind) =>
     Match.exhaustive,
   );
 
-export const echoKindLabel = (kind: CallEchoKind) =>
+export const echoKindLabel = (kind: CallEchoKind, noun: CallNoun) =>
   Match.value(kind).pipe(
     Match.when("decision", () => m.calls_panel_echo_kind_settled()),
     Match.when("commitment", () => m.calls_panel_echo_kind_still_open()),
-    Match.when("pastCall", () => m.calls_panel_echo_kind_earlier_call()),
+    Match.when("pastCall", () => m.calls_panel_echo_kind_earlier_call({ noun })),
     Match.when("kept", () => m.calls_panel_echo_kind_kept()),
     Match.when("missing", () => m.calls_catchup_echo_kind_missing()),
     Match.when("guest", () => m.calls_catchup_echo_kind_guest()),

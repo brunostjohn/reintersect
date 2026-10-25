@@ -152,6 +152,7 @@ describe("Meilisearch deletion sync", () => {
               user: { firstName: "Ada", lastName: "Lovelace" },
             }),
             repliesToId: null,
+            voiceMemos: [],
             post: {
               id: "post-new",
               title,
@@ -223,6 +224,7 @@ describe("Meilisearch deletion sync", () => {
               user: { firstName: "Ada", lastName: "Lovelace" },
             }),
             repliesToId: null,
+            voiceMemos: [],
             post: {
               id: "post-1",
               title: content,

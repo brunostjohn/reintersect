@@ -11,7 +11,8 @@ interface WhyRow {
 }
 
 const keepsWrittenWhy = ({ toPhase, cause, cardTask }: WhyRow) =>
-  toPhase === "agreed" && (cardTask === "settled" || cause === "call_agreed");
+  toPhase === "agreed" &&
+  (cardTask === "settled" || cause === "call_agreed" || cause === "memo_agreed");
 
 export const clearCopiedWhys = Effect.fn("backfills.statusChangeWhyCopies.process")(function* (
   request: ProcessBackfillOptions,

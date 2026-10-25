@@ -3,6 +3,7 @@
   import { cn } from "@reintersect/ui/utils";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import TileAvatar from "$lib/components/calls/stage/TileAvatar.svelte";
+  import { doorwayName } from "./doorwayCopy";
 
   interface Props {
     people: readonly DoorwayPerson[];
@@ -52,7 +53,7 @@
           <span
             class="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-background/70 px-2 py-0.5 text-[11px] font-medium text-foreground"
           >
-            {person.name}
+            {doorwayName(person)}
           </span>
         </div>
       {/each}

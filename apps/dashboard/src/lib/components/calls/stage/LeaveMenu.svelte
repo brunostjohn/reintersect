@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { CallEndControl } from "$lib/components/calls/types";
+  import type { CallEndControl } from "./types";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import Coffee from "@lucide/svelte/icons/coffee";
   import LogOut from "@lucide/svelte/icons/log-out";
   import PhoneOff from "@lucide/svelte/icons/phone-off";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import Shortcut from "$lib/components/Shortcut.svelte";
   import CallSpinner from "./CallSpinner.svelte";
   import ControlSheet from "./ControlSheet.svelte";
@@ -21,6 +22,8 @@
   }
 
   const { end, compact = false, onLeave, onEnd, onStepOut }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   let handingOff = $state(false);
 
@@ -47,21 +50,21 @@
     if (!end.primary) {
       return {
         label: m.calls_stage_leave(),
-        hint: m.calls_stage_leave_the_call(),
+        hint: m.calls_stage_leave_the_call({ noun: callNoun() }),
         onclick: onLeave,
       };
     }
     if (end.alone) {
       return {
-        label: m.calls_stage_end_call(),
-        hint: m.calls_stage_end_the_call(),
+        label: m.calls_stage_end_call({ noun: callNoun() }),
+        hint: m.calls_stage_end_the_call({ noun: callNoun() }),
         onclick: onEnd,
       };
     }
 
     return {
       label: m.calls_stage_end_for_everyone(),
-      hint: m.calls_stage_end_the_call_for_everyone(),
+      hint: m.calls_stage_end_the_call_for_everyone({ noun: callNoun() }),
       onclick: onEnd,
     };
   });

@@ -23,6 +23,7 @@ import { MirrorFollowUp } from "#connect/reintersect/types";
 import { ensureObject, ensureReplica, findObject, findReplica } from "#connect/replicas";
 import { loadSharedScope } from "#connect/sharedScope";
 import { contentHash, transformForPeer } from "#connect/transform";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const PERSON_FILINGS: ReadonlyArray<string> = ["explicit", "corrected"];
 
@@ -53,7 +54,7 @@ const loadSourceMessage = Effect.fn("connect.loadSourceMessage")(function* (mess
   const db = yield* PrismaService;
 
   const message = yield* db.teamMessageBoardPostComment.findUnique({
-    where: { id: messageId },
+    where: { id: messageId, ...PUBLISHED_COMMENT },
     select: SOURCE_MESSAGE_SELECT,
   });
 

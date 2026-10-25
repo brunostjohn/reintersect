@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { GuestDoorStatus } from "$lib/components/calls/guestRoute.svelte";
   import type { DoorwayPerson } from "$lib/components/calls/preview/types";
-  import type { GuestEntryDetails } from "$lib/components/calls/types";
+  import type { GuestEntryDetails } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { STORY_PEOPLE } from "$lib/components/calls/preview/storyStream";
   import { STORY_NOW } from "$lib/components/calls/stories/fixtures";
@@ -45,7 +45,7 @@
 <Story asChild name="Submitting">{@render entry({ status: "entering", details: PRIYA })}</Story>
 
 <Story asChild name="Error">
-  {@render entry({ details: PRIYA, error: "The call is full." })}
+  {@render entry({ details: PRIYA, error: "The meeting is full." })}
 </Story>
 
 <Story asChild name="Returning">{@render entry({ status: "ready", details: PRIYA })}</Story>

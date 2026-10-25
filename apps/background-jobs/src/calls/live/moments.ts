@@ -101,7 +101,9 @@ export interface DetectMomentsOptions {
 }
 
 export const detectMoments = ({ segment, earlier, circleMembers }: DetectMomentsOptions) => {
-  const speaker = speakerMemberId(segment.participantIdentity);
+  const speaker = Option.orElse(Option.fromNullable(segment.memberId), () =>
+    speakerMemberId(segment.participantIdentity),
+  );
   const moment = (kind: CallMoment["kind"], mentionedMemberId: string | null) =>
     citedMoment({ line: segment, kind, mentionedMemberId });
 

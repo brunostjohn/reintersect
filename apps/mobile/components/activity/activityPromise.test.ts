@@ -8,6 +8,7 @@ import {
   isPromisePastDue,
   promiseClosedLabel,
   promiseDueLabel,
+  promisePeopleLine,
   promiseRecipients,
   promiseRemovalReason,
 } from "./activityPromise";
@@ -22,6 +23,7 @@ const ADA = { id: "member-ada", user: { firstName: "Ada", lastName: "Byrne", ima
 const PROMISE: ActivityPromiseSource = {
   id: "promise-1",
   text: "Send the partner brief",
+  probable: false,
   dueAt: null,
   ownerMemberId: ME,
   status: "open",
@@ -122,6 +124,41 @@ describe("promiseRecipients", () => {
   it("lists first names", () => {
     expect(promiseRecipients([{ id: "a", name: "Ada Byrne", firstName: "Ada", image: null }])).toBe(
       "Ada",
+    );
+  });
+});
+
+describe("promisePeopleLine", () => {
+  const FROM_ADA = {
+    ...PROMISE,
+    ownerMemberId: ADA.id,
+    owner: ADA,
+    counterparts: [{ memberId: ME, member: null }],
+  };
+
+  it("names who a promise is to, or who made it", () => {
+    expect(promisePeopleLine(activityPromiseOf(PROMISE, ME))).toEqual({
+      kind: "to",
+      label: "To Ada",
+    });
+    expect(promisePeopleLine(activityPromiseOf(FROM_ADA, ME))).toMatchObject({
+      kind: "by",
+      owner: { id: ADA.id },
+      label: "Promised by Ada",
+    });
+    expect(promisePeopleLine(activityPromiseOf({ ...PROMISE, counterparts: [] }, ME))).toBeNull();
+  });
+
+  it("says probably when the promise came from a guessed voice", () => {
+    expect(promisePeopleLine(activityPromiseOf({ ...PROMISE, probable: true }, ME))).toEqual({
+      kind: "to",
+      label: "You probably promised Ada",
+    });
+    expect(
+      promisePeopleLine(activityPromiseOf({ ...PROMISE, probable: true, counterparts: [] }, ME)),
+    ).toEqual({ kind: "you", label: "You probably promised this" });
+    expect(promisePeopleLine(activityPromiseOf({ ...FROM_ADA, probable: true }, ME))).toMatchObject(
+      { kind: "by", label: "Probably promised by Ada" },
     );
   });
 });

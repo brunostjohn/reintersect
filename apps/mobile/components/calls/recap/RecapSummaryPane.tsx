@@ -69,6 +69,7 @@ export const RecapSummaryPane = ({
               citeTimes: recap.citeTimes,
               annotations: debrief?.annotations ?? new Map(),
               handles: recap.handles,
+              probable: recap.probable,
               onCite,
             }}
           />

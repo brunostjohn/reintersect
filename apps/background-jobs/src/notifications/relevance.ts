@@ -6,8 +6,10 @@ import { confirmQueryEntities, queryEntityCandidates, scopeKey } from "@reinters
 import { PrismaService } from "@reintersect/database";
 import { conversationTitlePlainText, convertToPlainText } from "@reintersect/tiptap/server";
 import { Context, Effect, Array as EffectArray, HashSet, Option, pipe, Record } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import { publicCirclesWithMemory } from "#memory/publicCircleScopes";
+import { documentVoiceMemoHeadlines } from "#voiceMemos/headlines";
 
 export const SCORE_NOTIFICATION_RELEVANCE_JOB = "score-notification-relevance";
 
@@ -108,7 +110,7 @@ export const scheduleReplyRelevance = Effect.fn("notifications.relevance.schedul
     const db = yield* PrismaService;
 
     const replies = yield* db.teamMessageBoardPostComment.findMany({
-      where: { id: { in: [...replyIds] } },
+      where: { ...PUBLISHED_COMMENT, id: { in: [...replyIds] } },
       select: { id: true, postId: true },
       orderBy: { createdAt: "asc" },
     });
@@ -163,7 +165,11 @@ const postEntityNames = Effect.fn("notifications.relevance.postEntities")(functi
     where: { organizationId, memory: { provenance: { some: { postId: post.id } } } },
   });
   const title = yield* conversationTitlePlainText(post);
-  const body = yield* convertToPlainText("posts", post.content as JSONContent);
+  const voiceMemos = yield* documentVoiceMemoHeadlines({
+    organizationId,
+    documents: [post.content as JSONContent],
+  });
+  const body = yield* convertToPlainText("posts", post.content as JSONContent, { voiceMemos });
   const written = yield* confirmQueryEntities({
     names: queryEntityCandidates([title, body].join("\n\n")),
     organizationId,
@@ -193,13 +199,17 @@ const replyEntityNames = Effect.fn("notifications.relevance.replyEntities")(func
     where: { organizationId, memory: { provenance: { some: { replyId: { in: [...replyIds] } } } } },
   });
   const replies = yield* db.teamMessageBoardPostComment.findMany({
-    where: { id: { in: [...replyIds] }, postId: post.id },
+    where: { ...PUBLISHED_COMMENT, id: { in: [...replyIds] }, postId: post.id },
     select: { content: true },
     orderBy: { createdAt: "desc" },
     take: RELEVANCE_REPLY_LIMIT,
   });
+  const voiceMemos = yield* documentVoiceMemoHeadlines({
+    organizationId,
+    documents: EffectArray.map(replies, ({ content }) => content as JSONContent),
+  });
   const replyTexts = yield* Effect.forEach(replies, ({ content }) =>
-    convertToPlainText("comments", content as JSONContent),
+    convertToPlainText("comments", content as JSONContent, { voiceMemos }),
   );
   const written = yield* confirmQueryEntities({
     names: queryEntityCandidates(replyTexts.join("\n\n")),

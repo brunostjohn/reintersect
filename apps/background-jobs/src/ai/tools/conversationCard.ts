@@ -1,9 +1,12 @@
+import type { JSONContent } from "@tiptap/core";
 import { ConversationCardSchema } from "@reintersect/chat-structuring/contract";
 import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
 import { ConversationPhaseSchema } from "@reintersect/effect/schema/circleChat";
 import { Array, Effect, HashMap, Option, pipe, Schema, String } from "effect";
 import { MESSAGE_LINK_SELECT, messageExcerpt, messageUrl } from "#ai/tools/conversationReplies";
 import { formatActorName, formatDisplayName } from "#ai/tools/lib";
+import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const OPEN_QUESTIONS_SHOWN = 10;
 
@@ -136,6 +139,7 @@ export const compactCard = (card: CardSummaryRow) => ({
 
 export interface CardDetailOptions {
   readonly card: CardDetailRow;
+  readonly organizationId: string;
   readonly postId: string;
   readonly replyScope: Prisma.TeamMessageBoardPostCommentWhereInput;
   readonly teamSlug: string;
@@ -143,6 +147,7 @@ export interface CardDetailOptions {
 
 export const cardDetail = Effect.fn("ai.ReadConversation.cardDetail")(function* ({
   card,
+  organizationId,
   postId,
   replyScope,
   teamSlug,
@@ -153,10 +158,19 @@ export const cardDetail = Effect.fn("ai.ReadConversation.cardDetail")(function* 
   const rows = yield* Effect.if(Array.isNonEmptyReadonlyArray(asks), {
     onTrue: () =>
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: Array.map(asks, ({ messageId }) => messageId) }, postId, ...replyScope },
+        where: {
+          ...PUBLISHED_COMMENT,
+          id: { in: Array.map(asks, ({ messageId }) => messageId) },
+          postId,
+          ...replyScope,
+        },
         select: QUESTION_SELECT,
       }),
     onFalse: () => Effect.succeed(Array.empty<QuestionRow>()),
+  });
+  const voiceMemos = yield* documentVoiceMemoTexts({
+    organizationId,
+    documents: Array.map(rows, ({ content }) => content as JSONContent),
   });
   const names = HashMap.fromIterable(
     Array.map(card.members, (member) => [member.memberId, person(member).name] as const),
@@ -171,7 +185,7 @@ export const cardDetail = Effect.fn("ai.ReadConversation.cardDetail")(function* 
       ),
     ),
     ({ ask, row }) =>
-      Effect.map(messageExcerpt(row.content), (excerpt) => ({
+      Effect.map(messageExcerpt(row.content, voiceMemos), (excerpt) => ({
         messageId: row.id,
         askedBy: Option.getOrElse(nameOf(ask.askedBy), () => formatActorName(row.author)),
         addressedTo: Array.filterMap(ask.addressedTo, nameOf),

@@ -169,6 +169,16 @@ const CASES: ReadonlyArray<Case> = [
     expected: placed("call:call-1", "worthKnowing", "callSummary", "readRecap"),
   },
   {
+    kind: "meeting-voices-unlabeled",
+    data: { callId: "call-1" },
+    expected: placed("call:call-1", "worthKnowing", "callSummary", "review"),
+  },
+  {
+    kind: "external-promise-overdue",
+    data: { personPromiseId: "person-promise-1" },
+    expected: placed("promise:person-promise-1", "worthKnowing", "promiseTheirs", "nudge"),
+  },
+  {
     kind: "call-missed",
     data: { callId: "call-2", actor: { id: ADA } },
     expected: placed("dm:member-ada", "needsYou", "callMissed", "callBack", "call-2"),

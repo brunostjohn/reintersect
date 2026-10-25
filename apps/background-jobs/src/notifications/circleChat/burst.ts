@@ -5,6 +5,7 @@ import { getMentionedPersonIds } from "@reintersect/tiptap/isomorphic/contentHel
 import { Array, Effect, Option, pipe } from "effect";
 import { MAX_MENTION_RECIPIENTS } from "#exports/mentionNotifications";
 import { Notifications } from "#exports/services/notifications";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { loadChatNotificationCircle } from "#notifications/circleChat/circle";
 import { markPostUnreadActivity } from "#notifications/postUnreadActivity";
 
@@ -72,6 +73,7 @@ export const scheduleChatBurstNotifications = Effect.fn("circleChat.notification
 
     const messages = yield* db.teamMessageBoardPostComment.findMany({
       where: {
+        ...PUBLISHED_COMMENT,
         id: { in: Array.dedupe(messageIds) },
         teamId,
         filing: "machine",

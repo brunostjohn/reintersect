@@ -32,6 +32,7 @@ const model = vi.hoisted(() => {
           waitingOnRoom: false,
           evidenceMessageIds: [],
           confidence: 0.7,
+          relayed: [],
         };
       }
 

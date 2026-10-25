@@ -1,4 +1,5 @@
 import type { SnippetToken } from "./types";
+import { Array } from "effect";
 
 export const SNIPPET_CONTEXT_CHARS = 50;
 
@@ -18,6 +19,55 @@ export interface MatchedField<Field extends string> {
 }
 
 const ELLIPSIS: SnippetToken = { text: "…", highlighted: false };
+
+const CLOCK = String.raw`(?:\d+:)?\d+:\d{2}`;
+
+const SPEAKER_AHEAD = String.raw`(?=[^\s:\[\]][^\n:\[\]]{0,119}(?:: |…$))`;
+
+const TRANSCRIPT_MARKERS = [
+  new RegExp(String.raw`(?<=^|[\s…])\[${CLOCK}\] ${SPEAKER_AHEAD}`, "gu"),
+  new RegExp(String.raw`(?<=^…)(?:\d+:)*\d+\] ${SPEAKER_AHEAD}`, "gu"),
+  /(?<=\s)\[[\d:]*(?=…$)/gu,
+];
+
+const markerRanges = (text: string) =>
+  Array.flatMap(TRANSCRIPT_MARKERS, (pattern) =>
+    Array.map(Array.fromIterable(text.matchAll(pattern)), (match) => {
+      const start = match.index ?? 0;
+
+      return { start, end: start + match[0].length };
+    }),
+  );
+
+export const withoutTranscriptMarkers = (tokens: readonly SnippetToken[]) => {
+  const ranges = markerRanges(
+    Array.join(
+      Array.map(tokens, ({ text }) => text),
+      "",
+    ),
+  );
+
+  if (!Array.isNonEmptyReadonlyArray(ranges)) return tokens;
+
+  const offsets = Array.scan(tokens, 0, (offset, token) => offset + token.text.length);
+  const removed = (at: number) => Array.some(ranges, ({ start, end }) => at >= start && at < end);
+
+  return Array.flatMap(tokens, (token, index) => {
+    const offset = offsets[index] ?? 0;
+    const text = token.text
+      .split("")
+      .filter((_, at) => !removed(offset + at))
+      .join("");
+
+    return text === "" ? [] : [{ ...token, text }];
+  });
+};
+
+export const textWithoutTranscriptMarkers = (text: string) =>
+  Array.join(
+    Array.map(withoutTranscriptMarkers([{ text, highlighted: false }]), (token) => token.text),
+    "",
+  );
 
 export const matchTokens = (
   text: string,

@@ -57,6 +57,7 @@ export const MemoryPersonSourceSchema = Schema.Struct({
   name: DisplayNameSchema,
   isOwner: Schema.Boolean,
   external: Schema.optional(Schema.Boolean),
+  personId: Schema.optional(MemoryIdentifierSchema),
 });
 
 export const MemoryPersonProfileSourceSchema = Schema.Struct({
@@ -219,9 +220,15 @@ export const MemoryMessageIdentitySchema = Schema.Union(
   }),
 );
 
+export const MemoryOutsidePersonIdentitySchema = Schema.Struct({
+  name: DisplayNameSchema,
+  personId: MemoryIdentifierSchema,
+});
+
 export const MemoryExtractionIdentitiesSchema = Schema.Struct({
   organizationId: MemoryIdentifierSchema,
   members: Schema.Array(MemoryMemberIdentitySchema),
+  outsidePersons: Schema.optional(Schema.Array(MemoryOutsidePersonIdentitySchema)),
   circleIds: Schema.Array(MemoryCircleIdentitySchema),
   repositoryIds: Schema.Array(MemoryRepositoryIdentitySchema),
   memoryIds: Schema.Array(MemoryMemoryIdentitySchema),

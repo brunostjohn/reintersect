@@ -23,6 +23,7 @@ import {
   MarketingService,
   MeilisearchService,
   Mux,
+  Persons,
   PosthogService,
   RecentActivity,
   RedisClientService,
@@ -30,8 +31,10 @@ import {
   Resend,
   ResumableStreams,
   S3Service,
+  SpeakerDiarizationLive,
   Stripe,
   UserModelCredentials,
+  Voiceprints,
   WaitTokens,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
@@ -55,6 +58,9 @@ import { RateLimiterRedisLayer } from "#services/rateLimiter";
 const AnalyticsLayer = AnalyticsService.Default.pipe(Layer.provide(PosthogService.Default));
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
+const VoiceIdentityLayer = Layer.mergeAll(Persons.Default, Voiceprints.Default).pipe(
+  Layer.provide(PrismaLayer),
+);
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
 );
@@ -78,6 +84,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   Resend.Default,
   LiveKit.Default,
+  SpeakerDiarizationLive.pipe(Layer.provide(FetchHttpClient.layer)),
   Mux.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
   SentryLayer,
@@ -85,6 +92,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   LoopsLayer,
   AttioService.Default,
   MarketingLayer,
+  VoiceIdentityLayer,
   UserModelCredentials.Live.pipe(
     Layer.provide(Layer.mergeAll(RedisClientService.Default, PrismaLayer, FetchHttpClient.layer)),
   ),

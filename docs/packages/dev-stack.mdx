@@ -103,7 +103,8 @@ instead of the fixture seed. A name is looked up in `~/.cache/reintersect/snapsh
 from the snapshot bucket when it is not cached; an absolute directory holding a `manifest.json` is
 used as is. The provisioning sequence becomes:
 
-1. Fresh containers and an empty database, then cached `db:generate` and `prisma db push`.
+1. Fresh containers and an empty database, then cached `db:generate`, `db:extensions` and
+   `prisma db push`.
 2. `pnpm --filter @reintersect/backend snapshot:restore -- --snapshot <value>` in place of
    `prisma db seed`.
 3. `pnpm --filter @reintersect/database db:seed:model-auth`, which reattaches this machine's Claude
@@ -167,7 +168,8 @@ pnpm stack sync --dry-run
 ```
 
 `sync` holds maintenance ownership, refreshes the current lease, stops the watcher and Zero,
-runs cached `@reintersect/database#db:generate` and `prisma db push --accept-data-loss`, restarts
+runs cached `@reintersect/database#db:generate`, `db:extensions` (the
+[pgvector](/packages/database#pgvector) extension) and `prisma db push --accept-data-loss`, restarts
 Zero, records the new source identity, and starts the previous profile set. It preserves the volume
 and does not reseed, although schema changes may alter or drop unseeded data. Use `reset` only when
 a fresh, seeded database is intended.

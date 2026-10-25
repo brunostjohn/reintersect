@@ -69,6 +69,7 @@ const promiseRow = (
   movedFromDueAt: null,
   movedAt: null,
   counterparts: [{ memberId: PARTNER }],
+  probable: false,
   ...overrides,
 });
 
@@ -202,6 +203,16 @@ describe("contextPromises", () => {
       "undated-old",
       "undated-new",
     ]);
+  });
+
+  it("keeps whether a guessed voice made the promise", () => {
+    const [sure, guessed] = promisesFor([
+      promiseRow({ id: "sure", dueAt: 1 }),
+      promiseRow({ id: "guessed", dueAt: 2, ownerMemberId: PARTNER, probable: true }),
+    ]);
+
+    expect(sure?.probable).toBe(false);
+    expect(guessed).toMatchObject({ mine: false, probable: true });
   });
 
   it("marks the viewer's own promises", () => {

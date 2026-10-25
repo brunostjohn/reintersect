@@ -28,6 +28,13 @@ export const env = createValidatedEnv(
     LIVEKIT_URL: Schema.String,
     LIVEKIT_API_KEY: Schema.String,
     LIVEKIT_API_SECRET: Schema.String,
+    VOICE_SERVICE_URL: Schema.optional(Schema.String),
+    VOICE_SERVICE_TOKEN: Schema.optional(Schema.String),
+    VOICE_SERVICE_PROXY_KEY: Schema.optional(Schema.String),
+    VOICE_SERVICE_PROXY_SECRET: Schema.optional(Schema.String),
+    VOICE_IDENTITY_ENABLED: Schema.BooleanFromString.pipe(
+      Schema.optionalWith({ default: () => true }),
+    ),
     CALL_RSVP_INBOUND_SECRET: Schema.optional(Schema.String),
     CALL_RSVP_MAILBOX: Schema.optional(Schema.String),
     STRIPE_SECRET_KEY_V2: Schema.String,

@@ -46,7 +46,7 @@ describe("sharedErrorMeta", () => {
     ["failed", "Couldn't load this recap", "/og/unavailable.png"],
     ["unexpected", "This page didn't load", "/og/unavailable.png"],
     ["writeFailed", "Couldn't write this recap", "/og/unavailable.png"],
-    ["skipped", "This call has no recap", "/og/unavailable.png"],
+    ["skipped", "This meeting has no recap", "/og/unavailable.png"],
   ])("gives %s a full, unindexed link preview", (view, title, imagePath) => {
     const meta = metaFor(view);
     const image = `${ORIGIN}${imagePath}`;

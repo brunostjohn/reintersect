@@ -14,7 +14,7 @@ import {
   isPromisePastDue,
   promiseClosedLabel,
   promiseDueLabel,
-  promiseRecipients,
+  promisePeopleLine,
   promiseRemovalReason,
 } from "./activityPromise";
 
@@ -53,7 +53,10 @@ const PromiseDue = ({ view }: { view: ActivityPromiseView }) => {
 };
 
 const PromisePeople = ({ view }: { view: ActivityPromiseView }) => {
-  if (view.mine && view.to.length > 0) {
+  const line = promisePeopleLine(view);
+
+  if (line === null) return null;
+  if (line.kind === "to") {
     return (
       <View className="min-h-6 min-w-0 flex-row items-center gap-2">
         <View className="shrink-0 flex-row items-center">
@@ -64,17 +67,18 @@ const PromisePeople = ({ view }: { view: ActivityPromiseView }) => {
           ))}
         </View>
         <Text numberOfLines={1} className={META_TEXT}>
-          {m.activity_promise_to({ names: promiseRecipients(view.to) })}
+          {line.label}
         </Text>
       </View>
     );
   }
-  if (view.mine || view.owner === null) return null;
 
   return (
-    <MetaRow icon={<ActivityFace person={view.owner} className="size-4" />}>
+    <MetaRow
+      icon={line.kind === "by" ? <ActivityFace person={line.owner} className="size-4" /> : null}
+    >
       <Text numberOfLines={1} className={META_TEXT}>
-        {m.activity_promise_by({ name: view.owner.firstName })}
+        {line.label}
       </Text>
     </MetaRow>
   );

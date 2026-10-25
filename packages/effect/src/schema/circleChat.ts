@@ -44,6 +44,7 @@ export const CONVERSATION_STATUS_CAUSES = [
   "quiet_sweep",
   "reopened",
   "doing_expired",
+  "memo_agreed",
 ] as const;
 
 export const ConversationStatusCauseSchema = Schema.Literal(...CONVERSATION_STATUS_CAUSES);

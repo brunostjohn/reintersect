@@ -9,6 +9,7 @@ import { PosthogTest } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Effect } from "effect";
 import { connectCallMirrorId, mirroredCallEventId } from "#connect/calls/ids";
+import { refreshCallSummaryCards } from "#connect/calls/summaryCards";
 import {
   appendSourceReply,
   applyDelivery,
@@ -384,6 +385,173 @@ describe("applyCallToReintersect", () => {
         ]),
       );
       expect(JSON.stringify(people)).not.toMatch(/example\.com/u);
+    }).pipe(Effect.provide(reintersectApplyLayer)),
+  );
+
+  it.effect("mirrors named room voices and folds a member's voice into their own seat", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const source = yield* sharedConversation;
+
+      yield* createCall(source.postId, {
+        status: "live",
+        scheduledFor: null,
+        startedAt: minutesAgo(5),
+        participants: {
+          create: [
+            {
+              kind: "member",
+              identity: `member:${BRUNO_MEMBER_ID}`,
+              memberId: BRUNO_MEMBER_ID,
+              present: true,
+              roomDevice: true,
+              firstJoinedAt: minutesAgo(5),
+            },
+          ],
+        },
+      });
+
+      const device = yield* db.callParticipant.findFirstOrThrow({
+        where: { callId: CALL_ID, kind: "member" },
+        select: { id: true },
+      });
+      const dana = yield* db.person.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          kind: "external",
+          name: "Dana Okafor",
+          normalizedName: "dana okafor",
+        },
+        select: { id: true },
+      });
+
+      yield* db.callParticipant.createMany({
+        data: [
+          {
+            callId: CALL_ID,
+            kind: "voice",
+            identity: `voice:${device.id}:0`,
+            deviceParticipantId: device.id,
+            voiceIndex: 0,
+            voiceResolution: "confirmed",
+            memberId: BRUNO_MEMBER_ID,
+          },
+          {
+            callId: CALL_ID,
+            kind: "voice",
+            identity: `voice:${device.id}:1`,
+            deviceParticipantId: device.id,
+            voiceIndex: 1,
+            voiceResolution: "auto",
+            personId: dana.id,
+          },
+          {
+            callId: CALL_ID,
+            kind: "voice",
+            identity: `voice:${device.id}:2`,
+            deviceParticipantId: device.id,
+            voiceIndex: 2,
+            voiceResolution: "pending",
+          },
+        ],
+      });
+
+      yield* applyAndFinish(CALL_ID, "insert");
+
+      const people = (yield* mirrorRow)?.people ?? [];
+
+      expect(people).toHaveLength(2);
+      expect(people).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: "external",
+            identity: `member:${BRUNO_MEMBER_ID}`,
+            probable: false,
+          }),
+          expect.objectContaining({
+            kind: "guest",
+            identity: `voice:${device.id}:1`,
+            actorId: null,
+            name: "Dana Okafor",
+            joined: true,
+            probable: true,
+          }),
+        ]),
+      );
+    }).pipe(Effect.provide(reintersectApplyLayer)),
+  );
+
+  it.effect("rebuilds the mirror without the guess once the voice is confirmed", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const source = yield* sharedConversation;
+
+      yield* createCall(source.postId, {
+        status: "ended",
+        scheduledFor: null,
+        startedAt: minutesAgo(30),
+        endedAt: minutesAgo(5),
+      });
+
+      const dana = yield* db.person.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          kind: "external",
+          name: "Dana Okafor",
+          normalizedName: "dana okafor",
+        },
+        select: { id: true },
+      });
+      const device = yield* db.callParticipant.findFirstOrThrow({
+        where: { callId: CALL_ID, kind: "member" },
+        select: { id: true },
+      });
+      const voice = yield* db.callParticipant.create({
+        data: {
+          callId: CALL_ID,
+          kind: "voice",
+          identity: `voice:${device.id}:0`,
+          deviceParticipantId: device.id,
+          voiceIndex: 0,
+          voiceResolution: "auto",
+          personId: dana.id,
+        },
+        select: { id: true },
+      });
+      const danaOnMirror = Effect.map(mirrorRow, (mirror) =>
+        (mirror?.people ?? []).find(({ key }) => key === voice.id),
+      );
+      const pendingRebuilds = db.connectDelivery.count({
+        where: {
+          sourceRowId: CALL_ID,
+          objectKind: "call",
+          targetPeerId: GUEST_PEER_ID,
+          state: "pending",
+        },
+      });
+
+      yield* applyAndFinish(CALL_ID, "insert");
+
+      expect(yield* danaOnMirror).toMatchObject({ name: "Dana Okafor", probable: true });
+
+      yield* db.connectDelivery.updateMany({
+        where: { sourceRowId: CALL_ID, state: "pending" },
+        data: { state: "delivered" },
+      });
+      yield* db.callParticipant.update({
+        where: { id: voice.id },
+        data: { voiceResolution: "confirmed" },
+      });
+
+      expect(yield* pendingRebuilds).toBe(0);
+
+      yield* refreshCallSummaryCards({ callId: CALL_ID, postId: source.postId });
+
+      expect(yield* pendingRebuilds).toBe(1);
+      expect(yield* applyAndFinish(CALL_ID, "update")).toEqual(ApplyOutcome.delivered());
+      expect(yield* danaOnMirror).toMatchObject({ name: "Dana Okafor", probable: false });
     }).pipe(Effect.provide(reintersectApplyLayer)),
   );
 

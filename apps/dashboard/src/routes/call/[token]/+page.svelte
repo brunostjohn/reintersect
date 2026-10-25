@@ -3,6 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { onMount, untrack } from "svelte";
+  import { provideCallNoun } from "$lib/components/calls/callNoun.svelte";
   import GuestDoorway from "$lib/components/calls/guest/GuestDoorway.svelte";
   import { provideGuestRichContent } from "$lib/components/calls/guest/guestCustomEmojiAdapter.svelte";
   import { guestEnterMessage } from "$lib/components/calls/guest/guestEnterMessage";
@@ -20,6 +21,7 @@
   const { session } = controller;
 
   provideGuestRichContent(() => session.room?.chat ?? []);
+  provideCallNoun(() => "meeting");
 
   const view = $derived(controller.view);
   const meta = $derived(controller.meta);

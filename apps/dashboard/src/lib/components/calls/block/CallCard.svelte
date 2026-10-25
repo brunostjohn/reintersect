@@ -5,12 +5,13 @@
   import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Phone from "@lucide/svelte/icons/phone";
-  import { CallSummarySchema } from "@reintersect/calls";
+  import { CallSummarySchema, voiceDisplayNumbers } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu } from "@reintersect/ui";
-  import { Option, Schema } from "effect";
+  import { Array, Option, Schema } from "effect";
   import { goto } from "$app/navigation";
   import { joinedParticipants } from "$lib/components/calls/callCardState";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import { testIdProps } from "$lib/utils";
   import CallCardPresence from "./CallCardPresence.svelte";
   import CallCardRow from "./CallCardRow.svelte";
@@ -21,6 +22,7 @@
   import {
     callFacts,
     groupCallRsvps,
+    presentParticipants,
     recapDeletedLabel,
     toCallPerson,
     viewerInvitation,
@@ -77,16 +79,25 @@
     onRsvp,
   }: Props = $props();
 
+  const callNoun = useCallNoun();
+
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
 
   const upcoming = $derived(cardState === "scheduled" || cardState === "scheduled_joinable");
   const ongoing = $derived(cardState === "live" || cardState === "live_empty");
   const summary = $derived(Option.getOrUndefined(decodeSummary(call.summary)));
-  const joined = $derived(joinedParticipants(call.participants));
+  const voiceNumbers = $derived(voiceDisplayNumbers(call.participants));
+  const joined = $derived(
+    Array.map(joinedParticipants(call.participants), (participant) =>
+      toCallPerson(participant, voiceNumbers),
+    ),
+  );
   const present = $derived(
     cardState === "live"
-      ? call.participants.filter((participant) => participant.present).map(toCallPerson)
+      ? Array.map(presentParticipants(call.participants), (participant) =>
+          toCallPerson(participant, voiceNumbers),
+        )
       : [],
   );
   const facts = $derived(callFacts(call));
@@ -127,7 +138,7 @@
         variant="ghost"
         size="icon"
         data-card-control
-        aria-label={m.calls_recap_card_actions_label()}
+        aria-label={m.calls_recap_card_actions_label({ noun: callNoun() })}
         class="relative z-10 size-6 shrink-0 rounded-md text-muted-foreground"
       >
         <Ellipsis class="size-4" />
@@ -182,7 +193,7 @@
 
           <div class="mt-2 flex min-w-0 items-center gap-3 border-t border-border/70 pt-2">
             <div class="shrink-0">
-              <CallCardPresence people={joined.map(toCallPerson)} />
+              <CallCardPresence people={joined} />
             </div>
             {#if call.degraded && call.degradedGapMinutes !== null}
               <span class="min-w-0 truncate text-[11px] leading-4 text-muted-foreground">

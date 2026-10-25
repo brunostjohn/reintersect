@@ -21,6 +21,7 @@ const ANSWERS: Record<string, unknown> = {
     waitingOnRoom: false,
     evidenceMessageIds: [],
     confidence: 0.6,
+    relayed: [],
   },
   settled: { proposals: [] },
   line: { line: SHORT_LINE, show: true },

@@ -16,12 +16,14 @@ const isPinned = (message: CircleMessageRow) =>
 export const groupMessages = (group: ThreadGroup) => [group.root, ...group.children];
 
 export const circleMessages = (teamId: string) =>
-  builder.teamMessageBoardPostComment.where(({ or, cmp, exists }) =>
-    or(
-      cmp("teamId", "=", teamId),
-      exists("post", (post) => post.where("teamId", "=", teamId)),
-    ),
-  );
+  builder.teamMessageBoardPostComment
+    .where("uploadStaged", "=", false)
+    .where(({ or, cmp, exists }) =>
+      or(
+        cmp("teamId", "=", teamId),
+        exists("post", (post) => post.where("teamId", "=", teamId)),
+      ),
+    );
 
 interface SelectPlacementGroupsOptions {
   readonly teamId: string;

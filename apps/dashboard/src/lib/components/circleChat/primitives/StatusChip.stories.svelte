@@ -3,9 +3,17 @@
   import { LOOP_PHASES } from "@reintersect/effect/schema";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { userEvent, within } from "storybook/test";
+  import { externalWaitAuthor } from "$lib/components/persons/personCardView";
+  import {
+    STORY_PROBABLE_PROCUREMENT_WAIT,
+    STORY_PROBABLE_SEAT_WAIT,
+    STORY_PROCUREMENT_WAIT,
+    STORY_SEAT_WAIT,
+  } from "$lib/components/persons/personStoryFixtures";
   import PrimitiveStoryFrame, { type StoryTheme } from "./PrimitiveStoryFrame.svelte";
   import {
     HAND_SET_WAITING,
+    KAI,
     LONG_CUSTOM,
     PERSON_SET,
     SET_BY_YOU,
@@ -31,6 +39,64 @@
     { name: "A group", status: WAITING_ON_GROUP },
     { name: "Asked the room", status: WAITING_FOR_ANSWER },
     { name: "Set by hand, nobody named", status: HAND_SET_WAITING },
+  ];
+
+  const EXTERNAL_VARIANTS: ReadonlyArray<{ name: string; status: StatusChipModel }> = [
+    {
+      name: "Someone outside",
+      status: status({ phase: "waiting", waitingOn: [externalWaitAuthor(STORY_SEAT_WAIT)] }),
+    },
+    {
+      name: "Two people outside",
+      status: status({
+        phase: "waiting",
+        waitingOn: [
+          externalWaitAuthor(STORY_SEAT_WAIT),
+          externalWaitAuthor(STORY_PROCUREMENT_WAIT),
+        ],
+      }),
+    },
+    {
+      name: "A member first, then someone outside",
+      status: status({ phase: "waiting", waitingOn: [KAI, externalWaitAuthor(STORY_SEAT_WAIT)] }),
+    },
+  ];
+
+  const PROBABLE_VARIANTS: ReadonlyArray<{ name: string; status: StatusChipModel }> = [
+    {
+      name: "Probably someone outside",
+      status: status({
+        phase: "waiting",
+        waitingOn: [externalWaitAuthor(STORY_PROBABLE_SEAT_WAIT)],
+      }),
+    },
+    {
+      name: "Probably the first of two outside",
+      status: status({
+        phase: "waiting",
+        waitingOn: [
+          externalWaitAuthor(STORY_PROBABLE_SEAT_WAIT),
+          externalWaitAuthor(STORY_PROCUREMENT_WAIT),
+        ],
+      }),
+    },
+    {
+      name: "Sure of the first, the second probable",
+      status: status({
+        phase: "waiting",
+        waitingOn: [
+          externalWaitAuthor(STORY_SEAT_WAIT),
+          externalWaitAuthor(STORY_PROBABLE_PROCUREMENT_WAIT),
+        ],
+      }),
+    },
+    {
+      name: "A member first, then someone probable",
+      status: status({
+        phase: "waiting",
+        waitingOn: [KAI, externalWaitAuthor(STORY_PROBABLE_SEAT_WAIT)],
+      }),
+    },
   ];
 
   const SETTERS: ReadonlyArray<{ name: string; status: StatusChipModel }> = [
@@ -126,6 +192,22 @@
 <Story asChild name="Waiting on, dark">{@render variants(WAITING_VARIANTS, "dark")}</Story>
 
 <Story asChild name="Waiting on, light">{@render variants(WAITING_VARIANTS, "light")}</Story>
+
+<Story asChild name="Waiting on someone outside, dark">
+  {@render variants(EXTERNAL_VARIANTS, "dark")}
+</Story>
+
+<Story asChild name="Waiting on someone outside, light">
+  {@render variants(EXTERNAL_VARIANTS, "light")}
+</Story>
+
+<Story asChild name="Probably waiting on someone outside, dark">
+  {@render variants(PROBABLE_VARIANTS, "dark")}
+</Story>
+
+<Story asChild name="Probably waiting on someone outside, light">
+  {@render variants(PROBABLE_VARIANTS, "light")}
+</Story>
 
 <Story asChild name="Long labels, narrow container, dark">
   <PrimitiveStoryFrame theme="dark" width="narrow">

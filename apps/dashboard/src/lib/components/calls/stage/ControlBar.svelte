@@ -3,12 +3,12 @@
     CallCapabilities,
     CallDeviceKind,
     CallDevices,
-    CallEndControl,
     CallLocalState,
-    CallViewerKind,
-  } from "$lib/components/calls/types";
+  } from "$lib/components/calls/room/types";
+  import type { CallViewerKind } from "$lib/components/calls/types";
   import type { StageCaptions } from "./live";
   import type { OffRecordToggle } from "./offRecordToggle.svelte";
+  import type { CallEndControl } from "./types";
   import Captions from "@lucide/svelte/icons/captions";
   import CaptionsOff from "@lucide/svelte/icons/captions-off";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
@@ -20,6 +20,7 @@
   import VideoOff from "@lucide/svelte/icons/video-off";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import ControlButton from "./ControlButton.svelte";
   import DevicePill from "./DevicePill.svelte";
   import LeaveMenu from "./LeaveMenu.svelte";
@@ -74,6 +75,8 @@
     offRecord,
     class: className,
   }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   let leaveAnchor = $state<HTMLElement | null>(null);
 
@@ -165,7 +168,7 @@
     className,
   )}
   role="toolbar"
-  aria-label={m.calls_stage_controls_label()}
+  aria-label={m.calls_stage_controls_label({ noun: callNoun() })}
   data-join-bar
   data-viewer={viewer}
 >

@@ -21,6 +21,7 @@ export interface PromiseSource extends ChatPromiseSource {
   readonly callId: string | null;
   readonly teamId: string | null;
   readonly postId: string | null;
+  readonly probable: boolean;
 }
 
 export interface PromiseContext {
@@ -93,6 +94,7 @@ const contextPromise = (row: PromiseSource, context: PromiseContext): ContextPro
       Option.getOrNull,
     ),
     canReopen: canReopenPromise(row, context.viewerId),
+    probable: row.probable,
   };
 };
 

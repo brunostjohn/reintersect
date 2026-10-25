@@ -5,6 +5,7 @@ import { createUlid } from "@reintersect/database/ulid";
 import { Array, Clock, Duration, Effect, HashSet, Option, Record, Schema } from "effect";
 import { openCircles } from "#circleChat/place/circle";
 import { sweepProactiveCandidates } from "#circleChat/proactive/sweep";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { expireIdleDoing, sweepQuietConversations, sweepUnengagedConversations } from "./quiet.ts";
 import { StructuringScheduling } from "./scheduling.ts";
 
@@ -47,6 +48,7 @@ const restartStalledPlacement = Effect.fn("circleChat.sweep.place")(function* ({
       kind: "chat",
       comments: {
         some: {
+          ...PUBLISHED_COMMENT,
           filing: "pending",
           createdAt: { lt: new Date(nowMs - Duration.toMillis(PLACE_STALL_GRACE)) },
           streamEntry: { isNot: null },

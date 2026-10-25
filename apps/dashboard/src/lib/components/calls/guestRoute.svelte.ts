@@ -1,12 +1,10 @@
 import type { CallLinkInvalidReason } from "@reintersect/effect/errors";
 import type {
-  CallMediaChoice,
-  CallMeta,
   CallPresentPerson,
-  CallProfile,
   GuestCallApi,
   GuestEntryDetails,
-} from "$lib/components/calls/types";
+} from "$lib/components/calls/guest/types";
+import type { CallMediaChoice, CallMeta, CallProfile } from "$lib/components/calls/types";
 import { m } from "@reintersect/copy/messages";
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";

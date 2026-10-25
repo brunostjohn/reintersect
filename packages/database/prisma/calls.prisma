@@ -17,6 +17,7 @@ enum CallParticipantKind {
   guest
   agent
   external
+  voice
 }
 
 enum CallRsvp {
@@ -74,6 +75,7 @@ model Call {
   createdById              String
   createdBy                Member                      @relation("CallCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
   status                   CallStatus                  @default(scheduled)
+  origin                   CallOrigin                  @default(call)
   title                    String?
   scheduledFor             DateTime?
   durationMinutes          Int?
@@ -96,6 +98,7 @@ model Call {
   presentMemberCount       Int                         @default(0)
   timelineOriginMs         BigInt?
   transcriptVersion        Int                         @default(0)
+  speakerRevision          Int                         @default(0)
   processingStatus         CallProcessingStatus        @default(pending)
   processingFailure        String?
   processingAttempt        Int                         @default(0)
@@ -132,6 +135,8 @@ model Call {
 
   memberPromises MemberPromise[]
   dmMessages     MemberChatMessage[]
+  voiceprints    Voiceprint[]
+  personPromises PersonPromise[]
 
   @@index([postId, createdAt(sort: Desc)])
   @@index([teamId, status])
@@ -173,12 +178,30 @@ model CallParticipant {
   transcriptSegments CallTranscriptSegment[]
   spokenLiveItems    CallLiveItem[]           @relation("CallLiveItemSpeaker")
   ownedLiveItems     CallLiveItem[]           @relation("CallLiveItemOwner")
+  addressedLiveItems CallLiveItem[]           @relation("CallLiveItemAddressee")
+
+  personId            String?
+  person              Person?            @relation(fields: [personId], references: [id], onDelete: SetNull)
+  emailVerifiedAt     DateTime?
+  enrollsVoice        Boolean            @default(false)
+  deviceParticipantId String?
+  device              CallParticipant?   @relation("CallParticipantVoices", fields: [deviceParticipantId], references: [id], onDelete: Cascade)
+  voices              CallParticipant[]  @relation("CallParticipantVoices")
+  voiceIndex          Int?
+  voiceResolution     VoiceResolution?
+  voiceConfidence     Float?
+  voiceLabeledById    String?
+  voiceLabeledAt      DateTime?
+  roomDevice          Boolean            @default(false)
+  speakerClips        VoiceSpeakerClip[]
 
   @@unique([callId, identity])
   @@index([callId, present])
   @@index([memberId])
   @@index([inviteId])
   @@index([actorId])
+  @@index([personId])
+  @@index([deviceParticipantId])
 }
 
 model CallParticipantSession {
@@ -341,6 +364,8 @@ model CallCounterpartContact {
   team           Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
   counterpartId  String?
   counterpart    CallCounterpart? @relation(fields: [counterpartId], references: [id], onDelete: SetNull)
+  personId       String?
+  person         Person?          @relation(fields: [personId], references: [id], onDelete: SetNull)
   email          String
   name           String
   lastCallAt     DateTime
@@ -349,6 +374,7 @@ model CallCounterpartContact {
 
   @@unique([teamId, email])
   @@index([counterpartId])
+  @@index([personId])
 }
 
 model CallOffRecordPeriod {
@@ -365,29 +391,35 @@ model CallOffRecordPeriod {
 }
 
 model CallLiveItem {
-  id                   String             @id
-  callId               String
-  call                 Call               @relation(fields: [callId], references: [id], onDelete: Cascade)
-  kind                 CallLiveItemKind
-  status               CallLiveItemStatus @default(open)
-  text                 String
-  quote                String
-  speakerParticipantId String
-  speaker              CallParticipant    @relation("CallLiveItemSpeaker", fields: [speakerParticipantId], references: [id], onDelete: Cascade)
-  ownerParticipantId   String?
-  owner                CallParticipant?   @relation("CallLiveItemOwner", fields: [ownerParticipantId], references: [id], onDelete: SetNull)
-  addresseeMemberId    String?
-  transcriptVersion    Int
-  segmentSeq           Int
-  atMs                 Int
-  memoryId             String?
-  dismissedById        String?
-  dismissedAt          DateTime?
-  reassignedById       String?
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  id                     String             @id
+  callId                 String
+  call                   Call               @relation(fields: [callId], references: [id], onDelete: Cascade)
+  kind                   CallLiveItemKind
+  status                 CallLiveItemStatus @default(open)
+  text                   String
+  quote                  String
+  speakerParticipantId   String
+  speaker                CallParticipant    @relation("CallLiveItemSpeaker", fields: [speakerParticipantId], references: [id], onDelete: Cascade)
+  ownerParticipantId     String?
+  owner                  CallParticipant?   @relation("CallLiveItemOwner", fields: [ownerParticipantId], references: [id], onDelete: SetNull)
+  addresseeMemberId      String?
+  addresseePersonId      String?
+  addresseePerson        Person?            @relation("CallLiveItemAddresseePerson", fields: [addresseePersonId], references: [id], onDelete: SetNull)
+  addresseeParticipantId String?
+  addresseeParticipant   CallParticipant?   @relation("CallLiveItemAddressee", fields: [addresseeParticipantId], references: [id], onDelete: SetNull)
+  transcriptVersion      Int
+  segmentSeq             Int
+  atMs                   Int
+  memoryId               String?
+  dismissedById          String?
+  dismissedAt            DateTime?
+  reassignedById         String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
 
   @@index([callId, createdAt])
   @@index([speakerParticipantId])
   @@index([ownerParticipantId])
+  @@index([addresseePersonId])
+  @@index([addresseeParticipantId])
 }

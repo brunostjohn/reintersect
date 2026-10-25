@@ -4,7 +4,7 @@ import { useQuery } from "@reintersect/database/zero/react";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { queries } from "@reintersect/zero";
 import { Array, Option, pipe } from "effect";
-import { callTitle, participantName, toCallPerson } from "@/components/calls/callPeople";
+import { callTitle, participantName, toCallPeople } from "@/components/calls/callPeople";
 
 export const useLiveCallData = (callId: string) => {
   const [call, details] = useQuery(queries.calls.byId({ callId }));
@@ -25,10 +25,12 @@ export const useLiveCallData = (callId: string) => {
       memberId === null || member?.user == null ? [] : [[memberId, member.user] as const],
     ),
   );
-  const present = pipe(
+  const present = toCallPeople(
+    Array.filter(
+      participants,
+      (participant) => participant.present && participant.kind !== "agent",
+    ),
     participants,
-    Array.filter((participant) => participant.present && participant.kind !== "agent"),
-    Array.map(toCallPerson),
   );
   const offRecord =
     call === undefined || call.offRecordSince === null

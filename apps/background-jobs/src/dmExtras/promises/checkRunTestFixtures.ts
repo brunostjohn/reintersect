@@ -168,6 +168,7 @@ export const writeDmPromise = Effect.fn("test.writeDmPromise")(function* ({
       pairMemberAId: BRUNO_MEMBER_ID,
       pairMemberBId: FABIA_MEMBER_ID,
       confidence: 0.92,
+      probable: false,
       taskLogId: null,
     },
   ]);

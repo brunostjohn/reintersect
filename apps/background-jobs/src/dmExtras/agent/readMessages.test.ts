@@ -37,6 +37,8 @@ const OUTSIDE_MESSAGE_ID = "outside-message";
 
 const AGENT_ANSWER_ID = "pair-agent-answer";
 
+const STAGED_MESSAGE_ID = "pair-staged-message";
+
 const doc = (text: string) => ({
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
@@ -192,6 +194,42 @@ describe("ReadDirectMessages", () => {
         expect(around.text).not.toContain("only Bruno and Austin");
         expect(idsIn(end.text)).toStrictEqual([]);
         expect(end.text).toContain("There are no messages there.");
+      }).pipe(Effect.provide(seededDatabase())),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "leaves out a message whose uploads are still in flight, even for its author",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedMessages;
+        yield* db.memberChatMessage.create({
+          data: {
+            id: STAGED_MESSAGE_ID,
+            content: doc("still uploading"),
+            fromMemberId: BRUNO_MEMBER_ID,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: minute(8),
+            uploadStaged: true,
+          },
+        });
+
+        const refusal = (messageId: string) =>
+          Effect.flip(ReadDirectMessagesLive({ messageId }).pipe(inPair(BRUNO)));
+        const page = yield* ReadDirectMessagesLive({ limit: 4 }).pipe(inPair(BRUNO));
+        const staged = yield* refusal(STAGED_MESSAGE_ID);
+        const missing = yield* refusal("missing-message");
+
+        expect(idsIn(page.text)).toStrictEqual([
+          "pair-message-4",
+          "pair-message-5",
+          AGENT_ANSWER_ID,
+          "pair-system-line",
+        ]);
+        expect(page.text).not.toContain("still uploading");
+        expect(staged.message).toBe(missing.message);
       }).pipe(Effect.provide(seededDatabase())),
     TEST_TIMEOUT,
   );

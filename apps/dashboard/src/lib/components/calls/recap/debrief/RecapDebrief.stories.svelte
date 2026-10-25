@@ -51,6 +51,23 @@
   </AvatarDataStoryProvider>
 </Story>
 
+<Story
+  name="Carried promise from a guessed voice"
+  asChild
+  play={async ({ canvasElement }) => {
+    const owner = await within(canvasElement).findByText(
+      m.calls_recap_voice_probably({ name: "Sam Okafor" }),
+    );
+
+    await expect(owner.closest("[data-debrief-carried-probable]")).not.toBeNull();
+    await expect(canvasElement.querySelectorAll("[data-debrief-carried-probable]")).toHaveLength(1);
+  }}
+>
+  <AvatarDataStoryProvider>
+    <RecapDebriefPlayground fixture="guessedVoice" />
+  </AvatarDataStoryProvider>
+</Story>
+
 <Story name="No debrief" asChild>
   <AvatarDataStoryProvider><RecapDebriefPlayground fixture={null} /></AvatarDataStoryProvider>
 </Story>
@@ -68,7 +85,7 @@
     const canvas = within(canvasElement);
 
     await expect(
-      await canvas.findByText(m.calls_recap_debrief_carried_heading()),
+      await canvas.findByText(m.calls_recap_debrief_carried_heading({ noun: "meeting" })),
     ).toBeTruthy();
     await expect(
       canvas.queryByRole("button", { name: m.calls_recap_debrief_they_sent_it() }),

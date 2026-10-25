@@ -64,7 +64,7 @@ describe("CallStartedNotification", () => {
       );
 
       expect(createManyAndReturn).toHaveBeenCalledWith({
-        data: [expect.objectContaining({ subject: "Grace started a call in 🚀Product." })],
+        data: [expect.objectContaining({ subject: "Grace started a meeting in 🚀Product." })],
       });
     }).pipe(Effect.provide(callNotificationTestLayer(prisma)));
   });
@@ -89,7 +89,7 @@ describe("CallStartedNotification", () => {
           expect.objectContaining({
             memberId: "member-2",
             notificationType: "call-started",
-            subject: "Ada started a call in 🚀Product.",
+            subject: "Ada started a meeting in 🚀Product.",
             body: "Pricing page",
             deleteKeys: [
               NotificationKeys.team(CALL_TEAM_ID),
@@ -136,7 +136,7 @@ describe("CallStartedNotification", () => {
         data: [
           expect.objectContaining({
             memberId: "member-2",
-            subject: "Dana Reyes · Rocicorp started a call in 🚀Product.",
+            subject: "Dana Reyes · Rocicorp started a meeting in 🚀Product.",
           }),
         ],
       });
@@ -222,7 +222,7 @@ describe("CallStartedNotification", () => {
           data: [
             expect.objectContaining({
               memberId: "member-3",
-              subject: "Grace invited you to a call happening now",
+              subject: "Grace invited you to a meeting happening now",
               data: expect.objectContaining({ workflow: "call-started" }),
             }),
           ],

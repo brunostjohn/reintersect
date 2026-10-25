@@ -3,6 +3,7 @@
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import NoticeCard from "./NoticeCard.svelte";
 
   interface Props {
@@ -13,7 +14,9 @@
 
   const { minutes, onDismiss, class: className }: Props = $props();
 
-  const label = $derived(m.calls_stage_cap_warning({ count: minutes }));
+  const callNoun = useCallNoun();
+
+  const label = $derived(m.calls_stage_cap_warning({ count: minutes, noun: callNoun() }));
 </script>
 
 <NoticeCard class={className}>

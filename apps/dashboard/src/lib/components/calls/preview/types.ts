@@ -1,8 +1,5 @@
-import type {
-  CallDevices,
-  CallMediaChoice,
-  CallParticipantKind,
-} from "$lib/components/calls/types";
+import type { CallDevices } from "$lib/components/calls/room/types";
+import type { CallMediaChoice, CallParticipantKind } from "$lib/components/calls/types";
 
 export interface DoorwayPerson {
   readonly identity: string;
@@ -11,6 +8,7 @@ export interface DoorwayPerson {
   readonly memberId: string | null;
   readonly image: string | null;
   readonly imageTransformedAt: number | null;
+  readonly room?: boolean;
 }
 
 export interface DoorwayMedia {

@@ -1,9 +1,5 @@
-import type {
-  CallEcho,
-  CallLiveItem,
-  CallParticipantView,
-  CallRoomView,
-} from "$lib/components/calls/types";
+import type { CallRoomView } from "$lib/components/calls/room/types";
+import type { CallEcho, CallLiveItem, CallParticipantView } from "$lib/components/calls/types";
 import { describe, expect, it, vi } from "vitest";
 import {
   reassignTargetsOf,

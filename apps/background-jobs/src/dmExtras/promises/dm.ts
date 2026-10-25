@@ -140,6 +140,7 @@ export const extractDmPromises = Effect.fn("dmExtras.promises.dm")(function* ({
       pairMemberAId: pair.memberAId,
       pairMemberBId: pair.memberBId,
       confidence: promise.confidence,
+      probable: false,
       taskLogId: logId,
     })),
   );

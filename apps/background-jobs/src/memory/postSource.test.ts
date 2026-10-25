@@ -28,7 +28,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
-import { buildPostMemorySource, loadPostMemoryWindow, POST_SELECT } from "#memory/postSource";
+import { loadPostMemoryWindow } from "#memory/postMemoryWindow";
+import { buildPostMemorySource, POST_SELECT } from "#memory/postSource";
 import { MEMORY_ATTACHMENT_BLOCK_HEADER } from "#memory/sourceAttachments";
 import { MEMORY_LINK_BLOCK_HEADER } from "#memory/sourceLinks";
 import { memoryWindowHash } from "#memory/watermark";

@@ -1,4 +1,5 @@
 import type { DecisionCallReference, DecisionCallResourcePart } from "@reintersect/decisions";
+import type { VoiceResolution } from "@reintersect/voice";
 import type { DecisionCallPartsSource, DecisionCallSegment } from "#decisions/callTypes";
 import { describe, expect, it } from "@effect/vitest";
 import { appUrl } from "@reintersect/effect/utils";
@@ -17,10 +18,16 @@ interface SegmentOptions {
   readonly seq: number;
   readonly startMs: number;
   readonly text?: string;
-  readonly kind?: "member" | "guest" | "agent" | "external";
+  readonly kind?: "member" | "guest" | "agent" | "external" | "voice";
   readonly guestName?: string | null;
   readonly workspaceName?: string | null;
+  readonly memberId?: string | null;
+  readonly personName?: string | null;
+  readonly voiceIndex?: number | null;
+  readonly voiceResolution?: VoiceResolution | null;
 }
+
+const ADA_USER = { name: "", firstName: "Ada", lastName: "Lovelace" };
 
 const segment = ({
   seq,
@@ -29,6 +36,10 @@ const segment = ({
   kind = "member",
   guestName = null,
   workspaceName = null,
+  memberId = kind === "member" ? "member-ada" : null,
+  personName = null,
+  voiceIndex = null,
+  voiceResolution = null,
 }: SegmentOptions): DecisionCallSegment => ({
   id: `segment-${seq}`,
   seq,
@@ -39,13 +50,13 @@ const segment = ({
   participant: {
     kind,
     guestName,
+    memberId,
+    personId: personName === null ? null : `person-${personName}`,
+    voiceIndex,
+    voiceResolution,
     actor: kind === "external" ? { externalWorkspaceName: workspaceName } : null,
-    member:
-      kind === "member"
-        ? {
-            user: { name: "", firstName: "Ada", lastName: "Lovelace" },
-          }
-        : null,
+    person: personName === null ? null : { name: personName },
+    member: memberId === null ? null : { user: ADA_USER },
   },
 });
 
@@ -243,6 +254,70 @@ describe("selectDecisionCallParts", () => {
       bot: false,
       call: { participantId: "participant-external", speakerKind: "guest" },
     });
+  });
+
+  it("cites a room voice as its member when the voice carries one", () => {
+    const result = selectDecisionCallParts({
+      source,
+      segments: [
+        segment({
+          seq: 0,
+          startMs: 0,
+          kind: "voice",
+          memberId: "member-ada",
+          personName: "Ada Lovelace",
+          voiceIndex: 0,
+        }),
+      ],
+      cited: HashSet.empty(),
+    });
+
+    expect(result.parts[0]).toMatchObject({
+      author: "Ada Lovelace",
+      bot: false,
+      call: { participantId: "participant-voice", speakerKind: "member" },
+    });
+  });
+
+  it("cites an unlabeled room voice as a guest under its person or voice number", () => {
+    const result = selectDecisionCallParts({
+      source,
+      segments: [
+        segment({ seq: 0, startMs: 0, kind: "voice", personName: "Dana Okafor", voiceIndex: 0 }),
+        segment({ seq: 1, startMs: 2000, kind: "voice", voiceIndex: 2 }),
+      ],
+      cited: HashSet.empty(),
+    });
+
+    expect(
+      result.parts.map(({ author, call }) => [author, call?.speakerKind ?? null]),
+    ).toStrictEqual([
+      ["Dana Okafor", "guest"],
+      ["Voice 3", "guest"],
+    ]);
+  });
+
+  it("flags a guessed voice's lines as probable and keeps the stored author plain", () => {
+    const result = selectDecisionCallParts({
+      source,
+      segments: [
+        segment({
+          seq: 0,
+          startMs: 0,
+          kind: "voice",
+          personName: "Dana Okafor",
+          voiceIndex: 0,
+          voiceResolution: "auto",
+        }),
+        segment({ seq: 1, startMs: 2000 }),
+      ],
+      cited: HashSet.empty(),
+    });
+
+    expect(result.parts.map(({ author, probable }) => [author, probable])).toStrictEqual([
+      ["Dana Okafor", true],
+      ["Ada Lovelace", false],
+    ]);
   });
 
   it("keeps whole final segments from an oversized final turn without clipping", () => {

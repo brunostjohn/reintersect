@@ -1,6 +1,8 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { userEvent, within } from "storybook/test";
+  import { expect, userEvent, within } from "storybook/test";
+  import { PLAY_WAIT, waitUntilShown } from "$lib/components/storyPlay";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import RecapDocumentPlayground from "./RecapDocumentPlayground.svelte";
 
@@ -38,6 +40,38 @@
     await userEvent.click(
       await within(canvasElement).findByRole("button", { name: "Recap actions" }),
     );
+  };
+
+  const openGuestOptions = async (name: string) => {
+    const [trigger] = await within(document.body).findAllByLabelText(
+      m.calls_recap_voice_menu_label({ name }),
+      undefined,
+      PLAY_WAIT,
+    );
+
+    await waitUntilShown(() => trigger);
+
+    if (trigger) await userEvent.click(trigger);
+  };
+
+  const showsGuestMenu = (name: string, actions: ReadonlyArray<string>) => async () => {
+    await openGuestOptions(name);
+
+    const menu = await within(document.body).findByRole("menu", undefined, PLAY_WAIT);
+    const items = within(menu).getAllByRole("menuitem");
+
+    await expect(items.map((item) => item.textContent?.trim() ?? "")).toEqual(actions);
+    await waitUntilShown(() => items[0]);
+  };
+
+  const showsGuestSheet = (name: string, actions: ReadonlyArray<string>) => async () => {
+    await openGuestOptions(name);
+
+    const sheet = await within(document.body).findByRole("dialog", { name }, PLAY_WAIT);
+    const rows = within(sheet).getAllByRole("button");
+
+    await expect(rows.map((row) => row.textContent?.trim() ?? "")).toEqual(actions);
+    await waitUntilShown(() => rows[0]);
   };
 </script>
 
@@ -250,5 +284,53 @@
 <Story name="Phone transcript with off-the-record gaps" asChild globals={PHONE}>
   <AvatarDataStoryProvider>
     <RecapDocumentPlayground phase="offRecord" initialPane="transcript" />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Transcript panel, guest to name"
+  asChild
+  play={showsGuestMenu("Priya Shah", [m.calls_recap_guest_whos_this()])}
+>
+  <AvatarDataStoryProvider>
+    <RecapDocumentPlayground initialPane="transcript" guest="unnamed" />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Transcript panel, named guest"
+  asChild
+  play={showsGuestMenu("Fabia Rossi", [
+    m.calls_recap_voice_not_this_person(),
+    m.people_card_about({ name: "Fabia Rossi" }),
+  ])}
+>
+  <AvatarDataStoryProvider>
+    <RecapDocumentPlayground initialPane="transcript" guest="labeled" />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Phone transcript, guest to name drawer open"
+  asChild
+  globals={PHONE}
+  play={showsGuestSheet("Priya Shah", [m.calls_recap_guest_whos_this()])}
+>
+  <AvatarDataStoryProvider>
+    <RecapDocumentPlayground initialPane="transcript" guest="unnamed" />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Phone transcript, named guest drawer open"
+  asChild
+  globals={PHONE}
+  play={showsGuestSheet("Fabia Rossi", [
+    m.calls_recap_voice_not_this_person(),
+    m.people_card_about({ name: "Fabia Rossi" }),
+  ])}
+>
+  <AvatarDataStoryProvider>
+    <RecapDocumentPlayground initialPane="transcript" guest="labeled" />
   </AvatarDataStoryProvider>
 </Story>

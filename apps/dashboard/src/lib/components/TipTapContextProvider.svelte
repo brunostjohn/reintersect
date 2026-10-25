@@ -21,6 +21,8 @@
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { provideCircleCardExtras } from "$lib/components/circleAbout/circleCardExtras";
+  import { provideChatFileUpload } from "$lib/components/circleChat/composer/chatFileUpload";
+  import { pageFileUpload } from "$lib/components/circleChat/composer/pageFileUpload";
   import { provideZeroEditorData } from "$lib/components/editor/adapters/editorData";
   import { provideMediaAdapter } from "$lib/components/editor/adapters/mediaAdapters";
   import { provideMemberCardExtras } from "$lib/components/identity/memberCardExtras";
@@ -117,6 +119,7 @@
     uploadMutationOptions,
     videoUpload: makeVideoUploadProvider({ runtime: ReintersectClientRuntime }),
   });
+  provideChatFileUpload(pageFileUpload);
 
   // One stable registry serves normal descendants and the out-of-tree node views
   // that Tiptap mounts with its snapshot of this provider's Svelte contexts.

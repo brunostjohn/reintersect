@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
+import { CALL_SUMMARY_REINTERSECT_OWNER, CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import {
   hashSecret,
@@ -183,7 +183,7 @@ describe("SendCallRecapEmail", () => {
       expect(sent).toHaveLength(1);
       expect(payload).toMatchObject({
         to: "guest@example.com",
-        subject: "Your recap from your call with Acme",
+        subject: "Your recap from your meeting with Acme",
       });
       expect(url.origin).toBe(shareUrl);
       expect(url.pathname).toBe(`/call/${token}`);
@@ -203,6 +203,44 @@ describe("SendCallRecapEmail", () => {
       expect(payload.text).not.toContain("Greta Guest");
       expect(payload.html).not.toContain("Product");
       expect(payload.html).not.toContain("🚀");
+    }).pipe(provide);
+  });
+
+  it.effect("names Reintersect on a step the call gave it, in the workspace's group", () => {
+    const invite = inviteState({
+      call: {
+        ...inviteState().call,
+        summary: {
+          ...SUMMARY,
+          counterpart: { name: "Northwind" },
+          nextSteps: [
+            ...SUMMARY.nextSteps,
+            {
+              owner: CALL_SUMMARY_REINTERSECT_OWNER,
+              text: "Draft the pricing sheet.",
+              due: null,
+              cites: ["s1"],
+            },
+          ],
+        },
+      },
+    });
+    const { provide } = recapTestLayer(invite);
+
+    return Effect.gen(function* () {
+      const resend = yield* ResendTest;
+
+      yield* TestClock.setTime(NOW_MS);
+      yield* SendCallRecapEmail.run({ callInviteId: INVITE_ID }, Option.none());
+
+      const sent = yield* resend.getSentEmails;
+      const payload = sent[0]?.payload as { text: string };
+
+      expect(payload.text).toMatch(/Draft the pricing sheet\.\s*Reintersect/);
+      expect(payload.text.indexOf("Update the plan table.")).toBeLessThan(
+        payload.text.indexOf("Draft the pricing sheet."),
+      );
+      expect(payload.text).not.toContain("Unassigned");
     }).pipe(provide);
   });
 
@@ -232,7 +270,12 @@ describe("SendCallRecapEmail", () => {
       const cached = JSON.parse(chrome ?? "null");
 
       expect(cached).toMatchObject({ call: { title: null, workspaceName: "Acme" } });
-      expect(Object.keys(cached).sort()).toStrictEqual(["call", "participants", "summary"]);
+      expect(Object.keys(cached).sort()).toStrictEqual([
+        "call",
+        "participants",
+        "probableRefs",
+        "summary",
+      ]);
       expect(cached.call).not.toHaveProperty("circle");
       expect(cached.call).not.toHaveProperty("conversationTitle");
       expect(recapKeys.sort()).toStrictEqual(

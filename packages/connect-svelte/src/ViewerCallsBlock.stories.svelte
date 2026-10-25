@@ -39,7 +39,7 @@
   name="Scheduled"
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("article", { name: "Scheduled call" })).toBeVisible();
+    await expect(canvas.getByRole("article", { name: "Scheduled meeting" })).toBeVisible();
     await expect(canvas.getByText(SCHEDULED_CALL.title ?? "")).toBeVisible();
     await expect(canvas.getByText(/· 45 min$/)).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Who's coming" })).toHaveTextContent("Going 2");
@@ -58,7 +58,7 @@
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("status")).toHaveTextContent("Live");
-    await expect(canvas.getByText("3 in the call")).toBeVisible();
+    await expect(canvas.getByText("3 in the meeting")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Join" })).toHaveAttribute(
       "href",
       STORY_JOIN_URL,
@@ -73,7 +73,7 @@
   name="Live with nobody in"
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Nobody's in the call right now")).toBeVisible();
+    await expect(canvas.getByText("Nobody's in the meeting right now")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Join" })).toBeVisible();
   }}
 >
@@ -146,7 +146,7 @@
   name="Every state"
   play={async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent("Calls (5)");
+    await expect(canvas.getByRole("heading", { level: 2 })).toHaveTextContent("Meetings (5)");
     await expect(canvas.getAllByTestId("connect-viewer-call")).toHaveLength(STORY_CALLS.length);
     await expect(canvasElement.querySelector(`#call-${LIVE_CALL.id}`)).toHaveAttribute(
       "data-call-state",

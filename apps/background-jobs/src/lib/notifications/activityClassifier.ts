@@ -378,8 +378,20 @@ export const ACTIVITY_KINDS: Readonly<Record<NotificationIds, ActivityKind>> = {
     ),
   ),
   "dm-agent-replied": kind("none", dmAgentReply),
+  "external-promise-overdue": kind(
+    "none",
+    on(
+      subjectFrom("promise", ({ personPromiseId }) => personPromiseId),
+      { reason: "promiseTheirs", tier: "worthKnowing", verb: "nudge" },
+    ),
+  ),
   "follow-up-due": kind("conversation", followUpDue),
   "integration-block-notify": kind("conversation", integrationBlockActivity),
+  "meeting-voices-unlabeled": callKind({
+    reason: "callSummary",
+    tier: "worthKnowing",
+    verb: "review",
+  }),
   "move-requested": kind(
     "none",
     on(

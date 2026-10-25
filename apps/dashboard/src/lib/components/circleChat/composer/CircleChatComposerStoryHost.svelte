@@ -22,6 +22,7 @@
   import { setContext, untrack } from "svelte";
   import { COMPLETE, type StoryZeroMutation, setStoryZero } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { provideStagedUploader } from "$lib/components/chatSurface/staged/stagedUploader.svelte";
   import { provideChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import PaneComposer from "$lib/components/circleChat/pane/PaneComposer.svelte";
   import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
@@ -36,6 +37,7 @@
   import { setIdleContext } from "$lib/stores/idle.svelte";
   import ChatComposerPlaceholder from "./ChatComposerPlaceholder.svelte";
   import CircleChatComposer from "./CircleChatComposer.svelte";
+  import { provideChatFileUpload } from "./chatFileUpload";
   import { STORY_COMMAND_INSTALLS } from "./commandStoryFixtures";
   import {
     ADA_REPLY_TARGET,
@@ -48,6 +50,7 @@
     STORY_DRAFTS,
     STORY_PANE_POST_ID,
     STORY_PANE_TITLE,
+    storyFileUpload,
     storyMentionAdapter,
     storyUploadProvider,
   } from "./composerStoryFixtures";
@@ -159,6 +162,8 @@
   setIdleContext();
   setActiveCircleContext();
   setContext(UPLOAD_PROVIDER_CONTEXT_KEY, storyUploadProvider);
+  provideChatFileUpload(storyFileUpload);
+  provideStagedUploader();
   setMentionAdapter(storyMentionAdapter);
   if (storyScenario === "commands") {
     provideIntegrationInstalledApps(

@@ -84,7 +84,7 @@ export const Doorway = ({
   };
 
   const line = () => {
-    if (closed) return m.calls_doorway_ended();
+    if (closed) return m.calls_doorway_ended({ noun: "call" });
     if (notice !== undefined) return notice;
     if (tooEarly && scheduledFor !== null) return startsLine(scheduledFor, nowMs);
 

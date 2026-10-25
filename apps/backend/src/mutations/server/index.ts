@@ -43,6 +43,11 @@ import { modelPoolServerMutators } from "#mutations/server/modelPool";
 import { notificationsServerMutators } from "#mutations/server/notifications";
 import { orgServerMutators } from "#mutations/server/org";
 import { panelTabServerMutators } from "#mutations/server/panelTab";
+import { peopleServerMutators } from "#mutations/server/people";
+import {
+  conversationServerMutators,
+  personPromiseServerMutators,
+} from "#mutations/server/personItems";
 import { personPinServerMutators } from "#mutations/server/personPin";
 import { pollServerMutators } from "#mutations/server/poll";
 import { postServerMutators } from "#mutations/server/post";
@@ -55,6 +60,7 @@ import { teamServerMutators } from "#mutations/server/team";
 import { teamBookmarkServerMutators } from "#mutations/server/teamBookmark";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
 import { videoMomentReactionServerMutators } from "#mutations/server/videoMomentReaction";
+import { voiceServerMutators } from "#mutations/server/voice";
 import { workspaceIntegrationsServerMutators } from "#mutations/server/workspaceIntegrations";
 
 const __serverOverrides = {
@@ -73,6 +79,7 @@ const __serverOverrides = {
   circleMembership: circleMembershipServerMutators,
   comment: commentServerMutators,
   commentReaction: commentReactionServerMutators,
+  conversation: conversationServerMutators,
   conversationNudges: conversationNudgeServerMutators,
   customEmoji: customEmojiServerMutators,
   decision: decisionServerMutators,
@@ -90,7 +97,9 @@ const __serverOverrides = {
   notifications: notificationsServerMutators,
   org: orgServerMutators,
   panelTab: panelTabServerMutators,
+  people: peopleServerMutators,
   personPin: personPinServerMutators,
+  personPromise: personPromiseServerMutators,
   post: { ...postServerMutators, ...postPromotionServerMutators },
   poll: pollServerMutators,
   postDraft: postDraftServerMutators,
@@ -104,6 +113,7 @@ const __serverOverrides = {
   teamBookmark: teamBookmarkServerMutators,
   teamMember: teamMemberServerMutators,
   videoMomentReaction: videoMomentReactionServerMutators,
+  voice: voiceServerMutators,
   workspaceIntegrations: workspaceIntegrationsServerMutators,
 };
 

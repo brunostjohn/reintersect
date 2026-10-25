@@ -3,7 +3,7 @@ import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
-import { ConfigProvider, Effect, Layer, Redacted } from "effect";
+import { ConfigProvider, Effect, HashMap, Layer, Redacted } from "effect";
 import { CUSTOM_EMOJI_LEGEND_GUIDANCE } from "#emoji/legendForTexts";
 import {
   buildPersonMentionPrompt,
@@ -28,6 +28,7 @@ const TestLayer = Layer.mergeAll(
   Layer.succeed(PrismaService, {
     teamMessageBoardPost: { findFirst: () => Effect.succeed(null) },
     teamMessageBoardPostComment: { findFirst: () => Effect.succeed(null) },
+    voiceMemo: { findMany: () => Effect.succeed([]) },
   } as never),
 );
 
@@ -63,9 +64,9 @@ describe("buildPersonMentionPrompt", () => {
 describe("summarizePersonMention", () => {
   it.effect("marks only mention nodes whose member ID matches the recipient", () =>
     Effect.gen(function* () {
-      const sourceText = yield* renderRecipientMentionSource(
-        "comment",
-        {
+      const sourceText = yield* renderRecipientMentionSource({
+        sourceType: "comment",
+        sourceContent: {
           type: "doc",
           content: [
             {
@@ -84,8 +85,9 @@ describe("summarizePersonMention", () => {
             },
           ],
         },
-        person("recipient", "Sam"),
-      );
+        recipient: person("recipient", "Sam"),
+        voiceMemos: HashMap.empty(),
+      });
       const prompt = buildPersonMentionPrompt({
         actorName: "Austin Powers",
         recipientName: "Sam",
@@ -167,6 +169,35 @@ describe("summarizePersonMention", () => {
       expect(summary).toHaveLength(220);
       expect(summary.endsWith("…")).toBe(true);
       expect(yield* posthog.getCaptureAttempts).toHaveLength(0);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("falls back to the memo's length, never the agent marker, for a voice memo", () =>
+    Effect.gen(function* () {
+      const summary = yield* summarizePersonMention({
+        ...AUTHOR,
+        recipient: person("recipient", "Bruno"),
+        sourceContent: {
+          type: "doc",
+          content: [
+            {
+              type: "voiceMemo",
+              attrs: {
+                id: "upload-memo",
+                durationMs: 102_000,
+                peaks: [],
+                mimeType: "audio/webm",
+                size: 1,
+              },
+            },
+          ],
+        },
+        sourceType: "comment",
+      }).pipe(
+        Effect.withConfigProvider(ConfigProvider.fromMap(new Map([["IN_PLAYWRIGHT", "true"]]))),
+      );
+
+      expect(summary).toBe("Voice memo (1:42)");
     }).pipe(Effect.provide(TestLayer)),
   );
 });

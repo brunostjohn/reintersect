@@ -14,6 +14,7 @@
     formatScheduledFor,
     formatStartsIn,
   } from "$lib/components/calls/callFormat";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import { testIdProps } from "$lib/utils";
   import CallCardPresence from "./CallCardPresence.svelte";
   import { liveTopic } from "./liveTopic";
@@ -73,6 +74,8 @@
     qualifier,
     menu,
   }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   let liveNowMs = $state(Date.now());
 
@@ -149,11 +152,11 @@
           onclick={open}
           {...linkTestId ? testIdProps(linkTestId) : {}}
         >
-          {call.title ?? m.calls_recap_call_title_fallback()}
+          {call.title ?? m.calls_recap_call_title_fallback({ noun: callNoun() })}
         </a>
       {:else}
         <span class="min-w-0 truncate font-medium">
-          {call.title ?? m.calls_recap_call_title_fallback()}
+          {call.title ?? m.calls_recap_call_title_fallback({ noun: callNoun() })}
         </span>
       {/if}
 

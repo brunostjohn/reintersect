@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { GuestDoorStatus } from "$lib/components/calls/guestRoute.svelte";
   import type { DoorwayMedia, DoorwayPerson } from "$lib/components/calls/preview/types";
-  import type { CallMediaChoice, CallMeta, GuestEntryDetails } from "$lib/components/calls/types";
+  import type { CallMediaChoice, CallMeta } from "$lib/components/calls/types";
+  import type { GuestEntryDetails } from "./types";
   import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
   import { untrack } from "svelte";
   import { isInJoinWindow } from "$lib/components/calls/callCardState";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import Doorway from "$lib/components/calls/preview/Doorway.svelte";
   import DoorwayPill from "$lib/components/calls/preview/DoorwayPill.svelte";
   import { presenceLine, startsLine } from "$lib/components/calls/preview/doorwayCopy";
@@ -53,6 +55,8 @@
     onLeaveLobby,
   }: Props = $props();
 
+  const callNoun = useCallNoun();
+
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
   let name = $state(untrack(() => details.name));
@@ -68,7 +72,7 @@
   const nowMs = $derived(now());
   const startsLater = $derived(scheduledFor !== null && !isInJoinWindow(scheduledFor, nowMs));
   const line = $derived.by(() => {
-    if (status === "ended") return m.calls_doorway_ended();
+    if (status === "ended") return m.calls_doorway_ended({ noun: callNoun() });
     if (status === "removed") return m.calls_guest_removed();
     if (startsLater && scheduledFor !== null) return startsLine(scheduledFor, nowMs);
 
@@ -156,7 +160,7 @@
 {/snippet}
 
 {#snippet overlay()}
-  <NoticeCard alert class="pr-3">{m.calls_join_failed()}</NoticeCard>
+  <NoticeCard alert class="pr-3">{m.calls_join_failed({ noun: callNoun() })}</NoticeCard>
 {/snippet}
 
 {#snippet aside()}

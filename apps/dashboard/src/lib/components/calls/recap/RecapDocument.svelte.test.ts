@@ -77,7 +77,7 @@ describe("member recap document", () => {
 
     const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
 
-    expect(crumbs.textContent).toMatch(/Call · /u);
+    expect(crumbs.textContent).toMatch(/Meeting · /u);
     expect(crumbs.textContent).not.toContain("Importer launch plan");
     expect(container.querySelector("header")?.textContent).not.toContain("Product");
   });

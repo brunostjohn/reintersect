@@ -26,7 +26,7 @@ it("counts the conversation's own calls and the calls hosted elsewhere together"
     mirrors: [hosted.ended_summary, hosted.scheduled, hosted.live],
   });
 
-  expect(screen.getByText("4 calls")).toBeTruthy();
+  expect(screen.getByText("4 meetings")).toBeTruthy();
 });
 
 it("leaves out a hosted call that never started", () => {
@@ -41,7 +41,7 @@ it("leaves out a hosted call that never started", () => {
     ],
   });
 
-  expect(screen.queryByText(/calls?$/)).toBeNull();
+  expect(screen.queryByText(/meetings?$/)).toBeNull();
 });
 
 it("counts hosted calls only in a circle with a Reintersect connection", () => {
@@ -51,5 +51,5 @@ it("counts hosted calls only in a circle with a Reintersect connection", () => {
     connection: "none",
   });
 
-  expect(screen.getByText("1 call")).toBeTruthy();
+  expect(screen.getByText("1 meeting")).toBeTruthy();
 });

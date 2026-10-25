@@ -203,3 +203,22 @@ describe("RecapSummary copy targets", () => {
     expect(body).toMatch(/<span data-recap-text(?:="")?>Priya sends it over by Friday\.<\/span>/u);
   });
 });
+
+describe("RecapSummary probable voices", () => {
+  it("names a guessed voice as probably that person wherever the recap credits them", () => {
+    const summary = RECAP_SUMMARY_FIXTURES.everything;
+    const body = render(RecapSummary, {
+      props: {
+        call: recapCallFixture({ summary, probableRefs: ["n0", "t1.i4", "t1.i5"] }),
+        summary,
+        times: new Map(),
+      },
+    }).body.replaceAll(/<!--[\s\S]*?-->/gu, "");
+
+    expect(body).toMatch(/text-muted-foreground">\s*Probably Priya Shah\s*<\/span>/u);
+    expect(body).toContain("Probably answered by Priya Shah");
+    expect(body).toMatch(/<span>Probably Priya Shah<\/span>/u);
+    expect(body).toMatch(/text-foreground\/80">\s*Ada Lovelace \(you\)\s*<\/span>/u);
+    expect(body).not.toContain("Probably Ada");
+  });
+});

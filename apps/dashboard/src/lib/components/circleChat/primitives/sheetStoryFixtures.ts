@@ -157,6 +157,7 @@ const card = (options: CardOptions): ConversationCard => ({
   status: options.label.status,
   startedBy: options.participants[0] ?? THEO,
   participants: options.participants,
+  externalWaits: [],
   linked: [],
   messageCount: options.messageCount,
   lastMessageAt: minutesAgo(options.minutes),

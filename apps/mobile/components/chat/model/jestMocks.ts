@@ -40,7 +40,7 @@ export const tiptapIsomorphicMock = () => ({
   ...jest.requireActual(`${ROOT}/packages/tiptap/src/isomorphic/anchor/textAnchor`),
   plainTextFromContent: (content: JSONContent | null | undefined) =>
     content ? collectPlainText(content).replace(/\s+/g, " ").trim() : "",
-  UPLOAD_NODE_TYPES: ["file", "image", "video"],
+  UPLOAD_NODE_TYPES: ["file", "image", "video", "voiceMemo"],
 });
 
 export const tiptapValidatorsMock = () => ({

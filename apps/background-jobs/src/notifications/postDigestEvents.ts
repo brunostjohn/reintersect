@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 interface FilterPostActivityDigestEventsOptions {
   eventIds: string[];
@@ -48,7 +49,12 @@ export const filterPostActivityDigestEvents = Effect.fn(
     Option.flatMap(({ lastSeenActivityId }) => Option.fromNullable(lastSeenActivityId)),
   );
   const replies = yield* db.teamMessageBoardPostComment.findMany({
-    where: { authorId: { not: memberId }, postId, event: { id: { in: eventIds } } },
+    where: {
+      ...PUBLISHED_COMMENT,
+      authorId: { not: memberId },
+      postId,
+      event: { id: { in: eventIds } },
+    },
     select: {
       event: { select: { id: true } },
       repliesToId: true,

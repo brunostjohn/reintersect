@@ -93,8 +93,10 @@ export const usePostCalls = ({ postId, teamId, teamSlug }: PostCallsInputs) => {
 
   const rename = (call: CallRecord, shownTitle: string) =>
     Alert.prompt(
-      m.calls_recap_rename_title(),
-      [m.calls_recap_rename_description(), m.calls_recap_rename_hint()].join(" "),
+      m.calls_recap_rename_title({ noun: "meeting" }),
+      [m.calls_recap_rename_description({ noun: "meeting" }), m.calls_recap_rename_hint()].join(
+        " ",
+      ),
       [
         { text: m.common_actions_cancel(), style: "cancel" },
         {

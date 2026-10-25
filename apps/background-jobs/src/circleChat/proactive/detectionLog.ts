@@ -1,13 +1,7 @@
 import type { UnpromptedDetection, UnpromptedScheduleOutcome } from "#circleAgent/unpromptedTypes";
 import type { CircleScope } from "#circleChat/types";
 import type { ProactiveCandidate } from "./candidate.ts";
-import type {
-  DetectionAct,
-  DetectionLane,
-  JudgeCall,
-  ProactiveScene,
-  SceneCandidate,
-} from "./types.ts";
+import type { DetectionAct, DetectionLane, JudgeCall, SceneCandidate } from "./types.ts";
 import { STRUCTURING_CONTRACT_VERSION } from "@reintersect/chat-structuring/contract";
 import { RULES_VERSION } from "@reintersect/chat-structuring/rules";
 import { PrismaService } from "@reintersect/database";
@@ -39,13 +33,22 @@ interface AnchoredKeyOptions {
 const anchorOrDay = ({ anchorMessageId, nowMs }: AnchoredKeyOptions) =>
   Option.getOrElse(anchorMessageId, () => utcDay(nowMs));
 
+export interface DetectionKeyPrefixOptions {
+  readonly lane: DetectionLane;
+  readonly act: DetectionAct;
+  readonly postId: string;
+}
+
+export const detectionKeyPrefix = ({ lane, act, postId }: DetectionKeyPrefixOptions) =>
+  `${lane}-${act}-${postId}-`;
+
 export interface DetectionKeyOptions extends AnchoredKeyOptions {
   readonly lane: DetectionLane;
   readonly act: DetectionAct;
 }
 
 export const detectionKey = (options: DetectionKeyOptions) =>
-  `${options.lane}-${options.act}-${options.postId}-${anchorOrDay(options)}`;
+  `${detectionKeyPrefix(options)}${anchorOrDay(options)}`;
 
 export const candidateAnchor = (candidate: ProactiveCandidate) =>
   candidate._tag === "unanswered" ? Option.some(candidate.messageId) : Option.none<string>();
@@ -60,11 +63,14 @@ export const proactiveCandidateKey = (candidate: ProactiveCandidate, nowMs: numb
   });
 
 export interface SceneSourceKeyOptions extends AnchoredKeyOptions {
-  readonly scene: ProactiveScene;
+  readonly scene: SceneCandidate;
 }
 
+const sceneKeyPart = (scene: SceneCandidate) =>
+  scene._tag === "follow_up" ? `${scene._tag}-${scene.noteId}` : scene._tag;
+
 export const sceneSourceKey = (options: SceneSourceKeyOptions) =>
-  `${options.postId}-${options.scene}-${anchorOrDay(options)}`;
+  `${options.postId}-${sceneKeyPart(options.scene)}-${anchorOrDay(options)}`;
 
 export const DetectionVerdictSchema = Schema.Struct({
   verdict: ProactiveTaskOutcomeSchema,

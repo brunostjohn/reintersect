@@ -305,6 +305,65 @@ describe("markPostUnreadActivity", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
+
+  it.effect(
+    "counts a published reply as taking part and a staged one as not",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const postId = createId();
+        const commentId = createId();
+        const activityId = deterministicUlid(Date.UTC(2026, 7, 25), "reply");
+        const participantActorOf = (teamMemberId: string) =>
+          db.teamMember
+            .findUniqueOrThrow({ where: { id: teamMemberId }, select: { memberId: true } })
+            .pipe(
+              Effect.flatMap(({ memberId }) =>
+                db.actor.findFirstOrThrow({ where: { memberId }, select: { id: true } }),
+              ),
+            );
+        const published = yield* participantActorOf(ALL_HANDS_MEMBER_TEAM_MEMBER_ID);
+        const staged = yield* participantActorOf(ALL_HANDS_ADMIN_TEAM_MEMBER_ID);
+
+        yield* db.teamMember.updateMany({
+          where: { id: { in: [ALL_HANDS_MEMBER_TEAM_MEMBER_ID, ALL_HANDS_ADMIN_TEAM_MEMBER_ID] } },
+          data: { notificationMode: "relevant" },
+        });
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: postId,
+            title: {},
+            content: {},
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: BRUNO_MEMBER_ID,
+          },
+        });
+        yield* db.teamMessageBoardPostComment.createMany({
+          data: [
+            { id: createId(), content: {}, postId, authorId: published.id },
+            { id: createId(), content: {}, postId, authorId: staged.id, uploadStaged: true },
+            { id: commentId, content: {}, postId, authorId: BRUNO_MEMBER_ID },
+          ],
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: { id: activityId, rootPostId: postId, sortPath: activityId, replyId: commentId },
+        });
+
+        yield* markPostUnreadActivity({
+          actorId: BRUNO_MEMBER_ID,
+          commentId,
+          mentionedMemberIds: [],
+        });
+
+        expect(
+          yield* db.teamMessageBoardPostSubscriber.findMany({
+            where: { postId },
+            select: { teamMemberId: true, hasUnreadActivity: true },
+          }),
+        ).toEqual([{ teamMemberId: ALL_HANDS_MEMBER_TEAM_MEMBER_ID, hasUnreadActivity: true }]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
 });
 
 interface RecordedCall {

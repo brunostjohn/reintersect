@@ -240,6 +240,33 @@
       expect(pane?.querySelector("[data-chat-list-skeleton]")).not.toBeNull();
     }, SETTLE_TIMEOUT);
   };
+
+  const paneMemo = (canvasElement: HTMLElement) =>
+    waitFor(() => {
+      const memo = canvasElement.querySelector<HTMLElement>("[data-circle-pane] [data-voice-memo]");
+      if (memo === null) throw new Error("The pane's voice memo is missing");
+
+      return memo;
+    }, SETTLE_TIMEOUT);
+
+  const showsMemoAlsoIn = async ({ canvasElement }: PlayContext) => {
+    const memo = await paneMemo(canvasElement);
+
+    await expect(within(memo).getByText(m.voice_memos_also_in())).toBeVisible();
+    await expect(memo.querySelectorAll("[data-voice-topic]")).toHaveLength(2);
+  };
+
+  const holdsMemoUntilTitlesSettle = async ({ canvasElement }: PlayContext) => {
+    const pane = canvasElement.querySelector("[data-circle-pane]");
+
+    await expect(pane?.querySelector("[data-chat-list-skeleton]")).not.toBeNull();
+    await expect(pane?.querySelector("[data-voice-memo]")).toBeNull();
+
+    const memo = await paneMemo(canvasElement);
+
+    await expect(memo.querySelector("[data-voice-topic]")).toBeNull();
+    await expect(within(memo).queryByText(m.voice_memos_also_in())).toBeNull();
+  };
 </script>
 
 <Story name="Waiting on you, dark" args={{ theme: "dark", scenario: "waitingOnYou" }} />
@@ -260,6 +287,31 @@
 />
 
 <Story name="Discussing, dark" args={{ theme: "dark", scenario: "discussing" }} />
+
+<Story
+  name="Voice memo also in other conversations, dark"
+  args={{ theme: "dark", scenario: "discussing", memoTitles: "ready" }}
+  play={showsMemoAlsoIn}
+/>
+
+<Story
+  name="Voice memo also in other conversations, light"
+  args={{ theme: "light", scenario: "discussing", memoTitles: "ready" }}
+  play={showsMemoAlsoIn}
+/>
+
+<Story
+  name="Voice memo also in other conversations, phone"
+  args={{ theme: "dark", scenario: "discussing", memoTitles: "ready" }}
+  globals={PHONE}
+  play={showsMemoAlsoIn}
+/>
+
+<Story
+  name="Voice memo held while its conversation titles load, dark"
+  args={{ theme: "dark", scenario: "discussing", memoTitles: "slow" }}
+  play={holdsMemoUntilTitlesSettle}
+/>
 
 <Story name="Decided with a Decision, dark" args={{ theme: "dark", scenario: "decided" }} />
 

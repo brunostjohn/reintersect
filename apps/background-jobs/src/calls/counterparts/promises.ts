@@ -70,9 +70,11 @@ export const speakerCounterpartNames = Effect.fn("calls.counterparts.speakerName
       where: { id: participantId },
       select: {
         kind: true,
+        memberId: true,
         guestName: true,
         guestEmail: true,
         invite: { select: { email: true } },
+        person: { select: { name: true, email: true } },
         actor: {
           select: {
             displayName: true,
@@ -86,9 +88,10 @@ export const speakerCounterpartNames = Effect.fn("calls.counterparts.speakerName
 
   if (Option.isNone(participant)) return [];
 
-  const { actor, guestEmail, guestName, invite, kind } = participant.value;
+  const { actor, guestEmail, guestName, invite, kind, memberId, person } = participant.value;
   const speaksForThem = Match.value(kind).pipe(
     Match.whenOr("guest", "external", () => true),
+    Match.when("voice", () => memberId === null && person !== null),
     Match.whenOr("member", "agent", () => false),
     Match.exhaustive,
   );
@@ -97,7 +100,7 @@ export const speakerCounterpartNames = Effect.fn("calls.counterparts.speakerName
 
   const externalEmail = yield* externalActorEmail(actor);
   const email = pipe(
-    Option.fromNullable(invite?.email ?? guestEmail),
+    Option.fromNullable(invite?.email ?? guestEmail ?? person?.email),
     Option.map(normalizedEmail),
     Option.orElse(() => externalEmail),
   );
@@ -119,7 +122,12 @@ export const speakerCounterpartNames = Effect.fn("calls.counterparts.speakerName
   return Array.dedupe([
     ...Array.map(companies, ({ normalizedName }) => normalizedName),
     ...Array.filterMap(
-      [actor?.externalWorkspaceName ?? null, actor?.displayName ?? null, guestName],
+      [
+        actor?.externalWorkspaceName ?? null,
+        actor?.displayName ?? null,
+        guestName,
+        person?.name ?? null,
+      ],
       guestEntityName,
     ),
   ]);

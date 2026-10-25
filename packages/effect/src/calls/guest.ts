@@ -123,10 +123,15 @@ export const enterCallAsGuest = Effect.fn("calls.enterCallAsGuest")(function* (
   const { callId, invite } = yield* resolveGuestEntry(options);
   const secret = yield* generateGuestSecret;
   const now = new Date(options.nowMs);
+  const verifiedInvite = Option.filter(
+    invite,
+    ({ sentAt, email }) => sentAt !== null && email === options.email,
+  );
 
   yield* Effect.annotateCurrentSpan({
     "call.id": callId,
     "call.via_invite": Option.isSome(invite),
+    "call.invite_verified": Option.isSome(verifiedInvite),
   });
 
   const entered = yield* db.$transaction(
@@ -140,12 +145,12 @@ export const enterCallAsGuest = Effect.fn("calls.enterCallAsGuest")(function* (
       yield* refuseMemberGuestName({ call, guestName });
 
       const existing = yield* Option.match(
-        Option.flatMap(invite, ({ participantId }) => Option.fromNullable(participantId)),
+        Option.flatMap(verifiedInvite, ({ participantId }) => Option.fromNullable(participantId)),
         {
           onNone: () => Effect.succeedNone,
           onSome: (id) =>
             db.callParticipant
-              .findFirst({ where: { id, callId, kind: "guest" } })
+              .findFirst({ where: { id, callId, kind: "guest", emailVerifiedAt: { not: null } } })
               .pipe(Effect.map(Option.fromNullable)),
         },
       );
@@ -174,18 +179,19 @@ export const enterCallAsGuest = Effect.fn("calls.enterCallAsGuest")(function* (
                 kind: "guest",
                 identity: guestIdentity(id),
                 guestName,
-                guestEmail: linked.email,
+                guestEmail: options.email,
                 inviteId: linked.id,
                 invitedAt: linked.sentAt,
+                emailVerifiedAt: Option.getOrNull(Option.as(verifiedInvite, now)),
               },
             });
 
-            yield* db.callInvite.updateMany({
-              where: Option.isSome(invite)
-                ? { id: linked.id }
-                : { id: linked.id, participantId: null },
-              data: { participantId: id },
-            });
+            yield* Effect.transposeMapOption(verifiedInvite, (claimed) =>
+              db.callInvite.updateMany({
+                where: { id: claimed.id },
+                data: { participantId: id },
+              }),
+            );
 
             return created;
           }),

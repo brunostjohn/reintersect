@@ -8,6 +8,8 @@ import {
   CALL_HEADLINE_TOPIC,
   CALL_LISTENER_TOPIC,
   CALL_MOMENT_TOPIC,
+  CALL_ROOM_ATTRIBUTE,
+  CALL_SPEAKER_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
   CallAgendaWire,
   CallDoItWire,
@@ -16,6 +18,7 @@ import {
   CallListenerWire,
   CallLiveSchema,
   CallMomentWire,
+  CallSpeakerWire,
   CallTranscriptSegmentWire,
 } from "./callLive";
 
@@ -387,5 +390,52 @@ describe("CallLiveSchema", () => {
     };
 
     expect(Schema.decodeUnknownSync(CallLiveSchema)(silent)).toStrictEqual(silent);
+  });
+});
+
+describe("room voices on the wire", () => {
+  const SPEAKER = {
+    deviceIdentity: "member:member-room",
+    voiceIdentity: "voice:participant-room:1",
+    index: 1,
+    personId: null,
+    memberId: null,
+    name: null,
+    resolution: "pending",
+    confidence: 0.55,
+    suggestion: { personId: "person-sam", name: "Sam" },
+  } as const;
+
+  it("names the speaker topic and the room device attribute", () => {
+    expect([CALL_SPEAKER_TOPIC, CALL_ROOM_ATTRIBUTE]).toStrictEqual([
+      "call.speaker",
+      "reintersect.room",
+    ]);
+  });
+
+  it("round trips a voice that might be someone", () => {
+    const decoded = Schema.decodeUnknownSync(CallSpeakerWire)(SPEAKER);
+
+    expect(Schema.encodeSync(CallSpeakerWire)(decoded)).toStrictEqual(SPEAKER);
+    expect(() =>
+      Schema.decodeUnknownSync(CallSpeakerWire)({ ...SPEAKER, resolution: "guessed" }),
+    ).toThrow();
+  });
+
+  it("carries each track's mode in the listener state and still reads the old shape", () => {
+    const voices = [{ deviceIdentity: "member:member-room", mode: "multi" }] as const;
+
+    expect(
+      Schema.decodeUnknownSync(CallListenerWire)({ state: "listening", voices }),
+    ).toStrictEqual({ state: "listening", voices });
+    expect(Schema.decodeUnknownSync(CallListenerWire)({ state: "down" })).toStrictEqual({
+      state: "down",
+    });
+    expect(() =>
+      Schema.decodeUnknownSync(CallListenerWire)({
+        state: "listening",
+        voices: [{ deviceIdentity: "member:member-room", mode: "stereo" }],
+      }),
+    ).toThrow();
   });
 });

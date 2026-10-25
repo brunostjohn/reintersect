@@ -481,7 +481,10 @@ Client mutators live in `packages/zero/src/mutations/circleChat/` and server ove
 
 | Mutator | Notes |
 | --- | --- |
-| `circleChat.send` | Writes the reply row and its stream entry. `filing` is `explicit` when a `postId` is given, else `pending`. The client mutator clamps the entry after the circle's `latestStreamEntryId` (`clampSortPath`, the way DMs use `afterLatestDirectMessage`), so the optimistic message never sorts above an entry already in the sender's replica when their clock runs behind the stream. The server applies `clampEventArgs` floored by `latestStreamEntryId`, `latestActivityId` and the conversation's tail event, so the stream is in commit order: when two people send at nearly the same time, the message that commits first sorts first, and the other sender sees it land above their own. The server also rejects polls while unfiled and associates uploads. Deferred work: chat notifications, the structuring window, agent-mention filing, search, memory, the card refresh and analytics. |
+| `circleChat.send` | Writes the reply row and its stream entry. `filing` is `explicit` when a `postId` is given, else `pending`. The client mutator clamps the entry after the circle's `latestStreamEntryId` (`clampSortPath`, the way DMs use `afterLatestDirectMessage`), so the optimistic message never sorts above an entry already in the sender's replica when their clock runs behind the stream. The server applies `clampEventArgs` floored by `latestStreamEntryId`, `latestActivityId` and the conversation's tail event, so the stream is in commit order: when two people send at nearly the same time, the message that commits first sorts first, and the other sender sees it land above their own. The server also rejects polls while unfiled and associates uploads. Deferred work: chat notifications, the structuring window, agent-mention filing, search, memory, the card refresh and analytics, all in `completeChatMessageSend` (`apps/backend/src/circleChat/effects.ts`), which `circleChat.publishStaged` shares. With `uploadStaged: true` and `stagedUploads` (one to 20 items, see [Staged messages](/packages/database#staged-messages)), `content` holds only the typed text, with no upload nodes, and may be empty when the message is only uploads: the server arg schema takes `TiptapPossiblyEmptyContentSchema` and refuses empty content unless `uploadStaged` carries at least one upload (`stagedSendContentIssue` in `apps/backend/src/stagedMessages/content.ts`, the same rule as the client's `isBareStagedSend`). The send writes the comment row only: no stream entry, head advance, reply event, activity row, post counts, card touch, follow, join, read-state or Activity work, no VoiceMemo rows, and on the server no effects at all. `stagedUploads` without `uploadStaged` is refused. An empty `stagedUploads: []` is taken only with `queuedBehind: messageId`, a message queued behind one of the caller's own staged messages that is still pending in the same place (same circle and same `postId`, both null for the stream); otherwise the send fails with `InvalidArgumentException` on `queuedBehind` (`requireChatQueueHead` in `circleChat/staged.ts`). A queued message may also carry uploads of its own. `queuedBehind` is checked under the circle's row lock and isn't stored: the dashboard keeps the queue and publishes queued messages in send order once the head publishes. A queued row with no uploads must still hold valid text, and `queuedBehind` without `uploadStaged` is refused. `message.create` takes the same `queuedBehind`, matched on the same recipient (`requireDirectQueueHead`). |
+| `circleChat.publishStaged` | `{ messageId, content }`, the author's staged row only. Takes the stream position a normal send would take at that moment: the floor of `latestStreamEntryId`, `latestActivityId` and the conversation's tail event (`chatSendFloorMs`, which the server send uses too), a `deterministicUlid(publishAt, messageId)` candidate clamped after the head, and the comment's `createdAt` and `publishedAt` set to that entry's time. It then writes through the send's own path (`placeChatMessage` in `circleChat/delivery.ts`): the reply event, activity row, counts, card touch and follow for a filed message (the follow row's id is the message id), the stream entry, the head and the sender's read state, with `uploadStaged: false` and `stagedUploads: null`. The server first checks that every upload node references a finished `FileUpload` the caller uploaded (`requireFinishedOwnUploads`), validates only new quotes, then associates uploads, records VoiceMemo rows and runs `completeChatMessageSend` with the publish time. The server logic is `publishStagedChatMessage` in `apps/backend/src/stagedMessages/circle.ts`. The dashboard's service worker publishes through `POST /chat/staged/:messageId/publish`, which runs this server mutator in a Zero server transaction (see [Staged messages](/apps/backend#staged-messages)). A queued message publishes the same way with its text only. |
+| `circleChat.dropStaged` | `{ messageId }`. Deletes the caller's staged row and returns `{ dropped: true }`; anything else (gone, published, someone else's) settles with `{ dropped: false }`. No effects; the server override runs the client mutator under the circle chat hooks. `POST /chat/staged/:messageId/drop` runs it, or `message.dropStaged`, for the service worker. Editing, reacting to, inline-replying to, thread-replying to or deleting a staged message fails with `NotAllowedException` ("That message is still uploading"), and a quote of one fails as unreadable; corrections and placement never see staged rows (`circleMessages` excludes them). |
+| `circleChat.markStagedFailed` | `{ messageId, failedLocalIds }`, the author's staged row only. Locks the circle's team row, re-reads the row and sets `failed: true` on the listed `stagedUploads` items and `false` on the rest; `[]` clears them all, and an unchanged list writes nothing. A missing row fails with `NoSuchElementException`. No effects; the server override runs the client mutator under the circle chat hooks. `POST /chat/staged/:messageId/failed` runs it, or `message.markStagedFailed`, when an upload fails on the sending device and again with `[]` on Retry, so the author's other devices show the row as not sent there instead of uploading. |
 | `circleChat.markRead` | Advances `chatReadEntryId`, only to an entry of that circle and never past its `latestStreamEntryId`. It then marks read every conversation the member has flagged unread (`TeamMessageBoardPostSubscriber.hasUnreadActivity`) that has no stream entry after the watermark, through the write `post.clearUnreadActivity` uses (`markPostSubscriberRead`, then `markNotificationsReadByReadKey` for the post key); the server override schedules the push dismissals. A conversation with a message after the watermark keeps its flag. It then drops the reader's Activity entries the new watermark covers (`clearChatActivityReadThrough`, see [Viewing](#viewing)). The worker keeps the other half: `markPostUnreadActivity` and the `new-post-activity` episode creators skip a member whose watermark is already at or past the message's stream entry (`teamMembersReadPastEntry`). Opening a conversation in the pane ends in the same state: `notifications.markReadByReadKey` (client mutator and server override) calls `markChatConversationOpened` for a `post::` key, which clears the reader's own subscriber row when the conversation's circle is a chat circle. The All circles bulk bar sends `circleChat.markRead` only for a chat circle with the flag on; `teamMember.markAllActivityRead` runs for every selected circle. Like `circleMembership.markVisited` and `comment.markManyAsRead`, it settles without writing once the circle is gone or the reader is no longer an active member, since a debounced read or the unmount flush can land after a leave or a delete; a posts-only circle or the flag off still fails with `CircleChatUnavailableError`. |
 | `circleChat.setNotificationMode` | Sets `chatNotificationMode`. |
 | `circleChat.moveMessages` | A correction: move to another conversation, or unfile. |
@@ -795,7 +798,7 @@ The circle's About panel (`components/circleAbout/CircleAboutPanel.svelte`) shar
 | `decided` | Decided | A Decision publishes. This is the only way in. |
 | `doing` | Doing | An agent run starts, a linked PR opens, or a Linear issue moves to in progress. Also a person saying in chat that they're doing it now (working on it, fixing it, on it, PR up), when the status task proposes it and code checks it (see [Done and Doing said in chat](#done-and-doing-said-in-chat)). |
 | `done` | Done | A linked PR merges or the Linear issue is done. A run that succeeds is Done only when it shipped: its own linked PR merged. Also a conversation finished in chat, when the status task proposes it and code checks the evidence: a finished statement acknowledged by someone else, a question answered by someone else and closed by the person who asked, or a request that opened the conversation and that the person it asked says they did. |
-| `quiet` | Quiet | 5 days with no message and no call's agreed item while Discussing, Waiting or Agreed, or 3 days for a Discussing conversation that is not [engaged](#engaged). Done and Decided keep their outcome. A new message wakes it, and a call's agreed item wakes it to Agreed; an inference from the chat never does. |
+| `quiet` | Quiet | 5 days with no message and no call's or voice memo's agreed item while Discussing, Waiting or Agreed, or 3 days for a Discussing conversation that is not [engaged](#engaged). Done and Decided keep their outcome. A new message wakes it, and a call's or voice memo's agreed item wakes it to Agreed; an inference from the chat never does. |
 
 Phases are stored as the `ConversationPhase` enum and rendered through ICU `select` copy keys.
 
@@ -906,13 +909,13 @@ else, including an agreement or a Waiting on that entering Doing cleared, return
 | A run finishes with no run start behind it | No change, so never Done |
 | A run fails while Doing | Decided when the post has a Decision, else Discussing |
 | Doing with no run, linked PR or message activity for 2 days (`DOING_EXPIRES_AFTER`), counting from when it entered Doing | Discussing, or Decided when the post has a Decision |
-| 5 days idle (`QUIET_AFTER`) in Discussing, Waiting or Agreed: no message and no call's agreed item | Quiet. Done and Decided stay |
+| 5 days idle (`QUIET_AFTER`) in Discussing, Waiting or Agreed: no message and no call's or voice memo's agreed item | Quiet. Done and Decided stay |
 | 3 days idle (`QUIET_UNENGAGED_AFTER`) in Discussing while not [engaged](#engaged) (`ConversationCard.engaged` false; the sweep's `engaged: false`) | Quiet. An engaged conversation, Waiting and Agreed keep the 5 days |
 | Not agreed on the Agreed nudge | Discussing, as a person change that rejects the agreement |
 | A message in a Quiet conversation, or a question or proposal in a Done one | Discussing |
-| A call's agreed item in a Quiet conversation (an agreed inference with `source: "call"`) | Agreed, as cause `call_agreed`. The quiet sweep counts the call as activity, so the next sweep leaves it Agreed |
-| A call's agreed item in an Agreed conversation whose agreement is older than the call | Stays Agreed with the call's statement: an Agreed to Agreed change, cause `call_agreed`, recorded as a new agreement, so the quiet sweep counts it too. A retry, or a second item from the same call, changes nothing |
-| Any other inference in a Quiet conversation | No change: only a message or a call's agreed item wakes it |
+| A call's or voice memo's agreed item in a Quiet conversation (an agreed inference with `source: "call"`; a memo's carries it too) | Agreed, as cause `call_agreed` or `memo_agreed`. The quiet sweep counts either as activity, so the next sweep leaves it Agreed |
+| A call's or voice memo's agreed item in an Agreed conversation whose agreement is older than it | Stays Agreed with the item's statement: an Agreed to Agreed change, cause `call_agreed` or `memo_agreed`, recorded as a new agreement, so the quiet sweep counts it too. A retry, or a second item from the same call or memo, changes nothing |
+| Any other inference in a Quiet conversation | No change: only a message or a call's or voice memo's agreed item wakes it |
 | A checked done inference in Discussing, Waiting or Agreed, or in a Doing said in chat | Done, as cause `model` |
 | A checked doing inference in Discussing, Waiting or Agreed, or in a machine-set Decided ("I'm on it" after a Decision) | Doing, as cause `model` |
 | A done or doing inference while a run, PR or Linear issue holds Doing or Done, a done inference in Decided, or either in any machine-set Done | No change; a later question or proposal still reopens Done |
@@ -1002,9 +1005,9 @@ anything else, never taking the model's word for it.
   reads, and at least `ConversationCard.messageCount`), so the opener is really the first message.
   The Done is accepted only when its fulfilled closing ends on one of the replies that asked the
   status task (`closesFulfilledRequest` with their ids). That run gets the request close
-  prompt (`requestClosePromptParts`, `STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION` `2026-10-23.1`),
+  prompt (`requestClosePromptParts`, `STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION` `2026-10-24.3`),
   the check with `closesRequest` and its repair strings, and only this shape is accepted from it.
-  Every other status run keeps the status prompt `2026-10-22.2` and a check that doesn't count
+  Every other status run keeps the status prompt `2026-10-24.2` and a check that doesn't count
   shape (c), so they behave as before it existed. In production a closed loop lands as two
   changes: Waiting to Discussing from the rules-first write, then Discussing to Done from the
   status task, with the request close prompt version in the change's provenance. The replay of
@@ -1178,13 +1181,13 @@ pass its gate before design partners. A shadow failure never fails the job.
 | `structure-chat-recheck` | 50 s after a place pass that left provisional or unfiled messages | The frontier re-check with lookahead, and tier 3 |
 | `refresh-conversation-card` | Two lanes per conversation, see [Card lanes](#card-lanes). State: quiet 300 ms, max 1.5 s. Describe: quiet 15 s, max 90 s | State: acts, the rules' status written first, then status (only when an unheard message asks something, carries a work cue or comes from someone the card waits on) and settled. Describe: waits for pending attachment and reference descriptions (see [Message descriptions](#message-descriptions)), then title, then line |
 | `apply-conversation-status-event` | A run, PR or Linear change, Decision, or call agreed item. See [State machine](#state-machine) | The deterministic state machine, no model |
-| `structure-call-topics` | `recordCallSummary` once a chat circle's summary is stored; keyed `{callId}-{transcriptVersion}` | Topics to conversations; agreed items to Agreed |
+| `structure-call-topics` | `recordCallSummary` once a chat circle's summary is stored; keyed `{callId}-{transcriptVersion}` | Topics to conversations, the first into the meeting's own when it was started for the meeting; the headline titles an untitled own conversation; agreed items to Agreed |
 | `circle-chat-agent-mention` | `circleChat.send` for an unfiled message that mentions Reintersect or replies inline to a Reintersect message (`reason` `mention` or `inlineReply`), immediately | Shows Reintersect typing in the stream, waits up to 15 s for the place pass to file a mention that isn't an inline reply, files it, then queues the circle agent turn. See [Calls, agents and proactive messages](#calls-agents-and-proactive-messages) |
 | `bind-chat-message-references` | `circleChat.send` or an edit of an unfiled message that holds a link, chip or block, and a Connect mirror's unfiled message, 2 s later and debounced per message | Records the message's references against its circle; see [References](#references) |
 | `verify-proactive-candidate` | `sweep-chat-structuring`, through `CircleChatPeriodicScheduling.proactiveCheck` | A bridge into the circle agent's detection core with lane `sweep`, which logs and may schedule an unprompted turn. See [Proactive messages](#proactive-messages) |
 | `circle-agent-ambient` | Per circle: quiet 30 s, at most 120 s and 20 messages, after any person message | The ambient lane: Jev on at most two conversations, then detection. See [Proactive messages](#proactive-messages) |
 | `find-conversation-overlap` | A card describe refresh, 2 minutes later, once per post per 30 minutes | The overlap lane: the same work in two public circles opens a shared conversation |
-| `sweep-chat-structuring` | Cron, every 5 minutes | Restarts a circle's place window once a pending message has waited a minute with no place row, restarts the card window of a conversation with no card task since its last message (3 minutes to an hour old), moves Discussing, Waiting and Agreed conversations with no message and no call's agreed item for 5 days to Quiet (Done and Decided stay), and Discussing ones that are not [engaged](#engaged) after 3 days, and moves a Doing conversation with no run, linked pull request or message activity for 2 days back to Discussing (Decided when it has a Decision). It also queues proactive candidates, now only `stuck` conversations and `unanswered` questions, each due after the circle level's delay |
+| `sweep-chat-structuring` | Cron, every 5 minutes | Restarts a circle's place window once a pending message has waited a minute with no place row, restarts the card window of a conversation with no card task since its last message (3 minutes to an hour old), moves Discussing, Waiting and Agreed conversations with no message and no call's or voice memo's agreed item for 5 days to Quiet (Done and Decided stay), and Discussing ones that are not [engaged](#engaged) after 3 days, and moves a Doing conversation with no run, linked pull request or message activity for 2 days back to Discussing (Decided when it has a Decision). It also queues proactive candidates, now only `stuck` conversations and `unanswered` questions, each due after the circle level's delay |
 | `propose-circle-statuses` | Weekly cron, fanned out per circle | At most three proposals, never applied automatically |
 | `consolidate-circle-structure` | Nightly cron, fanned out per circle with filed messages the previous UTC day | Logs merge, split and rename suggestions only |
 | `extract-circle-chat-smalltalk-memory` | Per circle: quiet an hour, at most 6 hours, after an unfiled message is sent or mirrored in, an unfiled message is edited, or a place pass applied something; plus a nightly sweep | Memory extraction over unfiled messages. See [Small talk memory](#small-talk-memory) |
@@ -1207,6 +1210,10 @@ is swallowed because the id is still retained.
 | Ambient | `circle-agent-ambient:{teamId}` | Quiet 30 s, max 120 s, at most 20 | Every `circleChat.send` that files or leaves a person message (`StructuringScheduling.advanceAmbient`); the circle level is checked in the job |
 
 The backend's `CircleChatStructuringScheduler` advances the windows after the send commits. A
+message sent while its uploads are in flight is written `uploadStaged`, with no stream entry, and
+advances nothing; every structuring loader excludes it until `publishStaged` moves its `createdAt`
+to the publish time and runs the send's follow-ups, so it lands in the windows its publish wakes.
+`drop-abandoned-staged-messages` deletes staged rows more than 24 hours old. A
 window job works only while the window still holds its deadline and that deadline has passed;
 otherwise a newer job owns the window and this one returns. After its pass the job completes the
 window and schedules the next one when messages arrived in the meantime. A job that fails for good
@@ -1397,8 +1404,8 @@ A card refresh runs in two lanes, so what people see in the chat never waits for
   rules-first write settles the wait as before, and the status task can then close a request the
   reply did (Done shape (c) in [Done and Doing said in chat](#done-and-doing-said-in-chat)). When
   that reply is the only cue (`waitedOnReplies` returns the unheard replies from people in
-  `CardState.waitingOn`, on a window that holds the whole conversation, and `needsStatusModel`
-  doesn't fire), the lane runs the status task on the request close prompt
+  `CardState.waitingOn`, on a window that holds the whole conversation, and neither
+  `needsStatusModel` nor the outside-wait `needsRelayCheck` fires), the lane runs the status task on the request close prompt
   (`runStatusTask(environment, closingReplies)`, logged with `closingReplyIds`) and passes the same
   ids to `resolveCardStatus`, which keeps the answer only when it is a Done whose evidence the check
   reads as shape (c) closing on one of those replies (`closesFulfilledRequest`, the `fulfilled`
@@ -1406,7 +1413,7 @@ A card refresh runs in two lanes, so what people see in the chat never waits for
   a Done through shape (a) or (b) or one closing an older pair, is dropped, so the rules' result
   stands as if the status task never ran, and its `CardTaskLog` row settles as `overridden`
   (`ResolvedCardStatus.statusDropped`). A reply that also
-  carries an older cue gets the status prompt `2026-10-22.2` and is resolved as before. The status task can only add to the rules' Waiting on or move the card to a checked Done or
+  carries an older cue gets the status prompt `2026-10-24.2` and is resolved as before. The status task can only add to the rules' Waiting on or move the card to a checked Done or
   Doing, so the second write never takes back what the first showed for no reason. With
   nothing to ask and nothing changed, it writes nothing.
 - **Describe lane** (`runCardDescribe`, `cards/describe.ts`), on the 15 s window after a state
@@ -1780,7 +1787,7 @@ small columns (ids, outcome, model, versions, problems, cost, latency) stay.
 | `placements` | `MessagePlacementLog` rows with `candidates` and `calls` scrubbed, plus `rule`, `rawChosen`, `rawConfidence` and `moveDecision` | `createdAt` |
 | `placement-inputs` | `PlacementInputSnapshot` rows (what the placement call saw), joined to `placements` on `requestKey`; deleted from the database once exported | `createdAt` |
 | `corrections` | `ConversationCorrection` rows with the actor's role, never their identity, plus `fromStatusLabel` and `agreedStatement` | `createdAt` |
-| `cards` | `ConversationStatusChange` rows, each with `conversationId` (kept after the card goes) and the card as it stands at export time (`cardAtExport`, or `null` when the card no longer exists; the change itself stays as a label). Each row says who or what made the change: `source`, the pseudonymised `actorId` for a person, and `cause` (`person`, `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep`, `doing_expired` or `reopened`; null before 2026-10-12). A model change also carries `cardTaskRequestKey` and `cardTask`, which join to `card-tasks`, and every refresh change carries `confidence`, `promptVersion` and `rulesVersion`. `waitingOnRoom` marks a Waiting for an answer, on the row and on `cardAtExport` | `createdAt` |
+| `cards` | `ConversationStatusChange` rows, each with `conversationId` (kept after the card goes) and the card as it stands at export time (`cardAtExport`, or `null` when the card no longer exists; the change itself stays as a label). Each row says who or what made the change: `source`, the pseudonymised `actorId` for a person, and `cause` (`person`, `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `memo_agreed`, `quiet_sweep`, `doing_expired` or `reopened`; null before 2026-10-12). A model change also carries `cardTaskRequestKey` and `cardTask`, which join to `card-tasks`, and every refresh change carries `confidence`, `promptVersion` and `rulesVersion`. `waitingOnRoom` marks a Waiting for an answer, on the row and on `cardAtExport` | `createdAt` |
 | `card-tasks` | `CardTaskLog` rows with `input`, `firstOutput`, `output` and the problems scrubbed, plus `conversationId`, `rulesVersion`, `repaired` and `lineRetryAt` | `createdAt` |
 | `circle-tasks` | `CircleTaskLog` rows (`status_proposal` and `consolidate`), with `input`, `firstOutput`, `output`, `reviewed` and the problems scrubbed | `createdAt` |
 | `circle-statuses` | `CircleStatus` snapshots: `phase`, scrubbed `label` and `proposedLabel`, `state`, `requestKey` (joins to `circle-tasks`), pseudonymised reviewer | `updatedAt` |
@@ -1868,21 +1875,46 @@ workspace are not detected.
 
 - **Calls:** the phone button in the circle's top bar runs `circleChat.startCall`, which creates a
   `fromChat` conversation (titled with the call's title, else left for the machine), runs
-  `call.create` and writes a `call` stream entry, so the call is a card in the chat. It then opens
+  `call.create` and writes a `call` stream entry, so the call is a card in the chat. After commit
+  it syncs that conversation to search (`schedulePostSync`), so the meeting is findable before its
+  topics land. It then opens
   the call page (`call_join_requested { source: circle_chat }`). A call started inside a
   conversation (the pane's call action, mobile, or `call.create` anywhere else) gets the same
   stream entry from `insertChatCallEntry` (`apps/backend/src/circleChat/callEntry.ts`) when the
   conversation is in an active chat circle.
 - **Call topics:** once a chat circle's summary is stored, `structure-call-topics`
   (`apps/background-jobs/src/circleChat/callTopics/`) matches each summary topic to a conversation
-  with no model: it searches the dormant-card index (`DormantCardSearch`) with the topic's title and
-  items and takes the best hit that is a live chat conversation scoring at least 0.8. A topic with no
-  match starts a machine conversation titled after the topic (post ids derived from the request key,
-  so a retry reuses them). `attachCallTopics` writes one `callTopic` event per topic and skips
-  topics already attached. Each agreed item then sends a `CallAgreedItem` status event (item id
-  `t{transcriptVersion}-{topic}-{item}`), which moves the conversation to Agreed with the item as
-  its agreed statement. New conversations capture
-  `circle_chat_conversation_started { pass: call_topics }`.
+  with no model: a live conversation in the circle whose title is the topic's title (case and
+  spacing ignored, created or active in the last 30 days, `matchTopicTitle` over `titledCards`)
+  takes it first, read from the database so
+  an index lag never duplicates it; otherwise it searches the dormant-card index
+  (`DormantCardSearch`) with the topic's title and items and takes the best hit that is a live chat
+  conversation scoring at least 0.8. Every conversation a topic pass starts, and the meeting's own
+  conversation it titles, is synced to search right away (`schedulePostSync`). The first
+  topic skips the search and lands in the meeting's own conversation (`Call.postId`) when that
+  conversation is live in the circle (it has a card and isn't merged) and was started for the
+  meeting: no message in it was created before the call's stream entry (`CircleStreamEntry.createdAt`,
+  else `Call.createdAt` for a call without one). `startCall` writes the post and that entry with
+  the same `createdAt`, and every later chat message is floored above the circle head, so a meeting
+  started from the circle header, instantly or scheduled, always qualifies and never stays an
+  empty conversation. `Call.createdAt` alone isn't exact there: the server stamps it with its own
+  clock while the post takes the clamped client stamp. A call started inside a conversation that
+  already had messages plans its first topic like the rest. A topic with no match starts a machine
+  conversation titled after the topic (post ids derived from the request key, so a retry reuses
+  them).
+  `attachCallTopics` writes one `callTopic` event per topic and skips topics already attached.
+  Each agreed item then sends a `CallAgreedItem` status event (item id
+  `t{transcriptVersion}-{topic}-{item}`) to its topic's conversation, which moves it to Agreed with
+  the item as its agreed statement. New conversations capture
+  `circle_chat_conversation_started { pass: call_topics }`, so a first topic that lands in the
+  meeting's own conversation counts no new conversation.
+- **Meeting titles:** in the same `attachCallTopics` transaction, the meeting's own live
+  conversation, whether or not it was started for the meeting, takes the summary headline (`normalizeVoiceTitle`) as its machine title, written to
+  the card's `titleText` and the post's `aiGeneratedTitle`. It does so only while the card's
+  `titleSource` is `machine` and its `titleText` is empty after trimming, read inside the
+  transaction, so a title a person typed, a machine title already written, and a rename that
+  committed first all stay. A summary with no topics still titles the conversation. The summary
+  refresh never schedules this job, so a later headline doesn't retitle.
 - **Agent mentions:** an `@Reintersect` mention, an inline reply to a Reintersect message, or
   both (one turn), in a filed message takes the existing
   [circle agent](/architecture/circle-agent#chat-circles) path. In an unfiled message,
@@ -2289,7 +2321,7 @@ One `circle_chat_` taxonomy. No event carries message content.
 | Owner | Events |
 | --- | --- |
 | Backend | `circle_chat_message_sent { filed, has_inline_reply, attachment_count, quote_count }`, `circle_chat_correction_made { kind, origin? }` (the worker captures it too, with `origin: circle_agent`, when Reintersect changes a status or files a request; see [Circle agent](/architecture/circle-agent#conversation-status)), `circle_chat_agreed_confirmed`, `circle_chat_status_proposal_resolved`, `circle_chat_custom_status_created { phase, has_icon }`, `circle_chat_proactive_feedback`, `circle_kind_changed { from_kind, to_kind, via }` (`settings` from `team.setKind`, `connect` when connecting changed it) |
-| Worker | `circle_chat_conversation_started { pass }` (`place`, `recheck`, `agent_mention`, `call_topics` or `overlap`), `circle_chat_agreed_detected { source, trigger, latency_ms? }` (`latency_ms` is from the newest message the agreement cites to the write; `trigger` is `candidate` or `signal` for a chat agreement: whether a rules-tagged proposal or an agreement signal asked the settled model), `circle_chat_status_changed { from_phase, to_phase, cause, waiting_on_room, latency_ms? }` (`latency_ms` is from the evidence the change cites to the write, on worker card and status-event writes; `cause` is the change's `ConversationStatusCause`: `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `quiet_sweep`, `doing_expired` or `reopened`; `waiting_on_room` is true for a Waiting for an answer that names nobody), `circle_chat_proactive_posted { proactive_id, conversation_id, proactive_case, lane, level, effective_level, mention_count, turn_id }` (captured by the circle agent's unprompted commit, its only owner), `circle_chat_proactive_scored { proactive_id, proactive_case, lane, outcome, mention_count }` (`score-proactive-outcomes`), `circle_chat_status_proposals_created { proposal_count }` |
+| Worker | `circle_chat_conversation_started { pass }` (`place`, `recheck`, `agent_mention`, `call_topics`, `overlap` or `voice_memo_topics`), `circle_chat_agreed_detected { source, trigger, latency_ms? }` (`latency_ms` is from the newest message the agreement cites to the write; `trigger` is `candidate` or `signal` for a chat agreement: whether a rules-tagged proposal or an agreement signal asked the settled model), `circle_chat_status_changed { from_phase, to_phase, cause, waiting_on_room, latency_ms? }` (`latency_ms` is from the evidence the change cites to the write, on worker card and status-event writes; `cause` is the change's `ConversationStatusCause`: `rules`, `model`, `run_started`, `run_finished`, `pull_request`, `linear`, `decision_published`, `call_agreed`, `memo_agreed`, `quiet_sweep`, `doing_expired` or `reopened`; `waiting_on_room` is true for a Waiting for an answer that names nobody), `circle_chat_proactive_posted { proactive_id, conversation_id, proactive_case, lane, level, effective_level, mention_count, turn_id }` (captured by the circle agent's unprompted commit, its only owner), `circle_chat_proactive_scored { proactive_id, proactive_case, lane, outcome, mention_count }` (`score-proactive-outcomes`), `circle_chat_status_proposals_created { proposal_count }` |
 | Dashboard | `video_moment_reply_started { target: chat_composer }` from a tray video's moment or transcript actions, `circle_chat_view_opened { view }`, `circle_chat_focus_used`, `circle_chat_conversation_opened { from }`, where `from` is `label`, `tag`, `anchor`, `reply_line`, `message_action`, `conversations_list` (a Conversations row), `pane_link` (landing on the canonical `conversation/[id]` URL) or `app_log` (a moved thread in App streams), `circle_about_opened { target_circle_id, from }`, where `from` is `header`, `hover_card` or `url` (a deep link or reload with `?about`), and `circle_bookmark_opened` with the `about` and `header` surfaces |
 
 The registries are `packages/effect/src/services/analytics/types.ts`,

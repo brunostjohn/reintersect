@@ -1,4 +1,4 @@
-import type { GuestCallState } from "./types";
+import type { GuestCallState } from "$lib/components/calls/guest/types";
 import { flushSync } from "svelte";
 import { toast } from "svelte-sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -185,7 +185,7 @@ describe("GuestRouteController", () => {
     expect(controller.meta).toEqual({
       circleEmoji: "",
       circleName: "",
-      conversationTitle: "Call with Acme",
+      conversationTitle: "Meeting with Acme",
     });
     expect(
       mocks.capture.mock.calls.find(([event]) => event === "call_join_requested")?.[1],

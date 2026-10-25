@@ -26,6 +26,7 @@ const answers =
             waitingOnRoom: false,
             evidenceMessageIds: [questionId],
             confidence: 0.8,
+            relayed: [],
           }
         : {
             statusId: "discussing",
@@ -33,6 +34,7 @@ const answers =
             waitingOnRoom: false,
             evidenceMessageIds: [],
             confidence: 0.7,
+            relayed: [],
           };
     }
     if (task === "settled") return { proposals: [] };
@@ -83,7 +85,7 @@ const cardOf = Effect.fn("test.cardOf")(function* (postId: string) {
 
 describe("a reply from the person a conversation waits on, through the state lane", () => {
   it.effect(
-    "asks on the 2026-10-22.2 prompt for an older cue, then lets the rules settle the reply when the request close answer isn't a fulfilled request",
+    "asks on the status prompt for an older cue, then lets the rules settle the reply when the request close answer isn't a fulfilled request",
     () => {
       const questionId = createId();
 

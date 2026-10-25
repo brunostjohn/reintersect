@@ -70,7 +70,7 @@ describe("rsvpTitle", () => {
   it.each([null, "", "   "])(
     "names only the workspace when the call has no title (%j)",
     (title) => {
-      expect(rsvpTitle({ title, workspaceName: "Acme" })).toBe("Call with Acme");
+      expect(rsvpTitle({ title, workspaceName: "Acme" })).toBe("Meeting with Acme");
     },
   );
 });

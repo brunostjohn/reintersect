@@ -31,6 +31,7 @@ import {
 } from "#ai/tools/readConversationGuards";
 import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 
 const FROM_CHAT_BODY =
@@ -56,7 +57,7 @@ export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(functio
 
   const circleWhere = yield* readableCircleWhere(currentUser);
   const sharedOnly = yield* sharedRepliesOnly;
-  const replyScope = sharedOnly ? CONNECT_SHARED_REPLY_WHERE : {};
+  const replyScope = sharedOnly ? CONNECT_SHARED_REPLY_WHERE : PUBLISHED_COMMENT;
   const conversation = yield* withSafeToolFailure(
     db.teamMessageBoardPost.findUnique({
       where: {
@@ -180,6 +181,7 @@ export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(functio
   const cardState = yield* Effect.transposeMapOption(card, (row) =>
     cardDetail({
       card: row,
+      organizationId: currentUser.orgId,
       postId: conversation.id,
       replyScope,
       teamSlug: conversation.team.slug,

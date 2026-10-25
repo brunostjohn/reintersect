@@ -150,7 +150,10 @@ export const CallSummaryTopicGenerationSchema = Schema.Struct({
 
 export const CallSummaryNextStepGenerationSchema = Schema.Struct({
   text: itemText("The commitment in plain words, without segment ids."),
-  owner: handle("Who committed to it."),
+  owner: Schema.propertySignature(Schema.NullOr(Schema.String)).annotations({
+    description:
+      'Who committed to it. A participant handle from <participants>, such as "m1" or "g2", "reintersect" when the people on the call asked Reintersect to do it, or null when unsure.',
+  }),
   due: Schema.propertySignature(Schema.NullOr(Schema.String)).annotations({
     description: "The date it is due as YYYY-MM-DD when a date or day was said, or null.",
   }),

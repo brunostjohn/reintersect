@@ -30,6 +30,13 @@ export const env = createValidatedEnv(
     LIVEKIT_API_KEY: Schema.String,
     LIVEKIT_API_SECRET: Schema.String,
     DEEPGRAM_API_KEY: Schema.String,
+    VOICE_SERVICE_URL: Schema.optional(Schema.String),
+    VOICE_SERVICE_TOKEN: Schema.optional(Schema.String),
+    VOICE_SERVICE_PROXY_KEY: Schema.optional(Schema.String),
+    VOICE_SERVICE_PROXY_SECRET: Schema.optional(Schema.String),
+    VOICE_IDENTITY_ENABLED: Schema.BooleanFromString.pipe(
+      Schema.optionalWith({ default: () => true }),
+    ),
     AI_CALL_SUMMARY_MODEL: Schema.optional(Schema.String),
     AI_CALL_DEBRIEF_MODEL: Schema.optional(Schema.String),
     AI_CALL_MINUTE_MODEL: Schema.optional(Schema.String),

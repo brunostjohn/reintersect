@@ -2,12 +2,14 @@ import type { ConnectChatProvider } from "@reintersect/effect/schema";
 import type { ViewerDocumentScope } from "@reintersect/tiptap/server";
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import {
   documentNode,
   MentionIdSchema,
   makeMentionNode,
   paragraphNode,
   textNode,
+  voiceMemoNode,
 } from "@reintersect/tiptap/isomorphic";
 import {
   EMPTY_DISCORD_RESOURCES,
@@ -16,10 +18,11 @@ import {
   tiptapToDiscord,
   tiptapToSlack,
 } from "@reintersect/tiptap/server";
-import { Array, HashMap, HashSet, Record } from "effect";
+import { Array, Effect, HashMap, HashSet, Layer, Record } from "effect";
 import { withConversationLinks, withMomentLinks } from "#connect/chat/standInLinks";
 import { repairBeforeSanitize } from "#connect/chat/standInRepair";
 import { DISCORD_MAX_UNBROKEN_RUN, standInDocument } from "#connect/chat/standIns";
+import { documentVoiceMemoStandIns } from "#voiceMemos/headlines";
 
 const ROOT_URL = "https://shared.reintersect.test/connect/conn_1/key_1";
 const VIEW_URL = `${ROOT_URL}?message=message_1#chat-message_1`;
@@ -41,9 +44,15 @@ interface PreparedOptions {
   readonly provider: ConnectChatProvider;
   readonly content: JSONContent;
   readonly titled?: boolean;
+  readonly voiceMemos?: HashMap.HashMap<string, string>;
 }
 
-const prepared = ({ provider, content, titled = false }: PreparedOptions) =>
+const prepared = ({
+  provider,
+  content,
+  titled = false,
+  voiceMemos = HashMap.empty(),
+}: PreparedOptions) =>
   standInDocument({
     document: withConversationLinks({
       document: sanitizeViewerDocument(scope, repairBeforeSanitize(content)),
@@ -51,6 +60,7 @@ const prepared = ({ provider, content, titled = false }: PreparedOptions) =>
     }),
     viewUrl: LINK,
     provider,
+    voiceMemos,
     titled,
   });
 
@@ -386,5 +396,89 @@ describe("an album past four photos", () => {
 
     expect(Array.filter(rendering.blocks, ({ type }) => type === "image")).toHaveLength(4);
     expect(JSON.stringify(rendering.blocks)).toContain(slackLink(VIEW_URL, "image: e.png"));
+  });
+});
+
+describe("a voice memo", () => {
+  const memo = (id: string) =>
+    voiceMemoNode({
+      id,
+      durationMs: 102_000,
+      peaks: [0.2, 0.9],
+      mimeType: "audio/webm",
+      size: 48_000,
+    });
+  const content = lone(
+    paragraphNode([textNode("Listen")]),
+    memo("upload_ready"),
+    memo("upload_pending"),
+  );
+  const memoRows = Layer.succeed(PrismaService, {
+    voiceMemo: {
+      findMany: () =>
+        Effect.succeed([
+          {
+            fileUploadId: "upload_ready",
+            status: "ready",
+            summary: {
+              version: 1,
+              headline: "Pricing floor for Acme",
+              gist: "The floor stays at forty.",
+              topics: [],
+              items: [],
+            },
+          },
+          { fileUploadId: "upload_pending", status: "transcribing", summary: null },
+        ]),
+    },
+  } as never);
+  const READY = "Voice memo (1:42) · Pricing floor for Acme";
+  const PENDING = "Voice memo (1:42)";
+  const memoStandIns = documentVoiceMemoStandIns({ teamId: scope.teamId, documents: [content] });
+
+  it.effect("names the memo by its headline in Slack and links the message, never the audio", () =>
+    Effect.gen(function* () {
+      const voiceMemos = yield* memoStandIns;
+      const rendering = tiptapToSlack({
+        type: "comments",
+        content: prepared({ provider: "slack", content, voiceMemos }),
+        viewUrl: VIEW_URL,
+      });
+      const blocks = JSON.stringify(rendering.blocks);
+
+      expect(blocks).toContain(`${READY} · `);
+      expect(blocks).toContain(`${PENDING} · `);
+      expect(blocks.split(slackLink(LINK, VIEW_LABEL))).toHaveLength(3);
+      expect(blocks).not.toContain(OTHER_STAND_IN);
+      expect(JSON.stringify(rendering)).not.toMatch(/upload_|audio\//u);
+    }).pipe(Effect.provide(memoRows)),
+  );
+
+  it.effect(
+    "names the memo by its headline in Discord and links the message, never the audio",
+    () =>
+      Effect.gen(function* () {
+        const voiceMemos = yield* memoStandIns;
+        const rendering = tiptapToDiscord({
+          type: "comments",
+          content: prepared({ provider: "discord", content, voiceMemos }),
+          viewUrl: VIEW_URL,
+        });
+
+        expect(rendering.content).toContain(`${READY} · ${discordLink(LINK, VIEW_LABEL)}`);
+        expect(rendering.content).toContain(`${PENDING} · ${discordLink(LINK, VIEW_LABEL)}`);
+        expect(rendering.content).not.toContain(OTHER_STAND_IN);
+        expect(rendering.content).not.toMatch(/upload_|audio\//u);
+      }).pipe(Effect.provide(memoRows)),
+  );
+
+  it("reads Voice memo (m:ss) when no memo row is known, and is enough to show alone", () => {
+    const alone = lone(memo("upload_unknown"));
+
+    expect(toDiscord(alone).content).toContain(`${PENDING} · ${discordLink(LINK, VIEW_LABEL)}`);
+    expect(toDiscord(alone).content).not.toContain(MESSAGE_STAND_IN);
+    expect(slackBlocks(alone)).toContain(`${PENDING} · `);
+    expect(slackBlocks(alone)).toContain(slackLink(LINK, VIEW_LABEL));
+    expect(toSlack(alone).text).not.toContain(MESSAGE_STAND_IN);
   });
 });

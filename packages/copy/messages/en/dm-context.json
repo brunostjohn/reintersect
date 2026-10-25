@@ -18,6 +18,8 @@
   "dm_context_call_live": "Live now",
   "dm_context_promise_yours": "You promised",
   "dm_context_promise_theirs": "{name} promised",
+  "dm_context_promise_probably_yours": "Probably you",
+  "dm_context_promise_probably_theirs": "Probably {name}",
   "dm_context_promise_options": "Promise options",
   "dm_context_promise_done": "Mark done",
   "dm_context_promise_drop": "Drop",

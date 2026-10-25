@@ -187,6 +187,84 @@ describe("RunAppMessageAction", () => {
   );
 
   it.effect(
+    "never sends the app a message that is still uploading, at any context level",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* seedConversation();
+        const filed = yield* seedChatMessage({ postId, text: "Rolled back to v41" });
+        const stagedReply = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId,
+            teamId: ALL_HANDS_TEAM_ID,
+            authorId: FABIA_MEMBER_ID,
+            content: paragraphDocument("Screenshot incoming"),
+            filing: "explicit",
+            replyToMessageId: filed,
+            uploadStaged: true,
+            stagedUploads: [],
+          },
+          select: { id: true },
+        });
+        const dm = yield* db.memberChatMessage.create({
+          data: {
+            content: paragraphDocument("Can you file this?"),
+            fromMemberId: BRUNO_MEMBER_ID,
+            toMemberId: FABIA_MEMBER_ID,
+          },
+          select: { id: true, createdAt: true },
+        });
+        const stagedDm = yield* db.memberChatMessage.create({
+          data: {
+            content: paragraphDocument("Logs incoming"),
+            fromMemberId: FABIA_MEMBER_ID,
+            toMemberId: BRUNO_MEMBER_ID,
+            createdAt: new Date(dm.createdAt.getTime() + 1000),
+            uploadStaged: true,
+            stagedUploads: [],
+          },
+          select: { id: true },
+        });
+        const conversationApp = yield* seedInvocationApp("conversation");
+        const threadApp = yield* seedInvocationApp("thread");
+        const dmApp = yield* seedInvocationApp("conversation");
+
+        yield* runActionAs(MEMBER, {
+          installId: conversationApp.installId,
+          actionId: ACTION_ID,
+          target: { kind: "comment", id: filed },
+        });
+
+        const conversation = JSON.stringify(yield* deliveredContext);
+
+        yield* runActionAs(MEMBER, {
+          installId: threadApp.installId,
+          actionId: ACTION_ID,
+          target: { kind: "comment", id: filed },
+        });
+
+        const thread = JSON.stringify(yield* deliveredContext);
+
+        yield* runActionAs(MEMBER, {
+          installId: dmApp.installId,
+          actionId: ACTION_ID,
+          target: { kind: "message", id: dm.id },
+        });
+
+        const surrounding = JSON.stringify(yield* deliveredContext);
+
+        expect(conversation).toContain(filed);
+        expect(conversation).not.toContain(stagedReply.id);
+        expect(thread).toContain(filed);
+        expect(thread).not.toContain(stagedReply.id);
+        expect(surrounding).toContain(dm.id);
+        expect(surrounding).not.toContain(stagedDm.id);
+      }).pipe(Effect.provide(InvocationsTestLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "answers a DM message action with the app's message in that DM",
     () =>
       Effect.gen(function* () {

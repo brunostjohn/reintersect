@@ -69,6 +69,7 @@
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
+    "@reintersect/voice": "workspace:*",
     "@tiptap/core": "catalog:",
     "@tiptap/pm": "catalog:",
     "arktype": "catalog:",

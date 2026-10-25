@@ -244,6 +244,7 @@ export const circleAgentSystemMutators = {
         authorId: CIRCLE_AGENT_ACTOR_ID,
         triggeredByMemberId: null,
         internal: false,
+        uploadStaged: false,
       });
       yield* insertStreamEntry({
         id: entryId,

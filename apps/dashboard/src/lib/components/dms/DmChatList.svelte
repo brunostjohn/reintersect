@@ -15,7 +15,7 @@
   import { provideFacehashDetail } from "@reintersect/facehash";
   import { ScrollButton } from "@reintersect/ui";
   import { DM_MESSAGES_PAGE_SIZE, getDmMessagesPageQuery, queries } from "@reintersect/zero";
-  import { Array, Option, pipe } from "effect";
+  import { Array } from "effect";
   import { watch } from "runed";
   import { untrack } from "svelte";
   import { goto } from "$app/navigation";
@@ -23,13 +23,9 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import ChatListSkeleton from "$lib/components/chatSurface/ChatListSkeleton.svelte";
   import { provideChatExtras } from "$lib/components/chatSurface/chatExtras.svelte";
-  import AppInvocationMessages from "$lib/components/circleChat/apps/invocations/AppInvocationMessages.svelte";
-  import { AppInvocationRowHeights } from "$lib/components/circleChat/apps/invocations/appInvocationRowHeights.svelte";
   import { answeredInvocationIds } from "$lib/components/circleChat/apps/invocations/invokedBy";
   import ChatListMenu from "$lib/components/circleChat/chat/ChatListMenu.svelte";
-  import ChatTypingSlot, {
-    CHAT_TYPING_SLOT_PX,
-  } from "$lib/components/circleChat/chat/ChatTypingSlot.svelte";
+  import ChatListTail from "$lib/components/circleChat/chat/ChatListTail.svelte";
   import CircleChatEntry from "$lib/components/circleChat/chat/CircleChatEntry.svelte";
   import {
     CIRCLE_CHAT_ITEM_SIZE,
@@ -46,6 +42,7 @@
     isChatAwayFromLatest,
     useSettledOverscan,
   } from "$lib/components/circleChat/chat/chatScroller.svelte";
+  import { ChatTail } from "$lib/components/circleChat/chat/chatTail.svelte";
   import { provideMessageReactions } from "$lib/components/circleChat/chat/messageReactions.svelte";
   import { messageContent } from "$lib/components/circleChat/rowContent";
   import { useDmMoveFlow } from "$lib/components/dms/move/moveFlow.svelte";
@@ -94,7 +91,6 @@
   let controller = $state.raw<ZeroVirtualListController<DmRow>>();
   let awayFromBottom = $state(false);
   let fadeReach = $state(0);
-  const invocationHeights = new AppInvocationRowHeights();
   const unreadLanding = { done: false };
 
   const rowKey = (message: DmRow) => message.id;
@@ -108,28 +104,17 @@
     context: () => context,
     toRow: dmChatRow,
   });
-  const typingShown = $derived(
-    loadedRows.length > 0 && controller?.provenEnd === true && !controller.openingPending,
-  );
   const answered = $derived(answeredInvocationIds(loadedRows));
   const invocations = $derived(
     Array.filter(extras.invocations.atEnd, ({ id }) => !answered.has(id)),
   );
-  const invocationsHeight = $derived(typingShown ? invocationHeights.total(invocations) : 0);
-  const listEndInset = $derived(
-    chatListEndInset({
-      endInset,
-      fadeInset,
-      typingSlot: CHAT_TYPING_SLOT_PX + invocationsHeight,
-    }),
-  );
-  const latestAgentMessageId = $derived(
-    pipe(
-      Array.findLast(loadedRows, ({ kind }) => kind === "agent"),
-      Option.map(({ id }) => id),
-      Option.getOrNull,
-    ),
-  );
+  const tail = new ChatTail({
+    controller: () => controller,
+    invocations: () => invocations,
+    rowOf: (message) => views.rowOf(message),
+    agentMessageId: ({ kind, id }) => (kind === "agent" ? id : null),
+  });
+  const listEndInset = $derived(chatListEndInset({ endInset, fadeInset, typingSlot: tail.slot }));
 
   const read = useDmReadState({
     partnerId: () => partnerId,
@@ -168,7 +153,9 @@
   });
 
   const estimateRowSize = (message: DmRow) =>
-    untrack(() => estimates.get(rowKey(message))) ?? CIRCLE_CHAT_ITEM_SIZE;
+    tail.estimate(rowKey(message)) ??
+    untrack(() => estimates.get(rowKey(message))) ??
+    CIRCLE_CHAT_ITEM_SIZE;
 
   const distanceFromBottom = (element: HTMLElement) =>
     element.scrollHeight - element.scrollTop - element.clientHeight;
@@ -364,18 +351,14 @@
             {/snippet}
           </ZeroVirtualList>
 
-          <div class="absolute inset-x-0" style:bottom="{listEndInset - invocationsHeight}px">
-            {#if typingShown}
-              <AppInvocationMessages {invocations} heights={invocationHeights} inline />
-            {/if}
-          </div>
-
-          <div
-            class="absolute inset-x-0"
-            style:bottom="{listEndInset - CHAT_TYPING_SLOT_PX - invocationsHeight}px"
-          >
-            <ChatTypingSlot shown={typingShown} {latestAgentMessageId} />
-          </div>
+          <ChatListTail
+            {tail}
+            source={{ kind: "direct", personId: partnerId }}
+            bottom={listEndInset}
+            listed={(messageId) => loadedRows.some(({ id }) => id === messageId)}
+            inline
+            {now}
+          />
         </div>
       {/snippet}
     </ChatListMenu>

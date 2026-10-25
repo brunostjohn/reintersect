@@ -723,6 +723,62 @@ jobs:
           INFISICAL_TOKEN="$(pnpm infisical login --method=universal-auth --client-id="$INFISICAL_CLIENT_ID" --client-secret="$INFISICAL_CLIENT_SECRET" --silent --plain)"
           pnpm --filter @reintersect/backend --fail-if-no-match exec infisical run --env=${{ github.ref_name == 'main' && 'prod' || 'staging' }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" -- bun run scripts/meiliConfigure.ts
 
+  deploy-voice-service:
+    name: Deploy voice service 🎙️
+    timeout-minutes: 30
+    needs: migrate-monorepo
+    if: |
+      always() &&
+      needs.migrate-monorepo.result == 'success'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout voice service 🔍
+        with:
+          sparse-checkout: machine-learning/voice-id
+      - name: Detect voice service changes 🔍
+        id: changes
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$BEFORE_SHA" =~ ^0*$ ]]; then
+            echo "No previous commit to compare with; deploying the voice service."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif ! git fetch --no-tags --depth=1 origin "$BEFORE_SHA"; then
+            echo "::warning::$BEFORE_SHA is not fetchable; deploying the voice service."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif ! files="$(git diff --no-renames --name-only "$BEFORE_SHA" "$HEAD_SHA" -- machine-learning/voice-id)"; then
+            echo "::warning::Could not diff $BEFORE_SHA..$HEAD_SHA; deploying the voice service."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$files" ]; then
+            printf '%s\n' "$files"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install uv 🐍
+        if: steps.changes.outputs.changed == 'true'
+        uses: astral-sh/setup-uv@v10.3.2
+        with:
+          version: "0.13.0"
+          python-version: "3.12"
+          working-directory: machine-learning/voice-id
+      - name: Install voice service deploy dependencies 📦
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: machine-learning/voice-id
+        run: uv sync --frozen --no-dev
+      - name: Deploy voice service to Modal 🚀
+        if: steps.changes.outputs.changed == 'true'
+        working-directory: machine-learning/voice-id
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          VOICE_ENVIRONMENT: ${{ github.ref_name == 'main' && 'prod' || 'staging' }}
+        run: uv run --frozen --no-dev modal deploy --env "$VOICE_ENVIRONMENT" -m voice_id.service
+
   deploy-web:
     name: Deploy ${{ matrix.app }} 🚀
     timeout-minutes: 10
@@ -787,11 +843,12 @@ jobs:
   deploy-backend:
     name: Deploy backend 🚀
     timeout-minutes: 5
-    needs: [prepare-backend, migrate-monorepo]
+    needs: [prepare-backend, migrate-monorepo, deploy-voice-service]
     if: |
       always() &&
       needs.prepare-backend.result == 'success' &&
-      needs.migrate-monorepo.result == 'success'
+      needs.migrate-monorepo.result == 'success' &&
+      (needs.deploy-voice-service.result == 'success' || needs.deploy-voice-service.result == 'skipped')
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       deployment_id: ${{ steps.railway.outputs.deployment_id }}
@@ -834,11 +891,12 @@ jobs:
   deploy-worker:
     name: Deploy worker 🚀
     timeout-minutes: 5
-    needs: [prepare-worker, migrate-monorepo]
+    needs: [prepare-worker, migrate-monorepo, deploy-voice-service]
     if: |
       always() &&
       needs.prepare-worker.result == 'success' &&
-      needs.migrate-monorepo.result == 'success'
+      needs.migrate-monorepo.result == 'success' &&
+      (needs.deploy-voice-service.result == 'success' || needs.deploy-voice-service.result == 'skipped')
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read

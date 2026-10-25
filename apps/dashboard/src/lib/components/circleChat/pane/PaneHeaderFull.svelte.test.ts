@@ -1,16 +1,24 @@
 import type { ComponentProps } from "svelte";
+import type { PersonWaitView } from "$lib/components/persons";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PANE_CARDS } from "$lib/components/circleChat/corrections/correctionStoryFixtures";
+import { externalWaitAuthor } from "$lib/components/persons/personCardView";
 import PaneHeaderFull from "./PaneHeaderFull.svelte";
 
 const rename = vi.hoisted(() => vi.fn());
+const waitChip = vi.hoisted(() => vi.fn());
+const panePeople = vi.hoisted(() => vi.fn());
 
 vi.mock("$lib/components/circleChat/corrections/corrections.svelte", () => ({
   useConversationCorrections: () => ({ rename }),
 }));
-vi.mock("./PanePeople.svelte", () => ({ default: () => undefined }));
+vi.mock("./PanePeople.svelte", () => ({ default: panePeople }));
+vi.mock("$lib/components/persons", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/components/persons")>()),
+  ExternalWaitChip: waitChip,
+}));
 vi.mock("./PaneStatusHistory.svelte", () => ({ default: () => undefined }));
 
 const empty = createRawSnippet(() => ({ render: () => "<span></span>" }));
@@ -92,5 +100,43 @@ describe("conversation heading rename", () => {
 
     expect(rename).not.toHaveBeenCalled();
     expect(options.onrenamed).toHaveBeenCalledOnce();
+  });
+});
+
+describe("outside waits", () => {
+  const sam: PersonWaitView = {
+    id: "wait-sam",
+    personId: "person-sam",
+    name: "Sam Lee",
+    why: "Theo asked Sam to confirm the seat count",
+    since: 0,
+    conversationTitle: null,
+    probable: false,
+  };
+  const dana: PersonWaitView = { ...sam, id: "wait-dana", personId: "person-dana", name: "Dana" };
+
+  it("paints the lead wait, the waits row and the outside people with the card's first paint", () => {
+    const card = {
+      ...PANE_CARDS.doing,
+      status: {
+        ...PANE_CARDS.doing.status,
+        phase: "waiting" as const,
+        label: null,
+        waitingOn: [externalWaitAuthor(sam), externalWaitAuthor(dana)],
+      },
+      externalWaits: [sam, dana],
+    };
+
+    render(PaneHeaderFull, { props: { ...props(), card } });
+
+    expect(waitChip.mock.calls.map(([, chipProps]) => chipProps.wait.id)).toEqual([
+      "wait-sam",
+      "wait-dana",
+    ]);
+    expect(
+      panePeople.mock.calls[0]?.[1].people.map(
+        ({ author }: { author: { personId?: string } }) => author.personId,
+      ),
+    ).toEqual(expect.arrayContaining(["person-sam", "person-dana"]));
   });
 });

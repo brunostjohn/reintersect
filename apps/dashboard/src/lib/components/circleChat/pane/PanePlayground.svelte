@@ -44,6 +44,7 @@
 
 <script lang="ts">
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
+  import type { PaneMemoTitles } from "./paneMemoStoryFixtures";
   import type { PaneStoryState } from "./paneStoryViews";
   import { untrack } from "svelte";
   import ChatStoryProvider from "$lib/components/circleChat/chat/ChatStoryProvider.svelte";
@@ -56,6 +57,7 @@
   import { setPresenceContext } from "$lib/presence";
   import { postIdOf } from "$lib/story/chatPlayground/chatRowFixtures";
   import PaneStoryScene from "./PaneStoryScene.svelte";
+  import { withPaneVoiceMemo } from "./paneMemoStoryFixtures";
   import { STORY_NOW, STORY_VIEWER } from "./paneStorySpecs";
   import { paneViewFor, STORY_TEAM } from "./paneStoryViews";
 
@@ -66,6 +68,7 @@
     theme?: StoryTheme;
     closed?: boolean;
     memberStatuses?: boolean;
+    memoTitles?: PaneMemoTitles;
   }
 
   const {
@@ -75,10 +78,16 @@
     theme,
     closed = false,
     memberStatuses = false,
+    memoTitles,
   }: Props = $props();
 
   const spec = $derived(SCENARIOS[scenario]);
-  const viewFor = $derived(paneViewFor({ state, cards: cardsFor(spec) }));
+  const paneViews = $derived(paneViewFor({ state, cards: cardsFor(spec) }));
+  const viewFor = $derived(
+    memoTitles === undefined
+      ? paneViews
+      : withPaneVoiceMemo({ spec, titles: memoTitles, viewFor: paneViews }),
+  );
 
   if (untrack(() => memberStatuses)) setPresenceContext(chatStatusStoryPresence());
 </script>

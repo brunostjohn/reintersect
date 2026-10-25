@@ -38,7 +38,7 @@ describe("recapMetaTags", () => {
       pageUrl: PAGE_URL,
     });
 
-    expect(tags.title).toBe("Call with Acme | Reintersect");
+    expect(tags.title).toBe("Meeting with Acme | Reintersect");
     expect(tags.openGraph.title).not.toContain("Importer rollout");
   });
 

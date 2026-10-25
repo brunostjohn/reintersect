@@ -10,6 +10,7 @@ import { PrismaService } from "@reintersect/database";
 import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX } from "@reintersect/effect/services";
 import { Array, Effect, Either, Match, Option, pipe } from "effect";
 import { REINDEX_AGENT_MESSAGES_JOB_ID } from "#jobDefinitions/meilisearch/reindexAgentMessagesInMeilisearch";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { memoryExtrasOn } from "#memory/extrasFlag";
 import {
   AGENT_ASSISTANT_MESSAGE_SELECT,
@@ -171,7 +172,7 @@ const loadReplyPage = Effect.fn("meilisearch.agentMessagesReplyPage")(function* 
     orderBy: { id: "asc" },
     select: REPLY_MESSAGE_SELECT,
     take: REINDEX_PAGE_SIZE,
-    where: getReindexWhere(after),
+    where: { ...getReindexWhere(after), ...PUBLISHED_COMMENT },
   });
 
   return yield* buildSourcePage(replies, buildReplyMessageDocument);
@@ -236,7 +237,7 @@ export const loadLiveAgentMessageDocumentIds = Effect.fn(
     db.teamMessageBoardPost.findMany({ select: { id: true }, where: { id: { in: postIds } } }),
     db.teamMessageBoardPostComment.findMany({
       select: { id: true },
-      where: { id: { in: replyIds } },
+      where: { id: { in: replyIds }, ...PUBLISHED_COMMENT },
     }),
   ]);
 

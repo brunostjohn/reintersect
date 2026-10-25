@@ -1,7 +1,13 @@
+import type { VoiceMemoAttrs } from "@reintersect/tiptap/isomorphic";
 import type { CircleChatStreamRow } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
 import type { MessageAttachmentView } from "$lib/components/agents/model";
+import type { VoiceMemoSource } from "$lib/components/circleChat/tray/types";
 import type { AttachmentTrayItem } from "./types";
+import {
+  getVoiceMemoNodes,
+  UPLOAD_NODE_TYPES,
+} from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic/plainText";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Option, Order, Predicate, pipe, Schema, String } from "effect";
@@ -26,9 +32,10 @@ export type TrayFileSource = Pick<
 interface TrayOptions {
   readonly attachments: ReadonlyArray<TrayFileSource>;
   readonly content: JSONContent;
+  readonly voiceMemos?: ReadonlyArray<VoiceMemoSource> | undefined;
 }
 
-const UPLOAD_NODE_TYPES = new Set(["image", "file", "video"]);
+const UPLOAD_TYPES: ReadonlySet<string> = new Set(UPLOAD_NODE_TYPES);
 
 const UNFINISHED_UPLOAD_PREFIX = "unfinished/";
 
@@ -57,7 +64,7 @@ const uploadIdOf = (node: JSONContent) =>
   pipe(
     Option.fromNullable(node.attrs?.id),
     Option.filter(Predicate.isString),
-    Option.filter(() => UPLOAD_NODE_TYPES.has(node.type ?? "")),
+    Option.filter(() => UPLOAD_TYPES.has(node.type ?? "")),
   );
 
 const descendants = (node: JSONContent): ReadonlyArray<JSONContent> => [
@@ -137,15 +144,38 @@ const trayItem = (file: TrayFileSource, content: JSONContent): AttachmentTrayIte
   return { kind: "file", view };
 };
 
-export const trayItems = ({ attachments, content }: TrayOptions) => {
+const voiceTrayItem =
+  (voiceMemos: ReadonlyArray<VoiceMemoSource> | undefined) =>
+  (attrs: VoiceMemoAttrs): AttachmentTrayItem =>
+    voiceMemos === undefined
+      ? { kind: "voice", attrs }
+      : {
+          kind: "voice",
+          attrs,
+          memo: Option.getOrNull(
+            Array.findFirst(voiceMemos, ({ fileUploadId }) => fileUploadId === attrs.id),
+          ),
+        };
+
+export const trayItems = ({ attachments, content, voiceMemos }: TrayOptions) => {
   const order = uploadOrder(content);
+  const memos = Array.dedupeWith(
+    getVoiceMemoNodes(content),
+    (first, second) => first.id === second.id,
+  );
+  const memoIds: ReadonlySet<string> = new Set(Array.map(memos, ({ id }) => id));
   const position = (file: TrayFileSource) =>
     Option.getOrElse(
       Array.findFirstIndex(order, (id) => id === file.id),
       () => order.length,
     );
-
-  return Array.map(Array.sort(attachments, Order.mapInput(Order.number, position)), (file) =>
-    trayItem(file, content),
+  const files = Array.sort(
+    Array.filter(attachments, ({ id }) => !memoIds.has(id)),
+    Order.mapInput(Order.number, position),
   );
+
+  return [
+    ...Array.map(memos, voiceTrayItem(voiceMemos)),
+    ...Array.map(files, (file) => trayItem(file, content)),
+  ];
 };

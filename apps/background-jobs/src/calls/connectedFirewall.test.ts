@@ -77,10 +77,21 @@ describe("calls in connected circles", () => {
         const { prompt, external } = prepareCallSummaryInput(input);
         const rows = yield* db.callParticipant.findMany({
           where: { callId: SUMMARY_CALL_ID },
-          select: { id: true, kind: true, firstJoinedAt: true, createdAt: true },
+          select: {
+            id: true,
+            kind: true,
+            memberId: true,
+            personId: true,
+            firstJoinedAt: true,
+            createdAt: true,
+            person: { select: { memberId: true } },
+          },
         });
         const recapHandles = summaryHandlesByParticipant({
-          participants: rows,
+          participants: Array.map(rows, ({ person, ...row }) => ({
+            ...row,
+            personMemberId: person?.memberId ?? null,
+          })),
           speakerIds: new Set<string>(),
         });
 

@@ -1,6 +1,12 @@
-import type { CallDoItWire, ExecuteCallWindow } from "@reintersect/effect/schema";
+import type { CallSummaryHandles } from "@reintersect/calls";
+import type {
+  CallDoItWire,
+  ExecuteCallWindow,
+  ExecuteLiveCallWindow,
+} from "@reintersect/effect/schema";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
+import { CallSummarySchema, resolveSummaryHandles } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import {
   appendDoIt,
@@ -13,7 +19,7 @@ import { userDisplayName } from "@reintersect/effect/utils";
 import { projectAnchorText } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException, NotAllowedException } from "@reintersect/zero/effect/errors";
 import { ExecutePostNotFoundError } from "@reintersect/zero/mutations";
-import { Effect, Option, String } from "effect";
+import { Array, Effect, Option, Schema, String } from "effect";
 import { callsLiveEnabled } from "#callsLiveFlag";
 
 export const CALL_DO_IT_WINDOW_MAX_MS = 150_000;
@@ -116,6 +122,88 @@ export interface RequireCallDoItOptions {
   readonly note: JSONContent | undefined;
 }
 
+interface RecapCall {
+  readonly id: string;
+  readonly summary: unknown;
+  readonly transcriptVersion: number;
+  readonly summaryTranscriptVersion: number | null;
+}
+
+interface RecapHandleOwnersOptions {
+  readonly call: RecapCall;
+  readonly handle: string;
+  readonly stored: CallSummaryHandles | undefined;
+}
+
+const recapHandleOwners = Effect.fn("ai.executePost.recapHandleOwners")(function* ({
+  call,
+  handle,
+  stored,
+}: RecapHandleOwnersOptions) {
+  const db = yield* PrismaService;
+
+  const participants = yield* db.callParticipant.findMany({
+    where: { callId: call.id },
+    select: {
+      id: true,
+      kind: true,
+      memberId: true,
+      personId: true,
+      firstJoinedAt: true,
+      createdAt: true,
+      person: { select: { memberId: true } },
+    },
+  });
+  const speakers = yield* db.callTranscriptSegment.findMany({
+    where: {
+      callId: call.id,
+      transcriptVersion: call.summaryTranscriptVersion ?? call.transcriptVersion,
+    },
+    distinct: ["participantId"],
+    select: { participantId: true },
+  });
+  const handles = resolveSummaryHandles({
+    participants: Array.map(participants, ({ person, ...participant }) => ({
+      ...participant,
+      personMemberId: person?.memberId ?? null,
+    })),
+    speakerIds: new Set(Array.map(speakers, ({ participantId }) => participantId)),
+    stored,
+  });
+
+  return Array.filter(participants, ({ id }) => handles.get(id) === handle);
+});
+
+interface RequireRecapNextStepOptions {
+  readonly call: RecapCall;
+  readonly nextStepIndex: number;
+  readonly memberId: string;
+}
+
+const requireRecapNextStep = Effect.fn("ai.executePost.requireRecapNextStep")(function* ({
+  call,
+  nextStepIndex,
+  memberId,
+}: RequireRecapNextStepOptions) {
+  const decoded = yield* Schema.decodeUnknown(CallSummarySchema)(call.summary).pipe(Effect.option);
+
+  if (Option.isNone(decoded)) return yield* notAllowed("This call doesn't have a recap yet.");
+
+  const step = Array.get(decoded.value.nextSteps, nextStepIndex);
+
+  if (Option.isNone(step)) return yield* invalidWindow("This next step isn't in the recap.");
+
+  const { owner } = step.value;
+
+  if (owner === null) return;
+
+  const owners = yield* recapHandleOwners({ call, handle: owner, stored: decoded.value.handles });
+
+  if (!Array.some(owners, (participant) => participant.memberId === memberId)) {
+    return yield* notAllowed("Only the owner of this item can hand it to their agent.");
+  }
+});
+
 export const requireCallDoIt = Effect.fn("ai.executePost.requireCallDoIt")(function* ({
   window,
   postId,
@@ -125,7 +213,15 @@ export const requireCallDoIt = Effect.fn("ai.executePost.requireCallDoIt")(funct
 }: RequireCallDoItOptions) {
   const db = yield* PrismaService;
 
-  yield* Effect.annotateCurrentSpan({ "call.id": window.callId, "call.echo_id": window.echoId });
+  const fromRecap = window.source === "recap";
+
+  yield* Effect.annotateCurrentSpan({
+    "call.id": window.callId,
+    "call.do_it_source": window.source ?? "live",
+    ...(window.source === "recap"
+      ? { "call.next_step_index": window.nextStepIndex }
+      : { "call.echo_id": window.echoId }),
+  });
 
   if (window.toMs - window.fromMs > CALL_DO_IT_WINDOW_MAX_MS) {
     return yield* invalidWindow("The call window can be at most 150 seconds.");
@@ -142,7 +238,14 @@ export const requireCallDoIt = Effect.fn("ai.executePost.requireCallDoIt")(funct
   const call = yield* db.call
     .findFirst({
       where: { id: window.callId, organizationId, postId },
-      select: { id: true, roomName: true, status: true },
+      select: {
+        id: true,
+        roomName: true,
+        status: true,
+        summary: true,
+        transcriptVersion: true,
+        summaryTranscriptVersion: true,
+      },
     })
     .pipe(
       Effect.map(Option.fromNullable),
@@ -154,7 +257,10 @@ export const requireCallDoIt = Effect.fn("ai.executePost.requireCallDoIt")(funct
       ),
     );
 
-  if (call.status !== "live") return yield* notAllowed("This call has ended.");
+  if (fromRecap && call.status !== "ended") {
+    return yield* notAllowed("This call hasn't ended yet.");
+  }
+  if (!fromRecap && call.status !== "live") return yield* notAllowed("This call has ended.");
 
   const member = yield* db.member.findUniqueOrThrow({
     where: { id: memberId },
@@ -162,6 +268,18 @@ export const requireCallDoIt = Effect.fn("ai.executePost.requireCallDoIt")(funct
       user: { select: { id: true, email: true, name: true, firstName: true, lastName: true } },
     },
   });
+  const checked = {
+    call: { id: call.id, roomName: call.roomName },
+    task,
+    name: userDisplayName(member.user),
+  };
+
+  if (window.source === "recap") {
+    yield* requireRecapNextStep({ call, nextStepIndex: window.nextStepIndex, memberId });
+
+    return checked;
+  }
+
   const enabled = yield* callsLiveEnabled({ org: { id: organizationId }, user: member.user });
 
   if (!enabled) return yield* notAllowed("Your agent can't join calls yet.");
@@ -171,15 +289,11 @@ export const requireCallDoIt = Effect.fn("ai.executePost.requireCallDoIt")(funct
 
   yield* requireCallItemDoIt({ callId: call.id, itemId: window.echoId, memberId });
 
-  return {
-    call: { id: call.id, roomName: call.roomName },
-    task,
-    name: userDisplayName(member.user),
-  };
+  return checked;
 });
 
 export interface ClaimCallDoItOptions {
-  readonly window: ExecuteCallWindow;
+  readonly window: ExecuteLiveCallWindow;
   readonly memberId: string;
 }
 
@@ -192,7 +306,7 @@ export const claimCallDoIt = Effect.fn("ai.executePost.claimCallDoIt")(function*
   if (!won) return yield* notAllowed("Someone's agent is already on it.");
 });
 
-export const releaseCallDoIt = (window: ExecuteCallWindow) =>
+export const releaseCallDoIt = (window: ExecuteLiveCallWindow) =>
   releaseDoIt({ callId: window.callId, echoId: window.echoId }).pipe(
     Effect.catchTag("RedisError", (error) =>
       Effect.logWarning("Could not hand back a Do it claim", {

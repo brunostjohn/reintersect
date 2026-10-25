@@ -26,7 +26,12 @@ import {
   type LiveTranscriptionConnection,
   type LiveTranscriptionError,
   type LiveTranscriptionResult,
+  Persons,
   RedisClientService,
+  S3Service,
+  SpeakerDiarizationDisabled,
+  SpeakerEmbeddingDisabled,
+  Voiceprints,
 } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";
@@ -181,6 +186,19 @@ const minuteModel = Layer.succeed(CallMinuteModel, {
     }),
 });
 
+const s3Layer = Layer.succeed(S3Service, {
+  uploadFile: () => Effect.void,
+  deleteFiles: () => Effect.void,
+} as never);
+
+const voiceLayer = Layer.mergeAll(
+  SpeakerDiarizationDisabled,
+  SpeakerEmbeddingDisabled,
+  Persons.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(Voiceprints.DefaultWithoutDependencies.pipe(Layer.provideMerge(s3Layer))),
+  ),
+);
+
 const testLayer = (room: FakeRoom, { transcription, scheduling, hooks }: TestLayerOptions = {}) =>
   Layer.mergeAll(
     room.layer,
@@ -190,6 +208,7 @@ const testLayer = (room: FakeRoom, { transcription, scheduling, hooks }: TestLay
     hooks ?? CallLiveHooksNoop,
     minuteModel,
     AnalyticsTestLayer,
+    voiceLayer,
   ).pipe(Layer.provideMerge(CallTestLayer));
 
 const echoOf = (id: string, kind: CallEcho["kind"]): CallEcho => ({
@@ -256,12 +275,15 @@ const sessionsOf = (callId: string) =>
     }),
   );
 
-const subscribed = (audio: Stream.Stream<Int16Array>): RoomSessionEvent => ({
+const subscribed = (
+  audio: Stream.Stream<Int16Array>,
+  release: Effect.Effect<void> = Effect.void,
+): RoomSessionEvent => ({
   _tag: "trackSubscribed",
   trackSid: TRACK_SID,
   participantIdentity: BRUNO_IDENTITY,
   name: "Bruno",
-  audio,
+  audio: { subscribedAtMs: 0, sinceSubscribed: audio, fromNow: audio, release },
 });
 
 const closingAudio = (closed: string[], label: string) =>
@@ -334,7 +356,7 @@ describe("listenToCall", () => {
           { endedAt: expect.any(Date), endReason: "room", segmentCount: 0 },
         ]);
         expect(call.transcriptVersion).toBe(1);
-        expect(listenerStates).toEqual([{ state: "listening" }, { state: "down" }]);
+        expect(listenerStates).toEqual([{ state: "listening", voices: [] }, { state: "down" }]);
         expect(JSON.parse((yield* redis.get(callLiveStateKey("listen-room"))) ?? "null")).toEqual({
           state: "down",
         });
@@ -451,6 +473,7 @@ describe("listenToCall", () => {
     () => {
       const room = makeRoom({ people: [BRUNO] });
       const transcription = makeTranscription();
+      const released: string[] = [];
 
       return Effect.gen(function* () {
         yield* seedCall({ callId: "listen-duplicate", status: "live" });
@@ -462,10 +485,16 @@ describe("listenToCall", () => {
 
         expect(yield* transcription.nextConnect).toBe(1);
 
-        yield* room.offer(subscribed(Stream.never));
+        yield* room.offer(
+          subscribed(
+            Stream.never,
+            Effect.sync(() => void released.push("again")),
+          ),
+        );
         yield* room.offer({ _tag: "trackUnsubscribed", trackSid: TRACK_SID });
 
         expect(yield* transcription.nextFinish).toBe(1);
+        expect(released).toEqual(["again"]);
 
         yield* settle;
         yield* TestClock.adjust(Duration.seconds(1));
@@ -574,7 +603,7 @@ describe("listenToCall", () => {
           room.published
             .filter(({ topic }) => topic === CALL_LISTENER_TOPIC)
             .map(({ payload }) => payload),
-        ).toEqual([{ state: "listening" }, { state: "down" }]);
+        ).toEqual([{ state: "listening", voices: [] }, { state: "down" }]);
       }).pipe(Effect.provide(testLayer(room, { transcription: transcription.layer })));
     },
     { timeout: 60_000 },
@@ -691,6 +720,7 @@ describe("listenToCall live layer", () => {
             participantId: "listen-guest-guest",
             name: "Greta Guest",
             email: null,
+            verified: false,
           },
         ]);
         expect(guestEchoes(room)).toEqual([
@@ -789,6 +819,7 @@ describe("listenToCall live layer", () => {
             participantId: "listen-external-dana",
             name: "Dana",
             email: "dana@rocicorp.example",
+            verified: true,
           },
         ]);
         expect(guestEchoes(room)).toEqual([

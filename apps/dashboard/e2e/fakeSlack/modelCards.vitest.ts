@@ -129,6 +129,7 @@ describe("the fake card answers", () => {
       waitingOnRoom: false,
       evidenceMessageIds: ["m-2"],
       confidence: 0.95,
+      relayed: [],
     });
     expect(
       statusViolations({ output: waiting, statusSet: DEFAULT_STATUS_SET, messages: [offer, ask] }),
@@ -139,6 +140,7 @@ describe("the fake card answers", () => {
       waitingOnRoom: false,
       evidenceMessageIds: [],
       confidence: 0.95,
+      relayed: [],
     });
   });
 

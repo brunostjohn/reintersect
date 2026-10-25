@@ -5,11 +5,24 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect } from "effect";
 import { LOOKAHEAD_LIMIT, PLACE_TARGET_LIMIT, STREAM_WINDOW } from "#circleChat/constants";
 import { FINAL_FAILURE, SOURCE_EXCLUDED } from "#circleChat/place/logRows";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { postInputWhere, structuringInputWhere } from "./crossable.ts";
 import { describeRows } from "./descriptions.ts";
 import { STRUCTURING_MESSAGE_SELECT } from "./messages.ts";
 
-const IN_STREAM = { streamEntry: { isNot: null } } as const;
+const PUBLISHED_IN_STREAM = { ...PUBLISHED_COMMENT, streamEntry: { isNot: null } } as const;
+
+const VOICE_MEMO_HOLD = Duration.minutes(30);
+
+export const notTranscribing = (nowMs: number) =>
+  ({
+    voiceMemos: {
+      none: {
+        status: { in: ["pending", "transcribing"] },
+        createdAt: { gt: new Date(nowMs - Duration.toMillis(VOICE_MEMO_HOLD)) },
+      },
+    },
+  }) satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
 const OLDEST_FIRST = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
@@ -26,14 +39,16 @@ export interface LoadTargetRowsOptions {
 const placeTargetRows = Effect.fn("circleChat.load.placeTargets")(function* ({
   teamId,
   requestKey,
-}: Pick<LoadTargetRowsOptions, "teamId" | "requestKey">) {
+  nowMs,
+}: Pick<LoadTargetRowsOptions, "teamId" | "requestKey" | "nowMs">) {
   const db = yield* PrismaService;
 
   const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: {
       teamId,
       filing: "pending",
-      ...IN_STREAM,
+      ...PUBLISHED_IN_STREAM,
+      ...notTranscribing(nowMs),
       OR: [
         { placementLogs: { none: { pass: "place", role: "primary" } } },
         { placementLogs: { some: { requestKey, role: "primary" } } },
@@ -64,7 +79,8 @@ const recheckTargetRows = Effect.fn("circleChat.load.recheckTargets")(function* 
       id: { in: Array.take(Array.dedupe(targetIds), PLACE_TARGET_LIMIT) },
       filing: { in: ["pending", "machine"] },
       OR: [{ createdAt: { gt: unfrozenSince } }, { editedAt: { gt: unfrozenSince } }],
-      ...IN_STREAM,
+      ...PUBLISHED_IN_STREAM,
+      ...notTranscribing(nowMs),
     },
     orderBy: OLDEST_FIRST,
     select: STRUCTURING_MESSAGE_SELECT,
@@ -106,7 +122,8 @@ export const loadBatchTargetRows = Effect.fn("circleChat.load.batchTargets")(fun
       teamId,
       filing: { in: ["pending", "machine"] },
       createdAt: { gt: new Date(nowMs - Duration.toMillis(FRONTIER_SIMULATION.freezeAfter)) },
-      ...IN_STREAM,
+      ...PUBLISHED_IN_STREAM,
+      ...notTranscribing(nowMs),
       AND: [
         { placementLogs: { some: ESCALATED_CASCADE_ROW } },
         { placementLogs: { none: { pass: "batch" } } },
@@ -136,7 +153,7 @@ export const loadStreamRows = Effect.fn("circleChat.load.streamRows")(function* 
 
   const crossable = yield* structuringInputWhere(teamId);
   const rows = yield* db.teamMessageBoardPostComment.findMany({
-    where: { teamId, createdAt: { lte: through }, ...IN_STREAM, AND: [crossable] },
+    where: { teamId, createdAt: { lte: through }, ...PUBLISHED_IN_STREAM, AND: [crossable] },
     orderBy: NEWEST_FIRST,
     take: STREAM_WINDOW,
     select: STRUCTURING_MESSAGE_SELECT,
@@ -153,7 +170,7 @@ export const loadLookaheadRows = Effect.fn("circleChat.load.lookaheadRows")(func
 
   const crossable = yield* structuringInputWhere(teamId);
   const rows = yield* db.teamMessageBoardPostComment.findMany({
-    where: { teamId, createdAt: { gt: through }, ...IN_STREAM, AND: [crossable] },
+    where: { teamId, createdAt: { gt: through }, ...PUBLISHED_IN_STREAM, AND: [crossable] },
     orderBy: OLDEST_FIRST,
     take: LOOKAHEAD_LIMIT,
     select: STRUCTURING_MESSAGE_SELECT,

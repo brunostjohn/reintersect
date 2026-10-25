@@ -60,6 +60,7 @@ const promiseRow = (
   movedFromDueAt: null,
   movedAt: null,
   counterparts: [{ memberId: PARTNER }],
+  probable: false,
   ...overrides,
 });
 
@@ -198,6 +199,16 @@ describe("contextPromises", () => {
 
     expect(mine).toMatchObject({ mine: true, owner: { isViewer: true } });
     expect(theirs).toMatchObject({ mine: false, owner: { actorId: PARTNER, isViewer: false } });
+  });
+
+  it("keeps whether a guessed voice made the promise", () => {
+    const [sure, guessed] = promisesFor([
+      promiseRow({ id: "sure", dueAt: 1 }),
+      promiseRow({ id: "guessed", dueAt: 2, ownerMemberId: PARTNER, probable: true }),
+    ]);
+
+    expect(sure?.probable).toBe(false);
+    expect(guessed).toMatchObject({ mine: false, probable: true });
   });
 
   it.each([
@@ -346,6 +357,7 @@ describe("contextSections", () => {
   const empty = {
     call: undefined,
     promises: [],
+    externalPromises: [],
     waiting: [],
     decisions: [],
     agentChats: [],
@@ -383,6 +395,44 @@ describe("contextSections", () => {
     expect(sections.waiting.map(({ id, side }) => [id, side])).toEqual([["post-1", "partner"]]);
     expect(sections.memories).toEqual([{ id: "memory-1", text: "Alex handles venues." }]);
     expect(sections.call).toBeNull();
+    expect(isContextEmpty(sections)).toBe(false);
+  });
+
+  it("shows an outside person's open promise to either of the pair", () => {
+    const sections = contextSections(
+      {
+        ...empty,
+        externalPromises: [
+          {
+            id: "person-promise-1",
+            personId: "person-sam",
+            text: "Send the revised quote",
+            dueAt: null,
+            probable: true,
+            person: { name: "Sam Lee" },
+            owedTo: { user: { name: "Alex Kim" } },
+          },
+          {
+            id: "person-promise-2",
+            personId: "person-gone",
+            text: "Share the deck",
+            dueAt: null,
+            probable: false,
+            person: undefined,
+          },
+        ],
+      },
+      PAIR,
+    );
+
+    expect(
+      sections.externalPromises.map(({ id, ownerName, owedToName, probable }) => [
+        id,
+        ownerName,
+        owedToName,
+        probable,
+      ]),
+    ).toEqual([["person-promise-1", "Sam Lee", "Alex Kim", true]]);
     expect(isContextEmpty(sections)).toBe(false);
   });
 

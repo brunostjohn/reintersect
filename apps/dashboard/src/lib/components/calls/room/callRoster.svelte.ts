@@ -1,6 +1,6 @@
 import type { Participant, Room } from "livekit-client";
-import type { CallLocalState, CallProfile, NoiseFilterState } from "$lib/components/calls/types";
-import type { CallNamePerspective } from "./types";
+import type { CallProfile } from "$lib/components/calls/types";
+import type { CallLocalState, CallNamePerspective, NoiseFilterState } from "./types";
 import { externalWorkspaceOf, isPersonParticipant, toParticipantView } from "./participantView";
 
 export interface CallRosterOptions {

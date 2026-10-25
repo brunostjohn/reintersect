@@ -71,7 +71,7 @@ describe("CallScheduledNotification", () => {
           expect.objectContaining({ memberId: "member-2" }),
           expect.objectContaining({
             memberId: "member-3",
-            subject: "Ada scheduled a call for Thu, Sep 24, 3:00 PM PDT",
+            subject: "Ada scheduled a meeting for Thu, Sep 24, 3:00 PM PDT",
             body: "Pricing page\nBring the churn numbers.",
             deleteKeys: [NotificationKeys.call(CALL_ID)],
             readKeys: [NotificationKeys.call(CALL_ID)],

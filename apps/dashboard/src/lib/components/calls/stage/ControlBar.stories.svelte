@@ -1,9 +1,6 @@
 <script module lang="ts">
-  import type {
-    CallCapabilities,
-    CallEndControl,
-    CallLocalState,
-  } from "$lib/components/calls/types";
+  import type { CallCapabilities, CallLocalState } from "$lib/components/calls/room/types";
+  import type { CallEndControl } from "./types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { userEvent, within } from "storybook/test";
   import CallStoryFrame from "$lib/components/calls/stories/CallStoryFrame.svelte";

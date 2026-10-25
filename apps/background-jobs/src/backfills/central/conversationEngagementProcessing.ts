@@ -5,6 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { ENGAGED_PHASES } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option, Record, Schema } from "effect";
 import { ENGAGING_ACTS, engagedNow } from "#circleChat/cards/engaged";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { workspaceFilter } from "./mediaDiscovery";
 
 const WRITE_BATCH = 1000;
@@ -86,7 +87,7 @@ export const writeConversationEngagement = Effect.fn("backfills.conversationEnga
         }),
         db.teamMessageBoardPostComment.groupBy({
           by: ["postId", "authorId"],
-          where: { post: { teamId }, author: PERSON_AUTHOR, internal: false },
+          where: { ...PUBLISHED_COMMENT, post: { teamId }, author: PERSON_AUTHOR, internal: false },
           _count: { _all: true },
         }),
       ],

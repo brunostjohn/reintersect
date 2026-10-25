@@ -67,6 +67,7 @@ export const ConnectedLiveCallScreen = ({
   if (joined) {
     return (
       <CallStage
+        noun="meeting"
         title={title}
         circleEmoji={emoji}
         snapshot={session.snapshot}

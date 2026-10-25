@@ -310,7 +310,7 @@ layer(TestLayer, { timeout: "180 seconds" })("GET /call-rsvp/:token/invite.ics",
       expect(calendar.text).toContain(`UID:${callId}@reintersect.com`);
       expect(calendar.text).toContain("SEQUENCE:0");
       expect(calendar.text).toContain("STATUS:CONFIRMED");
-      expect(calendar.text).toContain(`SUMMARY:Call with ${organization.name}`);
+      expect(calendar.text).toContain(`SUMMARY:Meeting with ${organization.name}`);
       expect(calendar.text).not.toContain("Launch plan");
       expect(calendar.text).toContain(
         'ORGANIZER;CN="Reintersect":MAILTO:calls@rsvp.reintersect.com',

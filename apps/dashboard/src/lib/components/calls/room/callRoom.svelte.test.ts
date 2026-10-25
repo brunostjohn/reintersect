@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Room } from "livekit-client";
-import type { CallLiveState, CallRoomApi, CallRoomEvent } from "$lib/components/calls/types";
+import type { CallLiveState } from "$lib/components/calls/types";
+import type { CallRoomApi, CallRoomEvent } from "./types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CallRoom } from "./callRoom.svelte";
 
@@ -205,6 +206,8 @@ const liveState = (overrides: Partial<CallLiveState>): CallLiveState => ({
   doIts: [],
   items: [],
   topics: null,
+  voices: null,
+  speakers: [],
   ...overrides,
 });
 
@@ -275,6 +278,60 @@ describe("CallRoom", () => {
     expect(call.local.micEnabled).toBe(true);
     expect(call.participants[0]?.name).toBe("Ada Lovelace");
     expect(events[0]).toEqual({ type: "joined", participantCount: 1 });
+  });
+
+  it("marks the room recording once the server confirms the connection, then publishes the room microphone", async () => {
+    const { call, api } = setup();
+    const confirmed = deferred<undefined>();
+    const preconnect = {
+      start: vi.fn(async () => undefined),
+      upload: vi.fn(async () => undefined),
+    };
+    const microphone = {
+      publish: vi.fn(async () => true),
+      mark: vi.fn(async () => undefined),
+      release: vi.fn(),
+    };
+
+    Object.assign(api, { preconnect });
+    api.connected.mockImplementationOnce(() => confirmed.promise);
+
+    const connecting = call.connect({ ...MEDIA, microphone });
+
+    await vi.waitFor(() => expect(api.connected).toHaveBeenCalled());
+
+    expect(microphone.mark).not.toHaveBeenCalled();
+    expect(microphone.publish).not.toHaveBeenCalled();
+
+    confirmed.resolve(undefined);
+    await connecting;
+
+    expect(microphone.mark).toHaveBeenCalledWith(preconnect);
+    expect(microphone.publish).toHaveBeenCalledTimes(1);
+    expect(microphone.mark.mock.invocationCallOrder[0]).toBeLessThan(
+      microphone.publish.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("publishes the room microphone without first words when the server can't confirm the connection", async () => {
+    const { call, api } = setup();
+    const preconnect = {
+      start: vi.fn(async () => undefined),
+      upload: vi.fn(async () => undefined),
+    };
+    const microphone = {
+      publish: vi.fn(async () => true),
+      mark: vi.fn(async () => undefined),
+      release: vi.fn(),
+    };
+
+    Object.assign(api, { preconnect });
+    api.connected.mockImplementationOnce(() => Promise.reject(new Error("offline")));
+
+    await call.connect({ ...MEDIA, microphone });
+
+    expect(microphone.mark).toHaveBeenCalledWith(undefined);
+    expect(microphone.publish).toHaveBeenCalledTimes(1);
   });
 
   it("rebuilds participants and speaking state from room events", async () => {

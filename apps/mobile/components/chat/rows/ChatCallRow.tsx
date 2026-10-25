@@ -42,7 +42,7 @@ export const ChatCallRow = ({ row, flash, callbacks }: ChatCallRowProps) => {
       testID={`chatCall-${call.callId}`}
       author={call.startedBy.name}
       at={row.createdAt}
-      title={call.title ?? m.circle_chat_stream_call_untitled()}
+      title={call.title ?? m.circle_chat_stream_call_untitled({ noun: "meeting" })}
       flash={flash}
       live={call.status === "live"}
       headline={call.headline}

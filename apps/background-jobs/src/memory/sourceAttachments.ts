@@ -34,6 +34,10 @@ export interface MemoryAttachmentDerivative {
   readonly summaryText: string;
 }
 
+export interface MemoryVoiceMemo {
+  readonly pending: boolean;
+}
+
 export interface MemoryAttachment {
   readonly derivative: MemoryAttachmentDerivative | null;
   readonly fileName: string;
@@ -43,6 +47,7 @@ export interface MemoryAttachment {
   readonly transcriptCues: ReadonlyArray<TranscriptCue>;
   readonly transcriptPending: boolean;
   readonly videoDurationMs: number | null;
+  readonly voiceMemo: MemoryVoiceMemo | null;
 }
 
 export const MEMORY_ATTACHMENT_VIDEO_SELECT = {
@@ -60,6 +65,12 @@ type MemoryAttachmentVideo = Prisma.VideoAssetGetPayload<{
   select: typeof MEMORY_ATTACHMENT_VIDEO_SELECT;
 }>;
 
+const MEMORY_ATTACHMENT_VOICE_MEMO_SELECT = { status: true } satisfies Prisma.VoiceMemoSelect;
+
+type MemoryAttachmentVoiceMemo = Prisma.VoiceMemoGetPayload<{
+  select: typeof MEMORY_ATTACHMENT_VOICE_MEMO_SELECT;
+}>;
+
 interface MemoryAttachmentSource {
   readonly derivative: MemoryAttachmentDerivative | null;
   readonly fileName: string;
@@ -67,6 +78,7 @@ interface MemoryAttachmentSource {
   readonly id: string;
   readonly mimeType: string;
   readonly videoAsset: MemoryAttachmentVideo | null;
+  readonly voiceMemo?: MemoryAttachmentVoiceMemo | null;
 }
 
 export interface MemoryConversationAttachment {
@@ -101,6 +113,7 @@ const MEMORY_ATTACHMENT_UPLOAD_SELECT = {
   locationId: true,
   derivative: { select: MEMORY_ATTACHMENT_DERIVATIVE_SELECT },
   videoAsset: { select: MEMORY_ATTACHMENT_VIDEO_SELECT },
+  voiceMemo: { select: MEMORY_ATTACHMENT_VOICE_MEMO_SELECT },
 } satisfies Prisma.FileUploadSelect;
 
 type MemoryAttachmentUpload = Prisma.FileUploadGetPayload<{
@@ -123,18 +136,24 @@ const byPosition = Order.mapInput(
 
 const toMemoryAttachment = ({
   videoAsset,
+  voiceMemo,
   ...upload
 }: MemoryAttachmentSource): MemoryAttachment => ({
   ...Struct.pick(upload, "derivative", "fileName", "fileSize", "id", "mimeType"),
   transcriptCues: videoAsset?.transcriptStatus === "Ready" ? videoAsset.cues : [],
   transcriptPending: videoAsset?.transcriptStatus === "Pending" && videoAsset.status !== "Errored",
   videoDurationMs: videoAsset?.durationMs ?? null,
+  voiceMemo: Option.getOrNull(
+    Option.map(Option.fromNullable(voiceMemo), ({ status }) => ({
+      pending: status === "pending" || status === "transcribing",
+    })),
+  ),
 });
 
 const derivativePending = (derivative: MemoryAttachmentDerivative | null) =>
   derivative === null || derivative.derivationRevision === PENDING_DERIVATION_REVISION;
 
-export const attachmentPending = ({
+const fileAttachmentPending = ({
   derivative,
   fileName,
   mimeType,
@@ -143,6 +162,12 @@ export const attachmentPending = ({
   assetMediaCategory({ fileName, mimeType }) === "video"
     ? transcriptPending
     : derivativePending(derivative);
+
+export const attachmentPending = (attachment: MemoryAttachment) =>
+  Option.match(Option.fromNullable(attachment.voiceMemo), {
+    onNone: () => fileAttachmentPending(attachment),
+    onSome: ({ pending }) => pending,
+  });
 
 const transcriptLines = (cues: ReadonlyArray<TranscriptCue>) => {
   const { text, truncatedAtMs } = renderTranscriptLines({
@@ -213,19 +238,27 @@ const attachmentLines = ({
   ];
 };
 
+const renderedInline = ({ voiceMemo }: MemoryAttachment) => voiceMemo !== null;
+
 export const renderAttachmentBlock = (attachments: ReadonlyArray<MemoryAttachment>) =>
-  Array.isEmptyReadonlyArray(attachments)
-    ? ""
-    : clipField(
-        pipe(
-          attachments,
-          Array.take(MEMORY_MESSAGE_ATTACHMENTS_MAX),
-          Array.flatMap(attachmentLines),
-          Array.prepend(MEMORY_ATTACHMENT_BLOCK_HEADER),
-          Array.join(LINE_SEPARATOR),
+  pipe(
+    Array.filter(attachments, (attachment) => !renderedInline(attachment)),
+    Option.liftPredicate(Array.isNonEmptyReadonlyArray),
+    Option.match({
+      onNone: () => "",
+      onSome: (shown) =>
+        clipField(
+          pipe(
+            shown,
+            Array.take(MEMORY_MESSAGE_ATTACHMENTS_MAX),
+            Array.flatMap(attachmentLines),
+            Array.prepend(MEMORY_ATTACHMENT_BLOCK_HEADER),
+            Array.join(LINE_SEPARATOR),
+          ),
+          MEMORY_MESSAGE_ATTACHMENTS_MAX_CHARS,
         ),
-        MEMORY_MESSAGE_ATTACHMENTS_MAX_CHARS,
-      );
+    }),
+  );
 
 export const withAttachmentBlock = (body: string, attachments: ReadonlyArray<MemoryAttachment>) => {
   const block = renderAttachmentBlock(attachments);

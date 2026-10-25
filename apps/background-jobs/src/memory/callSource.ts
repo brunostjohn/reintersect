@@ -206,7 +206,9 @@ export const buildCallMemorySource = Effect.fn("memory.callSource")(function* ({
     organizationId,
   });
   const speakerByParticipantId = HashMap.fromIterable(
-    [...members, ...guests].map((speaker) => [speaker.participantId, speaker] as const),
+    [...members, ...guests].flatMap((speaker) =>
+      speaker.participantIds.map((participantId) => [participantId, speaker] as const),
+    ),
   );
   const handleByMemberId = HashMap.fromIterable(
     members.map(({ handle, memberId }) => [memberId, handle] as const),
@@ -315,11 +317,12 @@ export const buildCallMemorySource = Effect.fn("memory.callSource")(function* ({
         }),
       ),
       ...guests.map(
-        ({ handle, name }): MemoryPersonSource => ({
+        ({ handle, name, personId }): MemoryPersonSource => ({
           handle,
           name,
           isOwner: false,
           external: true,
+          ...(personId === undefined ? {} : { personId }),
         }),
       ),
     ],

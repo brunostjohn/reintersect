@@ -1,7 +1,7 @@
 import type { CircleChatStreamRow } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
 import type { AttachmentTrayItem, MessageAttachmentView } from "./types";
-import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
+import { plainTextFromContent, UPLOAD_NODE_TYPES } from "@reintersect/tiptap/isomorphic";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Option, Order, Predicate, pipe, Schema, String } from "effect";
 
@@ -27,7 +27,7 @@ interface TrayOptions {
   readonly content: JSONContent;
 }
 
-const UPLOAD_NODE_TYPES = new Set(["image", "file", "video"]);
+const UPLOAD_TYPES: ReadonlySet<string> = new Set(UPLOAD_NODE_TYPES);
 
 const UNFINISHED_UPLOAD_PREFIX = "unfinished/";
 
@@ -56,7 +56,7 @@ const uploadIdOf = (node: JSONContent) =>
   pipe(
     Option.fromNullable(node.attrs?.id),
     Option.filter(Predicate.isString),
-    Option.filter(() => UPLOAD_NODE_TYPES.has(node.type ?? "")),
+    Option.filter(() => UPLOAD_TYPES.has(node.type ?? "")),
   );
 
 const descendants = (node: JSONContent): ReadonlyArray<JSONContent> => [

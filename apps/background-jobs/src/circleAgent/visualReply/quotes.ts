@@ -1,9 +1,9 @@
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import type { TagAttrs, VisualReplyAudience } from "./types.ts";
-import { groupTranscriptSegments } from "@reintersect/calls";
+import { groupTranscriptSegments, voiceDisplayNumbers } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
-import { displayNameForParticipant } from "@reintersect/effect/calls";
+import { agentDisplayNameForParticipant } from "@reintersect/effect/calls";
 import {
   CALL_QUOTE_MAX_SEGMENT_SPAN,
   makeCallQuoteNode,
@@ -15,6 +15,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Effect, Option, pipe, Schema, String } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { audienceCallWhere, audienceCircleWhere } from "./access.ts";
 import { tagAttr } from "./tags.ts";
 
@@ -23,8 +24,13 @@ const SEGMENT = /^s?(\d+)$/i;
 const SEGMENT_RANGE = /^s?(\d+)\s*-\s*s?(\d+)$/i;
 
 const PARTICIPANT_NAME_SELECT = {
+  id: true,
   kind: true,
   guestName: true,
+  deviceParticipantId: true,
+  voiceIndex: true,
+  voiceResolution: true,
+  person: { select: { name: true } },
   member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
 } as const;
 
@@ -89,10 +95,22 @@ const callQuote = Effect.fn("circleAgent.visualReply.callQuote")(function* ({
       timelineOriginMs: true,
       transcriptVersion: true,
       summaryTranscriptVersion: true,
+      participants: { select: PARTICIPANT_NAME_SELECT },
     },
   });
 
   if (call === null) return Option.none<JSONContent>();
+
+  const voiceNumbers = voiceDisplayNumbers(call.participants);
+  const speakerNames = new Map(
+    Array.map(call.participants, (participant) => [
+      participant.id,
+      agentDisplayNameForParticipant({
+        ...participant,
+        voiceNumber: voiceNumbers.get(participant.id) ?? null,
+      }),
+    ]),
+  );
 
   const segments = yield* db.callTranscriptSegment.findMany({
     where: {
@@ -107,14 +125,13 @@ const callQuote = Effect.fn("circleAgent.visualReply.callQuote")(function* ({
       startMs: true,
       endMs: true,
       text: true,
-      participant: { select: PARTICIPANT_NAME_SELECT },
     },
   });
   const turns = Array.map(groupTranscriptSegments(segments), (turn) =>
     Option.all({
       name: pipe(
         Array.head(turn.segments),
-        Option.map(({ participant }) => displayNameForParticipant(participant)),
+        Option.flatMap(({ participantId }) => Option.fromNullable(speakerNames.get(participantId))),
         Option.filter((name) => String.isNonEmpty(String.trim(name))),
       ),
       text: Option.liftPredicate(
@@ -193,6 +210,7 @@ const messageQuote = Effect.fn("circleAgent.visualReply.messageQuote")(function*
 
   const reply = yield* db.teamMessageBoardPostComment.findFirst({
     where: {
+      ...PUBLISHED_COMMENT,
       id: messageId,
       internal: false,
       OR: [{ post: { team: circleWhere } }, { team: circleWhere }],

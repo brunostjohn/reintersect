@@ -3,7 +3,17 @@ import type { ChatPromise, PromiseMachineChange } from "@/components/chat/model/
 import type { ContextPromise } from "./types";
 import { useState } from "react";
 
-const whyPromise = ({ id, text, dueAt, owner, mine, state, machine, canReopen }: ContextPromise) =>
+const whyPromise = ({
+  id,
+  text,
+  dueAt,
+  owner,
+  mine,
+  state,
+  machine,
+  canReopen,
+  probable,
+}: ContextPromise) =>
   ({
     id,
     messageId: id,
@@ -14,6 +24,7 @@ const whyPromise = ({ id, text, dueAt, owner, mine, state, machine, canReopen }:
     state,
     machine,
     canReopen,
+    probable,
   }) satisfies ChatPromise;
 
 export const usePromiseWhy = (promises: ReadonlyArray<ContextPromise>) => {

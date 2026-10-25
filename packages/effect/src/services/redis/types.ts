@@ -30,6 +30,8 @@ export interface RedisSetOptions {
   readonly get?: boolean;
 }
 
+export type RedisSetBytesOptions = Pick<RedisSetOptions, "expire">;
+
 export interface RedisScanOptions {
   readonly count: number;
   readonly cursor: string;

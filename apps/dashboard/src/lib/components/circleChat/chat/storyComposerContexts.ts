@@ -1,6 +1,10 @@
 import { setMentionAdapter, UPLOAD_PROVIDER_CONTEXT_KEY } from "@reintersect/tiptap-svelte";
 import { setContext } from "svelte";
-import { storyUploadProvider } from "$lib/components/circleChat/composer/composerStoryFixtures";
+import { provideChatFileUpload } from "$lib/components/circleChat/composer/chatFileUpload";
+import {
+  storyFileUpload,
+  storyUploadProvider,
+} from "$lib/components/circleChat/composer/composerStoryFixtures";
 import { setRealtimeActivityContext } from "$lib/realtimeActivity";
 import { setActiveCircleContext } from "$lib/stores/activeCircle.svelte";
 
@@ -18,6 +22,7 @@ export const setStoryTypingContext = (typers: ReadonlyArray<string> = []) => {
 export const setStoryComposerContexts = (typers: ReadonlyArray<string> = []) => {
   setActiveCircleContext();
   setContext(UPLOAD_PROVIDER_CONTEXT_KEY, storyUploadProvider);
+  provideChatFileUpload(storyFileUpload);
   setMentionAdapter({ search: () => Promise.resolve([]) });
   setStoryTypingContext(typers);
 };

@@ -69,7 +69,7 @@ describe("CallReminderNotification", () => {
       expect(createManyAndReturn).toHaveBeenCalledWith({
         data: expect.arrayContaining([
           expect.objectContaining({
-            subject: "Call in Pricing page starts in 10 minutes",
+            subject: "Meeting in Pricing page starts in 10 minutes",
             body: "🚀Product · Thu, Sep 24, 3:00 PM PDT",
             deleteKeys: [NotificationKeys.call(CALL_ID)],
             readKeys: [NotificationKeys.call(CALL_ID)],

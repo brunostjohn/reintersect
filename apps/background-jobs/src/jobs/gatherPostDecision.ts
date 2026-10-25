@@ -12,6 +12,7 @@ import {
 } from "#decisions/runState";
 import { GatherPostDecisionDefinition } from "#jobDefinitions/gatherPostDecision";
 import { implementJob } from "#lib/jobs/index";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { DecisionPipelineScheduler } from "#services/decisionPipeline";
 
@@ -79,6 +80,7 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
   });
   const comments = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       postId: run.postId,
       author: { kind: { not: "agent" } },
       ...(shared ? CONNECT_SHARED_REPLY_WHERE : {}),

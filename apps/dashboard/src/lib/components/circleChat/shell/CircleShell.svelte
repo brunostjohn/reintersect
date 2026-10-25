@@ -6,6 +6,8 @@
   import { untrack } from "svelte";
   import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
+  import { provideCallNoun } from "$lib/components/calls/callNoun.svelte";
+  import ScheduleCallDialog from "$lib/components/calls/ScheduleCallDialog.svelte";
   import CircleAboutPanel from "$lib/components/circleAbout/CircleAboutPanel.svelte";
   import { provideChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import { createPaneIntent } from "$lib/components/circleChat/chat/paneIntent";
@@ -31,6 +33,7 @@
   import CircleShellBanners from "./CircleShellBanners.svelte";
   import CircleTopbar from "./CircleTopbar.svelte";
   import { useChatCallStart } from "./chatCallStart.svelte";
+  import { useCircleCallMenu } from "./circleCallMenu.svelte";
   import { circleTopbarParticipants } from "./circleTopbarParticipants";
   import { useCircleNeedsMe } from "./needsMe.svelte";
   import { useCircleThisWeek } from "./thisWeek.svelte";
@@ -84,8 +87,21 @@
   }));
 
   const callStart = useChatCallStart(() => ({ teamId: teamId ?? "", teamSlug: slug }));
+  const callMenu = useCircleCallMenu(() => ({
+    teamId: teamId ?? "",
+    teamSlug: slug,
+    start: callStart,
+    onSchedule: () => {
+      scheduleOpen = true;
+    },
+  }));
+
+  let scheduleOpen = $state(false);
+
+  const recordRoom = () => void (callMenu.live ? callMenu.request() : callStart.startRoom());
 
   provideCircleWritable(() => circleConnection.writable);
+  provideCallNoun(() => "meeting");
   provideCircleNotificationState(() => permissions.member?.notificationMode);
   provideCirclePublicLinks(() => teamId);
   registerActiveCircle(() => (circleConnection.readOnly ? undefined : teamId));
@@ -102,7 +118,7 @@
   );
   const topbarCall = $derived(
     callStart.enabled && permissions.member !== undefined && circleConnection.writable
-      ? { pending: callStart.pending, start: () => void callStart.start() }
+      ? { menu: callMenu, pending: callStart.pending, recordRoom }
       : undefined,
   );
   const externalMembers = $derived(
@@ -252,3 +268,7 @@
 </div>
 
 <PublicLinkHost />
+
+{#if teamId && topbarCall}
+  <ScheduleCallDialog bind:open={scheduleOpen} {teamId} teamSlug={slug} />
+{/if}

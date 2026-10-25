@@ -1,0 +1,13 @@
+diff --git a/dist/core-server/index.js b/dist/core-server/index.js
+index 6aea890..c634b36 100644
+--- a/dist/core-server/index.js
++++ b/dist/core-server/index.js
+@@ -8509,7 +8509,7 @@ async function storybookDevServer(options, server) {
+     } catch (err) {
+       logger10.warn("Change detection: adapter initialisation failed"), logger10.debug(err instanceof Error ? err.stack ?? err.message : String(err));
+     }
+-    resolveChangeDetectionAdapter(adapter), features.changeDetection !== !1 ? changeDetectionService.start(!0) : changeDetectionService.start(!1);
++    resolveChangeDetectionAdapter(features.changeDetection !== !1 ? adapter : void 0), features.changeDetection !== !1 ? changeDetectionService.start(!0) : changeDetectionService.start(!1);
+   }
+   let listening = new Promise((resolve4, reject) => {
+     server.once("error", reject), app.listen({ port: options.port, host: options.host }, resolve4);

@@ -13,7 +13,13 @@ const PANE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", { hour: "numeric", min
 
 export type PaneNeighbourTime = number | null | undefined;
 
-export type PaneEventView = "message" | "missingMessage" | "callTopic" | "decision" | "activity";
+export type PaneEventView =
+  | "message"
+  | "missingMessage"
+  | "callTopic"
+  | "memoTopic"
+  | "decision"
+  | "activity";
 
 export interface PaneEventShape {
   readonly id: string;
@@ -88,6 +94,7 @@ export const paneEventView = (event: PaneEventShape) =>
   Match.value(event.kind).pipe(
     Match.when("reply", (): PaneEventView => (event.reply ? "message" : "missingMessage")),
     Match.when("callTopic", (): PaneEventView => "callTopic"),
+    Match.when("voiceMemoTopic", (): PaneEventView => "memoTopic"),
     Match.when(
       () => isDecisionEvent(event),
       (): PaneEventView => "decision",

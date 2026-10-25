@@ -3,8 +3,11 @@ import { PrismaService } from "@reintersect/database";
 import { hasAccessToFile } from "@reintersect/effect/services";
 import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
+import { documentVoiceMemoHeadlines } from "#voiceMemos/headlines";
+
+const ORG_SELECT = { select: { orgId: true } } as const;
 
 interface ChatRequestOptions {
   readonly sourceReplyId: string | null;
@@ -20,20 +23,33 @@ export const loadChatRequest = Effect.fn("circleAgent.chatRequest")(function* ({
   const reply = yield* Effect.transposeMapOption(Option.fromNullable(sourceReplyId), (id) =>
     db.teamMessageBoardPostComment.findUnique({
       where: { id },
-      select: { content: true, attachments: MESSAGE_ATTACHMENTS_SELECT },
+      select: {
+        content: true,
+        attachments: MESSAGE_ATTACHMENTS_SELECT,
+        team: ORG_SELECT,
+        post: { select: { team: ORG_SELECT } },
+      },
     }),
   );
-  const content = pipe(
-    reply,
-    Option.flatMap(Option.fromNullable),
-    Option.map(({ content: stored, attachments }) =>
-      withMessageAttachments({ content: stored as JSONContent, attachments }),
+  const found = Option.flatMap(reply, Option.fromNullable);
+  const content = Option.map(found, ({ content: stored, attachments }) =>
+    withMessageAttachments({ content: stored as JSONContent, attachments }),
+  );
+  const organizationId = Option.flatMapNullable(
+    found,
+    ({ team, post }) => team?.orgId ?? post?.team.orgId,
+  );
+  const voiceMemos = yield* pipe(
+    Option.all([organizationId, content]),
+    Effect.transposeMapOption(([orgId, document]) =>
+      documentVoiceMemoHeadlines({ organizationId: orgId, documents: [document] }),
     ),
+    Effect.map(Option.getOrElse(() => HashMap.empty<string, string>())),
   );
   const plainText = yield* Option.match(content, {
     onNone: () => Effect.succeed(fallback),
     onSome: (document) =>
-      convertToPlainText("comments", document).pipe(
+      convertToPlainText("comments", document, { voiceMemos }).pipe(
         Effect.catchTag("ConvertToTextError", () => Effect.succeed(fallback)),
       ),
   });

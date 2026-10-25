@@ -5,6 +5,7 @@ import {
   callLiveEchoesKey,
   callLiveHeadlineKey,
   callLiveMomentsKey,
+  callLiveSpeakersKey,
   callLiveStateKey,
   callLiveTopicsKey,
   loadCallForMember,
@@ -17,6 +18,7 @@ import {
   CallHeadlineWire,
   CallListenerWire,
   CallMomentWire,
+  CallSpeakerWire,
   CallTopicsWire,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services/redis";
@@ -33,6 +35,8 @@ const LISTENER_DOWN: CallLive = {
   doIts: [],
   items: [],
   topics: null,
+  voices: [],
+  speakers: [],
 };
 
 const StoredListenerSchema = Schema.parseJson(CallListenerWire);
@@ -46,6 +50,8 @@ const StoredMomentsSchema = Schema.parseJson(Schema.Array(CallMomentWire));
 const StoredAgendaSchema = Schema.parseJson(Schema.NullOr(CallAgendaWire));
 
 const StoredTopicsSchema = Schema.parseJson(Schema.NullOr(CallTopicsWire));
+
+const StoredSpeakersSchema = Schema.parseJson(Schema.Array(CallSpeakerWire));
 
 type CallLiveAuth = Pick<Paid, "member" | "org" | "user">;
 
@@ -92,19 +98,21 @@ export const callLiveFor = Effect.fn("calls.live")(function* ({
 
   if (!enabled) return { ...LISTENER_DOWN, offRecordSince };
 
-  const [state, echoes, headline, moments, agenda, doIts, items, topics] = yield* Effect.all(
-    [
-      redis.get(callLiveStateKey(call.id)),
-      redis.get(callLiveEchoesKey(call.id)),
-      redis.get(callLiveHeadlineKey(call.id)),
-      redis.get(callLiveMomentsKey(call.id)),
-      redis.get(callLiveAgendaKey(call.id)),
-      readDoIts(call.id),
-      readCallLiveItems(call.id),
-      redis.get(callLiveTopicsKey(call.id)),
-    ],
-    { concurrency: 8 },
-  );
+  const [state, echoes, headline, moments, agenda, doIts, items, topics, speakers] =
+    yield* Effect.all(
+      [
+        redis.get(callLiveStateKey(call.id)),
+        redis.get(callLiveEchoesKey(call.id)),
+        redis.get(callLiveHeadlineKey(call.id)),
+        redis.get(callLiveMomentsKey(call.id)),
+        redis.get(callLiveAgendaKey(call.id)),
+        readDoIts(call.id),
+        readCallLiveItems(call.id),
+        redis.get(callLiveTopicsKey(call.id)),
+        redis.get(callLiveSpeakersKey(call.id)),
+      ],
+      { concurrency: 9 },
+    );
   const listener = yield* decodeStored({
     fallback: { state: "down" as const },
     schema: StoredListenerSchema,
@@ -125,5 +133,8 @@ export const callLiveFor = Effect.fn("calls.live")(function* ({
     doIts,
     items,
     topics: yield* decodeStored({ fallback: null, schema: StoredTopicsSchema, stored: topics }),
+    voices: listener.voices ?? [],
+    speakers: yield* decodeStored({ fallback: [], schema: StoredSpeakersSchema, stored: speakers }),
+    ...(listener.evalCapture === true ? { evalCapture: true } : {}),
   } satisfies CallLive;
 });

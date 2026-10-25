@@ -5,6 +5,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, ResponsiveDialog, useIsPhone } from "@reintersect/ui";
   import { untrack } from "svelte";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import ScheduleCallWhen from "$lib/components/calls/ScheduleCallWhen.svelte";
   import {
     DEFAULT_CALL_DURATION_MINUTES,
@@ -29,6 +30,8 @@
     durationMinutes: currentDuration,
     onSave,
   }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   const isPhone = useIsPhone();
 
@@ -82,7 +85,9 @@
   <ResponsiveDialog.Content class="gap-0 p-0 sm:max-w-[34rem] sm:rounded-xl">
     <form class="flex flex-col" onsubmit={submit}>
       <ResponsiveDialog.Header class="space-y-1.5 p-5 pb-4 text-left" dialogClass="pr-12">
-        <ResponsiveDialog.Title class="text-base">{m.calls_move_title()}</ResponsiveDialog.Title>
+        <ResponsiveDialog.Title class="text-base">
+          {m.calls_move_title({ noun: callNoun() })}
+        </ResponsiveDialog.Title>
         <ResponsiveDialog.Description class="text-sm">
           {m.calls_move_description()}
         </ResponsiveDialog.Description>

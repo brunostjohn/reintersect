@@ -6,6 +6,7 @@ import {
   type CallNotJoinableReason,
   CallsConfigurationError,
 } from "#errors/index";
+import { CALL_ROOM_ATTRIBUTE } from "#schema/callLive";
 import { LiveKit } from "#services/livekit/index";
 import { joinWindowOpen } from "./access";
 import { externalDisplayName } from "./connected";
@@ -14,6 +15,8 @@ import { guestState } from "./guest";
 import { externalIdentity, memberIdentity } from "./identity";
 
 const TOKEN_TTL_SECONDS = CALL_TOKEN_TTL_MS / 1000;
+
+export const CALL_ROOM_DEVICE_VALUE = "1";
 
 interface JoinRule {
   readonly reason: CallNotJoinableReason;
@@ -89,16 +92,22 @@ export interface MintMemberJoinOptions {
   readonly call: Call;
   readonly member: CallJoinMember;
   readonly nowMs: number;
+  readonly roomDevice: boolean;
 }
 
 export const mintMemberJoin = Effect.fn("calls.mintMemberJoin")(function* ({
   call,
   member,
   nowMs,
+  roomDevice,
 }: MintMemberJoinOptions) {
   const liveKit = yield* LiveKit;
 
-  yield* Effect.annotateCurrentSpan({ "call.id": call.id, "member.id": member.id });
+  yield* Effect.annotateCurrentSpan({
+    "call.id": call.id,
+    "member.id": member.id,
+    "call.room_device": roomDevice,
+  });
   yield* assertJoinable({ call, nowMs, rules: MEMBER_JOIN_RULES });
 
   const url = yield* liveKitUrl;
@@ -110,7 +119,9 @@ export const mintMemberJoin = Effect.fn("calls.mintMemberJoin")(function* ({
     canPublish: true,
     canUpdateOwnMetadata: true,
     ttlSeconds: TOKEN_TTL_SECONDS,
-    attributes: { name: member.name },
+    attributes: roomDevice
+      ? { name: member.name, [CALL_ROOM_ATTRIBUTE]: CALL_ROOM_DEVICE_VALUE }
+      : { name: member.name },
   });
 
   return { url, token, identity, ttlSeconds: TOKEN_TTL_SECONDS };

@@ -23,6 +23,7 @@ const agreedAnswers = (task: string): unknown => {
       waitingOnRoom: false,
       evidenceMessageIds: [],
       confidence: 0.7,
+      relayed: [],
     };
   }
   if (task === "settled") {
@@ -48,6 +49,7 @@ const PERSON_TITLE_ANSWERS: Record<string, unknown> = {
     waitingOnRoom: false,
     evidenceMessageIds: [],
     confidence: 0.6,
+    relayed: [],
   },
   line: { line: "Fabia is writing the launch email", show: true },
   title: { title: "A title nobody asked for" },

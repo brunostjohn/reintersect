@@ -2,6 +2,7 @@ packages:
   - config/*
   - apps/*
   - packages/*
+  - machine-learning/*
   - sandbox
 
 enableGlobalVirtualStore: false
@@ -772,6 +773,7 @@ patchedDependencies:
   '@hexclave/js@1.0.130': patches/@hexclave__js@1.0.130.patch
   '@reintersect/svelte-language-server@0.19.2': patches/@reintersect__svelte-language-server@0.19.2.patch
   '@tiptap/markdown@3.23.1': patches/@tiptap__markdown@3.23.1.patch
+  storybook@10.6.1: patches/storybook@10.6.1.patch
 publicHoistPattern:
   - '*prisma*'
   - '*@babel/*'

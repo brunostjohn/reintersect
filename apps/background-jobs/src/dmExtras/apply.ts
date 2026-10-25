@@ -4,6 +4,7 @@ import type { DmDirectClear, DmWaitingMark } from "./structure.ts";
 import type { DmAgreement, DmPair, DmPairStateSnapshot } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option } from "effect";
+import { PUBLISHED_DM } from "#lib/publishedMessages";
 import { clearDmDirect, markDmWaiting } from "#notifications/dmActivity";
 import { partnerOf } from "./structure.ts";
 
@@ -168,6 +169,7 @@ export const answerNoReplyFollowUps = Effect.fn("dmExtras.apply.answerFollowUps"
         db.memberChatMessage
           .count({
             where: {
+              ...PUBLISHED_DM,
               kind: "message",
               fromMemberId: partnerOf(pair, memberId),
               toMemberId: memberId,

@@ -3,9 +3,9 @@ import type {
   CallListenerState,
   CallLiveItem,
   CallMoment,
-  CallRoomEvent,
   CallTranscriptLine,
 } from "$lib/components/calls/types";
+import type { CallRoomEvent } from "./types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CallAway, MAX_AWAY_MS } from "./awayState.svelte";
 

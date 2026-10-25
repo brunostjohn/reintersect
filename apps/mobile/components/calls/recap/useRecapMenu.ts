@@ -122,7 +122,7 @@ export const useRecapMenu = ({ recap, onRetry, onDeleted }: RecapMenuOptions) =>
   const confirmDelete = () =>
     confirmDestructive({
       title: m.calls_recap_delete_title(),
-      message: m.calls_recap_delete_description(),
+      message: m.calls_recap_delete_description({ noun: "meeting" }),
       confirmLabel: m.common_actions_delete(),
       onConfirm: () =>
         void deleteCallRecap(call.id).then((deleted) => {

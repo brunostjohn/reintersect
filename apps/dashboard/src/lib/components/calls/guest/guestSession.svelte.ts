@@ -4,7 +4,7 @@ import type {
   GuestCallState,
   GuestEntryDetails,
   GuestLobbyStatus,
-} from "$lib/components/calls/types";
+} from "./types";
 import { Option, Schema } from "effect";
 
 export const GUEST_POLL_MS = 3000;

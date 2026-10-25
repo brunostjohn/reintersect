@@ -8,6 +8,7 @@
   import { m } from "@reintersect/copy/messages";
   import { untrack } from "svelte";
   import { isInJoinWindow } from "$lib/components/calls/callCardState";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import CallSpinner from "$lib/components/calls/stage/CallSpinner.svelte";
   import NoticeCard from "$lib/components/calls/stage/NoticeCard.svelte";
   import Doorway from "./Doorway.svelte";
@@ -50,6 +51,8 @@
     aside,
   }: Props = $props();
 
+  const callNoun = useCallNoun();
+
   let nowMs = $state(untrack(() => now()));
 
   const tooEarly = $derived(!isInJoinWindow(scheduledFor, nowMs));
@@ -70,7 +73,7 @@
   });
 
   const line = $derived.by(() => {
-    if (closed) return m.calls_doorway_ended();
+    if (closed) return m.calls_doorway_ended({ noun: callNoun() });
     if (tooEarly && scheduledFor !== null) return startsLine(scheduledFor, nowMs);
 
     return presenceLine(people, presentCount);
@@ -112,7 +115,7 @@
   {@render aside?.()}
 
   {#if joinFailed && !joining}
-    <NoticeCard alert class="pr-3">{m.calls_join_failed()}</NoticeCard>
+    <NoticeCard alert class="pr-3">{m.calls_join_failed({ noun: callNoun() })}</NoticeCard>
   {/if}
 {/snippet}
 

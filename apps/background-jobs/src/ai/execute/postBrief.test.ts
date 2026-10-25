@@ -115,7 +115,12 @@ describe("loadPostBrief", () => {
           expect(brief).toContain("pointed you at reply reply-1 by Bob Smith");
           expect(prisma.commentFindFirst).toHaveBeenCalledWith(
             expect.objectContaining({
-              where: { postId: post.id, createdAt: { lte: AS_OF }, id: "reply-1" },
+              where: {
+                uploadStaged: false,
+                postId: post.id,
+                createdAt: { lte: AS_OF },
+                id: "reply-1",
+              },
             }),
           );
         }),

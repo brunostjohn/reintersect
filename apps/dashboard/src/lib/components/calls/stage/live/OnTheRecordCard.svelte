@@ -6,6 +6,7 @@
   import { formatCallTimestamp } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import CallSpinner from "$lib/components/calls/stage/CallSpinner.svelte";
   import { emerge, LIVE_CARD, sink } from "./liveCard";
   import RecordTrimHandle from "./RecordTrimHandle.svelte";
@@ -16,6 +17,8 @@
   }
 
   const { record }: Props = $props();
+
+  const callNoun = useCallNoun();
 
   const FADED = "text-foreground/35";
 
@@ -81,7 +84,10 @@
 
     {#if record.startMs !== null}
       <span class="text-[11px] tabular-nums text-muted-foreground">
-        {m.calls_stage_record_clock({ time: formatCallTimestamp(record.startMs) })}
+        {m.calls_stage_record_clock({
+          time: formatCallTimestamp(record.startMs),
+          noun: callNoun(),
+        })}
       </span>
     {/if}
 

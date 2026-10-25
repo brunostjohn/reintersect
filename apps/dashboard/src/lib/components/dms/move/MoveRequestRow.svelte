@@ -79,6 +79,16 @@
   <span data-move-request-state={state ?? undefined}>{statusText}</span>
 {/snippet}
 
+{#snippet preview()}
+  <MovePreviewList
+    {lines}
+    now={now ?? Date.now()}
+    variant="compact"
+    limit={MOVE_CARD_PREVIEW_LINES}
+    total={count}
+  />
+{/snippet}
+
 <ChatCallFrame
   callId={event.moveRequestId}
   author={row.author.name}
@@ -87,6 +97,7 @@
   icon={FolderInput}
   headline={current ? m.dm_extras_move_request_conversation({ title: current.title }) : null}
   status={statusText ? statusLine : undefined}
+  children={lines.length > 0 ? preview : undefined}
 >
   {#snippet action()}
     {#if state === "needsYou"}
@@ -106,14 +117,4 @@
       </div>
     {/if}
   {/snippet}
-
-  {#if lines.length > 0}
-    <MovePreviewList
-      {lines}
-      now={now ?? Date.now()}
-      variant="compact"
-      limit={MOVE_CARD_PREVIEW_LINES}
-      total={count}
-    />
-  {/if}
 </ChatCallFrame>

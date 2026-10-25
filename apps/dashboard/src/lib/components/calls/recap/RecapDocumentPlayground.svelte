@@ -9,7 +9,9 @@
     RecapPerson,
     RecapSummaryView,
   } from "@reintersect/recap-svelte";
+  import type { StoryZeroView } from "$lib/components/agents/storyZero";
   import type { RecapStoryListState, RecapStoryQueryListener } from "./recapStoryZero.svelte";
+  import type { RecapSpeakerName, RecapVoiceNames } from "./types";
   import { RecapDocument, segmentTimes } from "@reintersect/recap-svelte";
   import {
     RECAP_LONG_CALL,
@@ -23,10 +25,12 @@
   } from "@reintersect/recap-svelte/fixtures";
   import { setIsPhoneContext } from "@reintersect/ui";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+  import { COMPLETE } from "$lib/components/agents/storyZero";
   import {
     STORY_AVATAR_IMAGE,
     STORY_AVATAR_TRANSFORMED_AT,
   } from "$lib/components/calls/stories/fixtures";
+  import { candidateView } from "$lib/components/circleChat/tray/voiceMemoStoryFixtures";
   import MemberRecapChat from "./MemberRecapChat.svelte";
   import MemberRecapTranscript from "./MemberRecapTranscript.svelte";
   import RecapBreadcrumbs from "./RecapBreadcrumbs.svelte";
@@ -50,6 +54,8 @@
     | "deleted"
     | "offRecord";
 
+  type GuestNaming = "unnamed" | "labeled";
+
   interface Props {
     phase?: Phase;
     transcriptState?: RecapStoryListState;
@@ -61,6 +67,7 @@
     view?: RecapSummaryView;
     followUp?: boolean;
     deletable?: boolean;
+    guest?: GuestNaming;
     onCite?: (seq: number) => void;
     onPaneChange?: (pane: RecapPane) => void;
     onPanelOpen?: (open: RecapPanelOpen) => void;
@@ -81,6 +88,7 @@
     view,
     followUp = false,
     deletable = false,
+    guest,
     onCite,
     onPaneChange,
     onPanelOpen,
@@ -123,11 +131,59 @@
     sam: { image: STORY_AVATAR_IMAGE, imageSrcset: undefined },
   };
 
-  const PEOPLE = RECAP_PEOPLE.map((person) => ({ ...person, ...STORY_IMAGES[person.id] }));
+  const GUEST_ID = "priya";
+
+  const GUEST_SPEAKERS: Record<GuestNaming, RecapSpeakerName> = {
+    unnamed: {
+      target: { kind: "callGuest", callId: RECAP_STORY_CALL_ID, participantId: GUEST_ID },
+      number: null,
+      personId: null,
+      name: null,
+      state: "unnamed",
+    },
+    labeled: {
+      target: { kind: "callGuest", callId: RECAP_STORY_CALL_ID, participantId: GUEST_ID },
+      number: null,
+      personId: "person-fabia",
+      name: "Fabia Rossi",
+      state: "named",
+    },
+  };
+
+  const GUEST_LOOKS: Record<GuestNaming, Partial<RecapPerson>> = {
+    unnamed: {},
+    labeled: { name: "Fabia Rossi", image: STORY_AVATAR_IMAGE, imageSrcset: undefined },
+  };
+
+  const pickerView = (queryName: string): StoryZeroView =>
+    candidateView(queryName) ?? { current: undefined, details: COMPLETE };
+
+  const PICKER_VIEWS = {
+    "circles.members": () => pickerView("circles.members"),
+    "people.memberPersons": () => pickerView("people.memberPersons"),
+    "people.circleExternals": () => pickerView("people.circleExternals"),
+  };
+
+  const guestLook = $derived(guest === undefined ? {} : GUEST_LOOKS[guest]);
+  const storyPeople = $derived(
+    RECAP_PEOPLE.map((person) => ({
+      ...person,
+      ...STORY_IMAGES[person.id],
+      ...(person.id === GUEST_ID ? guestLook : {}),
+    })),
+  );
+  const voiceNames = $derived<RecapVoiceNames | null>(
+    guest === undefined
+      ? null
+      : {
+          voices: new Map([[GUEST_ID, GUEST_SPEAKERS[guest]]]),
+          audience: { kind: "circle", teamId: RECAP_STORY_TEAM_ID, teamSlug: "story" },
+        },
+  );
 
   const call = $derived(
     recapCallFixture({
-      people: PEOPLE,
+      people: storyPeople,
       summary: long ? RECAP_LONG_SUMMARY : RECAP_SUMMARY_FIXTURES[fixture],
       ...(long ? { durationSeconds: RECAP_LONG_CALL.segments * 6 } : {}),
       ...PHASES[deletedHere ? "deleted" : phase],
@@ -142,7 +198,12 @@
   const people = $derived(new Map(call.people.map((person) => [person.id, person] as const)));
   const citeTimes = $derived(segmentTimes(transcript));
 
-  provideRecapStoryZero(() => ({ transcript, state: transcriptState, onQuery }));
+  provideRecapStoryZero(() => ({
+    transcript,
+    state: transcriptState,
+    onQuery,
+    views: PICKER_VIEWS,
+  }));
 </script>
 
 <div
@@ -157,6 +218,7 @@
       {people}
       gaps={phase === "offRecord" ? OFF_RECORD_GAPS : []}
       {pane}
+      {voiceNames}
     />
   {/snippet}
 
@@ -166,6 +228,7 @@
 
   <RecapDocument
     {call}
+    noun="meeting"
     {initialPane}
     {focusSeq}
     {focusMessageId}
@@ -184,7 +247,7 @@
       <RecapBreadcrumbs
         circle={{ label: `${call.circle.emoji} ${call.circle.name}`, href: "#circle" }}
         conversation={{ label: call.subtitle ?? call.title, href: "#conversation" }}
-        call={recapCrumb(call.startedAt)}
+        call={recapCrumb(call.startedAt, "meeting")}
       />
     {/snippet}
 

@@ -13,6 +13,7 @@ import { conversationTitlePlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Struct, Tuple } from "effect";
 import { Audience, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
 import { assetSourceOf } from "#assets/assetDocument";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { bestPartsByFile, fileIdsOfHits } from "#services/reintersectSearch/fileHits";
@@ -101,6 +102,7 @@ export const makeFileResultHydrator = (db: PrismaService) =>
       db.teamMessageBoardPostComment
         .findMany({
           where: {
+            ...PUBLISHED_COMMENT,
             id: { in: idsFor("reply") },
             AND: [
               {

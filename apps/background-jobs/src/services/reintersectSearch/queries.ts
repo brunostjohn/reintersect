@@ -116,6 +116,7 @@ const callSearchQuery = ({ circleIds, keywordOnly, orgId, query }: BuildSearchQu
     "postId",
     "segmentSeq",
     "speakerName",
+    "speakerProbable",
     "summaryKind",
     "teamSlug",
     "text",

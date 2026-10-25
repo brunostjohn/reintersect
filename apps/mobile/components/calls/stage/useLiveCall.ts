@@ -61,7 +61,7 @@ export const useLiveCall = ({
       return;
     }
 
-    presentNetworkFailure(() => void attempt(choice));
+    presentNetworkFailure(() => void attempt(choice), "meeting");
   };
 
   const connect = async (choice: CallMediaChoice) => {
@@ -76,7 +76,11 @@ export const useLiveCall = ({
     }
 
     if (outcome._tag !== "Granted") {
-      presentJoinRefusal(outcome, { retry: () => void attempt(choice), openCall, close });
+      presentJoinRefusal({
+        refusal: outcome,
+        actions: { retry: () => void attempt(choice), openCall, close },
+        noun: "meeting",
+      });
       return;
     }
 

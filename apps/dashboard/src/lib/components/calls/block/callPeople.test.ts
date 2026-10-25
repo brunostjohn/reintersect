@@ -1,9 +1,12 @@
 import type { CallRecord } from "$lib/components/calls/callRecord";
+import { m } from "@reintersect/copy/messages";
 import { describe, expect, it } from "vitest";
 import { callFixture, callParticipantFixture, externalParticipantFixture } from "./callFixtures";
 import {
   groupCallRsvps,
   participantName,
+  presenceFaces,
+  presentParticipants,
   recapDeletedLabel,
   toCallPerson,
   viewerInvitation,
@@ -102,5 +105,50 @@ describe("participantName", () => {
     const dana = externalParticipantFixture({ name: "Dana Okafor", workspace: "" });
 
     expect(participantName(dana)).toBe("Dana Okafor");
+  });
+
+  it("names a voice by its person, or by its number on the device", () => {
+    const voice = callParticipantFixture({
+      id: "voice-9",
+      kind: "voice",
+      memberId: null,
+      member: undefined,
+      voiceIndex: 9,
+      deviceParticipantId: "participant-room",
+    });
+
+    expect(participantName(voice, new Map([["voice-9", 2]]))).toBe(
+      m.calls_room_voice_label({ number: 2 }),
+    );
+    expect(participantName({ ...voice, person: { name: "Priya Raman" } })).toBe("Priya Raman");
+  });
+});
+
+describe("presentParticipants", () => {
+  const room = callParticipantFixture({ firstName: "Room", present: true });
+  const voice = (id: string, deviceParticipantId: string) =>
+    callParticipantFixture({
+      id,
+      kind: "voice",
+      memberId: null,
+      member: undefined,
+      present: false,
+      voiceIndex: 0,
+      deviceParticipantId,
+    });
+
+  it("brings in the voices heard on a device that is in the call", () => {
+    const people = presentParticipants([
+      room,
+      voice("voice-a", room.id),
+      voice("voice-b", room.id),
+      voice("voice-gone", "participant-left"),
+      callParticipantFixture({ firstName: "Lena", present: false }),
+    ]);
+
+    expect(people.map(({ id }) => id)).toEqual([room.id, "voice-a", "voice-b"]);
+    expect(presenceFaces(people.map((person) => toCallPerson(person))).map(({ id }) => id)).toEqual(
+      ["voice-a", "voice-b"],
+    );
   });
 });

@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import type { CallChatAuthor, CallChatMessage, CallRoomApi } from "$lib/components/calls/types";
-import type { CallNamePerspective } from "./types";
+import type { CallChatAuthor, CallChatMessage } from "$lib/components/calls/types";
+import type { CallNamePerspective, CallRoomApi } from "./types";
 import { CallChatMessageInvalidReason } from "@reintersect/effect/errors";
 import { Option, Schema } from "effect";
 import { type CallChatAction, reduceCallChat } from "./callChat";

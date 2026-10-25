@@ -11,6 +11,8 @@ import { getMessagePermalink, getPersonPermalink } from "@reintersect/effect/sch
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap } from "effect";
+import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
+import { PUBLISHED_DM } from "#lib/publishedMessages";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { formatConversationAuthor, formatDisplayName } from "./lib";
 import {
@@ -70,6 +72,7 @@ export const loadMessageSummaries = Effect.fn("ai.GetRecentActivity.loadMessages
   const messages = yield* whenAny(messageIds, (ids) =>
     db.memberChatMessage.findMany({
       where: {
+        ...PUBLISHED_DM,
         id: { in: ids },
         OR: [{ fromMemberId: currentUser.memberId }, { toMemberId: currentUser.memberId }],
       },
@@ -84,8 +87,16 @@ export const loadMessageSummaries = Effect.fn("ai.GetRecentActivity.loadMessages
     }),
   );
 
+  const voiceMemos = yield* documentVoiceMemoTexts({
+    organizationId: currentUser.orgId,
+    documents: Array.map(messages, ({ content }) => content as JSONContent),
+  });
+
   return yield* Effect.forEach(messages, (message) =>
-    convertToPlainText("messages", message.content as JSONContent, { assetMarkers: true }).pipe(
+    convertToPlainText("messages", message.content as JSONContent, {
+      assetMarkers: true,
+      voiceMemos,
+    }).pipe(
       Effect.map((text): [string, MessageSummary] => {
         const sentByMe = message.fromMemberId === currentUser.memberId;
         const counterpart = sentByMe ? message.toMember : message.fromMember;

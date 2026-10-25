@@ -29,6 +29,7 @@ const MOBILE_BLOCKED_NODE_TYPES = [
   "video",
   "videoMoment",
   "videoPlaceholder",
+  "voiceMemo",
 ];
 const MOBILE_BLOCKED_MARK_TYPES = ["provenance"];
 const schemas = TiptapContentTypeSchema.literals.map((type) =>

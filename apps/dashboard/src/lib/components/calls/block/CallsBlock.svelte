@@ -6,6 +6,7 @@
   import { Collapsible, cn } from "@reintersect/ui";
   import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
   import { mirrorDetached } from "$lib/components/calls/callMirror";
+  import { provideCallNoun } from "$lib/components/calls/callNoun.svelte";
   import { callPath } from "$lib/components/calls/callPaths";
   import InviteToCallDialog from "$lib/components/calls/invite/InviteToCallDialog.svelte";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
@@ -32,6 +33,8 @@
   }
 
   const { postId, teamId, teamSlug }: Props = $props();
+
+  provideCallNoun(() => "meeting");
 
   const intent = useCallIntent(() => ({ postId, teamId, teamSlug, source: "calls_block" }));
   const seams = useCallSeams();

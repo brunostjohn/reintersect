@@ -32,6 +32,8 @@ const ITEM: GroundedMinuteItem = {
   speakerParticipantId: "participant_bruno",
   ownerParticipantId: Option.none(),
   addresseeMemberId: Option.some("mem_fabia"),
+  addresseePersonId: Option.none(),
+  addresseeParticipantId: Option.none(),
 };
 
 interface Addressee {

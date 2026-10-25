@@ -206,8 +206,8 @@ test("Railway activation uses prepared immutable images after migration", async 
   const workflow = await readWorkflow();
   const backend = jobSection(workflow, "deploy-backend");
   const worker = jobSection(workflow, "deploy-worker");
-  assert.match(backend, /needs: \[prepare-backend, migrate-monorepo\]/u);
-  assert.match(worker, /needs: \[prepare-worker, migrate-monorepo\]/u);
+  assert.match(backend, /needs: \[prepare-backend, migrate-monorepo, deploy-voice-service\]/u);
+  assert.match(worker, /needs: \[prepare-worker, migrate-monorepo, deploy-voice-service\]/u);
   assert.match(backend, /IMAGE_REF: \$\{\{ needs\.prepare-backend\.outputs\.image_ref \}\}/u);
   assert.match(worker, /IMAGE_REF: \$\{\{ needs\.prepare-worker\.outputs\.image_ref \}\}/u);
   assert.match(backend, /node \.github\/scripts\/railway-deploy\.mjs/u);
@@ -463,6 +463,159 @@ test("preview activation restores the artifact and waits for the accepted backen
   assert.match(deployment, /--path=\/preview-url-proxy/u);
   assert.doesNotMatch(deployment, /SMOKE|preview-release-credentials/u);
   assert.doesNotMatch(deployment, /pnpm.* build/u);
+});
+
+const VOICE_GATE =
+  "(needs.deploy-voice-service.result == 'success' || needs.deploy-voice-service.result == 'skipped')";
+
+const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "ci",
+  GIT_AUTHOR_EMAIL: "ci@example.com",
+  GIT_COMMITTER_NAME: "ci",
+  GIT_COMMITTER_EMAIL: "ci@example.com",
+};
+
+const stepScript = (section, name) => {
+  const start = section.indexOf(`- name: ${name}\n`);
+  assert.notEqual(start, -1, `Missing ${name} step.`);
+  const step = section.slice(start);
+  const lines = step.slice(step.indexOf("run: |\n") + "run: |\n".length).split("\n");
+  const end = lines.findIndex((line) => !line.startsWith(" ".repeat(10)));
+  return lines
+    .slice(0, end)
+    .map((line) => line.slice(10))
+    .join("\n");
+};
+
+const voiceRepository = async (directory) => {
+  const origin = join(directory, "origin");
+  const git = (...args) => execute("git", args, { cwd: origin, env: GIT_ENV });
+  const commit = async (path, content) => {
+    await mkdir(join(origin, path, ".."), { recursive: true });
+    await writeFile(join(origin, path), content);
+    await git("add", "-A");
+    await git("commit", "-m", path);
+    return (await git("rev-parse", "HEAD")).stdout.trim();
+  };
+  await mkdir(origin);
+  await git("init", "-b", "main");
+  const first = await commit("machine-learning/voice-id/service.py", "first");
+  const voice = await commit("machine-learning/voice-id/service.py", "second");
+  const other = await commit("README.md", "other");
+  const dropped = await commit("machine-learning/voice-id/service.py", "dropped");
+  await git("reset", "--hard", other);
+  return { origin, first, voice, other, dropped };
+};
+
+const detect = async ({ script, cwd, env }) => {
+  const output = join(cwd, "github-output");
+  await writeFile(output, "");
+  await execute("bash", ["-e", "-c", script], {
+    cwd,
+    env: { ...GIT_ENV, ...env, GITHUB_OUTPUT: output },
+  });
+  return (await readFile(output, "utf8")).trim();
+};
+
+test("the voice service deploys after migration and gates Railway activation only on failure", async () => {
+  const workflow = await readWorkflow();
+  assert.doesNotMatch(workflow.slice(0, workflow.indexOf("concurrency:")), /machine-learning/u);
+
+  const voice = jobSection(workflow, "deploy-voice-service");
+  assert.match(voice, /needs: migrate-monorepo\n/u);
+  assert.match(
+    voice,
+    /if: \|\n\s+always\(\) &&\n\s+needs\.migrate-monorepo\.result == 'success'\n/u,
+  );
+  assert.match(voice, /sparse-checkout: machine-learning\/voice-id/u);
+  assert.match(voice, /uses: astral-sh\/setup-uv@v\d+\.\d+\.\d+\n/u);
+  assert.match(voice, /MODAL_TOKEN_ID: \$\{\{ secrets\.MODAL_TOKEN_ID \}\}/u);
+  assert.match(voice, /MODAL_TOKEN_SECRET: \$\{\{ secrets\.MODAL_TOKEN_SECRET \}\}/u);
+  assert.match(
+    voice,
+    /VOICE_ENVIRONMENT: \$\{\{ github\.ref_name == 'main' && 'prod' \|\| 'staging' \}\}/u,
+  );
+  assert.match(
+    voice,
+    /run: uv run --frozen --no-dev modal deploy --env "\$VOICE_ENVIRONMENT" -m voice_id\.service/u,
+  );
+  assert.equal(voice.match(/if: steps\.changes\.outputs\.changed == 'true'\n/gu)?.length, 3);
+  assertOrdered(voice, [
+    "Detect voice service changes",
+    "Install uv",
+    "Install voice service deploy dependencies",
+    "Deploy voice service to Modal",
+  ]);
+
+  for (const jobId of ["deploy-backend", "deploy-worker"]) {
+    const activation = jobSection(workflow, jobId);
+    assert.match(activation, /needs: \[prepare-\w+, migrate-monorepo, deploy-voice-service\]/u);
+    assert.ok(
+      activation.includes(`needs.migrate-monorepo.result == 'success' &&\n      ${VOICE_GATE}\n`),
+    );
+  }
+  assert.equal(workflow.split(VOICE_GATE).length - 1, 2);
+});
+
+test("push detection deploys on any change, unknown history or a dropped before commit", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "voice-push-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { origin, first, voice, other, dropped } = await voiceRepository(directory);
+  const work = join(directory, "work");
+  await execute("git", ["clone", "--depth", "1", `file://${origin}`, work], { env: GIT_ENV });
+  const script = stepScript(
+    jobSection(await readWorkflow(), "deploy-voice-service"),
+    "Detect voice service changes 🔍",
+  );
+
+  for (const [before, expected] of [
+    [voice, "changed=false"],
+    [first, "changed=true"],
+    ["0000000000000000000000000000000000000000", "changed=true"],
+    ["", "changed=true"],
+    [dropped, "changed=true"],
+    ["1111111111111111111111111111111111111111", "changed=true"],
+  ]) {
+    const result = await detect({
+      script,
+      cwd: work,
+      env: { BEFORE_SHA: before, HEAD_SHA: other },
+    });
+    assert.equal(result, expected, `before ${before || "(empty)"}`);
+  }
+});
+
+test("pull requests check the voice service only when the merge base diff touches it", async (t) => {
+  const pr = await readFile(PR_WORKFLOW_PATH, "utf8");
+  const job = jobSection(pr, "voice-service");
+  assert.match(job, /name: Voice service 🎙️/u);
+  assert.match(job, /if: \$\{\{ needs\.optimize_ci\.outputs\.skip == 'false' \}\}/u);
+  assert.doesNotMatch(job, /plan-unit-tests|pull_request\.draft|infisical/u);
+  assert.match(job, /fetch-depth: 0\n\s+sparse-checkout: machine-learning\/voice-id/u);
+  assertOrdered(job, [
+    "run: uv sync --frozen\n",
+    "uv run --frozen ruff check",
+    "uv run --frozen pytest",
+  ]);
+
+  const directory = await mkdtemp(join(tmpdir(), "voice-pr-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { origin, first, voice, other } = await voiceRepository(directory);
+  const work = join(directory, "work");
+  await execute("git", ["clone", `file://${origin}`, work], { env: GIT_ENV });
+  const script = stepScript(job, "Detect voice service changes 🔍");
+
+  for (const [base, head, expected] of [
+    [first, voice, "changed=true"],
+    [voice, other, "changed=false"],
+    ["1111111111111111111111111111111111111111", other, "changed=true"],
+  ]) {
+    const result = await detect({ script, cwd: work, env: { BASE_SHA: base, HEAD_SHA: head } });
+    assert.equal(result, expected, `${base}...${head}`);
+  }
 });
 
 test("Dependabot retains preview and RSVP validation when planning fails", async () => {

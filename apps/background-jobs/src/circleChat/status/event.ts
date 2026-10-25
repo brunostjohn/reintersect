@@ -2,9 +2,15 @@ import type { StatusChange, StatusEvidence } from "@reintersect/chat-structuring
 import type { CardState } from "#circleChat/cards/types";
 import type { ConversationStatusEvent } from "#circleChat/status/schema";
 import { applyStatusEvidence } from "@reintersect/chat-structuring/status";
+import { PrismaService } from "@reintersect/database";
 import { Clock, Effect, Either, Match, Option } from "effect";
 import { captureCardOutcomes } from "#circleChat/cards/analytics";
 import { applyCardChanges } from "#circleChat/cards/apply";
+import {
+  externalWaitWhy,
+  holdForExternalWaits,
+  loadOpenExternalWaits,
+} from "#circleChat/cards/externalWaits";
 import { loadCardState } from "#circleChat/cards/load";
 import { statusCauseOf } from "#circleChat/cards/provenance";
 import { machinePhaseChange, statusStateOf, whyText } from "#circleChat/cards/status";
@@ -20,6 +26,18 @@ const WORK_STATE = {
   done: "succeeded",
   canceled: "failed",
 } as const;
+
+const agreedEvidence = (atMs: number): StatusEvidence => ({
+  _tag: "Inference",
+  atMs,
+  evidenceAtMs: atMs,
+  source: "call",
+  phase: "agreed",
+  waitingOn: [],
+  waitingOnRoom: false,
+  evidenceMessageIds: [],
+  confidence: 1,
+});
 
 export const statusEvidenceOf = (event: ConversationStatusEvent, atMs: number): StatusEvidence =>
   Match.value(event).pipe(
@@ -50,12 +68,14 @@ export const statusEvidenceOf = (event: ConversationStatusEvent, atMs: number): 
         atMs,
         decisionId,
       }),
-      CallAgreedItem: (): StatusEvidence => ({
+      CallAgreedItem: () => agreedEvidence(atMs),
+      MemoAgreedItem: () => agreedEvidence(atMs),
+      ExternalWaits: (): StatusEvidence => ({
         _tag: "Inference",
         atMs,
         evidenceAtMs: atMs,
-        source: "call",
-        phase: "agreed",
+        source: "chat",
+        phase: "waiting",
         waitingOn: [],
         waitingOnRoom: false,
         evidenceMessageIds: [],
@@ -87,6 +107,24 @@ const eventStatusState = Effect.fn("circleChat.status.eventState")(function* ({
   return yield* finishedRunStatus({ card, postId, runId: runId.value });
 });
 
+interface AgreedItem {
+  readonly itemId: string;
+  readonly statement: string;
+  readonly cause: "call_agreed" | "memo_agreed";
+  readonly source: "call" | "memo";
+}
+
+const agreedItemOf = (event: ConversationStatusEvent) =>
+  Match.value(event).pipe(
+    Match.tag("CallAgreedItem", ({ itemId, statement }) =>
+      Option.some<AgreedItem>({ itemId, statement, cause: "call_agreed", source: "call" }),
+    ),
+    Match.tag("MemoAgreedItem", ({ itemId, statement }) =>
+      Option.some<AgreedItem>({ itemId, statement, cause: "memo_agreed", source: "memo" }),
+    ),
+    Match.orElse(() => Option.none<AgreedItem>()),
+  );
+
 export interface ApplyStatusEventOptions {
   readonly teamId: string;
   readonly postId: string;
@@ -102,6 +140,7 @@ export const applyStatusEvent = Effect.fn("circleChat.status.applyEvent")(functi
   event,
   atMs,
 }: ApplyStatusEventOptions) {
+  const db = yield* PrismaService;
   const settings = yield* structuringSettings;
 
   if (settings.visibility === "shadow") return { applied: false };
@@ -110,11 +149,19 @@ export const applyStatusEvent = Effect.fn("circleChat.status.applyEvent")(functi
 
   if (Either.isLeft(opened)) return { applied: false };
 
-  const state = yield* loadCardState({ teamId, postId });
-  const machineState = yield* Effect.transposeMapOption(state, (card) =>
-    eventStatusState({ card, postId, event }),
-  );
+  const loaded = yield* loadCardState({ teamId, postId });
+
+  if (Option.isNone(loaded)) return { applied: false };
+
+  const state = loaded.value;
+  const machineState = yield* eventStatusState({ card: state, postId, event });
+  const waits = yield* loadOpenExternalWaits(postId);
+  const card = yield* db.conversationCard.findUnique({
+    where: { id: postId },
+    select: { agreedStatement: true },
+  });
   const evidence = statusEvidenceOf(event, atMs);
+  const item = agreedItemOf(event);
   const renewedAgreement: StatusChange = {
     from: "agreed",
     to: "agreed",
@@ -122,32 +169,53 @@ export const applyStatusEvent = Effect.fn("circleChat.status.applyEvent")(functi
     setBy: "machine",
     cause: evidence,
   };
-  const change = Option.flatMap(machineState, (current) =>
-    Option.orElse(applyStatusEvidence(current, evidence).change, () =>
-      Option.liftPredicate(
-        renewedAgreement,
-        () =>
-          event._tag === "CallAgreedItem" &&
-          current.phase === "agreed" &&
-          Option.exists(state, ({ agreedAtMs }) => (agreedAtMs ?? 0) < atMs),
-      ),
+  const base = Option.orElse(applyStatusEvidence(machineState, evidence).change, () =>
+    Option.liftPredicate(
+      renewedAgreement,
+      () =>
+        Option.isSome(item) && machineState.phase === "agreed" && (state.agreedAtMs ?? 0) < atMs,
     ),
   );
-
-  if (Option.isNone(state) || Option.isNone(change)) return { applied: false };
-
-  const agreed = event._tag === "CallAgreedItem" ? Option.some(event) : Option.none();
-  const phaseChange = machinePhaseChange({
-    postId,
-    change: change.value,
-    cause: statusCauseOf({ change: change.value, inferenceCause: "call_agreed" }),
-    provenance: Option.none(),
-    evidenceAtMs: atMs,
-    circleStatusId: Option.none(),
-    why: Option.flatMap(agreed, ({ statement }) => whyText(statement)),
-    whyMessageId: Option.none(),
-    evidenceMessageIds: [],
+  const held = holdForExternalWaits({
+    change: base,
+    state,
+    waits,
+    agreed: Option.exists(
+      Option.fromNullable(card),
+      ({ agreedStatement }) => agreedStatement !== null,
+    ),
+    nowMs: atMs,
   });
+  const agreed = Option.filter(item, () => Option.isSome(base));
+
+  if (Option.isNone(held.change) && Option.isNone(agreed)) return { applied: false };
+
+  const phaseChange = Option.map(held.change, (change) =>
+    machinePhaseChange({
+      postId,
+      change,
+      cause: statusCauseOf({
+        change,
+        inferenceCause: Option.match(
+          Option.filter(agreed, () => !held.external),
+          {
+            onNone: () =>
+              event._tag === "ExternalWaits" || held.external ? "rules" : "call_agreed",
+            onSome: ({ cause }) => cause,
+          },
+        ),
+      }),
+      provenance: Option.none(),
+      evidenceAtMs: atMs,
+      circleStatusId: Option.none(),
+      why: held.external
+        ? externalWaitWhy(waits)
+        : Option.flatMap(agreed, ({ statement }) => whyText(statement)),
+      whyMessageId: Option.none(),
+      evidenceMessageIds: [],
+      external: held.external,
+    }),
+  );
   const applied = yield* applyCardChanges({
     circle: opened.right,
     requestKey,
@@ -155,13 +223,13 @@ export const applyStatusEvent = Effect.fn("circleChat.status.applyEvent")(functi
     cardUpdates: Option.toArray(
       Option.map(agreed, ({ statement }) => ({
         postId,
-        revision: state.value.revision + 1,
+        revision: state.revision + 1,
         agreedStatement: statement.trim(),
         agreedMessageId: null,
         agreedEvidenceMessageIds: [],
       })),
     ),
-    phaseChange: Option.some(phaseChange),
+    phaseChange,
   });
   const writtenAtMs = yield* Clock.currentTimeMillis;
 
@@ -169,16 +237,19 @@ export const applyStatusEvent = Effect.fn("circleChat.status.applyEvent")(functi
     circle: opened.right,
     member: applied.ctx,
     postId,
-    agreementSource: Option.isSome(agreed) ? "call" : "chat",
-    statusChange: Option.liftPredicate(
-      {
-        from: change.value.from,
-        to: change.value.to,
-        cause: phaseChange.cause,
-        changeId: phaseChange.changeId,
+    agreementSource: Option.match(agreed, {
+      onNone: () => "chat" as const,
+      onSome: ({ source }) => source,
+    }),
+    statusChange: Option.filter(
+      Option.zipWith(held.change, phaseChange, (change, { cause, changeId }) => ({
+        from: change.from,
+        to: change.to,
+        cause,
+        changeId,
         waitingOnRoom: false,
         latencyMs: Option.some(Math.max(0, writtenAtMs - atMs)),
-      },
+      })),
       () => applied.phaseChanged,
     ),
     agreement: Option.filter(

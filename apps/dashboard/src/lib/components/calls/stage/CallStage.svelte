@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { CallRoomView } from "$lib/components/calls/room/types";
   import type {
     CallCatchUpLine,
     CallContextTabArgs,
@@ -8,7 +9,6 @@
     CallLiveItem,
     CallMeta,
     CallPanelTab,
-    CallRoomView,
     CallViewerKind,
     DoItStart,
   } from "$lib/components/calls/types";
@@ -17,16 +17,13 @@
   import { m } from "@reintersect/copy/messages";
   import { Drawer, IsPhone } from "@reintersect/ui";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import CallPanel from "$lib/components/calls/panel/CallPanel.svelte";
   import { STAGE_PAGE_SIZE } from "$lib/components/calls/room/stageLayout";
   import { provideTileNotes } from "$lib/components/calls/stage/live/tileNotes.svelte";
-  import AudioUnblockNotice from "./AudioUnblockNotice.svelte";
   import CallPanelSplit from "./CallPanelSplit.svelte";
-  import CapWarningNotice from "./CapWarningNotice.svelte";
-  import ConnectionNotice from "./ConnectionNotice.svelte";
   import ControlBar from "./ControlBar.svelte";
   import EndCallDialog from "./EndCallDialog.svelte";
-  import { endControl } from "./endControl";
   import {
     provideOnTheRecord,
     StageCaptions,
@@ -34,15 +31,17 @@
     useRecordKey,
     useRewindHold,
   } from "./live";
-  import OffRecordNotice from "./OffRecordNotice.svelte";
   import { OffRecordToggle } from "./offRecordToggle.svelte";
   import { useCallPictureInPicture } from "./pip";
   import RemoteAudio from "./RemoteAudio.svelte";
   import StageGrid from "./StageGrid.svelte";
+  import StageNotices from "./StageNotices.svelte";
   import StageSpotlight from "./StageSpotlight.svelte";
   import StatusStrip from "./StatusStrip.svelte";
-  import { provideStageAway } from "./stageAway";
+  import { comeBackOnInteraction, provideStageAway } from "./stageAway";
   import { seenInContext, stageContextArgs, unseenInContext } from "./stageContext";
+  import { StageEnding } from "./stageEnding.svelte";
+  import { provideTileVoices } from "./tileVoices.svelte";
 
   type CallShortcut = "mic" | "camera" | "screenShare" | "panel";
 
@@ -102,6 +101,7 @@
     onCaptionsToggled,
   }: Props = $props();
 
+  const callNoun = useCallNoun();
   const isPhone = new IsPhone();
   const rewind = useRewindHold({
     enabled: () => liveEnabled && room.listener !== null,
@@ -109,29 +109,31 @@
   });
 
   let page = $state(0);
-  let endDialogOpen = $state(false);
-  let ending = $state(false);
   let seenInTab = $state.raw<ReadonlySet<string>>(new Set());
   let stepOutOpen = $state(false);
 
   const live = $derived(room.phase === "connected" || room.phase === "reconnecting");
-  const rejoining = $derived(room.phase === "connecting" && room.joinedAtMs !== null);
-  const end = $derived(
-    endControl({ participants: room.participants, viewer, canEnd, live, pending: ending }),
-  );
   const contextShown = $derived(panelOpen && panelTab === "context");
   const unseen = $derived(contextShown ? 0 : unseenInContext(room, seenInTab));
   const canStepOut = $derived(live && liveEnabled && viewer === "member");
   const paged = $derived(!room.screenShare && room.participants.length > STAGE_PAGE_SIZE);
   const managesRecord = $derived(canEnd && (room.listener !== null || room.offRecord !== null));
-  const selfName = $derived(room.participants.find(({ isLocal }) => isLocal)?.name ?? null);
+
+  const ending = new StageEnding(() => ({
+    participants: room.participants,
+    viewer,
+    canEnd,
+    live,
+    onEnd,
+  }));
 
   const captions = new StageCaptions({
     room: () => room,
     enabled: () => live && liveEnabled,
+    noun: callNoun,
     onToggled: (on) => onCaptionsToggled?.(on),
   });
-  const offRecord = new OffRecordToggle(() => room);
+  const offRecord = new OffRecordToggle(() => room, callNoun);
 
   const onTheRecord = provideOnTheRecord({
     enabled: () => canStepOut,
@@ -143,50 +145,27 @@
 
   useRecordKey(onTheRecord);
   provideTileNotes(() => room);
+  provideTileVoices(() => room);
   useCallPictureInPicture({
     room: () => room,
-    title: () => m.calls_stage_member_page_title({ title: meta.conversationTitle }),
+    title: () =>
+      m.calls_stage_member_page_title({ title: meta.conversationTitle, noun: callNoun() }),
+    noun: callNoun,
     enabled: () => live && viewer === "member",
     onLeave: () => onLeave("button"),
     onPoppedOut: (mode) => onPoppedOut?.(mode),
   });
 
-  const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
-
-  provideStageAway({
+  const stageAway = provideStageAway({
     get away() {
       return room.away;
     },
     comeBack: () => room.comeBack(),
   });
 
-  const comeBackOnInteraction = (event: Event) => {
-    if (room.away === null) return;
-    if (event instanceof KeyboardEvent && MODIFIER_KEYS.has(event.key)) return;
-
-    room.comeBack();
-  };
-
   $effect(() => {
     if (contextShown) seenInTab = seenInContext(room);
   });
-
-  const endCall = async () => {
-    ending = true;
-
-    try {
-      await onEnd();
-    } finally {
-      ending = false;
-    }
-
-    if (!live) endDialogOpen = false;
-  };
-
-  const requestEnd = () => {
-    if (end.alone) void endCall();
-    else endDialogOpen = true;
-  };
 
   const togglePanel = () => {
     panelOpen = !panelOpen;
@@ -310,33 +289,14 @@
         captions={captions.shown}
       >
         {#snippet notices()}
-          {#if live && room.offRecord}
-            <OffRecordNotice
-              offRecord={room.offRecord}
-              {selfName}
-              pending={offRecord.pending}
-              onResume={managesRecord ? () => void offRecord.toggle() : undefined}
-            />
-          {/if}
-
-          <ConnectionNotice
-            phase={room.phase}
-            reason={room.disconnectReason}
-            {rejoining}
+          <StageNotices
+            {room}
+            {live}
+            {offRecord}
+            {managesRecord}
             {onRejoin}
             onLeave={() => onLeave("button")}
           />
-
-          {#if live && !room.canPlaybackAudio}
-            <AudioUnblockNotice onStartAudio={() => void room.startAudio()} />
-          {/if}
-
-          {#if live && room.systemNotice}
-            <CapWarningNotice
-              minutes={room.systemNotice.minutes}
-              onDismiss={() => room.dismissSystemNotice()}
-            />
-          {/if}
         {/snippet}
       </StageLive>
     </div>
@@ -346,7 +306,7 @@
         local={room.local}
         devices={room.devices}
         capabilities={room.capabilities}
-        {end}
+        end={ending.control}
         {viewer}
         {panelOpen}
         phone={isPhone.current}
@@ -358,7 +318,7 @@
         onSwitchDevice={(kind, deviceId) => void room.switchDevice(kind, deviceId)}
         onNoiseFilter={(on) => void room.setNoiseFilter(on)}
         onLeave={() => onLeave("button")}
-        onEnd={requestEnd}
+        onEnd={ending.request}
         bind:stepOutOpen
         onStepOut={canStepOut ? (untilMs) => room.stepOut(untilMs) : undefined}
         {captions}
@@ -371,8 +331,8 @@
 {/snippet}
 
 <svelte:document
-  onpointerdowncapture={comeBackOnInteraction}
-  onkeydowncapture={comeBackOnInteraction}
+  onpointerdowncapture={(event) => comeBackOnInteraction(stageAway, event)}
+  onkeydowncapture={(event) => comeBackOnInteraction(stageAway, event)}
 />
 
 <div class="relative flex h-full min-h-0 w-full bg-background text-foreground">
@@ -391,7 +351,7 @@
 </div>
 
 <EndCallDialog
-  bind:open={() => endDialogOpen && live, (open) => (endDialogOpen = open)}
-  pending={ending}
-  onConfirm={() => void endCall()}
+  bind:open={ending.dialogOpen}
+  pending={ending.pending}
+  onConfirm={() => void ending.confirm()}
 />

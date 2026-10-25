@@ -5,7 +5,7 @@ import { ACTOR_IDENTITY_SELECT, type Prisma } from "@reintersect/database";
 import { getChatMessagePermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { AGENT_MESSAGE_REPLY_EXCERPT_MAX_CHARS } from "#ai/agentMessages/budgets";
 import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
 import { formatActorName } from "#ai/tools/lib";
@@ -99,8 +99,11 @@ export const messageUrl = ({ message, postId, teamSlug }: MessageUrlOptions) =>
         teamSlug,
       });
 
-export const messageExcerpt = (content: unknown) =>
-  Effect.map(convertToPlainText("comments", content as JSONContent), (text) => {
+export const messageExcerpt = (
+  content: unknown,
+  voiceMemos: HashMap.HashMap<string, string> = HashMap.empty(),
+) =>
+  Effect.map(convertToPlainText("comments", content as JSONContent, { voiceMemos }), (text) => {
     const line = text.replace(/\s+/gu, " ").trim();
 
     return line.length > AGENT_MESSAGE_REPLY_EXCERPT_MAX_CHARS

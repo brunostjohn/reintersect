@@ -5,6 +5,7 @@ import { surfaceTitle } from "@reintersect/zero/mutations";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { EmitAppMessageFiledEventsDefinition } from "#jobDefinitions/filing";
 import { implementJob } from "#lib/jobs/index";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { chatEventAudience } from "./chatCircle";
 import { enqueueAppEvents, eventTitle, queueAppEvent } from "./payloads";
 
@@ -48,7 +49,11 @@ const filedEvents = Effect.fn("appEvents.filedEvents")(function* ({
 
   const { circle, installs } = audience.value;
   const messages = yield* db.teamMessageBoardPostComment.findMany({
-    where: { id: { in: Array.map(moved, ({ messageId }) => messageId) }, teamId },
+    where: {
+      id: { in: Array.map(moved, ({ messageId }) => messageId) },
+      teamId,
+      ...PUBLISHED_COMMENT,
+    },
     select: { id: true, author: { select: { appInstallId: true } } },
   });
   const authorInstalls = HashMap.fromIterable(

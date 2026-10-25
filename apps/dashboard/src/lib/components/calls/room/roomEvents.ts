@@ -22,6 +22,7 @@ const REFRESH_EVENTS = [
 export interface CallRoomHandlers {
   readonly refresh: () => void;
   readonly localPublished: (publication: LocalTrackPublication) => void;
+  readonly localSubscribed: (publication: LocalTrackPublication) => void;
   readonly reconnecting: () => void;
   readonly reconnected: () => void;
   readonly disconnected: (reason: DisconnectReason | undefined) => void;
@@ -42,6 +43,7 @@ export const bindRoomEvents = (room: Room, handlers: CallRoomHandlers) => {
   for (const event of REFRESH_EVENTS) on(event, handlers.refresh);
 
   on("localTrackPublished", handlers.localPublished);
+  on("localTrackSubscribed", handlers.localSubscribed);
   on("reconnecting", handlers.reconnecting);
   on("reconnected", handlers.reconnected);
   on("disconnected", handlers.disconnected);

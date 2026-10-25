@@ -119,7 +119,7 @@ describe("SendCallReminder", () => {
         {
           payload: expect.objectContaining({
             to: "guest@example.com",
-            subject: "Starting in 10 minutes: your call with Acme",
+            subject: "Starting in 10 minutes: your meeting with Acme",
           }),
         },
         { payload: expect.objectContaining({ to: "quiet@example.com" }) },
@@ -155,7 +155,7 @@ describe("SendCallReminder", () => {
 
       expect(sent).toHaveLength(2);
       expect(sent[0]?.payload).toMatchObject({
-        html: expect.stringContaining("Your call starts in 10"),
+        html: expect.stringContaining("Your meeting starts in 10"),
         text: expect.stringContaining("UTC"),
       });
       expect(JSON.stringify(sent)).not.toContain("Ship the annual plan first");

@@ -8,6 +8,7 @@ import { callWindowSection, loadCallWindow } from "./callWindow";
 import { ExecuteBriefUnavailableError } from "./errors";
 import { loadPostBrief } from "./postBrief";
 import { briefText, personLabel } from "./text";
+import { loadVoiceMemoWindow, voiceMemoWindowSection } from "./voiceMemoWindow";
 
 export interface RenderExecuteBriefOptions {
   readonly conversationId: string;
@@ -70,6 +71,18 @@ export const renderExecuteBrief = Effect.fn("ai.execute.renderBrief")(function* 
     ),
   ).pipe(Effect.map(Option.flatten));
 
+  const voiceMemoSection = yield* Effect.transposeMapOption(
+    Option.fromNullable(data.voiceMemo),
+    (window) =>
+      Effect.all([loadVoiceMemoWindow({ window, postId: data.postId }), requester]).pipe(
+        Effect.map(([lines, requesterName]) =>
+          Option.map(lines, (loaded) =>
+            voiceMemoWindowSection({ requester: requesterName, task, window, lines: loaded }),
+          ),
+        ),
+      ),
+  ).pipe(Effect.map(Option.flatten));
+
   const callsSection = yield* loadExecuteCalls({ postId: data.postId, asOf: event.createdAt }).pipe(
     Effect.map(({ calls, total }) =>
       Option.map(
@@ -84,5 +97,10 @@ export const renderExecuteBrief = Effect.fn("ai.execute.renderBrief")(function* 
     ),
   );
 
-  return [brief, ...Option.toArray(callSection), ...Option.toArray(callsSection)].join("\n\n");
+  return [
+    brief,
+    ...Option.toArray(callSection),
+    ...Option.toArray(voiceMemoSection),
+    ...Option.toArray(callsSection),
+  ].join("\n\n");
 });

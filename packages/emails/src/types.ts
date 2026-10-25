@@ -7,6 +7,8 @@ export type EmailSpacing = "none" | "tight" | "block" | "section";
 
 export type EmailTone = "ink" | "soft" | "muted";
 
+export type EmailCallNoun = "meeting" | "call";
+
 export interface EmailSender {
   readonly name: string;
   readonly seed: string;

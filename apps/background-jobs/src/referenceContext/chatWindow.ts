@@ -5,6 +5,7 @@ import { replyQuestionParts } from "@reintersect/effect/utils";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Array, Effect, Option } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { buildChatWindowTranscript, firstName } from "#referenceContext/transcript";
 import { CONNECT_MIRRORED_CHAT_MESSAGE_WHERE } from "#services/connectedCircles";
 
@@ -12,7 +13,7 @@ const REFERENCE_CONTEXT_CHAT_WINDOW = 20;
 
 const REFERENCE_CONTEXT_CHAT_PROSE_MESSAGES = 6;
 
-const IN_STREAM = { streamEntry: { isNot: null } } as const;
+const PUBLISHED_IN_STREAM = { ...PUBLISHED_COMMENT, streamEntry: { isNot: null } } as const;
 
 const NEWEST_FIRST = [{ createdAt: "desc" as const }, { id: "desc" as const }];
 
@@ -62,7 +63,7 @@ export const renderChatWindow = Effect.fn("referenceContext.chatWindow.render")(
       teamId,
       id: { not: commentId },
       createdAt: { lte: createdAt },
-      ...(sharedOnly ? CONNECT_MIRRORED_CHAT_MESSAGE_WHERE : IN_STREAM),
+      ...(sharedOnly ? CONNECT_MIRRORED_CHAT_MESSAGE_WHERE : PUBLISHED_IN_STREAM),
     },
     orderBy: NEWEST_FIRST,
     take: REFERENCE_CONTEXT_CHAT_WINDOW - 1,

@@ -3,6 +3,7 @@ import type { IntegrationInsertTarget } from "@reintersect/tiptap-svelte";
 import type { FollowUpKind } from "@reintersect/zero/mutations";
 import type { JSONContent } from "@tiptap/core";
 import type { Snippet } from "svelte";
+import type { StagedTarget } from "$lib/components/chatSurface/staged/types";
 import type { ChatMessageRow, InlineReplyTarget } from "$lib/components/circleChat/types";
 import type { ChatFollowUp } from "$lib/components/dms/followUps/followUps";
 import type { ChatPromise } from "$lib/components/dms/promises/promises";
@@ -22,8 +23,10 @@ export interface ChatSendInput {
 }
 
 export interface ChatSendLifecycle {
-  readonly onServerFailure: (messageId: string) => void;
+  readonly onServerFailure?: (messageId: string) => void;
   readonly onServerSettled: (messageId: string) => void;
+  readonly onFailure?: (messageId: string) => void;
+  readonly quietFailure?: boolean;
 }
 
 export type ChatSend = (input: ChatSendInput) => void;
@@ -113,6 +116,7 @@ export interface ChatSurface {
   readonly typingScope: TypingScope;
   readonly reactionTeamId: string | null;
   readonly integrationTarget: IntegrationInsertTarget | undefined;
+  readonly stagedTarget: StagedTarget;
   readonly quotes: boolean;
   readonly editKey: (messageId: string) => string;
   readonly copyLink: (message: ChatMessageRow) => Promise<void> | void;

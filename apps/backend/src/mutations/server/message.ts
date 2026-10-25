@@ -1,47 +1,56 @@
 import type { JSONContent } from "@tiptap/core";
-import { Notifications } from "@reintersect/background-jobs";
+import { StagedUploadsSchema } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { hasNode } from "@reintersect/tiptap/isomorphic";
-import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
-import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
+import {
+  TiptapContentSchema,
+  TiptapPossiblyEmptyContentSchema,
+} from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
-import { messageClientMutators } from "@reintersect/zero/mutations";
-import { Array, Effect, Option, Schema } from "effect";
+import {
+  DropStagedDirectMessageArgsSchema,
+  MarkStagedDirectMessageFailedArgsSchema,
+  messageClientMutators,
+  PublishStagedDirectMessageArgsSchema,
+} from "@reintersect/zero/mutations";
+import { Effect, Option, Schema } from "effect";
 import { announceDeletedHostBlocks, syncIntegrationBlockHost } from "#apps/blocks/hostSync";
 import { recordDirectMessageDeleted } from "#dmExtras/history";
-import {
-  afterDirectMessageCreated,
-  afterDirectMessageDeleted,
-  afterDirectMessageEdited,
-} from "#dmExtras/hooks";
-import { scheduleActivation } from "#marketing/scheduling";
-import { captureCallQuotesPosted } from "#mutations/server/callQuoteValidation";
+import { afterDirectMessageDeleted, afterDirectMessageEdited } from "#dmExtras/hooks";
+import { completeDirectMessageSend } from "#dmExtras/sent";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { validateDmQuotes } from "#mutations/server/dmQuoteValidation";
+import { stagedSendContentIssue } from "#stagedMessages/content";
+import { publishStagedDirectMessage } from "#stagedMessages/direct";
+import { reconcileEditedVoiceMemos } from "#voiceMemos/write";
 import { defineServerEffectMutator } from "#zero/effect/server";
-import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
+import { deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
-const DirectMessageContentSchema = TiptapContentSchema.pipe(
-  Schema.filter(
-    (content) =>
-      (content.type !== "poll" && !hasNode(content, "poll")) || "Polls belong in posts or replies",
-  ),
+const directMessagePollIssue = (content: JSONContent) =>
+  (content.type !== "poll" && !hasNode(content, "poll")) || "Polls belong in posts or replies";
+
+const DirectMessageContentSchema = TiptapContentSchema.pipe(Schema.filter(directMessagePollIssue));
+
+const StagedDirectMessageContentSchema = TiptapPossiblyEmptyContentSchema.pipe(
+  Schema.filter(directMessagePollIssue),
 );
 
 export const messageServerMutators = {
   create: defineServerEffectMutator(
     Schema.Struct({
-      content: DirectMessageContentSchema,
+      content: StagedDirectMessageContentSchema,
       toMemberId: Schema.String,
       id: Cuid2Schema,
       createdAt: Schema.Int,
       conversationId: Cuid2Schema,
       reverseConversationId: Cuid2Schema,
       replyToMessageId: Schema.optional(Schema.String),
-    }),
+      uploadStaged: Schema.optional(Schema.Boolean),
+      stagedUploads: Schema.optional(StagedUploadsSchema),
+      queuedBehind: Schema.optional(Cuid2Schema),
+    }).pipe(Schema.filter(stagedSendContentIssue)),
     Effect.fn("message.create.server")(function* ({
       args: {
         content: submittedContent,
@@ -51,15 +60,12 @@ export const messageServerMutators = {
         conversationId,
         reverseConversationId,
         replyToMessageId,
+        uploadStaged,
+        stagedUploads,
+        queuedBehind,
       },
       ctx,
     }) {
-      const tx = yield* TransactionService;
-      const analytics = yield* AnalyticsService;
-      const notify = yield* Notifications;
-      const activity = yield* RecentActivity;
-
-      const session = analytics.sessionFromCtx(ctx);
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
       const { content, callQuotes } = yield* validateDmQuotes({
         content: submittedContent,
@@ -76,59 +82,48 @@ export const messageServerMutators = {
           conversationId,
           reverseConversationId,
           replyToMessageId,
+          uploadStaged,
+          stagedUploads,
+          queuedBehind,
         },
         ctx,
       });
 
-      yield* syncIntegrationBlockHost({ kind: "message", id }, ctx);
+      if (uploadStaged === true) return;
 
-      yield* associateUploads(ctx.memberId, "Message", id, content);
+      yield* completeDirectMessageSend({
+        ctx,
+        messageId: id,
+        toMemberId,
+        replyToMessageId: replyToMessageId ?? null,
+        content,
+        createdAt,
+        callQuotes,
+      });
+    }),
+  ),
 
-      const agentTarget = yield* Effect.transposeMapOption(
-        Option.fromNullable(replyToMessageId),
-        (targetId) =>
-          tx.run(
-            builder.memberChatMessage.where("id", "=", targetId).where("kind", "=", "agent").one(),
-          ),
-      );
-      const inlineReplyToAgent = Option.isSome(Option.flatMap(agentTarget, Option.fromNullable));
+  publishStaged: defineServerEffectMutator(
+    Schema.Struct({
+      ...PublishStagedDirectMessageArgsSchema.fields,
+      content: DirectMessageContentSchema,
+    }),
+    Effect.fn("message.publishStaged.server")(function* ({ args, ctx }) {
+      yield* publishStagedDirectMessage({ ctx, ...args });
+    }),
+  ),
 
-      yield* defer(
-        notify("new-direct-message", {
-          payload: { messageId: id },
-          actorId: ctx.memberId,
-          idempotencyKey: `message-${id}`,
-        }),
-      );
+  dropStaged: defineServerEffectMutator(
+    DropStagedDirectMessageArgsSchema,
+    Effect.fn("message.dropStaged.server")(function* ({ args, ctx }) {
+      yield* messageClientMutators.dropStaged.effect({ args, ctx });
+    }),
+  ),
 
-      yield* defer(
-        session.capture("dm_sent", {
-          message_id: id,
-          target_member_id: toMemberId,
-          has_inline_reply: replyToMessageId !== undefined,
-          attachment_count: Array.dedupe(getUploadAssetIds(content)).length,
-          $set_once: { first_dm_at: new Date() },
-        }),
-        scheduleActivation("sentDm", ctx.userId),
-        captureCallQuotesPosted({
-          session,
-          messageId: id,
-          destination: "dm",
-          participantKind: "member",
-          callQuotes,
-        }),
-      );
-      yield* defer(activity.record(ctx.memberId, { kind: "dmSent", messageId: id, toMemberId }));
-      yield* defer(
-        afterDirectMessageCreated({
-          ctx,
-          messageId: id,
-          toMemberId,
-          content,
-          createdAt,
-          inlineReplyToAgent,
-        }),
-      );
+  markStagedFailed: defineServerEffectMutator(
+    MarkStagedDirectMessageFailedArgsSchema,
+    Effect.fn("message.markStagedFailed.server")(function* ({ args, ctx }) {
+      yield* messageClientMutators.markStagedFailed.effect({ args, ctx });
     }),
   ),
 
@@ -161,6 +156,11 @@ export const messageServerMutators = {
         onSome: (quotes) => quotes.content,
       });
 
+      yield* reconcileEditedVoiceMemos({
+        host: { kind: "message", id },
+        previous: stored?.content as JSONContent | undefined,
+        next: content,
+      });
       yield* messageClientMutators.edit.effect({
         args: { id, content },
         ctx: { memberId, ...restCtx },

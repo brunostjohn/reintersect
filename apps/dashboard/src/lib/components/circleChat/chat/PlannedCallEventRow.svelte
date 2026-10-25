@@ -24,6 +24,7 @@
     formatScheduledFor,
     formatStartsIn,
   } from "$lib/components/calls/callFormat";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import { dmCallHref } from "$lib/components/calls/callPaths";
   import { DEFAULT_CALL_DURATION_MINUTES } from "$lib/components/calls/scheduleCallForm";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
@@ -42,18 +43,19 @@
   const { row, event, cancelled }: Props = $props();
 
   const auth = useAuthContext();
+  const callNoun = useCallNoun();
   const query = useZeroQuery(() => queries.calls.byId({ callId: event.callId }));
   const reschedule = useZeroMutation(() => ({
     mutator: mutators.calls.reschedule,
-    errorMessage: m.calls_move_failed(),
+    errorMessage: m.calls_move_failed({ noun: callNoun() }),
   }));
   const cancel = useZeroMutation(() => ({
     mutator: mutators.calls.cancel,
-    errorMessage: m.calls_cancel_failed(),
+    errorMessage: m.calls_cancel_failed({ noun: callNoun() }),
   }));
   const rename = useZeroMutation(() => ({
     mutator: mutators.calls.rename,
-    errorMessage: m.calls_rename_failed(),
+    errorMessage: m.calls_rename_failed({ noun: callNoun() }),
   }));
   const rsvp = useZeroMutation(() => ({
     mutator: mutators.calls.rsvp,
@@ -144,7 +146,7 @@
   callId={event.callId}
   author={row.author.name}
   at={row.createdAt}
-  title={call?.title ?? m.circle_chat_stream_call_untitled()}
+  title={call?.title ?? m.circle_chat_stream_call_untitled({ noun: callNoun() })}
   icon={cancelled ? CalendarX : CalendarClock}
   status={statusLine}
   children={cancelled ? undefined : answers}
@@ -170,7 +172,7 @@
                   {...props}
                   variant="ghost"
                   size="icon"
-                  aria-label={m.calls_recap_card_actions_label()}
+                  aria-label={m.calls_recap_card_actions_label({ noun: callNoun() })}
                   class="size-7 shrink-0 rounded-md text-muted-foreground"
                 >
                   <Ellipsis class="size-4" />

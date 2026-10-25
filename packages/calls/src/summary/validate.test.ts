@@ -47,10 +47,10 @@ const validate = (value: CallSummaryWireGeneration, external = true) =>
   });
 
 describe("validateCallSummary", () => {
-  it("returns the stored v2 shape with tagged items", () => {
+  it("returns the stored v3 shape with tagged items", () => {
     expect(validate(summary)).toEqual(
       Either.right({
-        schemaVersion: 2,
+        schemaVersion: 3,
         headline: "Northwind pricing and security",
         overview: summary.overview,
         purposes: ["assess"],
@@ -133,6 +133,26 @@ describe("validateCallSummary", () => {
         nextSteps: [{ text: "Send the quote", owner: null, due: null, cites: ["s4"] }],
       }),
     );
+  });
+
+  it("keeps a next step the call gave Reintersect, and still rejects a made-up handle", () => {
+    const forReintersect = {
+      text: "Draft the pricing sheet",
+      owner: "reintersect",
+      due: null,
+      cites: ["s4"],
+    };
+    const misnamed = { text: "Send the deck", owner: "Reintersect", due: null, cites: ["s4"] };
+
+    expect(validate({ ...summary, nextSteps: [forReintersect, misnamed] })).toEqual(
+      Either.left([{ kind: "unknown_handle", path: "nextSteps[1].owner", handle: "Reintersect" }]),
+    );
+    expect(
+      Either.map(
+        validate({ ...summary, nextSteps: [forReintersect] }),
+        ({ nextSteps }) => nextSteps,
+      ),
+    ).toEqual(Either.right([forReintersect]));
   });
 
   it("replaces em dashes the model writes", () => {

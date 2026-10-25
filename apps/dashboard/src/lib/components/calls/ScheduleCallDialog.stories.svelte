@@ -27,6 +27,26 @@
   <AvatarDataStoryProvider><ScheduleCallDialogPlayground /></AvatarDataStoryProvider>
 </Story>
 
+<Story name="From the circle header" asChild>
+  <AvatarDataStoryProvider><ScheduleCallDialogPlayground fromCircle /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Direct message" asChild>
+  <AvatarDataStoryProvider><ScheduleCallDialogPlayground direct /></AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Direct message, scheduling"
+  asChild
+  play={async () => {
+    await userEvent.click(body().getByTestId("scheduleCallSubmit"));
+  }}
+>
+  <AvatarDataStoryProvider>
+    <ScheduleCallDialogPlayground direct submitting />
+  </AvatarDataStoryProvider>
+</Story>
+
 <Story
   name="Filled"
   asChild
@@ -42,7 +62,7 @@
   name="With a title"
   asChild
   play={async () => {
-    await userEvent.type(await body().findByLabelText("Call name"), "Rollout go/no-go");
+    await userEvent.type(await body().findByLabelText("Meeting name"), "Rollout go/no-go");
   }}
 >
   <AvatarDataStoryProvider><ScheduleCallDialogPlayground /></AvatarDataStoryProvider>

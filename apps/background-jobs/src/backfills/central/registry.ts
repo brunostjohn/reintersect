@@ -21,6 +21,8 @@ import {
 import { MemberPresenceBackfill } from "./memberPresence";
 import { MemberSortNameBackfill } from "./memberSortName";
 import { AgentMemoryBackfill } from "./memory";
+import { PersonExternalsBackfill } from "./personExternals";
+import { PersonMembersBackfill } from "./personMembers";
 import { PostCountsBackfill } from "./postCounts";
 import { PostReplyHintSourcesBackfill } from "./postReplyHintSources";
 import { PromiseVagueTextBackfill } from "./promiseVagueText";
@@ -62,6 +64,8 @@ export const BACKFILLS = [
   ConversationEngagementBackfill,
   QuietSweepRestoreBackfill,
   GithubMachineMemoriesBackfill,
+  PersonMembersBackfill,
+  PersonExternalsBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

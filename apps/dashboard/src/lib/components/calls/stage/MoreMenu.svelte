@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CallDeviceKind, CallDevices } from "$lib/components/calls/types";
+  import type { CallDeviceKind, CallDevices } from "$lib/components/calls/room/types";
   import type { StageCaptions } from "./live";
   import type { OffRecordToggle } from "./offRecordToggle.svelte";
   import Captions from "@lucide/svelte/icons/captions";

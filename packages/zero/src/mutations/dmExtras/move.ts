@@ -71,6 +71,7 @@ const pairMessages = Effect.fn("dm.pairMessages")(function* ({
     directMessagesBetween({ memberId, partnerId })
       .where("id", "IN", [...Array.dedupe(messageIds)])
       .where("kind", "=", "message")
+      .where("uploadStaged", "=", false)
       .orderBy("createdAt", "asc")
       .orderBy("id", "asc"),
   );

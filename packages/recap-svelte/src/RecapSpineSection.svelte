@@ -16,6 +16,7 @@
     ourSide: string;
     extra: boolean;
     people: ReadonlyMap<string, RecapPerson>;
+    probableRefs: ReadonlySet<string>;
     times: ReadonlyMap<number, number>;
     onCite?: (seq: number) => void;
     annotation?: RecapAnnotationSlot;
@@ -29,6 +30,7 @@
     ourSide,
     extra,
     people,
+    probableRefs,
     times,
     onCite,
     annotation,
@@ -64,6 +66,7 @@
           item={entry.item}
           target={entry.target}
           {people}
+          {probableRefs}
           {times}
           {onCite}
           tagged={section.kind === "lessons"}

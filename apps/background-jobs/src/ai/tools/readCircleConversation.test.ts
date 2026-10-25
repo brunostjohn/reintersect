@@ -6,6 +6,7 @@ import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { Audience, ToolAudience } from "#ai/tools/audience";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { MemoryScheduling } from "#memory/scheduling";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { externalActorRow, memberActorRow } from "#testFixtures/actors";
@@ -1047,6 +1048,9 @@ describe("ReadConversation in a connected circle", () => {
       expect(findReplies).toHaveBeenCalledWith(
         expect.objectContaining({ where: expect.objectContaining(CONNECT_SHARED_REPLY_WHERE) }),
       );
+      expect(findReplies).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining(PUBLISHED_COMMENT) }),
+      );
       expect(countReplies).toHaveBeenCalledWith({
         where: { postId: "conversation-1", ...CONNECT_SHARED_REPLY_WHERE },
       });
@@ -1062,6 +1066,9 @@ describe("ReadConversation in a connected circle", () => {
       for (const { conversation, countReplies, findReplies } of [memberChat, openCircle]) {
         expect(findReplies).toHaveBeenCalledWith(
           expect.objectContaining({ where: expect.not.objectContaining({ internal: false }) }),
+        );
+        expect(findReplies).toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.objectContaining(PUBLISHED_COMMENT) }),
         );
         expect(countReplies).not.toHaveBeenCalled();
         expect(conversation.messageCount).toBe(4);

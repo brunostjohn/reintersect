@@ -42,6 +42,7 @@ const DM_PROMISE: PromiseRow = {
   postId: null,
   ...PAIR,
   confidence: 0.92,
+  probable: false,
   taskLogId: null,
 };
 
@@ -61,6 +62,7 @@ const CIRCLE_PROMISE: PromiseRow = {
   pairMemberAId: null,
   pairMemberBId: null,
   confidence: 0.81,
+  probable: false,
   taskLogId: null,
 };
 

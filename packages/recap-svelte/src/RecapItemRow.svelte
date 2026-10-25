@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CallDebriefTarget, CallSummaryItem } from "@reintersect/calls";
   import type { RecapAnnotationSlot, RecapPerson } from "./types";
+  import { callDebriefRef } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
   import RecapMeta from "./RecapMeta.svelte";
@@ -13,6 +14,7 @@
     item: CallSummaryItem;
     target: CallDebriefTarget;
     people: ReadonlyMap<string, RecapPerson>;
+    probableRefs: ReadonlySet<string>;
     times: ReadonlyMap<number, number>;
     onCite?: (seq: number) => void;
     tagged?: boolean;
@@ -24,6 +26,7 @@
     item,
     target,
     people,
+    probableRefs,
     times,
     onCite,
     tagged = false,
@@ -35,7 +38,9 @@
     handle === null ? null : (people.get(handle)?.name ?? null);
 
   const cites = $derived(recapCites(item.cites));
-  const state = $derived(recapItemState({ item, nameOf }));
+  const state = $derived(
+    recapItemState({ item, nameOf, probable: probableRefs.has(callDebriefRef(target)) }),
+  );
   const parts = $derived([
     topic === undefined ? null : { label: topic },
     tagged ? recapItemTag(item) : null,

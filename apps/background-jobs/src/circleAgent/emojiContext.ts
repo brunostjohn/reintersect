@@ -8,6 +8,7 @@ import { LIST_EMOJIS_LIMIT } from "#ai/tools/listEmojis";
 import { collectShortcodes } from "#emoji/customEmojiLegend";
 import { customEmojiLegendForTexts } from "#emoji/legendForTexts";
 import { resolveUsableCustomEmoji } from "#emoji/usableCustomEmoji";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { countEmoji } from "#voice/check";
 
 export const CIRCLE_AGENT_EMOJI_CAP = 2;
@@ -72,7 +73,7 @@ const loadPeopleTexts = Effect.fn("circleAgent.emoji.peopleTexts")(function* (po
     [
       db.teamMessageBoardPost.findUnique({ where: { id: postId }, select: { content: true } }),
       db.teamMessageBoardPostComment.findMany({
-        where: { postId, author: { kind: { not: "agent" } } },
+        where: { ...PUBLISHED_COMMENT, postId, author: { kind: { not: "agent" } } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: CIRCLE_AGENT_EMOJI_SIGNAL_REPLIES,
         select: { content: true },

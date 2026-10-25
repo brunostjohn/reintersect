@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { CALL_SUMMARY_REINTERSECT_OWNER } from "@reintersect/calls";
   import { RECAP_SUMMARY_FIXTURES } from "@reintersect/recap-svelte/fixtures";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import CallSummary from "./CallSummary.svelte";
@@ -11,6 +12,25 @@
   ]);
   const onCite = () => undefined;
   const headlineOnly = { ...CALL_SUMMARY_FIXTURE, nextSteps: [], topics: [] };
+  const everyOwner = {
+    ...CALL_SUMMARY_FIXTURE,
+    nextSteps: [
+      {
+        owner: "m1",
+        text: "Add retry telemetry to the importer.",
+        due: "2026-09-28",
+        cites: ["s33"],
+      },
+      { owner: "g1", text: "Send the partner brief.", due: "2026-09-29", cites: ["s35"] },
+      {
+        owner: CALL_SUMMARY_REINTERSECT_OWNER,
+        text: "Draft the pricing sheet.",
+        due: null,
+        cites: ["s38"],
+      },
+      { owner: null, text: "Draft the support note.", due: null, cites: ["s40"] },
+    ],
+  };
 
   const { Story } = defineMeta({
     title: "Dashboard/Calls/Call summary",
@@ -25,6 +45,11 @@
 <Story
   name="Details open"
   args={{ summary: CALL_SUMMARY_FIXTURE, handles, onCite, detailsOpen: true }}
+/>
+
+<Story
+  name="Owners, details open"
+  args={{ summary: everyOwner, handles, onCite, detailsOpen: true }}
 />
 
 <Story name="Without citations" args={{ summary: CALL_SUMMARY_FIXTURE, handles }} />

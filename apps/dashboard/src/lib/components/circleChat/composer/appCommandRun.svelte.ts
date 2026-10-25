@@ -19,6 +19,7 @@ export const useAppCommandRun = (
 ) => {
   const run = useZeroMutation(() => ({
     mutator: mutators.appInvocation.runCommand,
+    notifyError: false,
     onError: ({ error }, { installId, command, options, surface }) =>
       onRejected({ installId, command, options, surface }, error),
   }));

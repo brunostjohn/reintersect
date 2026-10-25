@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import {
   documentNode,
   MentionIdSchema,
@@ -8,12 +9,28 @@ import {
   parseReferenceUrl,
   personMentionNode,
   textNode,
+  voiceMemoNode,
 } from "@reintersect/tiptap/isomorphic";
-import { Effect, HashMap, HashSet } from "effect";
+import { Effect, HashMap, HashSet, Layer } from "effect";
 import { NO_COPIES } from "#connect/copies/types";
 import { contentHash, transformForPeer } from "#connect/transform";
 
 const SHARED_POST_ID = "post-shared";
+
+const NO_DATABASE = Layer.succeed(PrismaService, {} as never);
+
+const memoRows = (rows: ReadonlyArray<unknown>) =>
+  Layer.succeed(PrismaService, {
+    voiceMemo: { findMany: () => Effect.succeed(rows) },
+  } as never);
+
+const memoAttrs = (id: string) => ({
+  id,
+  durationMs: 102_000,
+  peaks: [0.2, 0.9],
+  mimeType: "audio/webm",
+  size: 48_000,
+});
 
 const scope = {
   teamId: "team-launch",
@@ -65,7 +82,7 @@ describe("transformForPeer", () => {
           paragraphNode([personMentionNode("native-person", "Ada"), textNode("@Unknown")]),
         ]),
       );
-    }),
+    }).pipe(Effect.provide(NO_DATABASE)),
   );
 
   it.effect("turns mentions, custom emoji and references into text and links", () =>
@@ -109,7 +126,7 @@ describe("transformForPeer", () => {
           paragraphNode([textNode("Bold", [{ type: "bold" }])]),
         ]),
       );
-    }),
+    }).pipe(Effect.provide(NO_DATABASE)),
   );
 
   it.effect("hides mentions, quotes and references of conversations the partner cannot see", () =>
@@ -160,7 +177,7 @@ describe("transformForPeer", () => {
       expect(JSON.stringify(result)).not.toMatch(
         /Acquisition|acquisition|Secret board|secret-board/,
       );
-    }),
+    }).pipe(Effect.provide(NO_DATABASE)),
   );
 
   it.effect("points uploads at the peer's copies and names the ones it could not copy", () =>
@@ -213,7 +230,7 @@ describe("transformForPeer", () => {
         ]),
       );
       expect(JSON.stringify(result)).not.toMatch(/\/connect\//u);
-    }),
+    }).pipe(Effect.provide(NO_DATABASE)),
   );
 
   it.effect("carries a GIF across as the image it is and names an upload with no copy", () =>
@@ -237,7 +254,7 @@ describe("transformForPeer", () => {
           paragraphNode([textNode("Chart")]),
         ]),
       );
-    }),
+    }).pipe(Effect.provide(NO_DATABASE)),
   );
 
   it.effect("carries tables and live embeds natively, pointing moments in cells at copies", () =>
@@ -277,6 +294,50 @@ describe("transformForPeer", () => {
       });
 
       expect(result).toEqual(documentNode([table(textNode("@Ada"), moment("copy3")), embed]));
+    }).pipe(Effect.provide(NO_DATABASE)),
+  );
+
+  it.effect("turns voice memos into a text stand-in with the headline, never a peer upload", () =>
+    Effect.gen(function* () {
+      const content = documentNode([
+        paragraphNode([textNode("Listen")]),
+        voiceMemoNode(memoAttrs("upload-ready")),
+        voiceMemoNode(memoAttrs("upload-pending")),
+        { type: "voiceMemo", attrs: { id: "upload-broken", mimeType: "video/mp4" } },
+      ]);
+      const copies = {
+        ...NO_COPIES,
+        targets: HashMap.make(["upload-ready", "copy-ready"]),
+        owned: HashSet.make("copy-ready"),
+      };
+
+      const result = yield* transformForPeer({ content, type: "comments", copies, scope }).pipe(
+        Effect.provide(
+          memoRows([
+            {
+              fileUploadId: "upload-ready",
+              status: "ready",
+              summary: {
+                version: 1,
+                headline: "Pricing floor for Acme",
+                gist: "The floor stays at forty.",
+                topics: [],
+                items: [],
+              },
+            },
+            { fileUploadId: "upload-pending", status: "transcribing", summary: null },
+          ]),
+        ),
+      );
+
+      expect(result).toEqual(
+        documentNode([
+          paragraphNode([textNode("Listen")]),
+          paragraphNode([textNode("Voice memo (1:42) · Pricing floor for Acme")]),
+          paragraphNode([textNode("Voice memo (1:42)")]),
+        ]),
+      );
+      expect(JSON.stringify(result)).not.toMatch(/voiceMemo|upload-|copy-ready/u);
     }),
   );
 
@@ -297,7 +358,7 @@ describe("transformForPeer", () => {
       expect(result.type).toBe("doc");
       expect(JSON.stringify(result)).not.toContain("bulletList");
       expect(JSON.stringify(result)).not.toContain("Acquisition");
-    }),
+    }).pipe(Effect.provide(NO_DATABASE)),
   );
 });
 

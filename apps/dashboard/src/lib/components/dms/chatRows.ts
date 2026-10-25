@@ -3,6 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { InvokedBySource } from "$lib/components/circleChat/apps/invocations/invokedBy";
 import type { TrayFileSource } from "$lib/components/circleChat/rowContent";
 import type { CallSource, MemberSource } from "$lib/components/circleChat/rowSources";
+import type { VoiceMemoSource } from "$lib/components/circleChat/tray/types";
 import type {
   ChatAuthor,
   ChatCallState,
@@ -23,6 +24,7 @@ import {
   plainTextFromContent,
   QUOTE_NODE_TYPE,
   UPLOAD_NODE_TYPES,
+  VOICE_MEMO,
 } from "@reintersect/tiptap/isomorphic";
 import {
   DmAppSystemDataSchema,
@@ -91,6 +93,7 @@ export interface DmMessageSource {
   readonly replyToMessageId: string | null;
   readonly replyToMessage?: DmReplySource | null | undefined;
   readonly attachments: ReadonlyArray<TrayFileSource>;
+  readonly voiceMemos?: ReadonlyArray<VoiceMemoSource> | undefined;
   readonly reactions: ReadonlyArray<MemberReactionActorSource>;
   readonly agentReactions?: ReadonlyArray<DirectAgentReactionSource> | undefined;
   readonly appInvocationResult?: DmInvocationSource | null | undefined;
@@ -112,12 +115,13 @@ const decodeAppData = Schema.decodeUnknownOption(DmAppSystemDataSchema);
 const UPLOAD_TYPES: ReadonlySet<string> = new Set(UPLOAD_NODE_TYPES);
 
 const isLinkedUpload = (node: JSONContent, linked: ReadonlySet<string>) =>
-  UPLOAD_TYPES.has(node.type ?? "") &&
-  pipe(
-    Option.fromNullable(node.attrs?.id),
-    Option.filter(Predicate.isString),
-    Option.exists((id) => linked.has(id)),
-  );
+  node.type === VOICE_MEMO ||
+  (UPLOAD_TYPES.has(node.type ?? "") &&
+    pipe(
+      Option.fromNullable(node.attrs?.id),
+      Option.filter(Predicate.isString),
+      Option.exists((id) => linked.has(id)),
+    ));
 
 const withoutLinkedUploads = (node: JSONContent, linked: ReadonlySet<string>): JSONContent =>
   node.content === undefined
@@ -208,7 +212,11 @@ export const dmMessageRow = (
     plainText: plainTextFromContent(body),
     isGif: isGifContent(content),
     replyTo: dmReplyTarget(message, viewerId),
-    attachments: trayItems({ attachments: message.attachments, content }),
+    attachments: trayItems({
+      attachments: message.attachments,
+      content,
+      voiceMemos: message.voiceMemos,
+    }),
     reactions: groupDirectReactions(message),
     filing: { kind: "direct" },
     conversation: null,

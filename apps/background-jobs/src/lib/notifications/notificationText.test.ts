@@ -104,6 +104,34 @@ describe("notificationText", () => {
       yield* expectValid("comments", result.rich);
     }),
   );
+
+  it.effect("shows a memo-only message as the memo, never the agent marker", () =>
+    Effect.gen(function* () {
+      const result = yield* notificationText(
+        [
+          inline({
+            type: "doc",
+            content: [
+              {
+                type: "voiceMemo",
+                attrs: {
+                  id: "upload-1",
+                  durationMs: 64_000,
+                  peaks: [],
+                  mimeType: "audio/webm",
+                  size: 1,
+                },
+              },
+            ],
+          }),
+        ],
+        { type: "comments", maxLength: NOTIFICATION_EXCERPT_MAX_LENGTH },
+      );
+
+      expect(result.plain).toBe("Voice memo (1:04)");
+      expect(result.plain).not.toContain("asset:");
+    }),
+  );
 });
 
 describe("conversationTitleParts", () => {

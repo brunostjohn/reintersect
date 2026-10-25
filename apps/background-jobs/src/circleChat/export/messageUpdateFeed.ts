@@ -58,6 +58,7 @@ const updateHistory = (request: PageRequest) => Prisma.sql`
   FROM "MemberChatMessage" AS message
   JOIN "member" AS author ON author."id" = message."fromMemberId"
   WHERE message."kind"::text = 'message'
+    AND message."uploadStaged" = false
     AND message."editedAt" IS NOT NULL
     AND ${eligibleOrganization(request.scope, Prisma.sql`author."organizationId"`)}
     AND ${liveDmMessage(Prisma.sql`message."id"`)}
@@ -67,6 +68,7 @@ const updateHistory = (request: PageRequest) => Prisma.sql`
   JOIN "MemberChatMessage" AS message ON message."id" = reaction."messageId"
   JOIN "member" AS author ON author."id" = message."fromMemberId"
   WHERE message."kind"::text = 'message'
+    AND message."uploadStaged" = false
     AND ${eligibleOrganization(request.scope, Prisma.sql`author."organizationId"`)}
     AND ${liveDmMessage(Prisma.sql`message."id"`)}
 `;

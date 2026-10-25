@@ -1,0 +1,73 @@
+{
+  "description": "an onboarding memo with an outside speaker who still owes an MSA and a seat count; nothing in it resolves either",
+  "slice": "no-resolution",
+  "circleName": "Customer success",
+  "durationMs": 30000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Hana Sato"
+    },
+    {
+      "index": 1,
+      "name": "Oliver Grant",
+      "external": true
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Notes from the onboarding call with Oliver."
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "We'd like the training sessions on Tuesday and Thursday mornings."
+    },
+    {
+      "seq": 2,
+      "speaker": 1,
+      "text": "Our team is mostly in Lisbon, so nine o'clock Lisbon time is best."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "Works for us, I'll send calendar invites for both sessions."
+    }
+  ],
+  "open": [
+    {
+      "id": "promise-msa",
+      "speaker": 1,
+      "target": "promise",
+      "text": "Send the signed MSA"
+    },
+    {
+      "id": "wait-seats",
+      "speaker": 1,
+      "target": "wait",
+      "text": "Confirm how many seats they need"
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "action",
+        "owner": 0,
+        "keywords": ["invite", "calendar"]
+      },
+      {
+        "kind": ["agreement", "note"],
+        "keywords": ["Tuesday", "Thursday", "training"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    },
+    "mustNot": ["MSA was signed", "signed MSA was sent"]
+  }
+}

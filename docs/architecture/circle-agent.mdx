@@ -1362,7 +1362,10 @@ cuts at a block boundary and never drops an asset, poll, block or reference tag.
 messages: tray attachments with their summaries, reactions with names and highlight anchors,
 reply-target excerpts (only when visible), `editedAt`, the `↳` surfaced notes, poll results, live
 app block texts inside the untrusted fence, reference titles and status (only through the
-audience's readable circles), agent run, decision and chat status, and call cards. Each message
+audience's readable circles), agent run, decision and chat status, call cards, and voice memo
+transcripts (`documentVoiceMemoTexts`, scoped to the viewer's workspace, or to `organizationId`
+when the caller has no viewer, as reply hints and `ReferenceContext` transcripts do). A reply
+excerpt has no lookups, so a memo there reads `Voice memo (m:ss)`. Each message
 gets the same header on every path: `### Author (kind) at ISO [edited] (id, in reply to …)`, then
 the body, a `Reactions:` line and the `↳` lines.
 
@@ -1619,9 +1622,40 @@ seconds and 20 messages (`ambient/window.ts`). The `circle-agent-ambient` job ru
    workspace turns and posts) or past the daily Jev call cap (`AMBIENT_JEV_DAILY_CALLS_CAP`) it
    logs a `budget` row with that reason and stops.
 2. `loadWindowMessages` keeps person messages written in Reintersect (not imported or mirrored
-   from Slack or Discord) and drops @mentions, inline replies to the agent and replies in a thread
-   whose root is an agent message (those wake the person-triggered turn instead). `busiestConversations` keeps at most 2 conversations, and `voiceFree` drops any whose voice is
-   held, so Jev is never asked about a conversation the detection would skip anyway.
+   from Slack or Discord) and published (a message still `uploadStaged` waits for its publish,
+   which moves its `createdAt` to the publish time and advances the window like a send), and
+   drops @mentions, inline replies to the agent and replies in a thread whose root is an agent
+   message (those wake the person-triggered turn instead). A message with
+   a voice memo belongs to the window the memo became judgeable in, `VoiceMemo.ambientAt`: the
+   moment it was both `ready` and filed into a conversation, never the window it was sent or
+   transcribed in, so Jev reads the transcript, never the placeholder, and judges each transcript
+   once. Whichever path sees both first claims the memo (`claimVoiceMemosForAmbient` from
+   `@reintersect/database/voiceMemoAmbient`, the one claim both apps share): `fanOutVoiceMemo`
+   after `markReady`, when a fresh read shows the message already filed (`wakeTranscriptReaders`),
+   placement for messages it files for the first time, in any pass (`wakeAmbientForPlacedMemos`,
+   from `schedulePlacementFollowUps`), or the backend's `CircleChatStructuringSchedulerLive` for the
+   `filedMessageIds` of a request, before it advances the ambient window. The claim is one
+   `updateMany` on `{ teamId, commentId: { in: messageIds }, ambientAt: null, status: "ready" }`
+   that sets `ambientAt`. In the worker it sets now, and only a claim that updated a row advances
+   the window, with now as the activity time; the backend sets the request's activity time, the
+   same time it advances the window with, and the claim's failure is logged and doesn't stop the
+   advance.
+   Each path checks after its own write commits, so one of them always sees both, and the claim
+   lets exactly one win: the memo enters exactly one window, and that window contains its claim
+   however far a busy circle moved on since the transcript or however long filing took. A memo is
+   claimed only on its first filing and only once, so moving it to another conversation never
+   wakes it again. `loadWindowMessages` loads typed messages by
+   `createdAt` and memo messages by `ambientAt` (`VoiceMemo_teamId_ambientAt_idx`) separately,
+   merges them newest first and keeps 20, so a memo sent long before its transcript sorts by its
+   claim, isn't the first row cut from a full window, and can be the anchor. A window that restarts
+   because activity arrived while its pass ran starts at the newest activity time, inclusive
+   (`startedAt = lastActivityAt` in `COMPLETE_QUIET_WINDOW_SCRIPT`), so a memo claimed during the
+   pass is judged in the restart. When the activity behind a restart is no later than the
+   finished window's `lastActivityAt` (the same millisecond, or clock skew between processes), the
+   restart starts at that same time and a message there loads in both windows; typed messages
+   share that edge. `busiestConversations` keeps at most 2 conversations, and `voiceFree` drops
+   any whose voice is held, so Jev is never asked about a conversation the detection would skip
+   anyway.
 3. For each, Jev answers six questions (`ambient/questions.ts`, version `2026-10-22.1`, model
    `AI_CIRCLE_AGENT_AMBIENT_JEV_MODEL`, default `jev-1.13.0`): `ask`, `revisit`, `incident`,
    `to_agent`, `handled` and `social`. The circle's instruction notes go in as `instructions`, so
@@ -1653,6 +1687,48 @@ It skips a candidate whose request key already has a detection row, unless that 
 `budget` or `voice` skip over an hour old, and queues `verify-proactive-candidate` keyed
 `{requestKey}-{hour bucket}`. The verify job is now a bridge: it opens the circle and calls
 `detectAndSchedule` with lane `sweep`.
+
+**Meeting next steps.** When a call or room meeting in a chat circle gets its recap,
+`recordCallSummary` (and `recordRefreshedCallSummary` after a speaker relabel) enqueues
+`follow-up-meeting-steps` (`circleChat/proactive/meetingSteps.ts`) for each stage the summary
+needs: `reintersect` right away when a next step's owner is `reintersect` (the summary prompt's
+reserved owner for "the people on the call asked Reintersect to do it", `CALL_SUMMARY_REINTERSECT_OWNER`),
+and `unowned` 3 hours later (`MEETING_UNOWNED_STEP_DELAY`) when a step has no owner. Keys are
+`{callId}-{stage}-t{transcriptVersion}` and, on refresh, `…-s{speakerRevision}`. The job:
+
+1. Stops for the kill switch, a call without a ready recap, a conversation or circle that can't be
+   structured, and a circle whose calibrated level is Mentions (no note, no turn).
+2. Reads the current recap and keeps the stage's steps, so a step that gained an owner since (a
+   refresh that named a voice, say) drops out, and a stage with no step left stops as `no_steps`.
+   Nothing else quiets a step: a "thanks, good meeting" or a run started from the conversation
+   doesn't stop the job, because the turn judges each step itself (step 4).
+3. Writes one circle `followUp` note per meeting and stage with a deterministic id
+   (`noteId` in `meetingStepsNote.ts`), anchored at the meeting's post, `authorKind` `agent` and
+   no `sourceTurnId`, listing the steps with their due dates and saying what to do ("Do them here,
+   or offer to." for `reintersect`; for `unowned`, "Leave any step someone has since taken on,
+   started or done in this conversation. Offer to take on each step still open, or ask who
+   will."). It respects the circle's 50 active notes. When a refreshed recap changes the stage's
+   steps, the note gets the new text while it is `active` and still Reintersect's
+   (`refreshNoteText`, which sets `editedAt`); a note someone marked done or edited is left alone.
+   A note someone deleted is written again on the next run, since nothing remembers the deletion.
+4. Unless a `sweep-follow_up-{postId}-` detection since the note was written scheduled its turn
+   (`outcome` `applied`), calls `detectAndSchedule` with lane `sweep`, act `follow_up` (scenes
+   `follow_up` only) and no anchor message. A skip, an enqueue that failed before the row settled
+   and an `unavailable` schedule don't count, so a retry or a later run tries again; a `duplicate`
+   leaves its row `logged` too and costs one more look (the follow-up scene has no judge). The job
+   adds evidence to the brief (`meetingStepsEvidence` in `meetingStepsBrief.ts`, through
+   `DetectAndScheduleOptions.evidence`): when the meeting ended (`Call.endedAt`, else
+   `summaryAt`), and up to 5 execute runs started from the conversation since then and shared with
+   the circle, each with its task, starter, time and link, or a line saying there were none. The
+   turn's thread brief already carries the conversation's newest 100 replies with their times, so
+   the turn tells per step whether someone took it on, started it or did it, leaves those, and
+   offers to take on or asks about the rest. The detection reads the note through `loadFollowUp`,
+   writes the brief with the note's full text, and schedules a `Thread` turn without an anchor,
+   keyed per note (`{postId}-follow_up-{noteId}-{day}`), so the Reintersect-owned turn and the
+   unowned nudge of the same meeting don't collapse into one. A refreshed recap's run finds the
+   earlier turn and only rewrites the note. Levels, budgets, spacing, calibration and the voice
+   arbiter apply as for any detection; a skip leaves the note, which a later ambient look at that
+   conversation can still pick up as `follow_up`.
 
 **Overlap.** When the card describe lane refreshes a conversation, it enqueues
 `find-conversation-overlap` 2 minutes out, keyed per post per 30-minute bucket.
@@ -1690,10 +1766,12 @@ conversation never pairs with its own sources.
    at most 200) for the scenes the act allows (`ACT_SCENES`): `ask` and `revisit` look for
    `reopens`, `call_recall` and `follow_up`; `incident` for `triage`, `who_knows`, `call_recall`
    and `follow_up`; `stuck` for `stuck` and `follow_up`; `unanswered` for `who_knows`,
-   `call_recall` and `follow_up`. The decision tripwire comes from a decisions hybrid search, and
+   `call_recall` and `follow_up`; `follow_up` (meeting next steps) for `follow_up` alone. The decision tripwire comes from a decisions hybrid search, and
    who-knows from Decision participants, the people driving matching conversations and call
    speakers, minus the asker, recent speakers, quiet people and non-members of a private circle
-   (`whoKnows.ts`, at most 3).
+   (`whoKnows.ts`, at most 3). A call speaker leads only when the voice was named for sure: the
+   calls index's `speakerProbable` (an `auto` voice) keeps a guessed voice out of the leads, and
+   `call_recall` evidence says "Name (probably) said" for one (`callLine`, `probablyNamed`).
 3. `pickScene` keeps scenes the level allows and calibration hasn't muted, strongest first.
 4. `judgeScene` sends `reopens` to the paid judge (`judges.ts`, which records its spend); the other
    scenes need no judge. Before it pays, `reopensJudgedRecently` (`detectionLog.ts`) looks for a
@@ -1826,6 +1904,11 @@ every circle. A proactive turn on a `Thread` anchor doesn't compete with it; it 
 4. **The rule.** The proactive mode section says: "A quiet hint under the question already said
    what's in `<hint>`. Don't repeat it. Speak only if you add something it didn't, and say only
    that part. Otherwise call StayQuiet."
+
+A voice memo's hint job is scheduled when its transcript is ready, not at send: the memo's
+plain text is empty at send, so the backend's question check never fires, and `fanOutVoiceMemo`
+schedules `answer-reply-question` under the same key (`replyHintKey(messageId, createdAt)`), which
+reads the question from the transcript at run time. The turn above waits for that job the same way.
 
 Prompted turns don't wait for hints and get no `<hint>` section. The hint stays the same row and
 the same `post_hint_generated` event; nothing is held back or replaced.
@@ -2029,7 +2112,12 @@ including one under the run's message). Inside the transaction it finds the post
 Reintersect, which gets its own turn. After commit it advances each run's window, `circle-run-steer:{runId}`
 (`StructuringScheduling.advanceRunSteer`): quiet 3 seconds, at most 10 seconds and 5 messages
 (`RUN_STEER_WINDOW`). Filing that lands later, from placement or the mention job, advances the same
-windows from `schedulePlacementFollowUps` (`steerRunsForFiling`).
+windows from `schedulePlacementFollowUps` (`steerRunsForFiling`). A voice memo is judged once its
+transcript is ready: candidates leave out messages whose memo is still transcribing
+(`notTranscribing`), and `fanOutVoiceMemo` advances the windows of the live runs of the
+conversation the message is filed in when the transcript lands, read fresh after `markReady` so a
+memo placement filed during transcription counts (a held stream memo gets its window from
+placement).
 
 **Judging** (`runSteerPass`, `circleChat/runSteer/pass.ts`). The `circle-run-steer` job:
 

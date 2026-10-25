@@ -1,8 +1,15 @@
 import type { ConnectChatProvider } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import { m } from "@reintersect/copy/messages";
-import { documentNode, paragraphNode, textNode } from "@reintersect/tiptap/isomorphic";
-import { Array, Match, Option, Schema, String } from "effect";
+import {
+  documentNode,
+  paragraphNode,
+  textNode,
+  VOICE_MEMO,
+  voiceMemoAttrsOption,
+  voiceMemoText,
+} from "@reintersect/tiptap/isomorphic";
+import { Array, HashMap, Match, Option, Schema, String } from "effect";
 import { isNodeOf, linkedText, stringAttr, webUrlAttr } from "#connect/chat/standInNodes";
 
 export const DISCORD_MAX_UNBROKEN_RUN = 600;
@@ -80,9 +87,10 @@ export interface WithStandInsOptions {
   readonly document: JSONContent;
   readonly viewUrl: string;
   readonly provider: ConnectChatProvider;
+  readonly voiceMemos: HashMap.HashMap<string, string>;
 }
 
-type StandInContext = Pick<WithStandInsOptions, "viewUrl" | "provider">;
+type StandInContext = Omit<WithStandInsOptions, "document">;
 
 const viewLink = (viewUrl: string) => linkedText(m.connect_chat_stand_in_view(), viewUrl);
 
@@ -100,6 +108,16 @@ const mediaPlaceholderLine = ({ attrs }: JSONContent, viewUrl: string) =>
     onNone: () => standInLine(m.connect_chat_stand_in_other(), viewUrl),
     onSome: (url) => paragraphNode([linkedText(url, url)]),
   });
+
+const voiceMemoLine = ({ attrs }: JSONContent, { voiceMemos, viewUrl }: StandInContext) =>
+  standInLine(
+    Option.match(voiceMemoAttrsOption(attrs), {
+      onNone: () => m.connect_chat_stand_in_other(),
+      onSome: (memo) =>
+        Option.getOrElse(HashMap.get(voiceMemos, memo.id), () => voiceMemoText(memo)),
+    }),
+    viewUrl,
+  );
 
 const hasEmojiName = ({ attrs }: JSONContent) => Option.isSome(stringAttr(attrs, "name"));
 
@@ -132,6 +150,7 @@ const standInBlock =
       Match.when(isNodeOf(RENDERED_BLOCKS), () => node),
       Match.when("mediaPlaceholder", () => mediaPlaceholderLine(node, context.viewUrl)),
       Match.when("agentBlock", () => standInLine(agentBlockLabel(node), context.viewUrl)),
+      Match.when(VOICE_MEMO, () => voiceMemoLine(node, context)),
       Match.when("details", () =>
         standInLine(m.connect_chat_stand_in_collapsed_section(), context.viewUrl),
       ),

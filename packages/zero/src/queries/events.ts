@@ -18,6 +18,7 @@ import {
   postReactions,
   type SessionCtx,
   topCommenters,
+  visibleComment,
   WithPagination,
   withActorIdentity,
   withConversationState,
@@ -58,7 +59,7 @@ const withThreadReply =
   <TReturn, TPinned extends string = never>(
     query: Query<"teamMessageBoardPostComment", LiveSchema, TReturn, TPinned>,
   ) =>
-    query
+    visibleComment(scope.ctx)(query)
       .related("author", withActorIdentity)
       .related("reactions", commentReactions)
       .related("subscribers", myCommentSubByTeamId(scope.ctx, scope.teamId))
@@ -112,7 +113,9 @@ export const eventQueries = {
       builder.teamMessageBoardPostEvent
         .where("rootPostId", "=", postId)
         .where("kind", "=", "reply")
-        .whereExists("reply", (reply) => reply.where("authorId", "!=", ctx.memberId))
+        .whereExists("reply", (reply) =>
+          visibleComment(ctx)(reply).where("authorId", "!=", ctx.memberId),
+        )
         .whereExists("rootPost", accessiblePostById({ ctx, postId, teamId }))
         .related("parent")
         .orderBy("sortPath", "asc"),
@@ -129,7 +132,7 @@ export const eventQueries = {
         .where("rootPostId", "=", postId)
         .where("kind", "=", "reply")
         .where("parentId", "IS", null)
-        .whereExists("reply")
+        .whereExists("reply", visibleComment(ctx))
         .whereExists("rootPost", accessiblePostById({ ctx, postId, teamId }));
       const operator = direction === "previous" ? "<" : ">";
       const order = direction === "previous" ? "desc" : "asc";
@@ -151,7 +154,7 @@ export const eventQueries = {
     ({ args: { postId, teamId }, ctx }) =>
       builder.teamMessageBoardPostCommentThreadSubscriber
         .whereExists("comment", (comment) =>
-          comment
+          visibleComment(ctx)(comment)
             .where("postId", "=", postId)
             .whereExists("post", accessiblePostById({ ctx, postId, teamId })),
         )
@@ -190,7 +193,9 @@ export const eventQueries = {
         accessibleConversationEvents({ ctx, postId, teamId })
           .related("reply", withThreadReply({ ctx, teamId }))
           .related("sourcePost", (q) => q.related("team"))
-          .related("sourceComment", (q) => q.related("author", withActorIdentity))
+          .related("sourceComment", (q) =>
+            visibleComment(ctx)(q).related("author", withActorIdentity),
+          )
           .related("agentConversation", (conversation) =>
             withConversationState(accessibleAgentConversation(ctx)(conversation)),
           )
@@ -217,12 +222,14 @@ export const eventQueries = {
                 parent
                   .where("rootPostId", "=", postId)
                   .where("replyId", "=", rootReplyId)
-                  .whereExists("reply", (reply) => reply.where("postId", "=", postId)),
+                  .whereExists("reply", (reply) =>
+                    visibleComment(ctx)(reply).where("postId", "=", postId),
+                  ),
               { scalar: true },
             ),
           ),
         )
-        .whereExists("reply", (reply) => reply.where("postId", "=", postId))
+        .whereExists("reply", (reply) => visibleComment(ctx)(reply).where("postId", "=", postId))
         .orderBy("sortPath", "desc")
         .limit(1)
         .one(),
@@ -331,7 +338,9 @@ export const eventQueries = {
       )
         .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
-        .related("sourceComment", (q) => q.related("author", withActorIdentity))
+        .related("sourceComment", (q) =>
+          visibleComment(ctx)(q).related("author", withActorIdentity),
+        )
         .related("agentConversation", (conversation) =>
           withConversationState(accessibleAgentConversation(ctx)(conversation)),
         )
@@ -350,7 +359,9 @@ export const eventQueries = {
         )
         .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
-        .related("sourceComment", (q) => q.related("author", withActorIdentity))
+        .related("sourceComment", (q) =>
+          visibleComment(ctx)(q).related("author", withActorIdentity),
+        )
         .related("agentConversation", (conversation) =>
           withConversationState(accessibleAgentConversation(ctx)(conversation)),
         )
@@ -371,7 +382,9 @@ export const eventQueries = {
       )
         .related("reply", withThreadReply({ ctx, teamId }))
         .related("sourcePost", (q) => q.related("team"))
-        .related("sourceComment", (q) => q.related("author", withActorIdentity))
+        .related("sourceComment", (q) =>
+          visibleComment(ctx)(q).related("author", withActorIdentity),
+        )
         .related("agentConversation", (conversation) =>
           withConversationState(accessibleAgentConversation(ctx)(conversation)),
         )

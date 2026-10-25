@@ -13,10 +13,13 @@
   import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import { createDmChatSurface } from "$lib/components/chatSurface/dmSurface.svelte";
+  import { provideStagedUploader } from "$lib/components/chatSurface/staged/stagedUploader.svelte";
   import { provideChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import { setStoryTypingContext } from "$lib/components/circleChat/chat/storyComposerContexts";
+  import { provideChatFileUpload } from "$lib/components/circleChat/composer/chatFileUpload";
   import {
     COMPOSER_STORY_MODEL_PROVIDERS,
+    storyFileUpload,
     storyMentionAdapter,
     storyUploadProvider,
   } from "$lib/components/circleChat/composer/composerStoryFixtures";
@@ -73,6 +76,8 @@
   setActiveCircleContext();
   setStoryTypingContext();
   setContext(UPLOAD_PROVIDER_CONTEXT_KEY, storyUploadProvider);
+  provideChatFileUpload(storyFileUpload);
+  provideStagedUploader();
   setMentionAdapter(storyMentionAdapter);
   setCustomEmojiAdapter(makeStoryCustomEmojiStore(() => ({ circles: [] })));
   provideChatInteraction({

@@ -2,9 +2,11 @@ import type { SlackBotUser } from "@reintersect/effect/services";
 import type { SlackOrigin } from "#connect/slack/types";
 import { PrismaService } from "@reintersect/database";
 import { classifyDeliveryFailure, Slack } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Match, Option, String } from "effect";
 import { SLACK_PROFILE_REFRESH } from "#connect/slack/types";
 import { ConnectApplyRateLimitedError, ConnectApplyRetryableError } from "#connect/types";
+import { linkActorPersons } from "#people/actorPersons";
 
 export interface ResolveSlackActorOptions {
   readonly sourcePeerId: string;
@@ -41,7 +43,7 @@ const saveProfile = Effect.fn("connect.slack.saveActorProfile")(function* (
     profileRefreshedAt: new Date(yield* Clock.currentTimeMillis),
   };
 
-  return yield* db.actor.upsert({
+  const actor = yield* db.actor.upsert({
     where: actorKey(options),
     create: {
       kind: "external",
@@ -56,6 +58,16 @@ const saveProfile = Effect.fn("connect.slack.saveActorProfile")(function* (
     },
     select: { id: true },
   });
+
+  yield* linkActorPersons([actor.id]).pipe(
+    Effect.when(() => externalEmail !== null),
+    logAndIgnoreFailure({
+      label: "Couldn't link a Slack author to a person",
+      context: { sourcePeerId },
+    }),
+  );
+
+  return actor;
 });
 
 const fetchProfile = Effect.fn("connect.slack.fetchActorProfile")(function* (

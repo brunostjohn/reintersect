@@ -21,6 +21,7 @@ const chatPromise = (source: PromiseSource, messageId: string, viewerId: string)
     state: source.status === "done" || source.status === "dropped" ? source.status : "open",
     machine: promiseMachineChange(source, viewerId),
     canReopen: canReopenPromise(source, viewerId),
+    probable: source.probable,
   };
 };
 

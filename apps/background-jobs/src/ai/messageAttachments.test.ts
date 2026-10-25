@@ -49,6 +49,23 @@ describe("withMessageAttachments", () => {
     expect(withMessageAttachments({ content: EMPTY })).toEqual(EMPTY);
   });
 
+  it("does not repeat a voice memo's audio upload as a file", () => {
+    const memo = { id: "memo-1", fileName: "memo.webm", mimeType: "audio/webm" };
+    const node = {
+      type: "voiceMemo",
+      attrs: { id: memo.id, durationMs: 4000, peaks: [], mimeType: memo.mimeType, size: 1 },
+    };
+    const document = withMessageAttachments({
+      content: { type: "doc", content: [node] },
+      attachments: [memo, FILE],
+    });
+
+    expect(document.content).toEqual([
+      node,
+      { type: "file", attrs: { id: FILE.id, title: FILE.fileName } },
+    ]);
+  });
+
   it("selects only fully uploaded attachments", () => {
     expect(MESSAGE_ATTACHMENTS_SELECT.where).toEqual({ status: "Uploaded" });
   });

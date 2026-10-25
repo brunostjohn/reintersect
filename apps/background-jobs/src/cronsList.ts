@@ -155,6 +155,13 @@ const frequentCrons = [
     schedulerId: "scan-overdue-counterpart-promises-hourly",
   },
   {
+    jobId: "scan-overdue-external-promises",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 20, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "scan-overdue-external-promises-hourly",
+  },
+  {
     jobId: "refresh-integration-tokens",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
@@ -181,6 +188,13 @@ const frequentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-stale-generations-frequent",
+  },
+  {
+    jobId: "drop-abandoned-staged-messages",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "drop-abandoned-staged-messages-frequent",
   },
   {
     jobId: "reconcile-calls",
@@ -306,6 +320,13 @@ const frequentCrons = [
     schedulerId: "sweep-activity-frequent",
   },
   {
+    jobId: "sweep-pending-voice-memos",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-pending-voice-memos-frequent",
+  },
+  {
     jobId: "mcp-tool-snapshot-sweep",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
@@ -398,6 +419,13 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 20, minute: 50, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-expired-coding-sandboxes-nightly",
+  },
+  {
+    jobId: "gc-voiceprints",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 20, minute: 55, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "gc-voiceprints-nightly",
   },
   {
     jobId: "reindex-posts-in-meilisearch",
@@ -689,6 +717,13 @@ export const localDevelopmentCrons = [
     payload: {},
     schedule: everyHours({ hours: 1, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "score-proactive-outcomes-hourly",
+  },
+  {
+    jobId: "sweep-pending-voice-memos",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-pending-voice-memos-frequent",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

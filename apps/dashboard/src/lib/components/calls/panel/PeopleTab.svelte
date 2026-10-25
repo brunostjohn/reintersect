@@ -9,11 +9,19 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Tooltip } from "@reintersect/ui";
   import { analytics } from "$lib/analytics";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import InviteToCallDialog from "$lib/components/calls/invite/InviteToCallDialog.svelte";
   import { usePostCallsState } from "$lib/components/calls/postCallsState.svelte";
   import { useCallRelationships } from "$lib/components/calls/relationships/callRelationships.svelte";
   import GuestPersonCard from "$lib/components/calls/relationships/GuestPersonCard.svelte";
+  import {
+    isNamedVoice,
+    liveVoiceNumbers,
+    oneFacePerPerson,
+    voiceName,
+  } from "$lib/components/calls/room/liveSpeakers";
   import TileAvatar from "$lib/components/calls/stage/TileAvatar.svelte";
+  import { GROUPED_MIN, useDeviceVoices } from "$lib/components/calls/stage/tileVoices.svelte";
   import { useCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import PeoplePersonCard from "./PeoplePersonCard.svelte";
 
@@ -30,6 +38,8 @@
   const postCalls = usePostCallsState();
   const relationships = useCallRelationships();
   const circleWritable = useCircleWritable();
+  const voicesOf = useDeviceVoices();
+  const callNoun = useCallNoun();
 
   let inviteOpen = $state(false);
   let inviteSession = $state(0);
@@ -85,11 +95,14 @@
     {m.calls_panel_people_empty()}
   </p>
 {:else}
-  <ul class="flex flex-col py-1.5" aria-label={m.calls_panel_people_label()}>
+  <ul class="flex flex-col py-1.5" aria-label={m.calls_panel_people_label({ noun: callNoun() })}>
     {#each participants as participant (participant.identity)}
       {@const pinned = participant.identity === pinnedIdentity}
       {@const labels = labelsFor(participant)}
       {@const memberId = cardMemberId(participant)}
+      {@const voices = voicesOf(participant.identity)}
+      {@const numbers = liveVoiceNumbers(voices)}
+      {@const faces = oneFacePerPerson(voices)}
       <li class="flex h-10 items-center gap-2.5 pl-3 pr-1.5">
         {#if memberId}
           <PeoplePersonCard {memberId} name={participant.name} onopen={() => cardOpened("member")}>
@@ -156,6 +169,38 @@
           </Tooltip.Root>
         </div>
       </li>
+      {#if faces.length >= GROUPED_MIN || (participant.roomDevice && faces.length > 0)}
+        <li class="pb-1 pl-[2.125rem]">
+          <ul
+            class="flex flex-col"
+            aria-label={m.calls_room_grouped_voices({ name: participant.name })}
+          >
+            {#each faces as voice (voice.voiceIdentity)}
+              <li class="flex h-8 min-w-0 items-center gap-2 text-[13px]">
+                <TileAvatar
+                  participant={{
+                    identity: voice.voiceIdentity,
+                    name: voiceName(voice, numbers),
+                    kind: "voice",
+                    memberId: voice.memberId,
+                    image: null,
+                  }}
+                  sizes="20px"
+                  class="size-5 shrink-0"
+                />
+                <span class="min-w-0 truncate">{voiceName(voice, numbers)}</span>
+                {#if !isNamedVoice(voice)}
+                  <span class="min-w-0 shrink truncate text-xs text-muted-foreground">
+                    {voice.suggestion
+                      ? m.calls_room_might_be({ name: voice.suggestion.name })
+                      : m.calls_room_grouped_unnamed()}
+                  </span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </li>
+      {/if}
     {/each}
   </ul>
 {/if}

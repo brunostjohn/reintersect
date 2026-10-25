@@ -17,27 +17,25 @@
   import { getCallRecapPermalink } from "@reintersect/effect/schema";
   import { recapCopy } from "@reintersect/recap-svelte/clipboard";
   import { buttonVariants, copyTextToClipboard } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import { Array } from "effect";
   import { watch } from "runed";
-  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
-  import { plainPostTitle } from "$lib/components/calls/callRecord";
+  import { type CallNoun, provideCallNoun } from "$lib/components/calls/callNoun.svelte";
   import { provideCallChatConversation } from "$lib/components/calls/panel/callChatSurface.svelte";
   import { createMemberCallApi } from "$lib/components/calls/room/callApi";
   import { useCircleConnection } from "$lib/components/connect/circleConnection.svelte";
   import { provideCircleWritable } from "$lib/components/connect/circleWritable.svelte";
   import { handOverQuoteNode } from "$lib/components/teams/postView/quoteHandoff";
-  import { useZero, useZeroQuery, type ZeroVirtualListController } from "$lib/components/zero";
+  import { useZero, type ZeroVirtualListController } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
   import { useTitle } from "$lib/hooks";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import MemberRecapChat from "./MemberRecapChat.svelte";
   import MemberRecapDocument from "./MemberRecapDocument.svelte";
   import MemberRecapTranscript from "./MemberRecapTranscript.svelte";
+  import { useMemberRecapData } from "./memberRecapData.svelte";
   import RecapBreadcrumbs from "./RecapBreadcrumbs.svelte";
   import RecapDeleteDialog from "./RecapDeleteDialog.svelte";
   import RecapMenu from "./RecapMenu.svelte";
@@ -53,16 +51,8 @@
     replaceViewParam,
     shareableRecapUrl,
   } from "./recapLinks";
-  import { memberRecapCall } from "./recapModel";
-  import { quotableSpeakers } from "./recapQuote";
-  import {
-    recapChatMessage,
-    recapOffRecordGaps,
-    recapTranscriptVersion,
-    summaryCiteSeqs,
-  } from "./recapRows";
+  import { recapChatMessage } from "./recapRows";
   import { useRecapDecision } from "./useRecapDecision.svelte";
-  import { useRecapDelete } from "./useRecapDelete.svelte";
   import { useRecapFollowUp } from "./useRecapFollowUp.svelte";
 
   interface Props {
@@ -91,78 +81,30 @@
     summaryView,
   }: Props = $props();
 
+  const callNoun = (): CallNoun => "meeting";
+
+  provideCallNoun(callNoun);
+
   const z = useZero();
   const appShell = useAppShellContext();
-
-  const postQuery = useZeroQuery(() => queries.posts.thisPost({ postId }));
-  const callQuery = useZeroQuery(() => queries.calls.byId({ callId }));
+  const data = useMemberRecapData(() => ({ teamSlug, postId, callId }));
 
   let retrying = $state(false);
   let transcriptList =
     $state.raw<ZeroVirtualListController<CallRecapSegmentRow, SegmentStartRow>>();
   let chatList = $state.raw<ZeroVirtualListController<CallRecapChatMessageRow, MessageStartRow>>();
   let copyRoot = $state<HTMLDivElement>();
-  let activePinnedTranscriptVersion = $state(untrack(() => pinnedTranscriptVersion));
+  let activePinnedTranscriptVersion = $derived(pinnedTranscriptVersion);
 
-  $effect(() => {
-    activePinnedTranscriptVersion = pinnedTranscriptVersion;
-  });
-
-  const post = $derived(postQuery.current ?? null);
-  const record = $derived(callQuery.current?.postId === postId ? callQuery.current : null);
-  const ended = $derived(record?.status === "ended");
-  const recapDelete = useRecapDelete(() => ({
-    teamSlug,
-    memberId: z.context?.memberId,
-    call: record,
-  }));
-  const conversationTitle = $derived(post ? plainPostTitle(post.title, post.aiGeneratedTitle) : "");
-  const recap = $derived(
-    record && post
-      ? memberRecapCall({
-          call: record,
-          conversationTitle,
-          circle: { emoji: post.team?.emoji ?? "", name: post.team?.name ?? "" },
-          memberId: z.context?.memberId,
-          deletedBy: recapDelete.deletedBy,
-        })
-      : undefined,
-  );
-  const deleted = $derived(recap?.status === "deleted");
-  const missing = $derived(
-    (postQuery.complete && post === null) || (callQuery.complete && record === null),
-  );
   const circleHref = $derived(resolve(`/circles/${teamSlug}`));
   const conversationHref = $derived(resolve(`/circles/${teamSlug}/conversation/${postId}`));
-
-  const transcriptVersion = $derived(record ? recapTranscriptVersion(record) : 0);
   const historicalTranscript = $derived(
     activePinnedTranscriptVersion !== undefined &&
-      activePinnedTranscriptVersion !== transcriptVersion,
+      activePinnedTranscriptVersion !== data.transcriptVersion,
   );
-  const citeSeqs = $derived(summaryCiteSeqs(recap?.summary ?? null));
-  const citedQuery = useZeroQuery(() =>
-    record && ended && citeSeqs.length > 0
-      ? queries.callRecap.citedSegments({
-          callId,
-          teamId: record.teamId,
-          transcriptVersion,
-          seqs: citeSeqs,
-        })
-      : undefined,
-  );
-  const citeTimes = $derived(
-    new Map(Array.map(citedQuery.current ?? [], ({ seq, startMs }) => [seq, startMs] as const)),
-  );
-  const recapPeople = $derived(
-    new Map(Array.map(recap?.people ?? [], (person) => [person.id, person] as const)),
-  );
-  const people = $derived(quotableSpeakers(recap?.people ?? [], record?.participants ?? []));
-  const timelineOriginMs = $derived(record?.timelineOriginMs ?? null);
-  const gaps = $derived(record ? recapOffRecordGaps(record) : []);
-  const counterpart = $derived(ended ? (recap?.summary?.counterpart?.name ?? null) : null);
+  const timelineOriginMs = $derived(data.record?.timelineOriginMs ?? null);
   const clipCall = $derived<RecapClipCall | null>(
-    ended && recap
+    data.ended && data.recap
       ? {
           source: {
             _tag: "app",
@@ -175,7 +117,7 @@
               transcriptVersion: activePinnedTranscriptVersion,
             }),
           },
-          title: recap.title.trim() || m.calls_recap_call_title_fallback(),
+          title: data.recap.title.trim() || m.calls_recap_call_title_fallback({ noun: callNoun() }),
           timelineOriginMs,
         }
       : null,
@@ -184,44 +126,46 @@
   const clipOptions = (): RecapCopyOptions => ({
     call: clipCall,
     segments: transcriptList?.loadedRows ?? [],
-    speakers: people,
+    speakers: data.speakers,
     message: (id) => {
       const row = chatList?.loadedRows.find((loaded) => loaded.id === id);
 
-      return row && people.has(row.participantId) ? recapChatMessage(row, recapPeople) : undefined;
+      return row && data.speakers.has(row.participantId)
+        ? recapChatMessage(row, data.people)
+        : undefined;
     },
   });
 
   const followUp = useRecapFollowUp({
     callId: () => callId,
-    enabled: () => counterpart !== null,
+    enabled: () => data.counterpart !== null,
   });
   const recapDecision = useRecapDecision(() => ({
     callId,
-    post,
-    endedAt: record?.endedAt ?? null,
+    post: data.post,
+    endedAt: data.record?.endedAt ?? null,
     conversationHref,
   }));
 
-  const circleConnection = useCircleConnection(() => record?.teamId ?? undefined);
+  const circleConnection = useCircleConnection(() => data.record?.teamId ?? undefined);
   const writable = $derived(circleConnection.writable);
   provideCircleWritable(() => writable);
 
   provideCallChatConversation(() =>
-    record && record.teamId !== null
+    data.record && data.record.teamId !== null
       ? {
           callId,
           postId,
-          teamId: record.teamId,
+          teamId: data.record.teamId,
           teamSlug,
-          title: recap?.title ?? m.calls_recap_call_title_fallback(),
+          title: data.recap?.title ?? m.calls_recap_call_title_fallback({ noun: callNoun() }),
           onQuoted: writable ? () => void goto(conversationHref) : undefined,
         }
       : undefined,
   );
 
   watch(
-    () => record?.teamId,
+    () => data.record?.teamId,
     (teamId, previousTeamId) => {
       if (
         teamId === undefined ||
@@ -241,7 +185,7 @@
   );
 
   useTitle((titleStore) => {
-    if (recap) titleStore.title = m.calls_recap_page_title({ title: recap.title });
+    if (data.recap) titleStore.title = m.calls_recap_page_title({ title: data.recap.title });
   });
 
   const retry = async () => {
@@ -295,42 +239,47 @@
   };
 
   const citeSummarySegment = (seq: number) => {
-    activePinnedTranscriptVersion = transcriptVersion;
-    replaceSegmentParam(seq, transcriptVersion);
+    activePinnedTranscriptVersion = data.transcriptVersion;
+    replaceSegmentParam(seq, data.transcriptVersion);
   };
 
   const draftFollowUp = (call: RecapCall, name: string) => {
     const guests = followUpGuests({
-      participants: record?.participants ?? [],
-      invites: record?.invites ?? [],
+      participants: data.record?.participants ?? [],
+      invites: data.record?.invites ?? [],
     });
 
     void followUp.request(followUpMessage({ call, counterpart: name, guests }));
   };
 </script>
 
-{#if recap && record}
+{#if data.recap && data.record && data.ready}
+  {@const recap = data.recap}
+  {@const record = data.record}
+  {@const counterpart = data.counterpart}
+
   {#snippet transcriptPane(pane: RecapPaneProps)}
-    {#if ended}
+    {#if data.ended}
       <MemberRecapTranscript
         bind:controller={transcriptList}
         {callId}
         teamId={record.teamId}
-        transcriptVersion={activePinnedTranscriptVersion ?? transcriptVersion}
-        people={recapPeople}
-        {gaps}
+        transcriptVersion={activePinnedTranscriptVersion ?? data.transcriptVersion}
+        people={data.people}
+        gaps={data.gaps}
         {pane}
+        voiceNames={data.voiceNames}
       />
     {/if}
   {/snippet}
 
   {#snippet chatPane(pane: RecapPaneProps)}
-    {#if ended}
+    {#if data.ended}
       <MemberRecapChat
         bind:controller={chatList}
         {callId}
         teamId={record.teamId}
-        people={recapPeople}
+        people={data.people}
         {pane}
       />
     {/if}
@@ -343,23 +292,25 @@
       recapClipsClipboardPayload({ clips, call, text, historicalTranscript }))}
   >
     <MemberRecapDocument
-      call={recap}
+      call={{ ...recap, probableRefs: data.probableRefs }}
       {callId}
+      {postId}
       teamId={record.teamId}
       summaryAt={record.summaryAt}
-      {transcriptVersion}
+      transcriptVersion={data.transcriptVersion}
       circle={`${recap.circle.emoji} ${recap.circle.name}`.trim()}
       markKept={writable
         ? (memoryId) => createMemberCallApi({ callId }).markPromiseKept(memoryId)
         : undefined}
-      decision={ended ? recapDecision.row : null}
+      decision={data.ended ? recapDecision.row : null}
+      voices={data.voices}
       ondecide={writable ? (mode) => void recapDecision.decide(mode) : undefined}
       {initialPane}
       {focusSeq}
       {focusMessageId}
       {focusItem}
       view={summaryView}
-      {citeTimes}
+      citeTimes={data.citeTimes}
       pageScroller={appShell.mainContent}
       {retrying}
       onRetrySummary={writable ? () => void retry() : undefined}
@@ -367,19 +318,19 @@
       onPaneChange={changePane}
       onPanelOpen={panelOpened}
       onViewChange={changeView}
-      transcriptPane={deleted ? undefined : transcriptPane}
-      chatPane={deleted ? undefined : chatPane}
+      transcriptPane={data.deleted ? undefined : transcriptPane}
+      chatPane={data.deleted ? undefined : chatPane}
     >
       {#snippet breadcrumbs()}
         <RecapBreadcrumbs
           circle={{ label: `${recap.circle.emoji} ${recap.circle.name}`, href: circleHref }}
-          conversation={{ label: conversationTitle, href: conversationHref }}
-          call={recapCrumb(recap.startedAt)}
+          conversation={{ label: data.conversationTitle, href: conversationHref }}
+          call={recapCrumb(recap.startedAt, callNoun())}
         />
       {/snippet}
 
       {#snippet actions(panel: RecapPanelControls)}
-        {#if ended && recap.summary !== null && (writable || record.recapShareToken !== null)}
+        {#if data.ended && recap.summary !== null && (writable || record.recapShareToken !== null)}
           <RecapShare
             {callId}
             shareToken={record.recapShareToken ?? null}
@@ -389,31 +340,35 @@
         <RecapMenu
           canCopyMarkdown={recap.summary !== null}
           onCopyMarkdown={() =>
-            copyRecapMarkdown(recap, {
+            copyRecapMarkdown({ ...recap, probableRefs: data.probableRefs }, {
               zero: z.current,
               callId,
               teamId: record.teamId,
-              transcriptVersion,
-              people: recapPeople,
+              transcriptVersion: data.transcriptVersion,
+              people: data.people,
             })}
           onCopyLink={() => void copyLink(shareableRecapUrl())}
-          onPanel={deleted ? undefined : panel.open}
+          onPanel={data.deleted ? undefined : panel.open}
           followUp={writable && counterpart !== null && followUp.enabled
-            ? { pending: followUp.pending, onSelect: () => draftFollowUp(recap, counterpart) }
+            ? {
+                pending: followUp.pending,
+                onSelect: () =>
+                  draftFollowUp({ ...recap, probableRefs: data.probableRefs }, counterpart),
+              }
             : undefined}
-          onDelete={recapDelete.canDelete ? () => (recapDelete.open = true) : undefined}
+          onDelete={data.recapDelete.canDelete ? () => (data.recapDelete.open = true) : undefined}
         />
       {/snippet}
     </MemberRecapDocument>
   </div>
 
   <RecapDeleteDialog
-    bind:open={recapDelete.open}
-    pending={recapDelete.pending}
-    onConfirm={recapDelete.confirm}
+    bind:open={data.recapDelete.open}
+    pending={data.recapDelete.pending}
+    onConfirm={data.recapDelete.confirm}
   />
 
-  {#if ended && !deleted}
+  {#if data.ended && !data.deleted}
     <RecapSelectionToolbar
       root={copyRoot}
       {clipOptions}
@@ -421,7 +376,7 @@
       onReply={writable ? replyWithQuote : undefined}
     />
   {/if}
-{:else if missing}
+{:else if data.missing}
   <div class="flex min-h-[60dvh] flex-col items-center justify-center gap-3 p-6 text-center">
     <p class="text-sm text-muted-foreground">{m.calls_recap_missing()}</p>
     <a href={conversationHref} class={buttonVariants({ variant: "outline", size: "sm" })}>

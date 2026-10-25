@@ -3,6 +3,7 @@
   import { Button, Input, Label, ResponsiveDialog } from "@reintersect/ui";
   import { CALL_TITLE_MAX_LENGTH } from "@reintersect/zero/mutations";
   import { untrack } from "svelte";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
 
   interface Props {
     open: boolean;
@@ -12,6 +13,9 @@
   }
 
   let { open = $bindable(), currentTitle, conversationTitle, onSave }: Props = $props();
+
+  const callNoun = useCallNoun();
+  const fieldLabel = $derived(m.calls_recap_rename_field_label({ noun: callNoun() }));
 
   const id = $props.id();
 
@@ -37,20 +41,20 @@
     <form class="flex flex-col" onsubmit={submit}>
       <ResponsiveDialog.Header class="space-y-1.5 p-5 pb-4 text-left" dialogClass="pr-12">
         <ResponsiveDialog.Title class="text-base">
-          {m.calls_recap_rename_title()}
+          {m.calls_recap_rename_title({ noun: callNoun() })}
         </ResponsiveDialog.Title>
         <ResponsiveDialog.Description class="text-sm">
-          {m.calls_recap_rename_description()}
+          {m.calls_recap_rename_description({ noun: callNoun() })}
         </ResponsiveDialog.Description>
       </ResponsiveDialog.Header>
 
       <div class="flex flex-col gap-1.5 px-5">
-        <Label for="{id}-title" class="sr-only">{m.calls_recap_rename_field_label()}</Label>
+        <Label for="{id}-title" class="sr-only">{fieldLabel}</Label>
         <Input
           id="{id}-title"
           bind:value={title}
           maxlength={CALL_TITLE_MAX_LENGTH}
-          placeholder={conversationTitle ?? m.calls_recap_rename_field_label()}
+          placeholder={conversationTitle ?? fieldLabel}
           autocomplete="off"
         />
         <p class="text-xs text-muted-foreground">{m.calls_recap_rename_hint()}</p>

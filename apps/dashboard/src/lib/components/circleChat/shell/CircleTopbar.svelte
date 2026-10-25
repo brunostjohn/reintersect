@@ -40,6 +40,7 @@
   import CircleCallButton from "./CircleCallButton.svelte";
   import { CIRCLE_CHAT_VIEW_ITEMS } from "./circleViewItems";
   import { circleChatViewPath } from "./circleViews";
+  import RecordRoomButton from "./RecordRoomButton.svelte";
 
   interface TopbarMember extends NotificationMuteWindow {
     notificationMode: TeamNotificationMode;
@@ -291,7 +292,12 @@
         {/if}
         <CircleBookmarksButton teamId={circle.id} rows={bookmarks} {canManage} />
         {#if call}
-          <CircleCallButton {call} />
+          <RecordRoomButton
+            pending={call.pending}
+            live={call.menu.live}
+            onrecord={call.recordRoom}
+          />
+          <CircleCallButton menu={call.menu} />
         {/if}
         <TeamNotificationSettings
           teamId={circle.id}

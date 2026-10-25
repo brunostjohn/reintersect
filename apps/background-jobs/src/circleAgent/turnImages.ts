@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option, pipe } from "effect";
 import { EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES } from "#ai/execute/budget";
 import { MESSAGE_ATTACHMENTS_SELECT, withMessageAttachments } from "#ai/messageAttachments";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { imageAssetIds } from "./requestImages";
 
@@ -50,6 +51,7 @@ export const loadWindowImageIds = Effect.fn("circleAgent.windowImageIds")(functi
       id: { lt: anchor.id },
       message: {
         is: {
+          ...PUBLISHED_COMMENT,
           createdAt: { lte: asOf },
           ...(sharedRepliesOnly ? CONNECT_SHARED_REPLY_WHERE : {}),
         },

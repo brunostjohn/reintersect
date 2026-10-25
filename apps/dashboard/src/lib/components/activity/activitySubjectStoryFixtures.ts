@@ -48,6 +48,8 @@ export const PROMISE_LOADING_ID = "activity-promise-loading";
 
 export const PROMISE_THEIRS_ID = "activity-promise-theirs";
 
+export const PROMISE_PROBABLE_ID = "activity-promise-probable";
+
 export const MOVE_REQUEST_ID = "activity-move-request";
 
 export const PROMISE_OPEN_HREF = "/people/member-fabia#message-dm-pricing-copy";
@@ -66,14 +68,25 @@ interface PromiseSpec {
   readonly to: ReadonlyArray<StoryPerson>;
   readonly place?: Readonly<Record<string, unknown>>;
   readonly closed?: Readonly<Record<string, unknown>>;
+  readonly probable?: boolean;
 }
 
-const promiseRow = ({ id, text, dueAt, source, to, place = {}, closed = {} }: PromiseSpec) => ({
+const promiseRow = ({
+  id,
+  text,
+  dueAt,
+  source,
+  to,
+  place = {},
+  closed = {},
+  probable = false,
+}: PromiseSpec) => ({
   id,
   organizationId: "organization-story",
   ownerMemberId: KAI.id,
   owner: KAI,
   text,
+  probable,
   dueAt,
   source,
   sourceKey: id,
@@ -159,6 +172,15 @@ const PROMISES = [
     to: [THEO],
     place: { callId: "call-bramble", teamId: "circle-partners", postId: "post-bramble" },
   }),
+  promiseRow({
+    id: "promise-partner-deck",
+    text: "Send Theo the partner intro deck after the sync",
+    dueAt: NOW + 2 * DAY,
+    source: "call",
+    to: [THEO],
+    place: { callId: "call-partner-sync", teamId: CIRCLE.id, team: CIRCLE, postId: "post-sync" },
+    probable: true,
+  }),
 ];
 
 const promiseItem = (
@@ -192,6 +214,7 @@ export const SUBJECT_NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
   promiseItem(PROMISE_DONE_ID, "promise-design-crit", "promiseDue"),
   promiseItem(PROMISE_REINTERSECT_ID, "promise-board-deck", "promiseOverdue"),
   promiseItem(PROMISE_NO_LINK_ID, "promise-bramble", "promiseDue"),
+  promiseItem(PROMISE_PROBABLE_ID, "promise-partner-deck", "promiseDue"),
   promiseItem(PROMISE_LOADING_ID, SLOW_PROMISE_ID, "promiseDue"),
   {
     id: MOVE_REQUEST_ID,

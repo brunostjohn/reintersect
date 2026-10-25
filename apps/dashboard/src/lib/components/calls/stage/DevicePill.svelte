@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { CallDeviceKind, CallDevices, NoiseFilterState } from "$lib/components/calls/types";
+  import type {
+    CallDeviceKind,
+    CallDevices,
+    NoiseFilterState,
+  } from "$lib/components/calls/room/types";
   import { cn } from "@reintersect/ui/utils";
   import { PILL_OFF_SURFACE, PILL_SURFACE } from "./controlStyles";
   import DeviceMenu from "./DeviceMenu.svelte";

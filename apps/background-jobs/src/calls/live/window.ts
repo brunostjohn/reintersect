@@ -12,12 +12,16 @@ import {
   callLiveMomentsKey,
   callLiveRequestThrottleKey,
   callLiveSegmentsKey,
+  callLiveSpeakersKey,
   callLiveStateKey,
   callLiveTopicsKey,
 } from "@reintersect/effect/calls";
 import {
   type CallListenerState,
+  type CallListenerWire,
+  CallSpeakerWire,
   CallTranscriptSegmentWire,
+  type CallVoiceTrackWire,
 } from "@reintersect/effect/schema/callLive";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { Array, Effect, Option, pipe, Record, Schema } from "effect";
@@ -31,6 +35,7 @@ const LiveTranscriptSegmentJson = Schema.parseJson(
     listenSessionId: Schema.String,
     trackSid: Schema.String,
     transcriptVersion: Schema.Int,
+    memberId: Schema.optional(Schema.NullOr(Schema.String)),
   }),
 );
 
@@ -81,18 +86,46 @@ export const readLiveWindow = Effect.fn("calls.live.readWindow")(function* (
   );
 });
 
-export interface SetListenerStateOptions {
-  readonly callId: string;
+export interface ListenerWireOptions {
   readonly state: CallListenerState;
+  readonly voices?: ReadonlyArray<CallVoiceTrackWire>;
+  readonly evalCapture?: boolean;
+}
+
+export const listenerWire = ({ state, voices, evalCapture }: ListenerWireOptions) =>
+  ({
+    state,
+    ...(voices === undefined ? {} : { voices }),
+    ...(evalCapture === true ? { evalCapture } : {}),
+  }) satisfies CallListenerWire;
+
+export interface SetListenerStateOptions extends ListenerWireOptions {
+  readonly callId: string;
 }
 
 export const setListenerState = Effect.fn("calls.live.setListenerState")(function* ({
   callId,
-  state,
+  ...wire
 }: SetListenerStateOptions) {
   const redis = yield* RedisClientService;
 
-  yield* redis.set(callLiveStateKey(callId), { state }, { expire: CALL_LIVE_STATE_TTL });
+  yield* redis.set(callLiveStateKey(callId), listenerWire(wire), {
+    expire: CALL_LIVE_STATE_TTL,
+  });
+});
+
+const StoredSpeakersJson = Schema.parseJson(Schema.Array(CallSpeakerWire));
+
+export const readSpeakers = Effect.fn("calls.live.readSpeakers")(function* (callId: string) {
+  const redis = yield* RedisClientService;
+
+  const stored = yield* redis.get(callLiveSpeakersKey(callId));
+
+  return pipe(
+    Option.fromNullable(stored),
+    Option.flatMap(Schema.decodeUnknownOption(StoredSpeakersJson)),
+    Option.getOrElse(() => Array.empty<CallSpeakerWire>()),
+  );
 });
 
 export const clearLiveWindow = Effect.fn("calls.live.clearWindow")(function* (callId: string) {
@@ -110,5 +143,6 @@ export const clearLiveWindow = Effect.fn("calls.live.clearWindow")(function* (ca
     callLiveDoItsKey(callId),
     callLiveTopicsKey(callId),
     callLiveMinuteBudgetKey(callId),
+    callLiveSpeakersKey(callId),
   ]);
 });

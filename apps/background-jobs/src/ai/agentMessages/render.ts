@@ -38,6 +38,7 @@ const lookupsOf = (data: AgentMessageData): Partial<AgentRenderLookups> => ({
   integrationBlock: (blockId) => HashMap.get(data.appBlocks, blockId),
   poll: (pollId) => HashMap.get(data.polls, pollId),
   asset: ({ id }) => HashMap.get(data.assets, id),
+  voiceMemo: (fileUploadId) => HashMap.get(data.voiceMemos, fileUploadId),
 });
 
 export const isOneLineRow = ({ kind }: Pick<AgentMessageInput, "kind">) => ONE_LINE_KINDS.has(kind);

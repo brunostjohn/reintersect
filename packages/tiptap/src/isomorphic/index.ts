@@ -27,3 +27,4 @@ export * from "./safeLink";
 export * from "./table";
 export * from "./validators";
 export * from "./video";
+export * from "./voiceMemo";

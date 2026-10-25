@@ -29,6 +29,7 @@ import { scheduleCircleChatStructuring } from "#circleChat/scheduling";
 import { recordDismissedAgreed, recordPromiseEvent } from "#dmExtras/history";
 import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
 import { clampCreatedAt } from "#mutations/server/createdAt";
+import { cloneMovedVoiceMemos } from "#voiceMemos/clone";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads } from "#zero/helpers/files";
 
@@ -252,6 +253,11 @@ export const dmServerMutators = {
         { discard: true },
       );
       yield* copyMovedUploads(resolved.moved);
+      yield* cloneMovedVoiceMemos({
+        organizationId: ctx.orgId,
+        teamId: resolved.request.teamId,
+        commentIds: Array.map(resolved.moved, ({ commentId }) => commentId),
+      });
       yield* defer(
         analytics
           .sessionFromCtx(ctx, { circleId: resolved.request.teamId })

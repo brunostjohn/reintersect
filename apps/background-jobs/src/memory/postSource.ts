@@ -1,55 +1,37 @@
 import type {
-  MemoryCircleSource,
   MemoryExtractionSource,
   MemoryMessageIdentity,
   MemoryNewMessageSource,
   MemoryPersonProfileSource,
   MemoryPersonSource,
   MemoryPriorMessageSource,
-  MemoryScope,
 } from "@reintersect/agent-memory";
 import type { Prisma } from "@reintersect/database";
 import type { PostReplyEvent } from "#memory/postEntries";
-import type { PostWindowStart } from "#memory/postWindow";
-import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
-import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT } from "@reintersect/database";
 import { profileName } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
 import { promotedFromPrivateSource } from "#memory/archivePrivacy";
-import { withCircleBookmarks } from "#memory/circleBookmarkSource";
 import { withCustomEmojiLegend } from "#memory/customEmojiSource";
-import {
-  existingMemorySources,
-  memoryDedupFacts,
-  subjectRoleFactCandidates,
-} from "#memory/existingMemories";
-import { buildMemoryMemberDirectory } from "#memory/memberDirectory";
 import { memoryOwner } from "#memory/memoryOwner";
-import { observedOnFor, timeZoneLookup } from "#memory/observedOn";
-import {
-  entryAuthor,
-  POST_ROOT_SORT_PATH,
-  postEntry,
-  REPLY_EVENT_SELECT,
-  replyEntry,
-} from "#memory/postEntries";
+import { observedOnFor } from "#memory/observedOn";
+import { memoOutsidePersons } from "#memory/outsidePersons";
+import { entryAuthor, POST_ROOT_SORT_PATH, postEntry, replyEntry } from "#memory/postEntries";
 import {
   firstPostMemoryRun,
   loadPostFirewall,
   postEntryLinks,
   postRunEnd,
-  postRunReadScopes,
 } from "#memory/postFirewall";
+import { loadPostMemoryContext } from "#memory/postMemoryContext";
+import { loadPostMemoryPeople } from "#memory/postMemoryPeople";
 import { loadPostMemoryReactions, memoryReactionFields } from "#memory/postReactions";
-import { rewindForDrift } from "#memory/postWindow";
 import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
 import { attachmentPending, attachmentsFor, loadPostAttachments } from "#memory/sourceAttachments";
 import { loadPostLinks } from "#memory/sourceLinks";
 import { clip, PRIOR_MESSAGE_MAX_CHARS } from "#memory/transcript";
-import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS, memoryWindowHash } from "#memory/watermark";
-import { loadTeamBookmarks } from "#services/circleBookmarks";
-
-const POST_WINDOW_MAX_EVENTS = 150;
+import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
 
 export const POST_SELECT = {
   id: true,
@@ -69,59 +51,6 @@ export const POST_SELECT = {
 
 export type MemoryPost = Prisma.TeamMessageBoardPostGetPayload<{ select: typeof POST_SELECT }>;
 
-export const loadPostMemoryWindow = Effect.fn("memory.postSource.window")(function* (
-  postId: string,
-  cutoff?: Date,
-) {
-  const db = yield* PrismaService;
-  const agentMemory = yield* AgentMemory;
-
-  const cursor = yield* agentMemory.cursors.forPost(postId);
-  const expectedSortPath = Option.getOrNull(
-    Option.flatMap(cursor, ({ lastExtractedSortPath }) =>
-      Option.fromNullable(lastExtractedSortPath),
-    ),
-  );
-  const start = yield* Option.match(cursor, {
-    onNone: () => Effect.succeed({ after: null, includePost: true } satisfies PostWindowStart),
-    onSome: ({ lastExtractedAt, lastExtractedSortPath }) =>
-      lastExtractedSortPath === null || lastExtractedAt === null
-        ? Effect.succeed({
-            after: lastExtractedSortPath,
-            includePost: false,
-          } satisfies PostWindowStart)
-        : rewindForDrift({ cutoff, lastExtractedAt, lastExtractedSortPath, postId }),
-  });
-  const events = yield* db.teamMessageBoardPostEvent.findMany({
-    where: {
-      rootPostId: postId,
-      kind: "reply",
-      ...(cutoff === undefined ? {} : { reply: { createdAt: { lte: cutoff } } }),
-      ...(start.after === null ? {} : { sortPath: { gt: start.after } }),
-    },
-    orderBy: [{ sortPath: "asc" }, { id: "asc" }],
-    take: POST_WINDOW_MAX_EVENTS,
-    select: REPLY_EVENT_SELECT,
-  });
-  const windowHash = memoryWindowHash(
-    start.includePost ? [{ id: postId }, ...events] : events.map(({ id }) => ({ id })),
-  );
-  const rewound = start.after !== expectedSortPath;
-
-  return {
-    events,
-    expectedSortPath,
-    includePost: start.includePost,
-    unchanged:
-      !rewound &&
-      Option.match(cursor, {
-        onNone: () => false,
-        onSome: ({ lastWindowHash }) => lastWindowHash === windowHash,
-      }),
-    windowHash,
-  };
-});
-
 export interface PostMemorySourceOptions {
   readonly currentDate: string;
   readonly events: ReadonlyArray<PostReplyEvent>;
@@ -135,9 +64,6 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
   includePost,
   post,
 }: PostMemorySourceOptions) {
-  const db = yield* PrismaService;
-  const agentMemory = yield* AgentMemory;
-
   const organizationId = post.team.orgId;
   const sourceEvents = Array.filter(events, ({ reply }) => reply?.author.kind !== "agent");
   const newContents = [
@@ -153,19 +79,24 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       })),
     ),
   ];
-  const [attachments, links, firewall, privateSource] = yield* Effect.all(
-    [
-      loadPostAttachments({ contents: newContents, organizationId }),
-      loadPostLinks({ contents: newContents, organizationId, postId: post.id }),
-      loadPostFirewall(post, events),
-      promotedFromPrivateSource(post.id),
-    ],
-    { concurrency: 4 },
-  );
+  const documents = Array.map(newContents, ({ content }) => content);
+  const [attachments, links, firewall, privateSource, voiceMemos, outsidePersons] =
+    yield* Effect.all(
+      [
+        loadPostAttachments({ contents: newContents, organizationId }),
+        loadPostLinks({ contents: newContents, organizationId, postId: post.id }),
+        loadPostFirewall(post, events),
+        promotedFromPrivateSource(post.id),
+        documentVoiceMemoTexts({ organizationId, documents }),
+        memoOutsidePersons({ organizationId, documents }),
+      ],
+      { concurrency: 6 },
+    );
   const root = yield* postEntry({
     attachments: attachmentsFor(attachments, post.id),
     links: postEntryLinks({ firewall, key: post.id, links }),
     post,
+    voiceMemos,
   });
   const replies = yield* Effect.forEach(sourceEvents, (event) =>
     replyEntry({
@@ -173,6 +104,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       event,
       links: postEntryLinks({ firewall, key: event.id, links }),
       postId: post.id,
+      voiceMemos,
     }),
   ).pipe(Effect.map(Array.getSomes));
   const run = firstPostMemoryRun(
@@ -195,36 +127,12 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
     Array.filterMap(Option.fromNullable),
     Array.dedupe,
   );
-  const memberRows = yield* db.member.findMany({
-    where: { id: { in: authorIds }, organizationId, deactivated: false },
-    select: { id: true, timeZone: true, user: { select: { firstName: true, lastName: true } } },
-  });
-  const timeZoneFor = timeZoneLookup(
-    HashMap.fromIterable(
-      Array.filterMap(memberRows, ({ id, timeZone }) =>
-        Option.map(Option.fromNullable(timeZone), (zone) => [id, zone] as const),
-      ),
-    ),
-    undefined,
-  );
+  const { activeMembers, directory, handleByMemberId, memberHandles, timeZoneFor } =
+    yield* loadPostMemoryPeople({ organizationId, authorIds });
   const entries = window.entries.map((entry) => ({
     ...entry,
     observedOn: observedOnFor(new Date(entry.observedOn), timeZoneFor(entry.authorMemberId)),
   }));
-  const memberById = HashMap.fromIterable(memberRows.map((row) => [row.id, row] as const));
-  const activeMembers = pipe(
-    authorIds,
-    Array.filterMap((memberId) => HashMap.get(memberById, memberId)),
-  );
-  const memberHandles = Array.makeBy(activeMembers.length, (index) => `m${index + 1}`);
-  const directory = yield* buildMemoryMemberDirectory({
-    excludedMemberIds: Array.map(activeMembers, ({ id }) => id),
-    handleOffset: activeMembers.length,
-    organizationId,
-  });
-  const handleByMemberId = HashMap.fromIterable(
-    Array.zipWith(memberHandles, activeMembers, (handle, member) => [member.id, handle] as const),
-  );
   const replyRows = Array.filterMap(sourceEvents, ({ reply }) => Option.fromNullable(reply));
   const reactions = yield* loadPostMemoryReactions({
     handleByMemberId,
@@ -233,63 +141,22 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
     postId: post.id,
     replyIds: Array.map(replyRows, ({ id }) => id),
   });
-  const circleScope: MemoryScope = { kind: "circle", organizationId, teamId: post.teamId };
-  const memberScopes = activeMembers.map(
-    ({ id }): MemoryScope => ({ kind: "member", organizationId, memberId: id }),
-  );
-  const readScopes = postRunReadScopes({ organizationId, run: run.run, teamId: post.teamId });
-  const circleOffered = run.run !== "local";
-  const scopes: ReadonlyArray<MemoryScope> = [...readScopes, ...memberScopes];
-  const scopeProfiles = yield* agentMemory.profile.get({ scopes: readScopes });
-  const profiles = HashMap.fromIterable(
-    scopeProfiles.map((profile) => [scopeKey(profile.scope), profile.summary] as const),
-  );
-  const [groups, subjectRoleFacts] = yield* Effect.all(
-    [
-      agentMemory.findDedupCandidates({
-        facts: memoryDedupFacts(
-          entries.map(({ role, text }) => ({ context: false, role, text })),
-          readScopes,
-        ),
-        organizationId,
-      }),
-      subjectRoleFactCandidates({
-        memberIds: Array.map(activeMembers, ({ id }) => id),
-        organizationId,
-        scopes: readScopes,
-      }),
-    ],
-    { concurrency: 2 },
-  );
-  const { existingMemories, memoryIds } = existingMemorySources(
-    groups,
-    {
-      circleHandles: HashMap.make([post.teamId, "c1"]),
-      memberHandles: handleByMemberId,
-      repositoryHandles: HashMap.empty(),
-    },
-    subjectRoleFacts,
-  );
+  const { circleOffered, circles, existingMemories, memberScopes, memoryIds, profiles, scopes } =
+    yield* loadPostMemoryContext({
+      organizationId,
+      teamId: post.teamId,
+      circleName: post.team.name,
+      run: run.run,
+      memberIds: Array.map(activeMembers, ({ id }) => id),
+      entries,
+      handleByMemberId,
+    });
   const handleOf = (memberId: string | null) =>
     pipe(
       Option.fromNullable(memberId),
       Option.flatMap((id) => HashMap.get(handleByMemberId, id)),
       Option.getOrNull,
     );
-  const bookmarks = yield* loadTeamBookmarks(run.run === "open" ? [post.teamId] : []);
-  const circles: ReadonlyArray<MemoryCircleSource> = circleOffered
-    ? [
-        withCircleBookmarks(
-          {
-            handle: "c1",
-            name: post.team.name,
-            isPrimary: true,
-            profile: profileFor(profiles, circleScope),
-          },
-          bookmarks.get(post.teamId) ?? [],
-        ),
-      ]
-    : [];
   const windowSource: MemoryExtractionSource = {
     mode: { personalExtraction: false, sourceKind: "circle_conversation", privateSource },
     currentDate,
@@ -361,6 +228,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
         })),
         ...directory.memberIdentities,
       ],
+      ...(Array.isNonEmptyReadonlyArray(outsidePersons) ? { outsidePersons } : {}),
       circleIds: circleOffered ? [{ handle: "c1", teamId: post.teamId }] : [],
       repositoryIds: [],
       memoryIds,

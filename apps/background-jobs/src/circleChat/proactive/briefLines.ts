@@ -6,7 +6,12 @@ import type {
   DetectionSubject,
   ReopensAnswer,
 } from "./types.ts";
-import { getChatMessagePermalink, getConversationPermalink } from "@reintersect/effect/schema";
+import { probablyNamed } from "@reintersect/effect/calls";
+import {
+  getChatMessagePermalink,
+  getConversationPermalink,
+  NOTE_TEXT_MAX_LENGTH,
+} from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Duration, Option, String } from "effect";
 import { SceneCandidate, StuckEvidence } from "./types.ts";
@@ -56,10 +61,16 @@ export const decisionLine = ({
     Option.some(permalink),
   );
 
-export const callLine = ({ title, speakerName, text, permalink }: CallEvidence) =>
+const callSpeaker = ({ speakerName, speakerProbable }: CallEvidence) =>
+  Option.match(speakerName, {
+    onNone: () => "someone",
+    onSome: (name) => probablyNamed(name, speakerProbable),
+  });
+
+export const callLine = (evidence: CallEvidence) =>
   cited(
-    `Evidence: on the call "${excerpt(title)}", ${Option.getOrElse(speakerName, () => "someone")} said "${excerpt(text)}"`,
-    Option.some(permalink),
+    `Evidence: on the call "${excerpt(evidence.title)}", ${callSpeaker(evidence)} said "${excerpt(evidence.text)}"`,
+    Option.some(evidence.permalink),
   );
 
 export interface SceneLinesOptions {
@@ -129,7 +140,10 @@ const evidenceLines = ({ subject, scene }: SceneLinesOptions) =>
     triage: () => Array.empty<BriefLine>(),
     call_recall: ({ segment }) => [callLine(segment)],
     follow_up: ({ text }) => [
-      cited(`Evidence: the notepad follow-up reads "${excerpt(text)}"`, Option.none()),
+      cited(
+        `Evidence: the notepad follow-up reads "${excerpt(text, NOTE_TEXT_MAX_LENGTH)}"`,
+        Option.none(),
+      ),
     ],
     stuck: ({ stuck }) => stuckLines(subject, stuck),
   });

@@ -1,4 +1,4 @@
-import type { GuestCallApi, GuestCallState } from "$lib/components/calls/types";
+import type { GuestCallApi, GuestCallState } from "./types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GUEST_POLL_MS, GUEST_SLOW_POLL_MS, GuestSession } from "./guestSession.svelte";
 

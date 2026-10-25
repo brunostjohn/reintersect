@@ -28,6 +28,7 @@ import { loadDiscordMessageLinks, withQuoteAuthors } from "#connect/discord/rend
 import { outgoingViewUrl } from "#connect/messages/links";
 import { loadQuoteResources } from "#connect/slack/renderQuotes";
 import { contentHash } from "#connect/transform";
+import { documentVoiceMemoStandIns } from "#voiceMemos/headlines";
 
 const CONTENT_REFUSAL_CODES: ReadonlyArray<number | null> = [40_005, 50_006, 50_035];
 
@@ -119,13 +120,13 @@ export const renderDiscordOutgoing = Effect.fn("connect.discord.renderOutgoing")
   } satisfies ViewerDocumentScope;
   const title = Option.map(repairedTitle, (document) => sanitizeViewerDocument(scope, document));
   const shownTitle = Option.filter(title, () => !context.forumLike);
+  const body = sanitizeViewerDocument(scope, repaired);
+  const voiceMemos = yield* documentVoiceMemoStandIns({ teamId: scope.teamId, documents: [body] });
   const shown = standInDocument({
-    document: withConversationLinks({
-      document: sanitizeViewerDocument(scope, repaired),
-      conversationUrl: scope.conversationUrl,
-    }),
+    document: withConversationLinks({ document: body, conversationUrl: scope.conversationUrl }),
     viewUrl: standInUrl,
     provider: "discord",
+    voiceMemos,
     titled: Option.exists(shownTitle, hasVisibleContent),
   });
   const documents = [...Option.toArray(title), shown];

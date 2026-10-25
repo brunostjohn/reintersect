@@ -2,7 +2,13 @@ import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/z
 import { Match, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
-import { hasAccess, inAccessibleTeam, type WithMemberId, withActorIdentity } from "#helpers/index";
+import {
+  hasAccess,
+  inAccessibleTeam,
+  visibleComment,
+  type WithMemberId,
+  withActorIdentity,
+} from "#helpers/index";
 
 const withCitedSource =
   (ctx: WithMemberId, ref: string) =>
@@ -14,7 +20,7 @@ const withCitedSource =
       .related("team")
       .related("author", withActorIdentity)
       .related("comments", (q) =>
-        q.where("id", "=", ref).related("author", withActorIdentity).one(),
+        visibleComment(ctx)(q).where("id", "=", ref).related("author", withActorIdentity).one(),
       )
       .related("decisions", (q) =>
         q
@@ -39,7 +45,9 @@ export const citationQueries = {
         Match.when("post", () => cited(builder.teamMessageBoardPost.where("id", "=", ref))),
         Match.when("reply", () =>
           cited(
-            builder.teamMessageBoardPost.whereExists("comments", (q) => q.where("id", "=", ref)),
+            builder.teamMessageBoardPost.whereExists("comments", (q) =>
+              visibleComment(ctx)(q).where("id", "=", ref),
+            ),
           ),
         ),
         Match.when("resolution_note", () =>
@@ -52,8 +60,7 @@ export const citationQueries = {
     },
   ),
   citedMessage: defineQuery(Schema.Struct({ ref: Schema.String }), ({ args: { ref }, ctx }) =>
-    builder.teamMessageBoardPostComment
-      .where("id", "=", ref)
+    visibleComment(ctx)(builder.teamMessageBoardPostComment.where("id", "=", ref))
       .where(({ or, exists }) =>
         or(exists("post", inAccessibleTeam(ctx)), exists("team", hasAccess(ctx))),
       )

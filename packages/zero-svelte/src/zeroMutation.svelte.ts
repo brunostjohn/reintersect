@@ -27,6 +27,7 @@ interface MutationData {
 interface MutationReportMetadata {
   readonly errorMessage?: string;
   readonly mutatorName: string;
+  readonly notify?: boolean;
 }
 
 type PhaseOutcome =
@@ -156,7 +157,7 @@ const useZeroMutationWithNotifier = <
       ...failure,
       mutatorName: metadata.mutatorName,
     });
-    if (!isZeroClientClosedError(failure.error)) {
+    if (metadata.notify !== false && !isZeroClientClosedError(failure.error)) {
       notifyMutationError({
         ...failure,
         errorMessage: metadata.errorMessage,
@@ -180,7 +181,7 @@ const useZeroMutationWithNotifier = <
   ) => {
     const metadata = failureMetadata(target);
 
-    reportAndNotify(metadata, failure);
+    reportAndNotify({ ...metadata, notify: target.config?.notifyError }, failure);
     try {
       await target.config?.onError?.(failure, target.args, context);
     } catch (error) {

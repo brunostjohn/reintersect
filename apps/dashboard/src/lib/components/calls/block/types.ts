@@ -18,6 +18,7 @@ export interface CallPerson {
   name: string;
   image: string | null;
   imageTransformedAt: number | null;
+  deviceId?: string | null;
 }
 
 export interface CallSummaryLine {

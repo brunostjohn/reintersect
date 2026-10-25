@@ -4,6 +4,7 @@ import type {
   SettledProposal,
 } from "@reintersect/chat-structuring/contract";
 import type { TaskRoute } from "#circleChat/route/types";
+import type { StatusLoggedInput } from "#evals/structuring/replay/schema";
 import type { SeenPrompt } from "#evals/structuring/replay/testFixtures";
 import type { AnsweredCall } from "#evals/structuring/replay/types";
 import { describe, expect, it } from "@effect/vitest";
@@ -25,6 +26,7 @@ import {
   NOW_MS,
   PROPOSAL_THUMB,
   REACTED_AT_MS,
+  SAM_WAIT,
   scriptedModel,
   settledLabel,
 } from "#evals/structuring/replay/testFixtures";
@@ -240,7 +242,19 @@ const QUESTION = Array.make(
   }),
 );
 
-const replayStatusWith = (answers: ReadonlyArray<unknown>) =>
+const WAITING_ON_KAI = {
+  statusId: "waiting",
+  waitingOn: ["kai"],
+  waitingOnRoom: false,
+  evidenceMessageIds: ["q-1"],
+  confidence: 0.9,
+  relayed: [],
+};
+
+const replayStatusWith = (
+  answers: ReadonlyArray<unknown>,
+  logged: Pick<StatusLoggedInput, "externalWaits"> = {},
+) =>
   Effect.gen(function* () {
     const seen = yield* Ref.make<ReadonlyArray<SeenPrompt>>([]);
     const context = cardContextOf(QUESTION, []);
@@ -260,6 +274,7 @@ const replayStatusWith = (answers: ReadonlyArray<unknown>) =>
               people: context.people,
               state: context.state,
               timedReactions: [],
+              ...logged,
             },
           }),
           schema: StatusLoggedRowSchema,
@@ -278,15 +293,7 @@ const replayStatusWith = (answers: ReadonlyArray<unknown>) =>
 describe("status replay resolves the answer through the status machine", () => {
   it.effect("moves the card to waiting on the person the valid answer names", () =>
     Effect.gen(function* () {
-      const result = yield* replayStatusWith([
-        {
-          statusId: "waiting",
-          waitingOn: ["kai"],
-          waitingOnRoom: false,
-          evidenceMessageIds: ["q-1"],
-          confidence: 0.9,
-        },
-      ]);
+      const result = yield* replayStatusWith([WAITING_ON_KAI]);
 
       expect(result.model).toEqual({ phase: "waiting", waitingOn: ["kai"], waitingOnRoom: false });
       expect(result.final).toEqual({ phase: "waiting", waitingOn: ["kai"], waitingOnRoom: false });
@@ -302,6 +309,7 @@ describe("status replay resolves the answer through the status machine", () => {
         waitingOnRoom: false,
         evidenceMessageIds: [],
         confidence: 0.9,
+        relayed: [],
       };
       const result = yield* replayStatusWith([unknown, unknown]);
 
@@ -309,6 +317,27 @@ describe("status replay resolves the answer through the status machine", () => {
       expect(result.model).toBeNull();
       expect(result.final.phase).toBe("waiting");
       expect(result.final.waitingOn).toEqual(["kai"]);
+    }),
+  );
+
+  it.effect("checks relayed against the outside waits the row logged", () =>
+    Effect.gen(function* () {
+      const result = yield* replayStatusWith(
+        [
+          { ...WAITING_ON_KAI, relayed: [{ wait: "x2", messageId: "q-1" }] },
+          { ...WAITING_ON_KAI, relayed: [{ wait: "x1", messageId: "q-1" }] },
+        ],
+        { externalWaits: [{ handle: "x1", ...SAM_WAIT }] },
+      );
+
+      expect(result.answer).toMatchObject({
+        _tag: "Answered",
+        firstProblems: ["relayed lists a wait that isn't one of the outside waits"],
+        problems: [],
+        repaired: true,
+        valid: true,
+      });
+      expect(result.final).toEqual({ phase: "waiting", waitingOn: ["kai"], waitingOnRoom: false });
     }),
   );
 });

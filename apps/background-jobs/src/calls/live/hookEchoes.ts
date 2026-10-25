@@ -48,6 +48,7 @@ const loadGreeted = Effect.fn("calls.live.loadGreeted")(function* ({
       kind: true,
       guestName: true,
       guestEmail: true,
+      emailVerifiedAt: true,
       invite: { select: { email: true } },
       actor: { select: EXTERNAL_EMAIL_ACTOR_SELECT },
     },
@@ -84,7 +85,7 @@ export const makeGuestGreeter = Effect.fn("calls.live.guestGreeter")(function* (
 
     if (Option.isNone(guest)) return;
 
-    const { actor, guestEmail, guestName, invite } = guest.value;
+    const { actor, emailVerifiedAt, guestEmail, guestName, invite, kind } = guest.value;
     const externalEmail = yield* externalActorEmail(actor);
     const echo = yield* hooks
       .onGuestJoined({
@@ -93,6 +94,7 @@ export const makeGuestGreeter = Effect.fn("calls.live.guestGreeter")(function* (
         participantId: guest.value.id,
         name: guestName ?? GUEST_FALLBACK_NAME,
         email: guestEmail ?? invite?.email ?? Option.getOrNull(externalEmail),
+        verified: kind === "external" || emailVerifiedAt !== null,
       })
       .pipe(
         Effect.timeout(LIVE_HOOK_TIMEOUT),

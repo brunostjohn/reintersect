@@ -30,7 +30,9 @@ type LockableTable =
   | "teamHead"
   | "teamMessageBoardPostCounts"
   | "teamMemberReadState"
-  | "memberAgentConversationState";
+  | "memberAgentConversationState"
+  | "callParticipant"
+  | "voiceMemoSpeaker";
 
 const lockRow = Effect.fn("locking.lockRow")(function* (table: LockableTable, id: string) {
   const tx = yield* TransactionService;
@@ -64,6 +66,18 @@ export const lockTeamMemberRow = Effect.fn("locking.lockTeamMemberRow.client")(f
 export const lockPostRow = Effect.fn("locking.lockPostRow.client")(function* (postId: string) {
   yield* lockRow("teamMessageBoardPost", postId);
 });
+
+export const lockCallParticipantRow = Effect.fn("locking.lockCallParticipantRow.client")(function* (
+  participantId: string,
+) {
+  yield* lockRow("callParticipant", participantId);
+});
+
+export const lockVoiceMemoSpeakerRow = Effect.fn("locking.lockVoiceMemoSpeakerRow.client")(
+  function* (speakerId: string) {
+    yield* lockRow("voiceMemoSpeaker", speakerId);
+  },
+);
 
 export const lockIntegrationBlockRow = Effect.fn("locking.lockIntegrationBlockRow.client")(
   function* (blockId: string) {

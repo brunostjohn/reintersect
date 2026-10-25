@@ -2,6 +2,7 @@
   import type { CallRewindLine } from "$lib/components/calls/types";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
+  import MorphName from "$lib/components/calls/recorder/MorphName.svelte";
   import { emerge, sink } from "./liveCard";
 
   interface Props {
@@ -18,9 +19,7 @@
     in:emerge
     out:sink
   >
-    <span class="truncate text-[12px] font-medium leading-4 text-muted-foreground">
-      {turn.name}
-    </span>
+    <MorphName name={turn.name} class="text-[12px] font-medium leading-4 text-muted-foreground" />
 
     <p
       class="flex max-h-12 flex-col justify-end overflow-hidden text-base leading-6 [overflow-wrap:anywhere]"

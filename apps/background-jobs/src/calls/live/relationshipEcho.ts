@@ -170,7 +170,9 @@ const consistencyEcho = (options: GateOptions) => {
   const own = Array.filter(options.segments, (line) => line.participantIdentity === speaker);
   const said = spokenNumbers(event.segment.text);
   const spoken = debriefContentTokens(spokenText(own));
-  const statedByMember = Option.exists(parseCallIdentity(speaker), ({ kind }) => kind === "member");
+  const statedByMember =
+    (event.segment.memberId ?? null) !== null ||
+    Option.exists(parseCallIdentity(speaker), ({ kind }) => kind === "member");
 
   if (!(room.consistency && statedByMember) || said.length === 0) return Option.none();
 

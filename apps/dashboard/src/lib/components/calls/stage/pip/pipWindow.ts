@@ -1,4 +1,4 @@
-import type { CallRoomView } from "$lib/components/calls/types";
+import type { CallRoomView } from "$lib/components/calls/room/types";
 import type { DocumentPictureInPicture, PictureInPictureMediaSession } from "./types";
 import { Option } from "effect";
 import { pipTiles } from "./pipTiles";

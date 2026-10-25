@@ -5,6 +5,15 @@ import { inAccessibleTeam, inAccessibleTeamBySession, inAccessibleTeamFull } fro
 
 type BuilderSchema = LiveSchema;
 
+export const visibleComment =
+  (ctx: WithMemberId) =>
+  <TReturn, TPinned extends string = never>(
+    q: Query<"teamMessageBoardPostComment", BuilderSchema, TReturn, TPinned>,
+  ) =>
+    q.where(({ cmp, or }) =>
+      or(cmp("uploadStaged", "=", false), cmp("authorId", "=", ctx.memberId)),
+    );
+
 export const inAccessiblePost =
   (ctx: WithMemberId) =>
   <TReturn, TPinned extends string = never>(

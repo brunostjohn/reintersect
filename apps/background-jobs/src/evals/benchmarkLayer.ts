@@ -5,9 +5,11 @@ import { cwd } from "node:process";
 import { Command, Path } from "@effect/platform";
 import { BunContext } from "@effect/platform-bun";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory/access";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
+import { VECTOR_EXTENSION_SQL } from "@reintersect/database/dbObjects";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Array, Config, Effect, Layer, Schema } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";
@@ -79,10 +81,10 @@ const BenchmarkPrismaClientLive = Layer.scoped(
   PrismaClientService,
   Effect.gen(function* () {
     const sql = yield* benchmarkSchemaSql;
-    const pglite = new PGlite();
+    const pglite = new PGlite({ extensions: { vector } });
 
     yield* Effect.promise(() => pglite.waitReady);
-    yield* Effect.promise(() => pglite.exec(sql));
+    yield* Effect.promise(() => pglite.exec(`${VECTOR_EXTENSION_SQL}\n${sql}`));
     yield* Effect.addFinalizer(() => Effect.promise(() => pglite.close()));
 
     // @ts-expect-error the Prisma driver adapter type does not match the generated client options

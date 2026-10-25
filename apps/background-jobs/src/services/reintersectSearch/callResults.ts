@@ -6,6 +6,7 @@ import type {
   ReintersectSearchCircle,
   ReintersectSearchSubject,
 } from "#services/reintersectSearch/types";
+import { probablyNamed } from "@reintersect/effect/calls";
 import { callHitPermalink } from "@reintersect/effect/services";
 import { CallsIndexDocumentKindSchema } from "@reintersect/effect/types";
 import { Array, Effect, HashMap, Option, pipe, Record, Schema, String, Tuple } from "effect";
@@ -59,11 +60,11 @@ const momentLine = (hit: IndexedSearchHit) => {
     onNone: () => "",
     onSome: (seq) => `[s${seq}] `,
   });
-  const heading = pipe(
-    [momentLabel(hit), Option.liftPredicate(hit.speakerName?.trim() ?? "", String.isNonEmpty)],
-    Array.getSomes,
-    Array.join(", "),
+  const speaker = pipe(
+    Option.liftPredicate(hit.speakerName?.trim() ?? "", String.isNonEmpty),
+    Option.map((name) => probablyNamed(name, hit.speakerProbable === true)),
   );
+  const heading = pipe([momentLabel(hit), speaker], Array.getSomes, Array.join(", "));
 
   return String.isEmpty(heading)
     ? `${cite}${hitExcerpt(hit)}`

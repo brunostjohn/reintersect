@@ -8,6 +8,7 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import { m } from "@reintersect/copy/messages";
   import { mergeProps, useTimestamp } from "@reintersect/ui";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import AskToJoinButton from "$lib/components/calls/echo/AskToJoinButton.svelte";
   import DoItButton from "$lib/components/calls/echo/DoItButton.svelte";
   import { echoGlyph, echoKindLabel } from "$lib/components/calls/echo/echoGlyph";
@@ -35,6 +36,8 @@
     doItBlocked = false,
   }: Props = $props();
 
+  const callNoun = useCallNoun();
+
   const TITLE = "text-foreground [overflow-wrap:anywhere] [text-wrap:pretty]";
   const META = "mt-0.5 text-[11px] leading-4 text-muted-foreground";
 
@@ -48,7 +51,7 @@
 </script>
 
 {#snippet title()}
-  <span class="sr-only">{echoKindLabel(echo.kind)}:</span>{" "}{echo.text}
+  <span class="sr-only">{echoKindLabel(echo.kind, callNoun())}:</span>{" "}{echo.text}
 {/snippet}
 
 <div

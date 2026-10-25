@@ -11,6 +11,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { Array, DateTime, Effect, Either, Match, Option, String } from "effect";
 import { resolveQuote } from "#circleAgent/visualReply/quotes";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { presentText } from "./privateMarkup.ts";
 
 const QUOTE_TIME_FORMAT = {
@@ -98,7 +99,10 @@ const messageAuthor = Effect.fn("circleAgent.dmReach.messageAuthor")(function* (
   const row = yield* Match.value(kind).pipe(
     Match.when("reply", () =>
       db.teamMessageBoardPostComment
-        .findUnique({ where: { id }, select: { ...select, saidAt: true } })
+        .findUnique({
+          where: { id, ...PUBLISHED_COMMENT },
+          select: { ...select, saidAt: true },
+        })
         .pipe(
           Effect.map((found) =>
             Option.map(Option.fromNullable(found), ({ saidAt, createdAt, author }) => ({

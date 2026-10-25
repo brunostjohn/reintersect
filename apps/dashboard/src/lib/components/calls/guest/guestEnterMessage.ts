@@ -1,7 +1,7 @@
 import type { GuestEnterFailure } from "./guestSession.svelte";
 import { m } from "@reintersect/copy/messages";
 
-const CALL_FULL = m.calls_not_joinable_full();
+const CALL_FULL = m.calls_not_joinable_full({ noun: "meeting" });
 
 const LINK_DEAD = m.calls_guest_link_dead();
 
@@ -12,7 +12,7 @@ const NOT_JOINABLE: Partial<Record<string, string>> = {
   ended: LINK_DEAD,
 };
 
-const FALLBACK = m.calls_join_failed();
+const FALLBACK = m.calls_join_failed({ noun: "meeting" });
 
 export const guestEnterMessage = (failure: GuestEnterFailure | null) => {
   switch (failure?.kind) {

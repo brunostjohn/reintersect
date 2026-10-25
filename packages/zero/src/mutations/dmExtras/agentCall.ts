@@ -83,6 +83,7 @@ export const scheduleDmCall = defineEffectMutator(
       ringOutcome: null,
       createdById: ctx.memberId,
       status: "scheduled",
+      origin: "call",
       scheduledFor,
       durationMinutes,
       timeZone,
@@ -93,6 +94,7 @@ export const scheduleDmCall = defineEffectMutator(
       presentCount: 0,
       presentMemberCount: 0,
       transcriptVersion: 0,
+      speakerRevision: 0,
       processingStatus: "pending",
       processingAttempt: 0,
       degraded: false,
@@ -107,6 +109,8 @@ export const scheduleDmCall = defineEffectMutator(
       identity: `member:${ctx.memberId}`,
       memberId: ctx.memberId,
       present: false,
+      roomDevice: false,
+      enrollsVoice: false,
       joinCount: 0,
       createdAt: now,
     });
@@ -118,6 +122,8 @@ export const scheduleDmCall = defineEffectMutator(
       memberId: partnerMemberId,
       invitedAt: now,
       present: false,
+      roomDevice: false,
+      enrollsVoice: false,
       joinCount: 0,
       createdAt: now,
     });

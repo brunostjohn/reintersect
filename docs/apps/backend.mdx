@@ -1122,6 +1122,8 @@ limits and translate infrastructure failures, then call the core.
 | --- | --- | --- |
 | `joinCall` | `POST /calls/:callId/join` | `{url, token, identity, participantId, roomName}` |
 | `connectedToCall` | `POST /calls/:callId/connected` | `{}` |
+| `startCallPreconnect` | `POST /calls/:callId/preconnect/start` (a present room device in a live call) | 204; writes the pending first-words marker |
+| `uploadCallPreconnect` | `PUT /calls/:callId/preconnect?durationMs=&rttMs=` with a raw PCM16 body (≤960,000 bytes, even length) | 204; stores the first words for the listener |
 | `endCall` | `POST /calls/:callId/end` | `{status: "ended"}` |
 | `postCallChat` | `POST /calls/:callId/chat` | chat message |
 | `toggleCallChatReaction` | `POST /calls/:callId/chat/:messageId/reactions` with `{emoji}` | `[{emoji, count, identities}]` |
@@ -1324,7 +1326,12 @@ opens.
    one that equals, ignoring case, the display name of an active member of the call's circle or of
    the call's creator (`refuseMemberGuestName`, inside `enterCallAsGuest`'s transaction, answering
    `CallGuestNameInvalidError { reason: "taken" }`), creates or reuses the guest participant and returns a credential `<participantId>.<secret>`. Only the
-   secret's SHA-256 is stored.
+   secret's SHA-256 is stored. `enterCallAsGuest` stamps `emailVerifiedAt` and claims the invite
+   only for an `inviteToken` entry whose sent invite's email equals the entered `email`; a
+   share-link entry never claims an invite. After the entry commits, `linkGuestPerson`
+   (`guestPerson.ts`) links an invite-verified guest through `linkPersonByEmail` and any other guest
+   through `linkExternalPersonByEmail` (never a member's Person), setting `enrollsVoice` with
+   `personId` (see [Voice: Identity](/architecture/voice#identity)).
 3. Later requests send `Authorization: Bearer <credential>`; `authenticateGuestRequest` verifies it
    with `authenticateGuest`, then refuses a credential for a call in a read-only connected copy with
    `CallGuestUnauthorizedError { reason: "ended" }`, the answer the guest client already treats as
@@ -1786,6 +1793,60 @@ never returns the key, so a key rotation needs the force).
 Embedder renames expand and then contract across two runs; see [Search](/architecture/search#indices-and-setup).
 Managed environments skip the experimental-features call, so on Meilisearch Cloud enable `multimodal`
 in the project settings UI before the first setup that creates `assets-multimodal`.
+
+## Staged messages
+
+The `StagedMessages` group in `src/api.ts` (`PaidMiddleware`, in both `Api` and `ClientApi`) lets
+the dashboard's service worker publish or drop a staged message, or mark its failed uploads, over
+HTTP after its uploads finish or fail,
+so a reload or a closed tab doesn't lose the send. The worker calls it with the member session
+cookie (`credentials: "include"`). Handlers live in `src/routes/stagedMessages/`; the path, payload
+and response schemas are in `src/schema/stagedMessages.ts`.
+
+| Endpoint | Route | Payload | Returns |
+| --- | --- | --- | --- |
+| `publishStagedMessage` | `POST /chat/staged/:messageId/publish` | `{ kind: "circle", content }` or `{ kind: "direct", content, conversationId, reverseConversationId }`. `content` is the final message (text plus upload nodes) and must pass `TiptapContentSchema`; the DM ids are cuid2s the caller mints, as `message.publishStaged` requires | `{ published: true }` |
+| `dropStagedMessage` | `POST /chat/staged/:messageId/drop` | none; `messageId` is looked up in both tables | `{ dropped: boolean }` |
+| `markStagedMessageFailed` | `POST /chat/staged/:messageId/failed` | `{ failedLocalIds }`: at most 20 non-empty `localId`s (`StagedFailedLocalIdsSchema`); `messageId` is looked up in both tables. Sets `failed: true` on the listed `stagedUploads` items and `failed: false` on the rest; `[]` clears them all | `{ marked: true }` |
+
+`messageId` is a cuid2. The routes run the registered server mutators through
+`ServerZero.runServerMutator`: `circleChat.publishStaged` or `message.publishStaged`,
+`circleChat.dropStaged` or `message.dropStaged`, and `circleChat.markStagedFailed` or
+`message.markStagedFailed`. Each runs in one Zero server transaction, so Zero
+syncs the change and the post-commit effects (`completeChatMessageSend`,
+`completeDirectMessageSend`) run after commit exactly as they do for the mutator; the response
+doesn't wait for them.
+
+Publish first reads the caller's own row with that id in the table `kind` names. No row answers 404;
+a row that already published answers `{ published: true }` without writing, so a retry after a
+lost response is safe. Drop reads the caller's staged row in both tables first and runs the matching
+drop; `dropped` is `false` when neither table holds one (already published, dropped, swept, or
+someone else's). A publish that commits between that read and the drop still answers
+`{ dropped: true }`.
+
+The failed mark lets the author's other devices tell a message whose upload failed on the sending
+device from one still uploading (see the dashboard's staged message uploads). It reads the
+caller's staged row in both tables like drop, but answers 404 when neither holds one (someone
+else's, published, dropped or swept). The mutator locks the circle's team row or the DM pair, as
+drop does, re-reads the staged row and decodes `stagedUploads` with `StagedUploadsSchema`; a row
+that went away inside the transaction also answers 404. It's idempotent: when every item already
+matches the list it writes nothing, so a repeat or a replay changes no row.
+
+Failures map through `stagedMessageFailure` (`src/routes/stagedMessages/failure.ts`):
+
+| Tag | Status | When |
+| --- | --- | --- |
+| `NotFoundError` | 404 | No row of yours with that id (publish), no staged row of yours with that id (failed mark), or the staged row vanished inside the transaction |
+| `NotAllowedError` | 403 | `NotAllowedException` or `CircleChatUnavailableError` from the mutator, such as a locked or posts-only circle |
+| `BadRequestError` | 400 | `InvalidArgumentException`, such as an upload node that isn't one of your finished uploads, a merged conversation or an unreadable quote |
+| `InvalidTiptapContentError` | 400 | The server mutator's content schema refused the body, such as a poll in a DM |
+| `GenericError` | 500 | Any other failure, such as a database error; retry |
+| `HttpApiDecodeError` | 400 | A path, payload or content that doesn't decode |
+| `UnauthorizedError`, `UnpaidError`, `BetterAuthError`, `DbError`, `RedisError` | middleware statuses | `PaidMiddleware` refused the session |
+
+The routes add no analytics of their own: the publish is the same outcome the mutator captures in
+its post-commit effects, and the failed mark is a sync signal between the author's own devices,
+not an outcome.
 
 ## Videos
 

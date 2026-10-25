@@ -1,6 +1,7 @@
 import type { CircleChatCorrectionKind } from "@reintersect/effect/services";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
+import type { RecordedVoiceMemo } from "#voiceMemos/types";
 
 export interface CircleChatEnabledOptions {
   readonly orgId: string;
@@ -31,6 +32,7 @@ export interface CircleChatStructuringRequest {
   readonly teamId: string;
   readonly unfiledMessageIds: ReadonlyArray<string>;
   readonly filedMessageIds?: ReadonlyArray<string>;
+  readonly correctedMessageIds?: ReadonlyArray<string>;
   readonly conversationIds: ReadonlyArray<string>;
   readonly activity?: CircleChatStructuringActivity;
   readonly recheck?: CircleChatStructuringRecheck;
@@ -63,9 +65,15 @@ export interface ChatEditAssistanceOptions extends Omit<ChatAgentTurnOptions, "c
   readonly editedAt: number;
 }
 
+export interface ChatMessageSendOptions extends ChatAgentTurnOptions {
+  readonly eventId: string;
+  readonly quoteCount: number;
+}
+
 export interface MessageSentOptions extends ChatAgentTurnOptions {
   readonly eventId: string;
   readonly attachmentCount: number;
   readonly quoteCount: number;
   readonly mentionedMemberIds: ReadonlyArray<string>;
+  readonly voiceMemos: ReadonlyArray<RecordedVoiceMemo>;
 }

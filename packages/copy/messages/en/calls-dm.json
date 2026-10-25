@@ -28,5 +28,8 @@
   "calls_dm_recap_missing": "This recap isn't available.",
   "calls_dm_record_post": "Post to your direct messages",
   "calls_dm_record_posted": "Posted to your direct messages.",
-  "calls_dm_row_declined_callee": "You declined"
+  "calls_dm_row_declined_callee": "You declined",
+  "calls_dm_call_menu_label": "Call options for {name}",
+  "calls_dm_call_now": "Call now",
+  "calls_dm_schedule": "Schedule…"
 }

@@ -30,6 +30,7 @@
       "!**/borderBeam/vendor",
       "!sandbox/runtime",
       "!sandbox/harness",
+      "!machine-learning",
       "!**/.claude",
       "!pnpm-lock.yaml"
     ]

@@ -9,6 +9,7 @@ import {
   statusChangeCopyId,
   targetCircleStatusId,
 } from "#connect/reintersect/structureIds";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const STATUS_CHANGE_WINDOW = 20;
 
@@ -114,7 +115,7 @@ export const mirroredCard = Effect.fn("connect.structure.mirroredCard")(function
     sourceIds: messageIdsOf(card, openQuestions),
   });
   const authors = yield* db.teamMessageBoardPostComment.findMany({
-    where: { id: { in: Array.fromIterable(HashMap.values(messages)) } },
+    where: { id: { in: Array.fromIterable(HashMap.values(messages)) }, ...PUBLISHED_COMMENT },
     select: { id: true, authorId: true },
   });
   const statuses = yield* db.circleStatus.findMany({

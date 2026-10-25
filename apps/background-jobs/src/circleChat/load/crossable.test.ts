@@ -19,9 +19,16 @@ interface MessageOptions {
   readonly createdAt: Date;
   readonly internal?: boolean;
   readonly authorId?: string;
+  readonly uploadStaged?: boolean;
 }
 
-const message = ({ id, createdAt, internal = false, authorId = BRUNO_MEMBER_ID }: MessageOptions) =>
+const message = ({
+  id,
+  createdAt,
+  internal = false,
+  authorId = BRUNO_MEMBER_ID,
+  uploadStaged = false,
+}: MessageOptions) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
 
@@ -35,17 +42,20 @@ const message = ({ id, createdAt, internal = false, authorId = BRUNO_MEMBER_ID }
         internal,
         filing: "explicit",
         createdAt,
+        uploadStaged,
       },
     });
-    yield* db.circleStreamEntry.create({
-      data: {
-        id: createId(),
-        teamId: ALL_HANDS_TEAM_ID,
-        kind: "message",
-        messageId: id,
-        createdAt,
-      },
-    });
+    yield* db.circleStreamEntry
+      .create({
+        data: {
+          id: createId(),
+          teamId: ALL_HANDS_TEAM_ID,
+          kind: "message",
+          messageId: id,
+          createdAt,
+        },
+      })
+      .pipe(Effect.unless(() => uploadStaged));
   });
 
 const connectToPartner = Effect.gen(function* () {
@@ -126,6 +136,26 @@ describe("structuring inputs in a circle shared with another workspace", () => {
       expect(
         Array.intersection(idsOf(streamRows), ["between-us", "agent-said", "said-before"]),
       ).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("leave a reply out of the card while its uploads are staged, shared or not", () =>
+    Effect.gen(function* () {
+      yield* seedMessages;
+      yield* message({
+        id: "staged-reply",
+        createdAt: new Date("2026-10-02T12:03:00.000Z"),
+        uploadStaged: true,
+      });
+
+      const unshared = idsOf(yield* loadCardMessageRows(POST_ID, 40));
+
+      yield* connectToPartner;
+
+      const shared = idsOf(yield* loadCardMessageRows(POST_ID, 40));
+
+      expect(unshared).toEqual(["agent-said", "between-us", "said", "said-before"]);
+      expect(shared).toEqual(["said"]);
     }).pipe(Effect.provide(testLayer)),
   );
 

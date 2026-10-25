@@ -17,7 +17,12 @@ import type {
   RecapTranscriptSegment,
   RecapWorkspace,
 } from "./types";
-import { callDebriefRef, callSummaryHandleSide, callSummarySpine } from "@reintersect/calls";
+import {
+  callDebriefRef,
+  callSummaryHandleSide,
+  callSummaryOwnerName,
+  callSummarySpine,
+} from "@reintersect/calls";
 import { m } from "@reintersect/copy/messages";
 import { Array, Option, pipe } from "effect";
 
@@ -32,7 +37,7 @@ const guestRecapTitle = ({ title, workspaceName }: GuestCallRecap["call"]) =>
   ownTitle(title) ?? m.calls_recap_guest_call_with({ workspace: workspaceName });
 
 export const guestRecapCall = ({
-  recap: { call, participants, summary, viewerParticipantIds },
+  recap: { call, participants, summary, viewerParticipantIds, probableRefs = [] },
   images,
 }: GuestRecapCallOptions): RecapCall => ({
   title: guestRecapTitle(call),
@@ -54,6 +59,7 @@ export const guestRecapCall = ({
     handle: person.handle,
   })),
   viewerParticipantIds,
+  probableRefs,
 });
 
 export const guestRecapWorkspace = ({
@@ -118,14 +124,22 @@ export const recapNextStep = ({
   ref: { nextStep, target },
 }: RecapNextStepOptions): RecapActionItem => {
   const owner = nextStep.owner === null ? null : (people.get(nextStep.owner) ?? null);
+  const ownerName = callSummaryOwnerName({
+    owner: nextStep.owner,
+    nameOf: (handle) => Option.fromNullable(people.get(handle)?.name),
+    reintersect: m.common_labels_reintersect(),
+  });
+  const key = callDebriefRef(target);
 
   return {
-    key: callDebriefRef(target),
+    key,
     text: nextStep.text,
     cites: recapCites(nextStep.cites),
     owner,
+    ownerName: Option.getOrNull(ownerName),
     due: nextStep.due,
     mine: owner !== null && call.viewerParticipantIds.includes(owner.id),
+    probable: owner !== null && (call.probableRefs ?? []).includes(key),
     side: callSummaryHandleSide(nextStep.owner),
     target,
   };

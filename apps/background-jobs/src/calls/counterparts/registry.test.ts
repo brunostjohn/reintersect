@@ -2,13 +2,16 @@ import type { CallSummary } from "@reintersect/calls";
 import { describe, expect, it } from "@effect/vitest";
 import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
+import { Persons, Voiceprints } from "@reintersect/effect/services";
+import { S3TestLayer } from "@reintersect/effect/test";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   createAllDbsLayer,
+  FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Effect, HashMap, HashSet, Option } from "effect";
+import { Effect, HashMap, HashSet, Layer, Option } from "effect";
 import { upsertCallCounterparts } from "./registry";
 
 const FIRST_AT = new Date("2026-09-22T14:00:00.000Z");
@@ -86,6 +89,36 @@ const seedCall = Effect.fn("test.seedCounterpartCall")(function* ({
     },
   });
 });
+
+const withPersons = () =>
+  Persons.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(Voiceprints.DefaultWithoutDependencies),
+    Layer.provideMerge(Layer.mergeAll(S3TestLayer, createAllDbsLayer({ seed: true }))),
+  );
+
+const outsideOwnDomain = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.organization.update({
+    where: { id: REINTERSECT_ORG_ID },
+    data: { emailDomain: "counterparts-own.example" },
+  });
+
+  const member = yield* db.member.findUniqueOrThrow({
+    where: { id: FABIA_MEMBER_ID },
+    select: { user: { select: { email: true } } },
+  });
+
+  return member.user.email.toLowerCase();
+});
+
+const contactPeople = Effect.flatMap(PrismaService, (db) =>
+  db.callCounterpartContact.findMany({
+    where: { teamId: ALL_HANDS_TEAM_ID },
+    orderBy: { email: "asc" },
+    select: { email: true, person: { select: { kind: true, memberId: true } } },
+  }),
+);
 
 const counterparts = Effect.flatMap(PrismaService, (db) =>
   db.callCounterpart.findMany({
@@ -214,6 +247,70 @@ describe("upsertCallCounterparts", () => {
         ]);
         expect(Option.isNone(result.primary)).toBe(true);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "links a link guest's typed email to an external Person, never to a member's Person",
+    () =>
+      Effect.gen(function* () {
+        const memberEmail = yield* outsideOwnDomain;
+
+        yield* seedCall({
+          callId: "counterparts-call-1",
+          guests: [
+            { email: "alex@northwind.com", name: "Alex Chen" },
+            { email: memberEmail, name: "Fabia" },
+          ],
+          startedAt: FIRST_AT,
+          summaryName: null,
+        });
+        yield* upsertCallCounterparts("counterparts-call-1");
+
+        const linked = yield* contactPeople;
+
+        expect(linked).toContainEqual({
+          email: "alex@northwind.com",
+          person: { kind: "external", memberId: null },
+        });
+        expect(linked).toContainEqual({ email: memberEmail, person: null });
+      }).pipe(Effect.provide(withPersons())),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "links an email a member's sent invite went to, even a member's",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const memberEmail = yield* outsideOwnDomain;
+
+        yield* seedCall({
+          callId: "counterparts-call-1",
+          guests: [{ email: memberEmail, name: "Fabia" }],
+          startedAt: FIRST_AT,
+          summaryName: null,
+        });
+
+        const invite = yield* db.callInvite.create({
+          data: {
+            callId: "counterparts-call-1",
+            email: memberEmail,
+            invitedById: BRUNO_MEMBER_ID,
+            sentAt: FIRST_AT,
+          },
+        });
+
+        yield* db.callParticipant.update({
+          where: { id: "counterparts-call-1-guest-0" },
+          data: { inviteId: invite.id },
+        });
+        yield* upsertCallCounterparts("counterparts-call-1");
+
+        expect(yield* contactPeople).toStrictEqual([
+          { email: memberEmail, person: { kind: "member", memberId: FABIA_MEMBER_ID } },
+        ]);
+      }).pipe(Effect.provide(withPersons())),
     { timeout: 60_000 },
   );
 });

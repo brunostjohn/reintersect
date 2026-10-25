@@ -14,6 +14,7 @@ import type {
   PromiseCitedRef,
   PromiseMachineSource,
 } from "$lib/components/dms/promises/promiseMachine";
+import type { ExternalPromiseSource } from "$lib/components/persons/types";
 import type {
   ContextAgentChat,
   ContextCall,
@@ -46,6 +47,7 @@ import {
   canReopenPromise,
   promiseMachineChange,
 } from "$lib/components/dms/promises/promiseMachine";
+import { externalPromiseViews } from "$lib/components/persons/personCardView";
 
 interface TeamSource extends ContextCircleRef {
   readonly slug: string;
@@ -81,7 +83,10 @@ type PromiseRow = DmPromisesResult[number];
 
 export interface PromiseSource
   extends PromiseMachineSource,
-    Pick<PromiseRow, "id" | "text" | "createdAt" | "source" | "callId" | "teamId" | "postId"> {
+    Pick<
+      PromiseRow,
+      "id" | "text" | "createdAt" | "source" | "callId" | "teamId" | "postId" | "probable"
+    > {
   readonly owner?: MemberSource | undefined;
 }
 
@@ -95,6 +100,7 @@ export type PairStateSource = Pick<
 export interface ContextRows {
   readonly call: CallSource | undefined;
   readonly promises: ReadonlyArray<PromiseSource>;
+  readonly externalPromises: ReadonlyArray<ExternalPromiseSource>;
   readonly waiting: ReadonlyArray<WaitingSource>;
   readonly decisions: ReadonlyArray<DecisionSource>;
   readonly agentChats: ReadonlyArray<AgentChatSource>;
@@ -245,6 +251,7 @@ const contextPromise = (row: PromiseSource, context: PromiseContext): ContextPro
       Option.getOrNull,
     ),
     canReopen: canReopenPromise(row, context.viewerId),
+    probable: row.probable,
   };
 };
 
@@ -272,6 +279,7 @@ export const contextSections = (rows: ContextRows, pair: PairContext): DmContext
       Array.map(rows.circles, ({ id, slug }): readonly [string, string] => [id, slug]),
     ),
   }),
+  externalPromises: externalPromiseViews(rows.externalPromises),
   waiting: Array.filterMap(rows.waiting, (row) => contextWaiting(row, pair)),
   decisions: Array.filterMap(rows.decisions, contextDecision),
   agentChats: Array.map(rows.agentChats, (row) => contextAgentChat(row, pair.viewerId)),
@@ -297,6 +305,7 @@ export const contextStatus = (queries: ReadonlyArray<QuerySettle>): DmContextSta
 export const isContextEmpty = ({
   call,
   promises,
+  externalPromises,
   waiting,
   decisions,
   agentChats,
@@ -304,5 +313,5 @@ export const isContextEmpty = ({
   memories,
 }: DmContextSections) =>
   call === null &&
-  promises.length + waiting.length + decisions.length === 0 &&
+  promises.length + externalPromises.length + waiting.length + decisions.length === 0 &&
   agentChats.length + circles.length + memories.length === 0;

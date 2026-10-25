@@ -1,0 +1,46 @@
+{
+  "description": "one sender thinks out loud with a hypothetical, an old anecdote and an opinion, and says nobody has to do anything",
+  "slice": "negative",
+  "circleName": "Product",
+  "durationMs": 26000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Lena Okafor"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Just thinking out loud on the walk home."
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "If we ever did a European launch we'd probably need someone who knows VAT."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "Remember when the demo crashed in Berlin? Good times."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "Honestly the new logo still feels a bit loud to me, but whatever."
+    },
+    {
+      "seq": 4,
+      "speaker": 0,
+      "text": "Anyway, nothing for anyone to do, just wanted to get it out of my head."
+    }
+  ],
+  "expected": {
+    "topics": {
+      "min": 0,
+      "max": 3
+    }
+  }
+}

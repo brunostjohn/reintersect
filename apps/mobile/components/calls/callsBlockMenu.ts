@@ -58,7 +58,7 @@ export const cardMenu = ({
       live && calls.canEnd(call)
         ? () =>
             confirmDestructive({
-              title: m.calls_stage_end_dialog_title(),
+              title: m.calls_stage_end_dialog_title({ noun: "meeting" }),
               message: m.calls_stage_end_dialog_description(),
               confirmLabel: m.calls_stage_end_for_everyone(),
               onConfirm: () => void endCallForEveryone(call.id),
@@ -69,7 +69,7 @@ export const cardMenu = ({
         ? () =>
             confirmDestructive({
               title: m.mobile_calls_cancel_confirm_title(),
-              confirmLabel: m.calls_recap_menu_cancel_call(),
+              confirmLabel: m.calls_recap_menu_cancel_call({ noun: "meeting" }),
               cancelLabel: m.common_actions_not_now(),
               onConfirm: () => calls.cancel(call.id),
             })

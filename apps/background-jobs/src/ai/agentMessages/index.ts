@@ -3,6 +3,7 @@ import { Array, Effect, HashMap, Option } from "effect";
 import { Audience, ToolAudience } from "#ai/tools/audience";
 import { liveIntegrationBlockViews } from "#ai/tools/integrations/blockTexts";
 import { loadSurfacedNotes } from "#ai/tools/surfacedNotes";
+import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
 import { audienceCircleWhere } from "./access.ts";
 import { loadAgentBlocks } from "./agentBlocks.ts";
 import { loadMessageAssets } from "./assets.ts";
@@ -35,6 +36,7 @@ export const loadAgentMessages = Effect.fn("ai.agentMessages.load")(function* ({
   viewer,
   budget,
   replyScope = defaultReplyScope(audience),
+  organizationId,
 }: LoadAgentMessagesOptions) {
   if (!Array.isNonEmptyReadonlyArray(rows)) return Array.empty<AgentMessage>();
 
@@ -42,6 +44,14 @@ export const loadAgentMessages = Effect.fn("ai.agentMessages.load")(function* ({
   const messageRows = Array.filter(rows, (row) => !isOneLineRow(row));
   const documents = Array.map(messageRows, messageDocument);
   const messageIds = Array.map(rows, ({ id }) => id);
+  const memoOrganizationId = Option.orElse(
+    Option.map(viewer, ({ orgId }) => orgId),
+    () => Option.fromNullable(organizationId),
+  );
+  const memoTexts = Option.match(memoOrganizationId, {
+    onNone: () => Effect.succeed(HashMap.empty<string, string>()),
+    onSome: (orgId) => documentVoiceMemoTexts({ organizationId: orgId, documents }),
+  });
 
   const circleWhere = yield* audienceCircleWhere(access);
   const [
@@ -54,6 +64,7 @@ export const loadAgentMessages = Effect.fn("ai.agentMessages.load")(function* ({
     replyTargets,
     notes,
     oneLiners,
+    voiceMemos,
   ] = yield* Effect.all(
     [
       loadMessageAssets({ messageIds, documents }),
@@ -67,6 +78,7 @@ export const loadAgentMessages = Effect.fn("ai.agentMessages.load")(function* ({
       loadReplyTargets({ rows, audience, scope: replyScope }),
       loadSurfacedNotes({ messageIds, circleWhere }),
       loadOneLiners({ rows, access }),
+      memoTexts,
     ],
     { concurrency: "unbounded" },
   );
@@ -80,11 +92,13 @@ export const loadAgentMessages = Effect.fn("ai.agentMessages.load")(function* ({
     replyTargets,
     notes,
     oneLiners,
+    voiceMemos,
   } satisfies AgentMessageData;
 
   yield* Effect.annotateCurrentSpan({
     "agent_messages.rows": rows.length,
     "agent_messages.app_blocks": HashMap.size(appBlocks),
+    "agent_messages.voice_memos": HashMap.size(voiceMemos),
   });
 
   return Array.map(rows, (row) => renderAgentMessage({ row, data, budget }));

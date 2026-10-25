@@ -15,6 +15,7 @@ export interface MemoryEntityWrite {
   readonly normalizedName: string;
   readonly type: MemoryEntityType;
   readonly memberId: string | null;
+  readonly personId?: string | null;
   readonly aliases: ReadonlyArray<MemoryEntityAliasWrite>;
 }
 

@@ -1,6 +1,6 @@
 import type { LiveSchema, ReadonlyJSONValue, Row } from "@reintersect/database/zero";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Array, Clock, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, Schema, String } from "effect";
 import { builder } from "#builder";
 import { type CardUpdate, OpenQuestionsSchema } from "#mutations/circleChat/schemas";
 
@@ -93,6 +93,41 @@ export const applyCardUpdate = Effect.fn("circleChat.applyCardUpdate")(function*
 
   return { applied: true, agreement: agreementOf(update) };
 });
+
+interface TitleUntitledConversationOptions {
+  readonly teamId: string;
+  readonly postId: string;
+  readonly titleText: string;
+}
+
+export const titleUntitledConversation = Effect.fn("circleChat.titleUntitledConversation")(
+  function* ({ teamId, postId, titleText }: TitleUntitledConversationOptions) {
+    const tx = yield* TransactionService;
+    const now = yield* Clock.currentTimeMillis;
+
+    const card = yield* tx
+      .run(
+        builder.conversationCard
+          .where("id", "=", postId)
+          .where("teamId", "=", teamId)
+          .whereExists("post", (post) => post.where("mergedIntoPostId", "IS", null))
+          .one(),
+      )
+      .pipe(Effect.map(Option.fromNullable));
+    const untitled = Option.exists(
+      card,
+      (current) =>
+        current.titleSource === "machine" && String.isEmpty(String.trim(current.titleText)),
+    );
+
+    if (!untitled) return false;
+
+    yield* tx.mutate.conversationCard.update({ id: postId, titleText, updatedAt: now });
+    yield* tx.mutate.teamMessageBoardPost.update({ id: postId, aiGeneratedTitle: titleText });
+
+    return true;
+  },
+);
 
 export interface PhaseChangeOutcome {
   readonly gated: boolean;

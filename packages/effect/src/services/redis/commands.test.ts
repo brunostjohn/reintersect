@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Array, Duration, Effect, Option, pipe, Schema, Stream } from "effect";
 import { afterEach, beforeEach } from "vitest";
-import { getRedis, redisTest, resetRedisTest, restoreRedisTest } from "./testHarness";
+import { getBunRedis, getRedis, redisTest, resetRedisTest, restoreRedisTest } from "./testHarness";
 
 describe("RedisClientService commands", () => {
   beforeEach(resetRedisTest);
@@ -146,6 +146,23 @@ describe("RedisClientService commands", () => {
     ),
   );
 
+  it.effect("writes expiring binary values with one SET EX", () =>
+    redisTest(
+      Effect.fn("redis.test.setBytesExpire")(function* (redis) {
+        yield* redis.setBytes("binary", Uint8Array.from([7, 9]), {
+          expire: Duration.minutes(2),
+        });
+
+        expect(getRedis()?.set).toHaveBeenCalledExactlyOnceWith(
+          "binary",
+          Buffer.from([7, 9]),
+          "EX",
+          120,
+        );
+      }),
+    ),
+  );
+
   it.effect("acquires an absent key with an expiring NX write", () =>
     redisTest(
       Effect.fn("redis.test.setIfAbsentAcquired")(function* (redis) {
@@ -188,6 +205,23 @@ describe("RedisClientService commands", () => {
       }),
     ),
   );
+
+  it.effect("sends reads and writes through ioredis even under the Bun runtime", () => {
+    Object.defineProperty(process.versions, "bun", { configurable: true, value: "1.3.12" });
+
+    return redisTest(
+      Effect.fn("redis.test.ioRedisOnly")(function* (redis) {
+        const value = yield* redis.get("cache::key");
+
+        yield* redis.set("cache::key", "value", { expire: Duration.seconds(30) });
+
+        expect(value).toBe("cached-value");
+        expect(getBunRedis()).toBeUndefined();
+        expect(getRedis()?.get).toHaveBeenCalledExactlyOnceWith("cache::key");
+        expect(getRedis()?.set).toHaveBeenCalledExactlyOnceWith("cache::key", "value", "EX", 30);
+      }),
+    );
+  });
 
   it.effect("pings both Redis clients with Effect.all", () =>
     redisTest(

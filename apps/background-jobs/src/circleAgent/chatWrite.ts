@@ -19,6 +19,7 @@ import {
   type StartCircleChatOptions,
 } from "#circleAgent/writeTypes";
 import { Notifications } from "#exports/services/notifications";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { initiationModel } from "#memory/initiations/model";
 import { skipSeededConversationEvents } from "#memory/seededCursor";
 
@@ -68,6 +69,7 @@ const threadReplierIds = Effect.fn("circleAgent.threadReplierIds")(function* ({
 
   const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       postId,
       OR: [{ id: threadRootId }, { repliesToId: threadRootId }],
       author: { kind: "member" },

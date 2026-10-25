@@ -8,6 +8,8 @@ export const DO_IT_LEAD_MS = 10_000;
 
 export const DO_IT_WINDOW_MS = 120_000;
 
+export const RECAP_DO_IT_REACH_MS = 60_000;
+
 export const DO_IT_RELAY_WAIT = Duration.seconds(3);
 
 const DO_IT_RELAY_POLL = Duration.millis(100);
@@ -65,6 +67,11 @@ export const doItWindow = (atMs: number) => {
 
   return { fromMs: Math.max(0, toMs - DO_IT_WINDOW_MS), toMs };
 };
+
+export const recapDoItWindow = (atMs: number) => ({
+  fromMs: Math.max(0, Math.round(atMs) - RECAP_DO_IT_REACH_MS),
+  toMs: Math.round(atMs) + RECAP_DO_IT_REACH_MS,
+});
 
 export const doItNote = (task: string): JSONContent => ({
   type: "doc",

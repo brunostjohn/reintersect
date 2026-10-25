@@ -10,7 +10,9 @@ import {
   decodeHeadlinePayload,
   decodeItemPayload,
   decodeListenerPayload,
+  decodeListenerVoicesPayload,
   decodeMomentPayload,
+  decodeSpeakerPayload,
   decodeTopicsPayload,
   decodeTranscriptSegmentPayload,
   ECHO_TOPIC,
@@ -428,5 +430,40 @@ describe("decodeTopicsPayload", () => {
     ["a bare list", ["R&D grant sign-off"]],
   ])("returns null for %s", (_label, value) => {
     expect(decodeTopicsPayload(encode(value))).toBeNull();
+  });
+});
+
+describe("decodeSpeakerPayload", () => {
+  const speaker = {
+    deviceIdentity: "member:room",
+    voiceIdentity: "voice:device-1:2",
+    index: 2,
+    personId: null,
+    memberId: null,
+    name: null,
+    resolution: "pending",
+    confidence: 0.54,
+    suggestion: { personId: "person-sam", name: "Sam Lee" },
+  };
+
+  it("decodes a call.speaker message", () => {
+    expect(decodeSpeakerPayload(encode(speaker))).toEqual(speaker);
+  });
+
+  it("rejects an unknown resolution", () => {
+    expect(decodeSpeakerPayload(encode({ ...speaker, resolution: "maybe" }))).toBeNull();
+  });
+});
+
+describe("decodeListenerVoicesPayload", () => {
+  it("reads the track modes when the listener sends them", () => {
+    const voices = [{ deviceIdentity: "member:room", mode: "multi" }];
+
+    expect(decodeListenerVoicesPayload(encode({ state: "listening", voices }))).toEqual(voices);
+    expect(decodeListenerVoicesPayload(encode({ state: "listening", voices: [] }))).toEqual([]);
+  });
+
+  it("returns null when an older listener leaves them out", () => {
+    expect(decodeListenerVoicesPayload(encode({ state: "listening" }))).toBeNull();
   });
 });

@@ -94,6 +94,8 @@ vi.mock("$lib/components/circleChat/apps/invocations/AppInvocationMessages.svelt
   },
 }));
 
+vi.mock("./StagedMessages.svelte", () => ({ default: () => undefined }));
+
 vi.mock("./ChatTypingSlot.svelte", () => ({
   default: () => undefined,
   CHAT_TYPING_SLOT_PX: 24,

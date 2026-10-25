@@ -107,7 +107,7 @@ export interface CircleCalibration {
 
 export type DetectionLane = ScheduledLane;
 
-export type DetectionAct = "ask" | "revisit" | "incident" | "stuck" | "unanswered";
+export type DetectionAct = "ask" | "revisit" | "incident" | "stuck" | "unanswered" | "follow_up";
 
 export interface DetectionCircle {
   readonly id: string;
@@ -153,6 +153,7 @@ export interface CallEvidence {
   readonly title: string;
   readonly text: string;
   readonly speakerName: Option.Option<string>;
+  readonly speakerProbable: boolean;
   readonly speakerMemberId: Option.Option<string>;
   readonly permalink: string;
   readonly score: number;
@@ -240,6 +241,7 @@ export interface DetectAndScheduleOptions {
   readonly anchorMessageId: Option.Option<string>;
   readonly act: DetectionAct;
   readonly connectionMemberId: Option.Option<string>;
+  readonly evidence?: ReadonlyArray<BriefLine>;
 }
 
 export type GateSkipReason = "mentions" | "voice" | "spend" | ProactiveBudgetReason;

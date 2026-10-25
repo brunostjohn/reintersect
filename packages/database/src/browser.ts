@@ -30,6 +30,8 @@ import type {
   WorkspaceIntegrationMetadataPayload,
 } from "./integrations";
 import type { ReactionAnchor as ReactionAnchorPayload } from "./reactionAnchor";
+import type { StagedUploads as StagedUploadsPayload } from "./stagedUploads";
+import type { VoiceMemoSummaryPayload } from "./voiceMemo";
 
 declare global {
   namespace PrismaJson {
@@ -57,6 +59,8 @@ declare global {
     type ConnectBurstState = ConnectBurstStatePayload;
     type ConnectCallMirrorPeople = ConnectCallMirrorPeoplePayload;
     type ConnectChatEventPayload = ConnectChatEventPayloadShape;
+    type VoiceMemoSummary = VoiceMemoSummaryPayload;
+    type StagedUploads = StagedUploadsPayload;
   }
 }
 
@@ -161,6 +165,7 @@ export type {
   WorkspaceLinearIntegrationState,
 } from "./integrations";
 export type { ReactionAnchor } from "./reactionAnchor";
+export type { StagedUpload, StagedUploadKind, StagedUploads } from "./stagedUploads";
 export {
   AgentCodingCommandMode,
   AgentCodingCommandState,
@@ -195,3 +200,12 @@ export {
   MANUAL_COMPACTION_STALE_MS,
 } from "./agentSystemEvents";
 export { AGENT_TASK_COMPLETED_SYSTEM_EVENT_KIND } from "./agentTasks";
+export {
+  STAGED_MESSAGE_SWEEP_AGE,
+  STAGED_UPLOAD_MAX_PEAKS,
+  STAGED_UPLOADS_MAX,
+  StagedFailedLocalIdsSchema,
+  StagedUploadKindSchema,
+  StagedUploadSchema,
+  StagedUploadsSchema,
+} from "./stagedUploads";

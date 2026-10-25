@@ -1,5 +1,6 @@
 import type { Paid } from "#middleware/index";
 import { clearActivityForActs } from "@reintersect/background-jobs";
+import { PrismaService } from "@reintersect/database";
 import {
   CallSideEffects,
   claimDmRingOutcome,
@@ -21,12 +22,15 @@ import { Clock, Effect, Option } from "effect";
 export interface JoinCallAsMemberOptions {
   readonly callId: string;
   readonly auth: Pick<Paid, "member" | "org" | "user" | "session">;
+  readonly roomDevice?: boolean;
 }
 
 export const joinCallAsMember = Effect.fn("calls.joinCallAsMember")(function* ({
   callId,
   auth,
+  roomDevice: roomDeviceRequested = false,
 }: JoinCallAsMemberOptions) {
+  const db = yield* PrismaService;
   const analytics = yield* AnalyticsService;
   const sideEffects = yield* CallSideEffects;
 
@@ -43,8 +47,22 @@ export const joinCallAsMember = Effect.fn("calls.joinCallAsMember")(function* ({
     return yield* new CallNotJoinableError({ callId, reason: "ended" });
   }
 
+  const identity = memberIdentity(auth.member.id);
+  const stored = yield* db.callParticipant.findUnique({
+    where: { callId_identity: { callId, identity } },
+    select: { roomDevice: true },
+  });
+  const roomDevice =
+    stored?.roomDevice === true ||
+    (roomDeviceRequested && call.origin === "room" && call.createdById === auth.member.id);
+
   const name = userDisplayName(auth.user);
-  const grant = yield* mintMemberJoin({ call, member: { id: auth.member.id, name }, nowMs });
+  const grant = yield* mintMemberJoin({
+    call,
+    member: { id: auth.member.id, name },
+    nowMs,
+    roomDevice,
+  });
 
   yield* ensureCallRoom(call);
   yield* Effect.when(
@@ -52,11 +70,7 @@ export const joinCallAsMember = Effect.fn("calls.joinCallAsMember")(function* ({
     () => call.status === "scheduled",
   );
 
-  const participant = yield* ensureParticipant({
-    callId,
-    identity: memberIdentity(auth.member.id),
-    displayName: name,
-  }).pipe(
+  const participant = yield* ensureParticipant({ callId, identity, displayName: name }).pipe(
     Effect.flatMap((found) =>
       Option.match(found, {
         onNone: () => Effect.fail(new CallAccessDeniedError({ callId, reason: "notAllowed" })),
@@ -64,6 +78,10 @@ export const joinCallAsMember = Effect.fn("calls.joinCallAsMember")(function* ({
       }),
     ),
   );
+
+  yield* db.callParticipant
+    .update({ where: { id: participant.id }, data: { roomDevice: true } })
+    .pipe(Effect.when(() => roomDevice && !participant.roomDevice));
 
   yield* Effect.when(sideEffects.scheduleListen({ callId }), () => call.status === "live");
   yield* Effect.when(
@@ -93,5 +111,6 @@ export const joinCallAsMember = Effect.fn("calls.joinCallAsMember")(function* ({
     identity: grant.identity,
     participantId: participant.id,
     roomName: call.roomName,
+    roomDevice,
   };
 });

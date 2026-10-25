@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { CallDisconnectReason, CallPhase } from "$lib/components/calls/types";
+  import type { CallDisconnectReason, CallPhase } from "$lib/components/calls/room/types";
   import { m } from "@reintersect/copy/messages";
+  import { useCallNoun } from "$lib/components/calls/callNoun.svelte";
   import CallSpinner from "./CallSpinner.svelte";
   import NoticeAction from "./NoticeAction.svelte";
   import NoticeCard from "./NoticeCard.svelte";
@@ -16,18 +17,18 @@
 
   const { phase, reason, rejoining = false, onRejoin, onLeave, class: className }: Props = $props();
 
-  const TERMINAL_MESSAGES: Partial<Record<CallDisconnectReason, string>> = {
+  const callNoun = useCallNoun();
+
+  const terminalMessages = $derived<Partial<Record<CallDisconnectReason, string>>>({
     duplicate_identity: m.calls_stage_notice_duplicate_identity(),
-    ended: m.calls_stage_notice_ended(),
-    removed: m.calls_stage_notice_removed(),
-  };
+    removed: m.calls_stage_notice_removed({ noun: callNoun() }),
+  });
 
   const notice = $derived.by(() => {
     if (phase === "reconnecting") return { kind: "reconnecting" as const };
-    if (phase === "ended") return { kind: "terminal" as const, text: m.calls_stage_notice_ended() };
     if (phase !== "disconnected" || reason === null || reason === "left") return null;
 
-    const terminal = TERMINAL_MESSAGES[reason];
+    const terminal = terminalMessages[reason];
 
     return terminal === undefined
       ? { kind: "rejoin" as const }

@@ -12,6 +12,7 @@ const SEGMENT: CallEvidence = {
   title: "Weekly sync",
   text: "We moved it last week.",
   speakerName: Option.none(),
+  speakerProbable: false,
   speakerMemberId: Option.none(),
   permalink: "https://reintersect.test/call-1",
   score: 0.7,

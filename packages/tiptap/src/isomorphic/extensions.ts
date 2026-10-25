@@ -14,6 +14,7 @@ import { QUOTABLE_CONTENT_TYPES, Quote } from "./quote";
 import { ReadOnlyEmoji } from "./readOnlyEmoji";
 import { getTableExtensions } from "./table";
 import { Video, VideoMoment, VideoPlaceholder } from "./video";
+import { VoiceMemo } from "./voiceMemo";
 
 export interface BaseExtensionOptions {
   type: TiptapContentType;
@@ -121,6 +122,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     Video().baseNodeCreate(),
     VideoPlaceholder,
     VideoMoment().baseNodeCreate(),
+    VoiceMemo().baseNodeCreate(),
   ];
 
   if (options.type === "decisions") {

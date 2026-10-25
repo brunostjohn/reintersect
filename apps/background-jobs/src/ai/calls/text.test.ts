@@ -16,6 +16,27 @@ const PEOPLE = HashMap.make(
   ["g1", { name: "Lena Brandt", guest: true }],
 );
 
+const NO_VOICES: AgentCallSummary["voices"] = {
+  handles: new Map(),
+  participants: [],
+  segments: [],
+};
+
+const DARA_GUESSED: AgentCallSummary["voices"] = {
+  handles: new Map([
+    ["participant-dara", "m1"],
+    ["voice-dara", "m1"],
+  ]),
+  participants: [
+    { id: "participant-dara", kind: "member", voiceResolution: null },
+    { id: "voice-dara", kind: "voice", voiceResolution: "auto" },
+  ],
+  segments: [
+    { seq: 25, participantId: "voice-dara" },
+    { seq: 31, participantId: "participant-dara" },
+  ],
+};
+
 const SUMMARY: AgentCallSummary = {
   schemaVersion: CALL_SUMMARY_SCHEMA_VERSION,
   headline: "Agreed to test a cap of 5 retries on one partner first.",
@@ -69,6 +90,7 @@ const SUMMARY: AgentCallSummary = {
     },
   ],
   people: PEOPLE,
+  voices: NO_VOICES,
 };
 
 const ASSESS_SUMMARY: AgentCallSummary = {
@@ -115,6 +137,7 @@ const ASSESS_SUMMARY: AgentCallSummary = {
     },
   ],
   people: PEOPLE,
+  voices: NO_VOICES,
 };
 
 const ENDED: AgentCall = {
@@ -209,6 +232,36 @@ describe("call text", () => {
         "Transcript: 41 segments, s1 to s41. Read them with ReadCallTranscript. Chat: 3 messages, read them with ReadCallChat.",
       ].join("\n\n"),
     );
+  });
+
+  it("names an owner as probable only where a guessed voice carried the item", () => {
+    const text = callDetailText({
+      call: { ...ENDED, summary: Option.some({ ...SUMMARY, voices: DARA_GUESSED }) },
+      stats: { segments: 41, firstSeq: Option.some(1), lastSeq: Option.some(41) },
+    });
+
+    expect(text).toContain(
+      "### Next steps\n- Dara Quinn (probably): Draft the backoff schedule, due 2026-10-02 [s25]",
+    );
+    expect(text).toContain(
+      "  - (question) Does support need a macro? Answered by Dara Quinn: Yes, Dara writes it. [s31]",
+    );
+    expect(text).toContain(
+      "### Open questions\n- Lena Brandt (guest): Who tells the other partners?",
+    );
+  });
+
+  it("tells the agent which next steps the call gave it", () => {
+    const nextSteps = [
+      ...SUMMARY.nextSteps,
+      { owner: "reintersect", text: "Draft the pricing sheet", due: null, cites: ["s31"] },
+    ];
+    const text = callDetailText({
+      call: { ...ENDED, summary: Option.some({ ...SUMMARY, nextSteps }) },
+      stats: { segments: 41, firstSeq: Option.some(1), lastSeq: Option.some(41) },
+    });
+
+    expect(text).toContain("- Reintersect (you): Draft the pricing sheet [s31]");
   });
 
   it("orders the spine by purpose and names each kind in the topics", () => {

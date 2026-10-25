@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { VoiceMemoTextRow } from "#ai/voiceMemoTexts";
 import { ReferenceKeySchema } from "@reintersect/chat-structuring/contract";
 import { normalizeLinkUrl } from "@reintersect/effect/links";
 import { parseGithubReferenceUrl } from "@reintersect/effect/schema/externalReferences";
@@ -9,6 +10,7 @@ import {
   plainTextFromContent,
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Match, Option, pipe, Schema } from "effect";
+import { contentVoiceMemoStructuringTexts } from "#ai/voiceMemoTexts";
 
 const MESSAGE_TEXT_MAX = 40_000;
 
@@ -62,11 +64,16 @@ export const contentText = (content: JSONContent, references: ReadonlyArray<stri
     MESSAGE_TEXT_MAX,
   );
 
-export const contentFacts = (content: JSONContent) => {
+export const contentFacts = (content: JSONContent, memos: ReadonlyArray<VoiceMemoTextRow> = []) => {
   const references = contentReferences(content);
+  const text = contentText(content, references);
 
   return {
-    text: contentText(content, references),
+    text: Array.match(contentVoiceMemoStructuringTexts({ content, memos }), {
+      onEmpty: () => text,
+      onNonEmpty: (transcripts) =>
+        codePointHead(Array.join([text, ...transcripts], "\n"), MESSAGE_TEXT_MAX),
+    }),
     mentions: getMentionedPersonIds(content),
     references,
   };

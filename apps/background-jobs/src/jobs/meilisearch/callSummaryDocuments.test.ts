@@ -69,9 +69,26 @@ const build = (summary: unknown) =>
   buildCallSummaryDocuments({
     call: { ...CALL_ROW, summary },
     createdAt: 1_790_000_000_000,
-    speakerIds: new Set(["participant-ada"]),
+    segments: [{ seq: 0, participantId: "participant-ada" }],
     title: "Launch plan",
   });
+
+const ROOM_VOICE = {
+  ...CALL_ROW.participants[0],
+  id: "participant-room-voice",
+  kind: "voice" as const,
+  memberId: "member-1",
+  personId: "person-ada",
+  deviceParticipantId: "participant-room",
+  voiceIndex: 0,
+  voiceResolution: "auto" as const,
+  firstJoinedAt: null,
+  member: null,
+  person: { name: "Ada Lovelace", memberId: "member-1" },
+};
+
+const textOf = (documents: ReturnType<typeof build>, id: string) =>
+  documents.find((document) => document.id === id)?.text;
 
 describe("buildCallSummaryDocuments", () => {
   it("indexes each summary item as a Circle document at its first cited segment", () => {
@@ -89,6 +106,7 @@ describe("buildCallSummaryDocuments", () => {
       text: "Launch timing\nWe agreed the launch plan.",
       createdAt: 1_790_000_000_000,
       speakerName: null,
+      speakerProbable: false,
       speakerMemberId: null,
       summaryKind: "overview",
       segmentSeq: 3,
@@ -203,6 +221,41 @@ describe("buildCallSummaryDocuments", () => {
         text: "Sam: We can bill monthly.",
       },
     ]);
+  });
+
+  it("names a person heard only as a guessed room voice as probably them", () => {
+    const documents = buildCallSummaryDocuments({
+      call: {
+        ...CALL_ROW,
+        summary: SUMMARY,
+        participants: [...CALL_ROW.participants, ROOM_VOICE],
+      },
+      createdAt: 1_790_000_000_000,
+      segments: [
+        { seq: 2, participantId: "participant-room-voice" },
+        { seq: 10, participantId: "participant-ada" },
+      ],
+      title: "Launch plan",
+    });
+
+    expect(textOf(documents, "callsum_call-1_nextStep_0")).toBe(
+      "Ada Lovelace (probably): Tag the release",
+    );
+    expect(textOf(documents, "callsum_call-1_concern_0")).toBe(
+      "Ada Lovelace: The contract renews on its own.",
+    );
+  });
+
+  it("names people from the handles stored with a v3 summary", () => {
+    const documents = build({
+      ...SUMMARY,
+      handles: { m1: ["participant-sam"], g1: ["participant-ada"] },
+    });
+
+    expect(textOf(documents, "callsum_call-1_nextStep_0")).toBe("Sam: Tag the release");
+    expect(textOf(documents, "callsum_call-1_nextStep_1")).toBe(
+      "Ada Lovelace: Send the launch doc",
+    );
   });
 
   it("indexes nothing for a call without a readable summary", () => {

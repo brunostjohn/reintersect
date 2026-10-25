@@ -90,6 +90,7 @@ const ENTITY_COPY_SELECT = {
   normalizedName: true,
   type: true,
   memberId: true,
+  personId: true,
 } satisfies Prisma.AgentMemoryEntitySelect;
 
 const RELATION_COPY_SELECT = {

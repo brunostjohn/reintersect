@@ -8,6 +8,8 @@ import type {
   ScheduleDmCallSettleOptions,
   SchedulePublicRecapRevalidationOptions,
   ScheduleRecapEmailOptions,
+  ScheduleRefineSpeakersOptions,
+  ScheduleVoicesNudgeOptions,
 } from "#calls/scheduling";
 import { Context, Effect, Layer } from "effect";
 import { CallScheduling } from "#calls/scheduling";
@@ -22,6 +24,8 @@ export const callSchedulingNoop: CallSchedulingService = {
   schedulePublicRecapRevalidation: () => Effect.void,
   scheduleDmCallSettle: () => Effect.void,
   scheduleNudge: () => Effect.void,
+  scheduleRefineSpeakers: () => Effect.void,
+  scheduleVoicesNudge: () => Effect.void,
 };
 
 export const CallSchedulingNoop = Layer.succeed(CallScheduling, callSchedulingNoop);
@@ -38,7 +42,9 @@ export type RecordedCallSchedule =
       readonly options: SchedulePublicRecapRevalidationOptions;
     }
   | { readonly kind: "dmCallSettle"; readonly options: ScheduleDmCallSettleOptions }
-  | { readonly kind: "nudge"; readonly options: ScheduleCallNudgeOptions };
+  | { readonly kind: "nudge"; readonly options: ScheduleCallNudgeOptions }
+  | { readonly kind: "refineSpeakers"; readonly options: ScheduleRefineSpeakersOptions }
+  | { readonly kind: "voicesNudge"; readonly options: ScheduleVoicesNudgeOptions };
 
 export class CallSchedulingTest extends Context.Tag(
   "@reintersect/background-jobs/testFixtures/CallSchedulingTest",
@@ -72,6 +78,8 @@ const CallSchedulingRecorder = Layer.effect(
         record({ kind: "publicRecapRevalidation", options }),
       scheduleDmCallSettle: (options) => record({ kind: "dmCallSettle", options }),
       scheduleNudge: (options) => record({ kind: "nudge", options }),
+      scheduleRefineSpeakers: (options) => record({ kind: "refineSpeakers", options }),
+      scheduleVoicesNudge: (options) => record({ kind: "voicesNudge", options }),
     } satisfies CallSchedulingService;
   }),
 );

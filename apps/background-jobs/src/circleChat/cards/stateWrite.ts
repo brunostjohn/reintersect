@@ -2,7 +2,7 @@ import type { SettledOutput, StatusOutput } from "@reintersect/chat-structuring/
 import type { AgreedProposal, SettledTrigger } from "@reintersect/chat-structuring/status";
 import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type { CardUpdate } from "@reintersect/zero/mutations";
-import type { ResolvedCardStatus } from "#circleChat/cards/resolve";
+import type { HeldCardStatus } from "#circleChat/cards/externalWaits";
 import type { LoggedCardRun } from "#circleChat/cards/tasks";
 import type { CardContext } from "#circleChat/cards/types";
 import { evidenceTimeMs } from "@reintersect/chat-structuring/status";
@@ -15,11 +15,13 @@ import { refreshCause } from "#circleChat/cards/provenance";
 import { cardUpdateLanded } from "#circleChat/cards/readBack";
 import { isRoomWait, machinePhaseChange, whyText } from "#circleChat/cards/status";
 
-const whyOf = (resolved: ResolvedCardStatus, agreement: Option.Option<AgreedProposal>) => ({
+const whyOf = (resolved: HeldCardStatus, agreement: Option.Option<AgreedProposal>) => ({
   whyMessageId: Option.map(resolved.whyMessage, ({ id }) => id),
-  why: Option.flatMap(
-    Option.filter(agreement, () => Option.exists(resolved.change, ({ to }) => to === "agreed")),
-    ({ proposal }) => whyText(proposal.statement),
+  why: Option.orElse(resolved.externalWhy, () =>
+    Option.flatMap(
+      Option.filter(agreement, () => Option.exists(resolved.change, ({ to }) => to === "agreed")),
+      ({ proposal }) => whyText(proposal.statement),
+    ),
   ),
 });
 
@@ -48,7 +50,7 @@ export const NO_MODEL_OUTPUTS: StateModelOutputs = {
 export interface WriteCardStateOptions {
   readonly context: CardContext;
   readonly requestKey: string;
-  readonly resolved: ResolvedCardStatus;
+  readonly resolved: HeldCardStatus;
   readonly outputs: StateModelOutputs;
   readonly revision: Option.Option<number>;
   readonly fromPhase: ConversationPhase;
@@ -97,6 +99,7 @@ export const writeCardState = Effect.fn("circleChat.cards.writeState")(function*
       circleStatusId: resolved.circleStatusId,
       evidenceMessageIds: resolved.evidenceMessageIds,
       ...whyOf(resolved, outputs.agreement),
+      external: resolved.external,
     }),
   );
   const update = Option.map(revision, (next) => cardUpdateOf(options, next));
@@ -159,7 +162,7 @@ export const writeCardState = Effect.fn("circleChat.cards.writeState")(function*
         to: statusChange.to,
         cause,
         changeId,
-        waitingOnRoom: isRoomWait(statusChange),
+        waitingOnRoom: !resolved.external && isRoomWait(statusChange),
         latencyMs: Option.some(Math.max(0, writtenAtMs - evidenceAt)),
       })),
       ({ from, to }) => applied.phaseChanged && from !== to,

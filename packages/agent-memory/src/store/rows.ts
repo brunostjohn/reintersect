@@ -257,6 +257,7 @@ export const memoryGraphRows = ({
       normalizedName: entity.normalizedName,
       type: entity.type,
       memberId: entity.memberId,
+      personId: entity.personId ?? null,
       createdAt: memory.recordedAt,
     }),
   ),

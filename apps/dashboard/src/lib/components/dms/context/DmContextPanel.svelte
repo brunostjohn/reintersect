@@ -58,10 +58,15 @@
   const callFloor = $derived(upcomingWindow(nowMs).nowMs);
   const closedSince = $derived(reintersectClosedSince(nowMs));
 
+  const audience = $derived({ kind: "direct" as const, memberIds: [auth.memberId, partnerId] });
+
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: partnerId }));
   const profileQuery = useZeroQuery(() => queries.memberProfile.byMember({ memberId: partnerId }));
   const callQuery = useZeroQuery(() => queries.dmContext.nextCall({ partnerId, nowMs: callFloor }));
   const promisesQuery = useZeroQuery(() => queries.dmExtras.pairPromises({ personId: partnerId }));
+  const externalPromisesQuery = useZeroQuery(() =>
+    queries.people.pairExternalPromises({ partnerId }),
+  );
   const closedPromisesQuery = useZeroQuery(() =>
     queries.dmExtras.pairPromisesClosedByReintersect({
       personId: partnerId,
@@ -77,6 +82,7 @@
   const listQueries = [
     promisesQuery,
     closedPromisesQuery,
+    externalPromisesQuery,
     waitingQuery,
     decisionsQuery,
     agentChatsQuery,
@@ -101,6 +107,7 @@
       {
         call: callQuery.current,
         promises: [...(promisesQuery.current ?? []), ...(closedPromisesQuery.current ?? [])],
+        externalPromises: externalPromisesQuery.current ?? [],
         waiting: waitingQuery.current ?? [],
         decisions: decisionsQuery.current ?? [],
         agentChats: agentChatsQuery.current ?? [],
@@ -211,7 +218,13 @@
           {#if sections.call}
             <NextCallSection call={sections.call} {partnerName} {nowMs} />
           {/if}
-          <PromisesSection promises={sections.promises} {partnerName} {nowMs} />
+          <PromisesSection
+            promises={sections.promises}
+            externalPromises={sections.externalPromises}
+            {audience}
+            {partnerName}
+            {nowMs}
+          />
           <WaitingSection waiting={sections.waiting} {partnerName} {nowMs} />
           <DecisionsSection decisions={sections.decisions} {nowMs} />
           <AgentChatsSection agentChats={sections.agentChats} {partnerName} {nowMs} />

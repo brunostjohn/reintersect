@@ -1,6 +1,7 @@
 import type { DmAgentTrigger } from "@reintersect/effect/services";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
+import type { RecordedVoiceMemo } from "#voiceMemos/types";
 import {
   BackgroundJobs,
   DM_AGENT_TURN_JOB,
@@ -20,6 +21,7 @@ import {
 import { Array, Clock, Effect, Option } from "effect";
 import { circleAgentEnabled } from "#circleAgent/flag";
 import { circleChatEnabled } from "#circleChat/flag";
+import { scheduleVoiceMemos } from "#voiceMemos/schedule";
 
 const DM_AGENT_TURN_RETRY = {
   attempts: 3,
@@ -160,6 +162,7 @@ export interface DirectMessageCreatedOptions {
   readonly content: JSONContent;
   readonly createdAt: number;
   readonly inlineReplyToAgent: boolean;
+  readonly voiceMemos: ReadonlyArray<RecordedVoiceMemo>;
 }
 
 export const afterDirectMessageCreated = Effect.fn("dmExtras.afterCreated")(function* ({
@@ -169,8 +172,17 @@ export const afterDirectMessageCreated = Effect.fn("dmExtras.afterCreated")(func
   content,
   createdAt,
   inlineReplyToAgent,
+  voiceMemos,
 }: DirectMessageCreatedOptions) {
   yield* scheduleDirectMessageSync(messageId);
+  yield* scheduleVoiceMemos({ ctx, surface: "dm", circleId: null, memos: voiceMemos }).pipe(
+    Effect.catchTags({
+      AddJobError: (cause) =>
+        Effect.logError("Failed to schedule voice memo transcription", { cause }),
+      GetQueueError: (cause) =>
+        Effect.logError("Failed to schedule voice memo transcription", { cause }),
+    }),
+  );
 
   const enabled = yield* circleChatEnabled({ orgId: ctx.orgId, userId: ctx.userId });
 

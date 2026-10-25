@@ -93,6 +93,22 @@ interface RecapPaneProps {
 }
 ```
 
+The panel's state lives in `RecapPanelState` (`recapPanelState.svelte.ts`), one per document. It
+starts from a `RecapPanelStart` (`pane`, `focusSeq`, `focusMessageId`, read once) and reads its
+`RecapPanelStateOptions` through a getter on every use: `available` (both list snippets passed),
+`motion`, `docked`, `sheet`, the `root` and `column` elements, and the `onPanelOpen`,
+`onPaneChange` and `onCite` callbacks. It owns `panel` (the open list or `null`), `shown` (the list
+still rendered while the panel exits), `instance` (bumped when the panel reopens before its exit
+finished, so `{#key}` mounts a fresh panel), `entering`, and the `transcriptTarget` and
+`chatTarget` the panes receive. `RecapDocument` wires its actions: `reveal` is the header rail's
+`controls.open`, `toggle` the phone links, `select` the tabs, `cite` the summary time chips,
+`request` a changed `initialPane`, `focusTranscript` and `focusChat` a changed `focusSeq` or
+`focusMessageId`, and `close` the close button, the backdrop and a `focusItem` landing while the
+panel is a sheet. While a panel is open it listens for Escape on the window and closes, unless the
+event was already handled or came from another dialog, menu or listbox outside the panel. Opening
+remembers the focused element inside the document, and closing returns focus to it when the panel
+was a sheet or held focus.
+
 Without them the document is summary only: no panel, no phone links, and no `onCite` reaches
 `RecapSummary`, so no time chips render. With them:
 
@@ -133,7 +149,10 @@ Without them the document is summary only: no panel, no phone links, and no `onC
 Other props: `call`, `citeTimes` (seq to start ms for the summary chips), `heading`, `workspace`
 (a `RecapWorkspace`: name, logo and logo srcset; when there are no breadcrumbs the meta row leads
 with the workspace's 24px rounded-square logo, or its initials, and its name, in place of the
-circle), `view` and `onViewChange` (the summary's category view), `pageScroller`, `retrying`,
+circle), `noun` (a `RecapCallNoun`, `"meeting"` for a circle recap and `"call"` for a DM; it
+picks the wording of the summary label, the untranscribed note and the progress lines, and
+defaults to `"call"`, which the share app relies on), `view` and `onViewChange` (the summary's
+category view), `pageScroller`, `retrying`,
 `onRetrySummary`, and the `breadcrumbs` and `footer` snippets. With breadcrumbs the meta line
 starts at the date, since the crumbs already name the circle and conversation; the header never
 shows the conversation title. The meta row's units (the place, the date and length, the people)
@@ -339,7 +358,9 @@ Reintersect" (`calls_recap_attribution`); other share pages pass their own throu
   show the time at once. Hosts without the context, like the dashboard, always show it.
 - Never nest a block element inside a `<p>`: the browser's parser closes the paragraph and the DOM
   no longer matches the server markup. A next step's meta line (`RecapMeta`, which leads with the
-  owner avatar) is a `<div>`, and annotations render in the text column, never in a `<p>`.
+  owner avatar) is a `<div>`, and annotations render in the text column, never in a `<p>`. A step
+  Reintersect owns has `RecapActionItem.ownerName` "Reintersect" with no `owner` person, and its
+  meta line leads with the Reintersect mark instead of a face.
   `FacehashAvatar` renders phrasing markup only, a `<span>` root included (see
   [UI package](/packages/ui#component-groups)), so an avatar on its own never breaks a paragraph.
 - `<img src>` is not repaired on hydration, so pass the same `RecapImages` to the server render and

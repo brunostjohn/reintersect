@@ -1,14 +1,23 @@
+import type { OpenExternalWait } from "#circleChat/cards/externalWaits";
+import type { ResolvedCardStatus } from "#circleChat/cards/resolve";
 import type { StateModelOutputs } from "#circleChat/cards/stateWrite";
 import type { LoggedCardRun } from "#circleChat/cards/tasks";
 import type { CardStateResult, RunCardRefreshOptions } from "#circleChat/cards/types";
 import {
   deferredSignalAskAtMs,
   isChatWorkPhase,
+  keptAgreementAtMs,
   phaseOfStatus,
   settledAsk,
 } from "@reintersect/chat-structuring/status";
-import { Array, Clock, Effect, Either, Option } from "effect";
+import { Array, Clock, Effect, Either, HashSet, Option } from "effect";
 import { statusActsOf, writeMessageActLog } from "#circleChat/actLog";
+import {
+  needsRelayCheck,
+  relayedWaits,
+  resolveRelayedWaits,
+} from "#circleChat/cards/externalRelay";
+import { holdResolvedForExternalWaits } from "#circleChat/cards/externalWaits";
 import { needsStatusModel, waitedOnReplies } from "#circleChat/cards/gates";
 import { settledVerdict } from "#circleChat/cards/inference";
 import { loadCardContext } from "#circleChat/cards/load";
@@ -63,6 +72,11 @@ const refreshState = Effect.fn("circleChat.cards.state.refresh")(function* ({
       acted: context.asks.acted,
       heardThroughMs: context.lastStatusHeardMs,
       reactions: context.timedReactions,
+    }) ||
+    needsRelayCheck({
+      messages: context.messages,
+      heardThroughMs: context.lastStatusHeardMs,
+      waits: context.externalWaits,
     });
   const closingReplies = Option.filter(
     waitedOnReplies({
@@ -82,14 +96,32 @@ const refreshState = Effect.fn("circleChat.cards.state.refresh")(function* ({
     context.state.phase === "doing" && context.state.phaseSource === "machine",
     { onTrue: () => loadDoingSaidInChat(postId), onFalse: () => Effect.succeed(false) },
   );
-  const byRules = resolveCardStatus({
-    context,
-    status: Option.none(),
-    agreement: Option.none(),
-    verdict: Option.none(),
-    nowMs,
-    saidInChat,
-  });
+  const holdExternal = (resolution: ResolvedCardStatus, waits: ReadonlyArray<OpenExternalWait>) =>
+    holdResolvedForExternalWaits({
+      resolved: resolution,
+      state: context.state,
+      waits,
+      agreed: Option.isSome(
+        keptAgreementAtMs({
+          acted: context.asks.acted,
+          state: context.state,
+          cleared: context.agreementCleared,
+          verdict: Option.none(),
+        }),
+      ),
+      nowMs,
+    });
+  const byRules = holdExternal(
+    resolveCardStatus({
+      context,
+      status: Option.none(),
+      agreement: Option.none(),
+      verdict: Option.none(),
+      nowMs,
+      saidInChat,
+    }),
+    context.externalWaits,
+  );
   const rulesFirst =
     modelsPlanned &&
     visible &&
@@ -129,18 +161,30 @@ const refreshState = Effect.fn("circleChat.cards.state.refresh")(function* ({
   });
   const modelsAtMs = yield* Clock.currentTimeMillis;
   const statusOutput = Option.flatMap(status, validOutput);
+  const relayed = relayedWaits({
+    output: statusOutput,
+    waits: context.externalWaits,
+    messages: context.messages,
+  });
+  const relayedIds = HashSet.fromIterable(Array.map(relayed, ({ wait }) => wait.id));
+
+  yield* resolveRelayedWaits({ context, relayed }).pipe(Effect.when(() => visible));
+
   const resolved =
     Option.isNone(status) && Option.isNone(settled)
       ? byRules
-      : resolveCardStatus({
-          context,
-          status: statusOutput,
-          agreement,
-          verdict,
-          nowMs,
-          saidInChat,
-          closingReplies,
-        });
+      : holdExternal(
+          resolveCardStatus({
+            context,
+            status: statusOutput,
+            agreement,
+            verdict,
+            nowMs,
+            saidInChat,
+            closingReplies,
+          }),
+          Array.filter(context.externalWaits, ({ id }) => !HashSet.has(relayedIds, id)),
+        );
   const landedPhase = Option.match(resolved.change, {
     onNone: () => context.state.phase,
     onSome: ({ to }) => to,

@@ -16,6 +16,7 @@ import {
   mentioningReintersect,
   secondsAgo,
   seedAgentMessage,
+  seedMemoMessage,
   seedMessage,
 } from "#circleChat/ambient/testFixtures";
 import {
@@ -242,6 +243,42 @@ describe("runSteerPass", () => {
         expect(result).toBe("quiet");
         expect(yield* steersFor(runId)).toEqual([]);
         expect(yield* logsFor(postId)).toEqual([]);
+      }).pipe(Effect.provide(RELEVANT)),
+    AMBIENT_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "judges a voice memo once its transcript is ready, not while it is transcribing",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const { teamId, postId, runId } = yield* seedRun({ live: true });
+        const memo = yield* seedMemoMessage({
+          teamId,
+          postId,
+          authorId: AUSTIN_MEMBER_ID,
+          at: secondsAgo(5),
+          words: "Skip the e2e tests, staging is down today",
+          transcribedAt: null,
+        });
+
+        const transcribing = yield* pass(runId);
+
+        yield* db.voiceMemo.update({
+          where: { id: memo.memoId },
+          data: { status: "ready", transcribedAt: secondsAgo(1) },
+        });
+
+        const ready = yield* runSteerPass({
+          runId,
+          requestKey: `circle-run-steer-${runId}-2`,
+        }).pipe(Effect.locally(MemoryFeatureGateOverride, true));
+        const steers = yield* steersFor(runId);
+
+        expect([transcribing, ready]).toEqual(["quiet", "forwarded"]);
+        expect(contentText(steers[0]?.content)).toContain("Skip the e2e tests");
+        expect(yield* logsFor(postId)).toMatchObject([{ messageIds: [memo.id] }]);
       }).pipe(Effect.provide(RELEVANT)),
     AMBIENT_TEST_TIMEOUT,
   );

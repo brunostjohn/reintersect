@@ -47,6 +47,7 @@ export const useStartAgentConversation = ({
   const startMutation = useZeroMutation(() => ({
     mutator: mutators.ai.startGeneration,
     settlement: "authoritative",
+    notifyError: false,
     onSuccess: (args) => {
       pending.delete(args.userMessage.id);
     },

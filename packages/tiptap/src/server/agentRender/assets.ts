@@ -1,7 +1,12 @@
 import type { AgentAssetRef, AssetView, RenderContext } from "./types.ts";
 import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
 import { Option, pipe, Schema } from "effect";
-import { formatFileSize } from "#isomorphic/index.ts";
+import {
+  formatFileSize,
+  voiceMemoAttrsOption,
+  voiceMemoPendingMarker,
+  voiceMemoText,
+} from "#isomorphic/index.ts";
 import {
   bodyTag,
   capBody,
@@ -9,6 +14,7 @@ import {
   firstPresent,
   presentText,
   selfClosingTag,
+  userText,
 } from "./tags.ts";
 
 const MS_PER_SECOND = 1000;
@@ -127,6 +133,20 @@ export const fileTag = (attrs: unknown, ctx: RenderContext) =>
         body: summary === undefined ? "" : escapeClosingTags(capBody(summary)),
       });
     },
+  });
+
+export const voiceMemoBlock = (attrs: unknown, ctx: RenderContext) =>
+  Option.match(voiceMemoAttrsOption(attrs), {
+    onNone: () => "",
+    onSome: (memo) =>
+      Option.match(Option.fromNullable(ctx.lookups.voiceMemo), {
+        onNone: () => voiceMemoText(memo),
+        onSome: (find) =>
+          Option.match(find(memo.id), {
+            onNone: () => voiceMemoPendingMarker(memo),
+            onSome: (text) => userText(ctx, text),
+          }),
+      }),
   });
 
 export const assetRefTag = (attrs: unknown) =>

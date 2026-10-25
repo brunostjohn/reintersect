@@ -19,3 +19,6 @@ export const summaryCitedSeqs = (summary: CallSummary) =>
     Array.filterMap(segmentCiteSeq),
     Array.dedupe,
   );
+
+export const segmentCiteSeqs = (cites: ReadonlyArray<string>) =>
+  Array.filterMap(cites, segmentCiteSeq);

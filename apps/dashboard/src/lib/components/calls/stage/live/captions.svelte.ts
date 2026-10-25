@@ -1,4 +1,5 @@
-import type { CallRoomView } from "$lib/components/calls/types";
+import type { CallNoun } from "$lib/components/calls/callNoun.svelte";
+import type { CallRoomView } from "$lib/components/calls/room/types";
 import { m } from "@reintersect/copy/messages";
 import { useKeyPress } from "./keyPress.svelte";
 
@@ -7,6 +8,7 @@ export type CaptionsBlock = "offRecord" | "unheard";
 export interface CaptionsOptions {
   readonly room: () => Pick<CallRoomView, "listener" | "offRecord">;
   readonly enabled: () => boolean;
+  readonly noun: () => CallNoun;
   readonly onToggled?: (on: boolean) => void;
 }
 
@@ -14,9 +16,9 @@ const STORAGE_KEY = "reintersect.call.captions";
 
 const CAPTIONS_KEY = "c";
 
-const BLOCK_HINTS: Record<CaptionsBlock, string> = {
-  offRecord: m.calls_stage_captions_off_record(),
-  unheard: m.calls_stage_captions_unavailable(),
+const BLOCK_HINTS: Record<CaptionsBlock, (noun: CallNoun) => string> = {
+  offRecord: (noun) => m.calls_stage_captions_off_record({ noun }),
+  unheard: () => m.calls_stage_captions_unavailable(),
 };
 
 const readStorage = () => {
@@ -75,7 +77,7 @@ export class StageCaptions {
   get hint() {
     const { blocked } = this;
 
-    return blocked === null ? null : BLOCK_HINTS[blocked];
+    return blocked === null ? null : BLOCK_HINTS[blocked](this.#options.noun());
   }
 
   get on() {

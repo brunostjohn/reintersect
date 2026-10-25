@@ -27,7 +27,8 @@ export type ConversationOpenSource =
   | "pane_link"
   | "proactive"
   | "agreed_nudge"
-  | "app_log";
+  | "app_log"
+  | "voice_memo_topic";
 
 export type ChatEmphasis = "full" | "previewDimmed" | "focusDimmed";
 

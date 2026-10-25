@@ -15,6 +15,7 @@ import {
   getMentionedPostIds,
   getReferenceNodes,
   getUploadAssetIds,
+  getVoiceMemoNodes,
   hasInteractiveNode,
   hasPlaceholderNode,
   proseText,
@@ -461,6 +462,41 @@ describe("contentHelpers", () => {
 
       expect(getUploadAssetIds(content)).toEqual(["file-1", "image-1", "video-1"]);
       expect(getUploadAssetIds(undefined)).toEqual([]);
+    });
+
+    it("treats a voice memo as an upload", () => {
+      const content = documentNode([
+        { attrs: { id: "file-1" }, type: "file" },
+        { attrs: { id: "memo-1" }, type: "voiceMemo" },
+      ]);
+
+      expect(getUploadAssetIds(content)).toEqual(["file-1", "memo-1"]);
+    });
+  });
+
+  describe("getVoiceMemoNodes", () => {
+    const memo = (id: string) => ({
+      id,
+      durationMs: 4000,
+      peaks: [0.5],
+      mimeType: "audio/webm",
+      size: 1000,
+    });
+
+    it("decodes every memo across documents in order and skips invalid ones", () => {
+      const first = documentNode([
+        { attrs: memo("memo-1"), type: "voiceMemo" },
+        { attrs: { ...memo("memo-bad"), mimeType: "image/png" }, type: "voiceMemo" },
+        { content: [{ attrs: memo("memo-2"), type: "voiceMemo" }], type: "blockquote" },
+      ]);
+      const second = documentNode([{ attrs: memo("memo-3"), type: "voiceMemo" }]);
+
+      expect(getVoiceMemoNodes(first, null, second)).toEqual([
+        memo("memo-1"),
+        memo("memo-2"),
+        memo("memo-3"),
+      ]);
+      expect(getVoiceMemoNodes(undefined)).toEqual([]);
     });
   });
 

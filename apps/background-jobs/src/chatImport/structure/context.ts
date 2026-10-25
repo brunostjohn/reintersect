@@ -19,6 +19,7 @@ import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/lo
 import { loadPeople, loadStatusSet, referencedPeople } from "#circleChat/load/people";
 import { DormantCardSearch, dormantQueries } from "#circleChat/load/retrieval";
 import { loadStreamRows } from "#circleChat/load/rows";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const rowsByCreatedAt = Order.mapInput(byCreatedAt, ({ message }: StructuringMessage) => message);
 
@@ -89,7 +90,7 @@ const loadCardMessagesBy = Effect.fn("chatImport.structure.loadCardMessagesBy")(
   const db = yield* PrismaService;
 
   const rows = yield* db.teamMessageBoardPostComment.findMany({
-    where: { postId, createdAt: { lte: by } },
+    where: { ...PUBLISHED_COMMENT, postId, createdAt: { lte: by } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: CARD_LAST_MESSAGES,
     select: STRUCTURING_MESSAGE_SELECT,

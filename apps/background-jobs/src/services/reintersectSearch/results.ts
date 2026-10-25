@@ -64,6 +64,7 @@ const IndexedSearchHit = Schema.Struct({
   segmentSeq: Schema.optional(Schema.NullOr(Schema.Number)),
   slug: Schema.optional(Schema.String),
   speakerName: Schema.optional(Schema.NullOr(Schema.String)),
+  speakerProbable: Schema.optional(Schema.Boolean),
   startMs: Schema.optional(Schema.Number),
   subtitle: Schema.optional(Schema.NullOr(Schema.String)),
   summary: Schema.optional(Schema.String),

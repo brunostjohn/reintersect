@@ -1,4 +1,5 @@
-import type { CallMoment, CallRoomView } from "$lib/components/calls/types";
+import type { CallRoomView } from "$lib/components/calls/room/types";
+import type { CallMoment } from "$lib/components/calls/types";
 import { m } from "@reintersect/copy/messages";
 import { Array, Option, pipe } from "effect";
 import { watch } from "runed";

@@ -3,6 +3,7 @@ import type { DocumentMemoryLocation } from "#memory/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Match, Option, pipe } from "effect";
 import { PENDING_DERIVATION_REVISION } from "#assets/deriveAsset";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const CONVERSATION_SELECT = {
   select: { deletedAt: true, id: true, sharedWithCircles: { select: { teamId: true } } },
@@ -101,7 +102,7 @@ const replyLocation = Effect.fn("summarizeDocument.replyLocation")(function* ({
   const db = yield* PrismaService;
 
   const comment = yield* db.teamMessageBoardPostComment.findUnique({
-    where: { id },
+    where: { id, ...PUBLISHED_COMMENT },
     select: {
       id: true,
       post: { select: { id: true, teamId: true, team: { select: { orgId: true } } } },

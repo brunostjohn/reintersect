@@ -43,6 +43,7 @@
         {call}
         citeTimes={NO_CITE_TIMES}
         {workspace}
+        noun="meeting"
         {view}
         {pageScroller}
         {onViewChange}

@@ -148,13 +148,18 @@ export const CallStartedNotification = createNotification({
           { invited: true, callTitle: Match.string },
           ({ callTitle: title }) => `${starterName} invited you to “${title}”, happening now`,
         ),
-        Match.when({ invited: true }, () => `${starterName} invited you to a call happening now`),
+        Match.when(
+          { invited: true },
+          () => `${starterName} invited you to a meeting happening now`,
+        ),
         Match.when(
           { callTitle: Match.string },
           ({ callTitle: title }) =>
             `${starterName} started “${title}” in ${call.team.emoji}${call.team.name}.`,
         ),
-        Match.orElse(() => `${starterName} started a call in ${call.team.emoji}${call.team.name}.`),
+        Match.orElse(
+          () => `${starterName} started a meeting in ${call.team.emoji}${call.team.name}.`,
+        ),
       ),
       body: conversationTitle,
       avatar,

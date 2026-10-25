@@ -41,7 +41,7 @@ export const CHAT_ENTRY_SELECT = {
   createdAt: true,
   message: { select: MESSAGE_SELECT },
   post: { select: CONVERSATION_SELECT },
-  call: { select: { id: true, title: true, status: true } },
+  call: { select: { id: true, title: true, status: true, liveHeadline: true, summary: true } },
 } satisfies Prisma.CircleStreamEntrySelect;
 
 export type ChatEntryRow = Prisma.CircleStreamEntryGetPayload<{

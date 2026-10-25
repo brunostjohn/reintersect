@@ -5,7 +5,12 @@
     CallSummarySpineSection,
   } from "@reintersect/calls";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import { callDebriefRef, callSummaryItemText, callSummarySpine } from "@reintersect/calls";
+  import {
+    callDebriefRef,
+    callSummaryItemText,
+    callSummaryOwnerName,
+    callSummarySpine,
+  } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
   import { recapSectionTitle } from "@reintersect/recap-svelte/sections";
   import { Array, Option } from "effect";
@@ -29,9 +34,13 @@
     timeZone: "UTC",
   });
 
-  const ownerName = (handle: string | null) =>
+  const ownerName = (owner: string | null) =>
     Option.getOrElse(
-      Option.flatMapNullable(Option.fromNullable(handle), (owner) => handles.get(owner)),
+      callSummaryOwnerName({
+        owner,
+        nameOf: (handle) => Option.fromNullable(handles.get(handle)),
+        reintersect: m.common_labels_reintersect(),
+      }),
       () => m.calls_recap_unassigned(),
     );
 

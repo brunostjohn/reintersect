@@ -25,3 +25,6 @@ export const COMPOSER_HINT_CLASS =
 
 export const COMPOSER_ACTION_CLASS =
   "inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:size-9";
+
+export const COMPOSER_VOICE_RETURN_CLASS =
+  "transition-opacity duration-150 ease-linear motion-reduce:transition-none";

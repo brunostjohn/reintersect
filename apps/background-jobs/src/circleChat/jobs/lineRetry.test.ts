@@ -32,6 +32,7 @@ const ANSWERS: Record<string, unknown> = {
     waitingOnRoom: false,
     evidenceMessageIds: [],
     confidence: 0.6,
+    relayed: [],
   },
   line: { line: "Fabia owns it", show: true },
   title: { title: "Launch email owner" },

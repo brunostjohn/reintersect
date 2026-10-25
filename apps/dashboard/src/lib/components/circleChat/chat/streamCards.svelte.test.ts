@@ -130,6 +130,58 @@ describe("StreamCards", () => {
     cleanup();
   });
 
+  it("holds a memo until its topic conversations' titles settle, then carries them on the row", () => {
+    const entry = filed({
+      voiceMemos: [
+        {
+          id: "memo-1",
+          fileUploadId: "upload-1",
+          senderMemberId: memberIdOf("theo"),
+          durationMs: 42_000,
+          status: "ready",
+          summary: null,
+          speakers: [],
+          segments: [],
+          topicEvents: [
+            { rootPostId: VIDEO.id, voiceMemoTopicIndex: 0 },
+            { rootPostId: "post-pricing", voiceMemoTopicIndex: 1 },
+            { rootPostId: "post-gone", voiceMemoTopicIndex: 2 },
+          ],
+        },
+      ],
+    });
+    const { cards, cleanup } = mountCards([entry]);
+    const pricing = {
+      postId: "post-pricing",
+      title: "Q4 pricing floor",
+      circleName: "Launch",
+      circleEmoji: "🚀",
+      href: "/circles/launch/conversation/post-pricing",
+    };
+    cards.conversations.register(VIDEO.id, {
+      card: VIDEO,
+      label: streamLabel(VIDEO, CONTEXT),
+      settled: true,
+    });
+
+    expect(cards.relatedIds).toEqual(["post-pricing", "post-gone"]);
+    expect(cards.decorate(streamRow(entry, CONTEXT), entry)).toBeNull();
+    expect([...cards.heldKeys]).toEqual(["m-1"]);
+
+    cards.related.register("post-pricing", {
+      card: { id: "post-pricing", titleText: "Q4 pricing floor" },
+      label: pricing,
+      settled: true,
+    });
+    cards.related.register("post-gone", { card: undefined, label: null, settled: true });
+
+    expect(cards.decorate(streamRow(entry, CONTEXT), entry)).toMatchObject({
+      memoTopics: [{ postId: "post-pricing", title: "Q4 pricing floor" }],
+    });
+    expect([...cards.heldKeys]).toEqual([]);
+    cleanup();
+  });
+
   it("marks the message that opened its conversation from the card's creation time", () => {
     const opener = filed();
     const later = filed({ id: "m-2", createdAt: AT + MINUTE });

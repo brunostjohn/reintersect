@@ -193,5 +193,7 @@
   "editor_gifs_unavailable": "GIF search is unavailable right now.",
   "editor_gifs_empty": "No GIFs found. Try another search.",
   "editor_gifs_error": "Couldn’t load GIFs. Try again.",
-  "editor_gifs_insert": "Insert {title}"
+  "editor_gifs_insert": "Insert {title}",
+  "editor_voice_memo": "Voice memo",
+  "editor_voice_memo_duration": "Voice memo · {duration}"
 }

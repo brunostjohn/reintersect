@@ -44,6 +44,7 @@ const source = (overrides: Partial<PromiseSource>): PromiseSource => ({
   movedAt: null,
   counterparts: [{ memberId: VIEWER }],
   owner: { id: PARTNER, user: { firstName: "Kai", lastName: "Brennan" } },
+  probable: false,
   ...overrides,
 });
 

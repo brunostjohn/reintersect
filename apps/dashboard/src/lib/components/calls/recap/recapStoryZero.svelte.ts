@@ -12,6 +12,8 @@ export const RECAP_STORY_CALL_ID = "call-story";
 
 export const RECAP_STORY_TEAM_ID = "team-story";
 
+export const RECAP_STORY_POST_ID = "post-story";
+
 export type RecapStoryQueryListener = (queryName: string | undefined, args: unknown) => void;
 
 type RecapStoryViews = Readonly<Record<string, (args: unknown) => StoryZeroView>>;

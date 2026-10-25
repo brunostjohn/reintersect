@@ -33,7 +33,7 @@
       {
         key: "transcript",
         label: m.calls_recap_transcript_label(),
-        working: m.calls_recap_status_transcribing(),
+        working: m.calls_recap_status_transcribing({ noun: "meeting" }),
       },
       {
         key: "summary",

@@ -1,5 +1,6 @@
 import type { AvatarUser } from "@/components/AvatarWrapper";
 import type { LiveCallSnapshot } from "@/components/calls/stage/types";
+import type { CallNoun } from "@/components/calls/types";
 import { m } from "@reintersect/copy/messages";
 import { useState } from "react";
 import { View } from "react-native";
@@ -16,6 +17,7 @@ import { confirmDestructive } from "@/lib/confirm";
 const BOTTOM_PADDING = 8;
 
 export interface CallStageProps {
+  noun: CallNoun;
   title: string;
   circleEmoji: string;
   snapshot: LiveCallSnapshot;
@@ -33,6 +35,7 @@ export interface CallStageProps {
 }
 
 export const CallStage = ({
+  noun,
   title,
   circleEmoji,
   snapshot,
@@ -65,7 +68,7 @@ export const CallStage = ({
     }
 
     confirmDestructive({
-      title: m.calls_stage_end_dialog_title(),
+      title: m.calls_stage_end_dialog_title({ noun }),
       message: m.calls_stage_end_dialog_description(),
       confirmLabel: m.calls_stage_end_for_everyone(),
       onConfirm: () => onEnd(lastMember),
@@ -78,6 +81,7 @@ export const CallStage = ({
       style={{ paddingBottom: insets.bottom + BOTTOM_PADDING, paddingTop: insets.top }}
     >
       <StatusStrip
+        noun={noun}
         title={title}
         circleEmoji={circleEmoji}
         snapshot={snapshot}
@@ -100,6 +104,7 @@ export const CallStage = ({
 
       <View className="pt-3">
         <ControlBar
+          noun={noun}
           local={participants.find(({ isLocal }) => isLocal)}
           live={live}
           end={end}
@@ -116,6 +121,7 @@ export const CallStage = ({
       </View>
 
       <PeopleSheet
+        noun={noun}
         open={peopleOpen}
         participants={ordered}
         names={names}

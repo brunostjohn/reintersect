@@ -18,13 +18,13 @@ const PULSE_LOW = 0.45;
 const LINE_WIDTHS = ["92%", "100%", "80%", "67%"] as const;
 
 const WAITING_MESSAGES: Record<"transcribing" | "summarizing", () => string> = {
-  transcribing: m.calls_recap_status_transcribing,
+  transcribing: () => m.calls_recap_status_transcribing({ noun: "call" }),
   summarizing: m.calls_recap_writing_summary,
 };
 
 const SETTLED_MESSAGES: Record<"open" | "skipped", () => string> = {
-  open: m.calls_recap_status_open,
-  skipped: m.calls_recap_status_skipped,
+  open: () => m.calls_recap_status_open({ noun: "call" }),
+  skipped: () => m.calls_recap_status_skipped({ noun: "call" }),
 };
 
 const PulsingLabel = ({ label }: { label: string }) => {
@@ -86,7 +86,7 @@ export const RecapProgress = ({ deletedLabel, status, retrying, onRetry }: Recap
     return (
       <View accessibilityRole="alert" className="items-start gap-3">
         <Text className="text-[15px] text-foreground leading-[21px]">
-          {m.calls_recap_status_failed()}
+          {m.calls_recap_status_failed({ noun: "call" })}
         </Text>
         {onRetry ? (
           <Button variant="brand" size="sm" disabled={retrying} onPress={onRetry}>

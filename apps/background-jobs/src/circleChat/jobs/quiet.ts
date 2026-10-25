@@ -21,6 +21,8 @@ import { SWEEP_JOB } from "./windows.ts";
 
 const QUIET_SWEEP_LIMIT = 100;
 
+const AGREED_ITEM_CAUSES = ["call_agreed", "memo_agreed"] as const;
+
 interface SweepConversationOptions {
   readonly circle: CircleScope;
   readonly postId: string;
@@ -128,7 +130,7 @@ export const sweepQuietConversations = Effect.fn("circleChat.sweep.quiet")(funct
     lastMessageAt: { lt: since },
     phase: { in: [...OPEN_PHASES] },
     post: { mergedIntoPostId: null },
-    statusChanges: { none: { cause: "call_agreed", evidenceAt: { gte: since } } },
+    statusChanges: { none: { cause: { in: [...AGREED_ITEM_CAUSES] }, evidenceAt: { gte: since } } },
   } satisfies Prisma.ConversationCardWhereInput;
   const circles = yield* openSweepCircles(idle);
 
@@ -164,7 +166,7 @@ export const sweepUnengagedConversations = Effect.fn("circleChat.sweep.unengaged
     engaged: false,
     lastMessageAt: { lt: since, gte: new Date(nowMs - Duration.toMillis(QUIET_AFTER)) },
     post: { mergedIntoPostId: null },
-    statusChanges: { none: { cause: "call_agreed", evidenceAt: { gte: since } } },
+    statusChanges: { none: { cause: { in: [...AGREED_ITEM_CAUSES] }, evidenceAt: { gte: since } } },
   } satisfies Prisma.ConversationCardWhereInput;
   const circles = yield* openSweepCircles(idle);
 

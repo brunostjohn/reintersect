@@ -1,0 +1,78 @@
+{
+  "description": "the sender relays that the outside speaker's W-9 went out and he confirms it; the insurance ask stays open",
+  "slice": "resolution",
+  "circleName": "Ops",
+  "durationMs": 25000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Ruth Adeyemi"
+    },
+    {
+      "index": 1,
+      "name": "Leo Fischer",
+      "external": true
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Quick memo for the team, Leo is here with me."
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "Leo confirmed the W-9 went out yesterday, so finance should have it."
+    },
+    {
+      "seq": 2,
+      "speaker": 1,
+      "text": "Yep, sent it to the accounts address."
+    },
+    {
+      "seq": 3,
+      "speaker": 1,
+      "text": "The insurance certificate I'm still waiting on from our broker."
+    }
+  ],
+  "open": [
+    {
+      "id": "promise-w9",
+      "speaker": 1,
+      "target": "promise",
+      "text": "Send the W-9 form"
+    },
+    {
+      "id": "wait-insurance",
+      "speaker": 1,
+      "target": "wait",
+      "text": "Confirm the insurance certificate dates"
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "note",
+        "keywords": ["W-9"],
+        "optional": true
+      },
+      {
+        "kind": "note",
+        "keywords": ["insurance"],
+        "optional": true
+      }
+    ],
+    "resolved": [
+      {
+        "id": "promise-w9",
+        "segmentSeqs": [1, 2]
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    }
+  }
+}

@@ -13,6 +13,7 @@ import { Array, Config, Effect, HashMap, Match, Option, pipe } from "effect";
 import { withUploadDiscordPrivacy } from "#ai/discordPrivacy";
 import { assetSourceOf, buildAssetDocument } from "#assets/assetDocument";
 import { deriveAsset, needsDerivation } from "#assets/deriveAsset";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
 const VECTOR_EMBEDDING_ERROR_CODE = "vector_embedding_error";
@@ -101,7 +102,7 @@ const loadLocationParents = Effect.fn("meilisearch.loadAssetLocationParents")(fu
   });
   const comments = yield* db.teamMessageBoardPostComment.findMany({
     select: LOCATION_COMMENT_SELECT,
-    where: { id: { in: locationIds("Comment") } },
+    where: { id: { in: locationIds("Comment") }, ...PUBLISHED_COMMENT },
   });
 
   return {

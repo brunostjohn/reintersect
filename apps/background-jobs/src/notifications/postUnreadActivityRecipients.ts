@@ -1,6 +1,7 @@
 import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import {
   ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
   JOINED_TEAM_MEMBER_WHERE,
@@ -27,7 +28,10 @@ const participatesInPost = (postId: string) =>
   ({
     member: {
       actor: {
-        OR: [{ posts: { some: { id: postId } } }, { comments: { some: { postId } } }],
+        OR: [
+          { posts: { some: { id: postId } } },
+          { comments: { some: { ...PUBLISHED_COMMENT, postId } } },
+        ],
       },
     },
   }) satisfies Prisma.TeamMemberWhereInput;

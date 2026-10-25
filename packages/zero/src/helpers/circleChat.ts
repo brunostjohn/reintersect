@@ -8,13 +8,15 @@ import {
   accessibleNarrowedAgentConversation,
 } from "./agentConversation";
 import { executeConversationsChip, withConversationFilter } from "./agentConversationQuery";
-import { commentReactions } from "./comment";
+import { commentReactions, visibleComment } from "./comment";
+import { externalWaitHistory, openExternalWaits } from "./externalWait";
 import { circleHostedBlockMirrors, circleHostedBlocks } from "./integrationBlock";
 import { inAccessibleTeam, inAccessibleTeamBySession, postReactions } from "./post";
 import { ilikeContains } from "./search";
 import { hasAccess } from "./team";
 import { isActiveTeamMemberBySession } from "./teamMember";
 import { withConversationState, withPostCounts } from "./turnState";
+import { readableVoiceMemo, voiceMemoPreviews } from "./voiceMemo";
 
 export const ConversationsTabSchema = Schema.Literal("all", "needsMe", "agentWorking", "doneSince");
 
@@ -33,6 +35,7 @@ const PANE_EVENT_KINDS = [
   "callEnded",
   "callMoved",
   "callTopic",
+  "voiceMemoTopic",
   "agentExecutionStarted",
 ] as const;
 
@@ -45,31 +48,43 @@ const ANCHOR_REPLIER_LIMIT = 4;
 const uploadedAttachments = <T extends Query<"fileUpload", LiveSchema>>(q: T) =>
   q.where("status", "=", "Uploaded").orderBy("createdAt", "asc");
 
-const withCardHeadline = <TReturn>(q: Query<"conversationCard", LiveSchema, TReturn>) =>
-  q.related("circleStatus").related("statusChanges", (change) =>
-    change
-      .orderBy("createdAt", "desc")
-      .limit(1)
-      .related("whyMessage", (message) => message.related("author", withActorIdentity)),
-  );
+const withCardHeadline =
+  (ctx: WithMemberId) =>
+  <TReturn>(q: Query<"conversationCard", LiveSchema, TReturn>) =>
+    q.related("circleStatus").related("statusChanges", (change) =>
+      change
+        .orderBy("createdAt", "desc")
+        .limit(1)
+        .related("whyMessage", (message) =>
+          visibleComment(ctx)(message).related("author", withActorIdentity),
+        ),
+    );
 
-export const withStreamCard = <TReturn>(q: Query<"conversationCard", LiveSchema, TReturn>) =>
-  withCardHeadline(q).related("members", (member) =>
-    member
-      .where("waitingOn", "=", true)
-      .limit(WAITING_ON_PREVIEW_LIMIT)
-      .related("member", (waiting) => waiting.related("user").one()),
-  );
+export const withStreamCard =
+  (ctx: WithMemberId) =>
+  <TReturn>(q: Query<"conversationCard", LiveSchema, TReturn>) =>
+    withCardHeadline(ctx)(q)
+      .related("members", (member) =>
+        member
+          .where("waitingOn", "=", true)
+          .limit(WAITING_ON_PREVIEW_LIMIT)
+          .related("member", (waiting) => waiting.related("user").one()),
+      )
+      .related("externalWaits", openExternalWaits);
 
-const withAnchorCard = <TReturn>(q: Query<"conversationCard", LiveSchema, TReturn>) =>
-  withCardHeadline(q).related("members", (member) =>
-    member
-      .where(({ or, cmp }) => or(cmp("waitingOn", "=", true), cmp("participant", "=", true)))
-      .orderBy("waitingOn", "desc")
-      .orderBy("lastMessageAt", "desc")
-      .limit(WAITING_ON_PREVIEW_LIMIT + ANCHOR_REPLIER_LIMIT)
-      .related("member", (person) => person.related("user").one()),
-  );
+const withAnchorCard =
+  (ctx: WithMemberId) =>
+  <TReturn>(q: Query<"conversationCard", LiveSchema, TReturn>) =>
+    withCardHeadline(ctx)(q)
+      .related("members", (member) =>
+        member
+          .where(({ or, cmp }) => or(cmp("waitingOn", "=", true), cmp("participant", "=", true)))
+          .orderBy("waitingOn", "desc")
+          .orderBy("lastMessageAt", "desc")
+          .limit(WAITING_ON_PREVIEW_LIMIT + ANCHOR_REPLIER_LIMIT)
+          .related("member", (person) => person.related("user").one()),
+      )
+      .related("externalWaits", openExternalWaits);
 
 const withMemberIdentity = <T extends Query<"conversationMember", LiveSchema>>(q: T) =>
   q.related("member", (member) => member.related("user").one());
@@ -80,6 +95,7 @@ const withCallCard =
     q
       .where("teamId", "=", teamId)
       .related("createdBy", (member) => member.related("user").one())
+      .related("post")
       .related("participants");
 
 const withProactive =
@@ -97,7 +113,7 @@ export const withAppInvocationHeader = <TReturn>(q: Query<"appInvocation", LiveS
 const readableMessage =
   (ctx: SessionCtx) =>
   <TReturn>(q: Query<"teamMessageBoardPostComment", LiveSchema, TReturn>) =>
-    q
+    visibleComment(ctx)(q)
       .where("internal", "=", false)
       .where(({ or, exists }) =>
         or(exists("post", inAccessibleTeam(ctx)), exists("team", hasAccess(ctx))),
@@ -121,12 +137,13 @@ const withMessageBody =
       .related("author", withActorIdentity)
       .related("reactions", commentReactions)
       .related("attachments", uploadedAttachments)
+      .related("voiceMemos", voiceMemoPreviews)
       .related("hint", withReplyHint(scope.ctx))
       .related("appInvocationResult", withAppInvocationHeader)
       .related("integrationBlocks", circleHostedBlocks(scope))
       .related("integrationBlockMirrors", circleHostedBlockMirrors(scope))
       .related("replyToMessage", (reply) =>
-        reply
+        visibleComment(scope.ctx)(reply)
           .where("teamId", "=", scope.teamId)
           .related("author", withActorIdentity)
           .related("streamEntry"),
@@ -135,7 +152,7 @@ const withMessageBody =
 export const withChatMessage =
   ({ ctx, teamId }: CircleChatScope) =>
   <TReturn>(q: Query<"teamMessageBoardPostComment", LiveSchema, TReturn>) =>
-    withMessageBody({ ctx, teamId })(q.where("teamId", "=", teamId))
+    withMessageBody({ ctx, teamId })(visibleComment(ctx)(q.where("teamId", "=", teamId)))
       .related("proactive", withProactive(ctx))
       .related("continuedInConversations", (run) =>
         executeConversationsChip(ctx)(run).related("member", (member) =>
@@ -153,7 +170,7 @@ export const withStreamEntry =
           .where("teamId", "=", scope.teamId)
           .related("author", withActorIdentity)
           .related("reactions", postReactions)
-          .related("card", withAnchorCard),
+          .related("card", withAnchorCard(scope.ctx)),
       )
       .related("call", withCallCard(scope.teamId));
 
@@ -176,19 +193,29 @@ export const withPaneEvent =
   ({ ctx, teamId }: CircleChatScope) =>
   <T extends Query<"teamMessageBoardPostEvent", LiveSchema>>(q: T) =>
     q
-      .related("reply", (reply) => withMessageBody({ ctx, teamId })(reply).related("streamEntry"))
+      .related("reply", (reply) =>
+        withMessageBody({ ctx, teamId })(visibleComment(ctx)(reply)).related("streamEntry"),
+      )
       .related("sourcePost", (post) => post.related("team"))
-      .related("sourceComment", (comment) => comment.related("author", withActorIdentity))
+      .related("sourceComment", (comment) =>
+        visibleComment(ctx)(comment).related("author", withActorIdentity),
+      )
       .related("agentConversation", (conversation) =>
         withConversationState(accessibleNarrowedAgentConversation(ctx)(conversation)),
       )
       .related("actorMember", (member) => member.related("user"))
       .related("call", withCallCard(teamId))
       .related("callMirror")
+      .related("voiceMemo", (memo) =>
+        readableVoiceMemo(ctx)(memo).related("sender", (member) => member.related("user")),
+      )
       .related("actor", withActorIdentity);
 
 const withCardPeople = <T extends Query<"conversationCard", LiveSchema>>(q: T) =>
-  q.related("circleStatus").related("members", withMemberIdentity);
+  q
+    .related("circleStatus")
+    .related("members", withMemberIdentity)
+    .related("externalWaits", openExternalWaits);
 
 const unreadSubscriber =
   ({ ctx, teamId }: CircleChatScope) =>
@@ -222,15 +249,18 @@ const needsAttention =
       exists("post", (post) => post.whereExists("subscribers", unreadSubscriber({ ctx, teamId }))),
     );
 
-const withStatusHistory = <T extends Query<"conversationStatusChange", LiveSchema>>(q: T) =>
-  q
-    .orderBy("createdAt", "desc")
-    .limit(CARD_STATUS_HISTORY_LIMIT)
-    .related("toStatus")
-    .related("actorMember", (member) => member.related("user").one())
-    .related("whyMessage", (message) =>
-      message.related("author", withActorIdentity).related("streamEntry"),
-    );
+const withStatusHistory =
+  (ctx: WithMemberId) =>
+  <T extends Query<"conversationStatusChange", LiveSchema>>(q: T) =>
+    q
+      .orderBy("createdAt", "desc")
+      .limit(CARD_STATUS_HISTORY_LIMIT)
+      .related("toStatus")
+      .related("card", (card) => card.related("externalWaits", externalWaitHistory))
+      .related("actorMember", (member) => member.related("user").one())
+      .related("whyMessage", (message) =>
+        visibleComment(ctx)(message).related("author", withActorIdentity).related("streamEntry"),
+      );
 
 export const withCardDetail =
   (ctx: WithMemberId) =>
@@ -243,9 +273,9 @@ export const withCardDetail =
           .related("latestDecisionRun")
           .related("memberAgentConversations", executeConversationsChip(ctx)),
       )
-      .related("statusChanges", withStatusHistory)
+      .related("statusChanges", withStatusHistory(ctx))
       .related("agreedMessage", (message) =>
-        message.related("author", withActorIdentity).related("streamEntry"),
+        visibleComment(ctx)(message).related("author", withActorIdentity).related("streamEntry"),
       );
 
 const runningExecuteRun =

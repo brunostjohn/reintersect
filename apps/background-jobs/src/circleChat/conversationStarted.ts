@@ -7,7 +7,7 @@ export interface ConversationsStartedOptions {
   readonly circle: CircleScope;
   readonly ctx: SessionCtx;
   readonly postIds: ReadonlyArray<string>;
-  readonly pass: "agent_mention" | "call_topics";
+  readonly pass: "agent_mention" | "call_topics" | "voice_memo_topics";
   readonly messageCount: number;
 }
 

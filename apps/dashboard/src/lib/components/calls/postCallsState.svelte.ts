@@ -4,18 +4,17 @@ import type { CallLinkSource, CallRecord, CallRsvpResponse } from "./callRecord"
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
-import { copyTextToClipboard, useInterval } from "@reintersect/ui";
+import { useInterval } from "@reintersect/ui";
 import { mutators, queries } from "@reintersect/zero";
 import { Array, Duration, Option, Order, pipe } from "effect";
 import { getContext, setContext } from "svelte";
 import { toast } from "svelte-sonner";
-import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
 import { useCirclePermissions } from "$lib/hooks/useCirclePermissions.svelte";
 import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
 import { isInJoinWindow } from "./callCardState";
-import { guestCallUrl } from "./callPaths";
+import { copyCallLink } from "./copyCallLink";
 
 const POST_CALLS_STATE_CTX_KEY = "postCallsState";
 
@@ -91,16 +90,16 @@ export class PostCallsState {
     }));
     this.#cancel = useZeroMutation(() => ({
       mutator: mutators.calls.cancel,
-      errorMessage: m.calls_cancel_failed(),
+      errorMessage: m.calls_cancel_failed({ noun: "meeting" }),
       key: ({ callId }) => callId,
     }));
     this.#rename = useZeroMutation(() => ({
       mutator: mutators.calls.rename,
-      errorMessage: m.calls_rename_failed(),
+      errorMessage: m.calls_rename_failed({ noun: "meeting" }),
     }));
     this.#reschedule = useZeroMutation(() => ({
       mutator: mutators.calls.reschedule,
-      errorMessage: m.calls_move_failed(),
+      errorMessage: m.calls_move_failed({ noun: "meeting" }),
     }));
     this.#rsvp = useZeroMutation(() => ({
       mutator: mutators.calls.rsvp,
@@ -282,18 +281,13 @@ export class PostCallsState {
     void this.#rsvp.mutate({ callId, response });
   };
 
-  copyLink = async (call: CallRecord, source: CallLinkSource) => {
-    try {
-      await copyTextToClipboard(guestCallUrl(window.location.origin, call.shareToken));
-      analytics.capture("call_link_copied", {
-        call_id: call.id,
-        post_id: call.postId ?? this.#inputs().postId,
-        source,
-      });
-    } catch {
-      toast.error(m.calls_copy_link_failed());
-    }
-  };
+  copyLink = (call: CallRecord, source: CallLinkSource) =>
+    copyCallLink({
+      callId: call.id,
+      postId: call.postId ?? this.#inputs().postId,
+      shareToken: call.shareToken,
+      source,
+    });
 }
 
 export const providePostCallsState = (inputs: () => PostCallsInputs) =>

@@ -36,14 +36,14 @@ export const personKey = ({ secret, organizationId, id }: PersonKeyOptions) =>
 export interface PlaceholderOptions {
   readonly secret: string;
   readonly window: string;
-  readonly memberIds: ReadonlyArray<string>;
+  readonly ownerIds: ReadonlyArray<string>;
 }
 
-export const placeholderTable = ({ secret, window, memberIds }: PlaceholderOptions) =>
+export const placeholderTable = ({ secret, window, ownerIds }: PlaceholderOptions) =>
   new Map(
     Array.map(
       Array.sortWith(
-        Array.dedupe(memberIds),
+        Array.dedupe(ownerIds),
         (id) => keyedHash(secret, `placeholder:${window}:${id}`),
         Order.string,
       ),
@@ -70,7 +70,7 @@ const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "
 export const nameIndex = (names: ReadonlyArray<PersonName>) => {
   const variants = pipe(
     names,
-    Array.map(({ memberId, variant }) => ({ memberId, folded: variant.toLowerCase() })),
+    Array.map(({ ownerId, variant }) => ({ ownerId, folded: variant.toLowerCase() })),
     Array.dedupeWith((left, right) => left.folded === right.folded),
     Array.sortWith(({ folded }) => -folded.length, Order.number),
   );
@@ -80,7 +80,7 @@ export const nameIndex = (names: ReadonlyArray<PersonName>) => {
   );
 
   return {
-    owners: new Map(Array.map(variants, ({ folded, memberId }) => [folded, memberId] as const)),
+    owners: new Map(Array.map(variants, ({ folded, ownerId }) => [folded, ownerId] as const)),
     pattern: Option.liftPredicate(
       new RegExp(`(?<!${WORD_CHARACTER})(?:${alternation})(?!${WORD_CHARACTER})`, "giu"),
       () => Array.isNonEmptyReadonlyArray(variants),
@@ -117,7 +117,7 @@ export const scrubText = ({ index, placeholders, text }: ScrubTextOptions) => {
       withoutSecrets.replace(pattern, (match) =>
         pipe(
           Option.fromNullable(index.owners.get(match.toLowerCase())),
-          Option.flatMapNullable((memberId) => placeholders.get(memberId)),
+          Option.flatMapNullable((ownerId) => placeholders.get(ownerId)),
           Option.getOrElse(() => UNKNOWN_PERSON),
         ),
       ),
@@ -158,21 +158,21 @@ export interface PseudonymiserOptions {
 
 export const makePseudonymiser = ({ secret, people, windows }: PseudonymiserOptions) => {
   const index = nameIndex(people.names);
-  const known = new Set([...people.memberIds, ...people.memberOfActor.keys()]);
+  const known = new Set([...people.ownerIds, ...people.ownerOf.keys()]);
   const tables = new Map(
     Array.map(
       Array.dedupe(windows),
       (window) =>
-        [window, placeholderTable({ secret, window, memberIds: people.memberIds })] as const,
+        [window, placeholderTable({ secret, window, ownerIds: people.ownerIds })] as const,
     ),
   );
   const placeholdersFor = (window: string) =>
-    tables.get(window) ?? placeholderTable({ secret, window, memberIds: people.memberIds });
+    tables.get(window) ?? placeholderTable({ secret, window, ownerIds: people.ownerIds });
   const person = (id: string) =>
     personKey({
       secret,
       organizationId: people.organizationId,
-      id: people.memberOfActor.get(id) ?? id,
+      id: people.ownerOf.get(id) ?? id,
     });
   const ids = idPattern([...known]);
   const text = (window: string, value: string) =>

@@ -1,5 +1,5 @@
 import type { ComponentProps } from "svelte";
-import type { CallEndControl } from "$lib/components/calls/types";
+import type { CallEndControl } from "./types";
 import { flushSync, mount, unmount } from "svelte";
 import { expect, test, vi } from "vitest";
 import { STORY_DEVICES } from "$lib/components/calls/stories/fixtures";

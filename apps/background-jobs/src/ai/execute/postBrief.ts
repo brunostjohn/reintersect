@@ -19,6 +19,7 @@ import {
   cardTitle,
   compactCard,
 } from "#ai/tools/conversationCard";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { connectSharedReplyWhere } from "#services/connectedCircles";
 import { EXECUTE_BRIEF_MAX_REPLIES } from "./budget";
 import { loadStreamWindow } from "./streamWindow";
@@ -147,7 +148,7 @@ export const loadPostBrief = Effect.fn("ai.postBrief.load")(function* ({
       ),
   });
 
-  const asOfReplies = { postId: post.id, createdAt: { lte: asOf } };
+  const asOfReplies = { ...PUBLISHED_COMMENT, postId: post.id, createdAt: { lte: asOf } };
   const listedReplies = {
     ...asOfReplies,
     ...(sharedRepliesOnly ? connectSharedReplyWhere(Option.fromNullable(focusReplyId)) : {}),

@@ -17,6 +17,7 @@ import type {
   ConversationPhase,
 } from "@reintersect/effect/schema/circleChat";
 import type { Array, Option } from "effect";
+import type { OpenExternalWait } from "#circleChat/cards/externalWaits";
 import type { DerivedAsks } from "#circleChat/load/cards";
 import type { CircleScope, CircleSkipReason, StructuringMessage } from "#circleChat/types";
 
@@ -76,6 +77,7 @@ export interface CardContext {
   readonly statusSet: StatusSet;
   readonly events: ReadonlyArray<ConversationEvent>;
   readonly privacy: boolean;
+  readonly externalWaits: ReadonlyArray<OpenExternalWait>;
 }
 
 export type ResolvableCard = Pick<

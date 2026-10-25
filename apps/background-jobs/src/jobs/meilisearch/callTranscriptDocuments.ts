@@ -1,11 +1,12 @@
 import type { Prisma } from "@reintersect/database";
-import type { CallParticipantKind } from "@reintersect/database/generatedClient";
+import type { CallParticipant, CallParticipantKind } from "@reintersect/database/generatedClient";
 import type { CallParticipantDisplaySource } from "@reintersect/effect/calls";
 import type { CallsIndexDocument } from "@reintersect/effect/types";
-import { groupTranscriptSegments } from "@reintersect/calls";
+import { groupTranscriptSegments, voiceDisplayNumbers } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { displayNameForParticipant } from "@reintersect/effect/calls";
 import { callChatDocumentId, callTurnDocumentId } from "@reintersect/effect/services";
+import { isProbableResolution } from "@reintersect/voice";
 import { Array, Effect, Option, pipe } from "effect";
 import { callConversationTitle } from "#calls/display";
 import { safeMessageText } from "./agentMessageText";
@@ -46,11 +47,16 @@ export const CALL_TRANSCRIPT_SELECT = {
       id: true,
       kind: true,
       memberId: true,
+      personId: true,
+      deviceParticipantId: true,
+      voiceIndex: true,
+      voiceResolution: true,
       guestName: true,
       firstJoinedAt: true,
       createdAt: true,
       member: PERSON_NAME_SELECT,
       actor: { select: { externalWorkspaceName: true } },
+      person: { select: { name: true, memberId: true } },
     },
   },
   chatMessages: {
@@ -197,25 +203,34 @@ export const callDocumentBase = (call: CallDocumentCall, title: string) => ({
   title,
 });
 
-type CallDocumentSpeaker = CallMessageAuthor & CallParticipantDisplaySource;
+type CallDocumentSpeaker = CallMessageAuthor &
+  CallParticipantDisplaySource &
+  Pick<CallParticipant, "deviceParticipantId" | "voiceIndex" | "voiceResolution">;
 
 interface CallSpeakerDocumentCall extends CallDocumentCall {
   readonly participants: ReadonlyArray<CallDocumentSpeaker>;
 }
 
 const speakerOf = (call: CallSpeakerDocumentCall, participantId: string) => {
-  const author = Array.findFirst(call.participants, ({ id }) => id === participantId);
+  const author = pipe(
+    Array.findFirst(call.participants, ({ id }) => id === participantId),
+    Option.filter(({ kind }) => kind !== "agent"),
+  );
+  const voiceNumber = voiceDisplayNumbers(call.participants).get(participantId) ?? null;
 
   return {
     speakerName: pipe(
       author,
-      Option.filter(({ kind }) => kind !== "agent"),
-      Option.map(displayNameForParticipant),
+      Option.map((speaker) => displayNameForParticipant({ ...speaker, voiceNumber })),
       Option.getOrNull,
+    ),
+    speakerProbable: Option.exists(
+      author,
+      ({ kind, voiceResolution }) => kind === "voice" && isProbableResolution(voiceResolution),
     ),
     speakerMemberId: pipe(
       author,
-      Option.filter(({ kind }) => kind === "member"),
+      Option.filter(({ kind }) => kind === "member" || kind === "voice"),
       Option.flatMapNullable(({ memberId }) => memberId),
       Option.getOrNull,
     ),

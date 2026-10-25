@@ -123,6 +123,7 @@ export const DecisionCallResourcePartSchema = Schema.Struct({
   ...DecisionResourcePartSchema.fields,
   kind: Schema.Literal("transcript"),
   call: ProvenanceCallMetadataSchema,
+  probable: Schema.optional(Schema.Boolean),
 });
 
 export const DecisionCallReferenceSchema = Schema.Struct({

@@ -91,6 +91,16 @@ describe("editor presets", () => {
   );
 
   it.each(TiptapContentTypeSchema.literals)(
+    "matches the base schema's voice memo registration in the %s preset",
+    (type) => {
+      const preset = getSchema(getPresetExtensions(type, new Map(), {}));
+      const base = getSchema(getBaseExtensions({ type }));
+
+      expect(preset.nodes.voiceMemo?.spec.atom).toBe(base.nodes.voiceMemo?.spec.atom);
+    },
+  );
+
+  it.each(TiptapContentTypeSchema.literals)(
     "matches the base schema's table nodes in the %s preset",
     (type) => {
       const preset = getSchema(getPresetExtensions(type, new Map(), {}));

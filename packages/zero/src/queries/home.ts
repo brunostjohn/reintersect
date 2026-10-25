@@ -10,6 +10,7 @@ import {
   appStreamsWithEventsSince,
   hasAccess,
   inAccessiblePost,
+  visibleComment,
   withActivityItemContext,
   withActorIdentity,
 } from "#helpers/index";
@@ -52,7 +53,7 @@ export const homeQueries = {
   ),
   briefMessages: defineQuery(SourceMessagesArgs, ({ args: { messageIds }, ctx }) =>
     inAccessiblePost(ctx)(
-      builder.teamMessageBoardPostComment
+      visibleComment(ctx)(builder.teamMessageBoardPostComment)
         .where("id", "IN", [...messageIds])
         .where("internal", "=", false),
     )
@@ -96,7 +97,7 @@ export const homeQueries = {
           .related("circleStatus")
           .related("post", (post) =>
             post.related("comments", (comment) =>
-              comment
+              visibleComment(ctx)(comment)
                 .where("createdAt", ">", since)
                 .where("internal", "=", false)
                 .orderBy("createdAt", "desc")

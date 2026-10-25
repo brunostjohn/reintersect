@@ -1,4 +1,5 @@
-import type { CallParticipantView, CallScreenShare } from "$lib/components/calls/types";
+import type { CallParticipantView } from "$lib/components/calls/types";
+import type { CallScreenShare } from "./types";
 
 export const STAGE_PAGE_SIZE = 12;
 

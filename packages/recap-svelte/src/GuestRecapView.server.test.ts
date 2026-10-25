@@ -92,7 +92,7 @@ describe("GuestRecapView on the server", () => {
 
     expect(titled).not.toContain("Importer rollout");
     expect(untitled).not.toContain("Importer rollout");
-    expect(untitled).toMatch(/<h1[^>]*>\s*Call with Acme\s*<\/h1>/u);
+    expect(untitled).toMatch(/<h1[^>]*>\s*Meeting with Acme\s*<\/h1>/u);
   });
 
   it("gives guests the summary only: no transcript, chat or time chips", () => {

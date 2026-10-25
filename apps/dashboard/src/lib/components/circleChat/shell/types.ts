@@ -1,4 +1,5 @@
 import type { TeamKind } from "@reintersect/effect/schema";
+import type { CallMenuModel } from "$lib/components/calls/types";
 import type { ReactionActorUser } from "$lib/components/reactions/reactionActors";
 
 export type CircleChatView = "chat" | "conversations" | "board" | "table" | "apps";
@@ -20,9 +21,14 @@ export interface CircleTopbarCircle {
   readonly external: boolean;
 }
 
+export interface CircleCallMenu extends CallMenuModel {
+  readonly presentCount: number;
+}
+
 export interface CircleTopbarCall {
+  readonly menu: CircleCallMenu;
   readonly pending: boolean;
-  readonly start: () => void;
+  readonly recordRoom: () => void;
 }
 
 export interface CircleTopbarSummary {

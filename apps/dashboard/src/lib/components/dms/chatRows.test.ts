@@ -88,8 +88,32 @@ describe("dmMessageRow body and tray", () => {
     );
 
     expect(row.content).toEqual(body);
-    expect(row.attachments.map(({ view }) => view.fileUploadId)).toEqual(tray);
+    expect(
+      row.attachments.map((item) =>
+        item.kind === "voice" ? item.attrs.id : item.view.fileUploadId,
+      ),
+    ).toEqual(tray);
     expect(row.plainText).toBe("look");
+  });
+
+  it("keeps a voice memo out of the body before its upload is linked", () => {
+    const memo = {
+      id: "upload-voice",
+      durationMs: 42_000,
+      peaks: [0.5, 1],
+      mimeType: "audio/webm",
+      size: 2048,
+    };
+    const row = dmMessageRow(
+      message({
+        content: doc(paragraph("look"), { type: "voiceMemo", attrs: memo }),
+        attachments: [],
+      }),
+      CONTEXT,
+    );
+
+    expect(row.content).toEqual(doc(paragraph("look")));
+    expect(row.attachments).toEqual([{ kind: "voice", attrs: memo }]);
   });
 
   it.each([

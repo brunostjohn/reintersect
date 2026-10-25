@@ -136,7 +136,22 @@ const makeLayer = (options: LayerOptions = {}) => {
     teamMessageBoardPostComment: { findMany, count, findFirst: commentFindFirst },
     teamMessageBoardPostDecision: { findFirst: decisionFindFirst },
     call: {
-      findFirst: () => Effect.succeed({ transcriptVersion: 0 }),
+      findFirst: () =>
+        Effect.succeed({
+          transcriptVersion: 0,
+          participants: [
+            {
+              id: "participant-bruno",
+              kind: "member",
+              guestName: null,
+              deviceParticipantId: null,
+              voiceIndex: null,
+              voiceResolution: null,
+              person: null,
+              member: { user: { name: "Bruno St John", firstName: "Bruno", lastName: "St John" } },
+            },
+          ],
+        }),
       findMany: callFindMany,
       count: () => Effect.succeed(options.calls?.length ?? 0),
     },
@@ -145,11 +160,7 @@ const makeLayer = (options: LayerOptions = {}) => {
         Effect.succeed([
           {
             text: "Can we get the Q2 numbers before we decide?",
-            participant: {
-              kind: "member",
-              guestName: null,
-              member: { user: { name: "Bruno St John", firstName: "Bruno", lastName: "St John" } },
-            },
+            participantId: "participant-bruno",
           },
         ]),
     },
@@ -269,10 +280,12 @@ describe("renderExecuteBrief", () => {
           expect(brief).toContain("### Bob Smith (member) at 2026-08-21T09:00:00.000Z (reply-1)");
           expect(brief).toContain("## Decision (recorded 2026-08-27T09:00:00.000Z; context only)");
           expect(prisma.findMany).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { postId: post.id, createdAt: { lte: AS_OF } } }),
+            expect.objectContaining({
+              where: { uploadStaged: false, postId: post.id, createdAt: { lte: AS_OF } },
+            }),
           );
           expect(prisma.count).toHaveBeenCalledWith({
-            where: { postId: post.id, createdAt: { lte: AS_OF } },
+            where: { uploadStaged: false, postId: post.id, createdAt: { lte: AS_OF } },
           });
           expect(prisma.decisionFindFirst).toHaveBeenCalledWith(
             expect.objectContaining({ where: { postId: post.id, createdAt: { lte: AS_OF } } }),
@@ -293,7 +306,12 @@ describe("renderExecuteBrief", () => {
           expect(brief).toContain("pointed you at reply reply-1 by Bob Smith");
           expect(prisma.commentFindFirst).toHaveBeenCalledWith(
             expect.objectContaining({
-              where: { postId: post.id, createdAt: { lte: AS_OF }, id: "reply-1" },
+              where: {
+                uploadStaged: false,
+                postId: post.id,
+                createdAt: { lte: AS_OF },
+                id: "reply-1",
+              },
             }),
           );
         }),

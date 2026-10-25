@@ -45,14 +45,14 @@ export interface PageRow {
 }
 
 export interface PersonName {
-  readonly memberId: string;
+  readonly ownerId: string;
   readonly variant: string;
 }
 
 export interface OrgPeople {
   readonly organizationId: string;
-  readonly memberIds: ReadonlyArray<string>;
-  readonly memberOfActor: ReadonlyMap<string, string>;
+  readonly ownerIds: ReadonlyArray<string>;
+  readonly ownerOf: ReadonlyMap<string, string>;
   readonly names: ReadonlyArray<PersonName>;
 }
 

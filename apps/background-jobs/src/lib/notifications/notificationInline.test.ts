@@ -116,6 +116,31 @@ describe("inlineNotificationNodes", () => {
     expect(nodes).toStrictEqual([{ type: "text", text: "Look const a = 1;" }]);
   });
 
+  it("reads a voice memo as its duration instead of dropping it", () => {
+    const nodes = inlineNotificationNodes(
+      {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Listen" }] },
+          {
+            type: "voiceMemo",
+            attrs: {
+              id: "upload-1",
+              durationMs: 102_000,
+              peaks: [],
+              mimeType: "audio/webm",
+              size: 1,
+            },
+          },
+          { type: "voiceMemo", attrs: { id: "broken" } },
+        ],
+      },
+      { lineBreaks: "collapse" },
+    );
+
+    expect(nodes).toStrictEqual([{ type: "text", text: "Listen Voice memo (1:42)" }]);
+  });
+
   it("puts each table row on its own line with cells joined by pipes", () => {
     expect(inlineNotificationNodes(tableDocument, { lineBreaks: "preserve" })).toStrictEqual([
       { type: "text", text: "Intro" },

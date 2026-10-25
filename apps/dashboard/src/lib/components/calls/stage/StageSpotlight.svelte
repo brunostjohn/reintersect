@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { CallParticipantView, CallScreenShare } from "$lib/components/calls/types";
+  import type { CallScreenShare } from "$lib/components/calls/room/types";
+  import type { CallParticipantView } from "$lib/components/calls/types";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
   import { computeStageLayout } from "$lib/components/calls/room/stageLayout";

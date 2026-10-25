@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { type Prisma, PrismaService } from "@reintersect/database";
 import { Array, Effect, Option, Order, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const APP_STREAM_NOTIFICATION_TITLES = 5;
 
@@ -48,6 +49,7 @@ export const loadAppStreamEpisode = Effect.fn("AppStreamActivityNotification.loa
       promotedAt: null,
     } satisfies Prisma.TeamMessageBoardPostWhereInput;
     const replyWhere = {
+      ...PUBLISHED_COMMENT,
       author: { appStreamId },
       createdAt,
       post: { appStreamId, promotedAt: null },

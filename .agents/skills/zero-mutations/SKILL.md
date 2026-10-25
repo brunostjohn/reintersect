@@ -173,7 +173,9 @@ void rename.mutate({ id, title });
 - Never wrap `mutate` in `try/catch` or attach `server.catch`. Every structured failure reaches
   Sentry and the toast notifier exactly once through the provider reporter and the dashboard
   notifier. `errorMessage` opts into the production toast; omitting it keeps a background mutation
-  quiet in production while development still shows a diagnostic toast.
+  quiet in production while development still shows a diagnostic toast. A definition whose
+  `onError` shows its own message sets `notifyError: false` so no toast doubles it; the reporter
+  still receives the failure.
 - `onServerFailure(failure, args, context)` handles late server rejection of an optimistic
   mutation (rollback, recovery). `onServerSettled(outcome, args, context)` observes every server
   outcome as a discriminated `ZeroMutationServerOutcome` and runs after `onServerFailure`; reach

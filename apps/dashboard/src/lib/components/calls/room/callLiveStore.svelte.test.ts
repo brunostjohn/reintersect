@@ -1,4 +1,5 @@
-import type { CallLiveState, CallParticipantView, CallRoomApi } from "$lib/components/calls/types";
+import type { CallLiveState, CallParticipantView } from "$lib/components/calls/types";
+import type { CallRoomApi } from "./types";
 import { toast } from "svelte-sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CallLiveStore } from "./callLiveStore.svelte";
@@ -44,6 +45,8 @@ const liveState = (overrides: Partial<CallLiveState>): CallLiveState => ({
   doIts: [],
   items: [],
   topics: null,
+  voices: null,
+  speakers: [],
   ...overrides,
 });
 

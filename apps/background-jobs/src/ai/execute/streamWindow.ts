@@ -9,6 +9,7 @@ import {
   loadAgentMessages,
   replyMessageInput,
 } from "#ai/agentMessages/index";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { EXECUTE_BRIEF_STREAM_WINDOW_MESSAGES } from "./budget";
 import { actorLabel } from "./text";
@@ -46,6 +47,7 @@ export const loadStreamWindow = Effect.fn("ai.postBrief.streamWindow")(function*
       id: { lt: anchor.id },
       message: {
         is: {
+          ...PUBLISHED_COMMENT,
           createdAt: { lte: asOf },
           ...(sharedRepliesOnly ? CONNECT_SHARED_REPLY_WHERE : {}),
         },

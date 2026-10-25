@@ -605,12 +605,40 @@ server extension set (`createServerNode(Video)`, a `videoPlaceholder` placeholde
 `contentHeight.ts` (the aspect box, capped at the regime's optional `videoMaxHeightPx` or
 `VIDEO_MAX_HEIGHT`, plus a transcript row), the document validators, and
 `projectDocumentSegments` (a moment becomes its `▶ m:ss label` text; a video emits nothing, like
-files and images). `UPLOAD_NODE_TYPES` is `["file", "image", "video"]`, and `getUploadAssetIds`
-collects their ids for upload association. The `resolutionNote` content type accepts none of them.
+files and images). `UPLOAD_NODE_TYPES` lists the upload nodes (see Voice memos), and
+`getUploadAssetIds` collects their ids for upload association. The `resolutionNote` content type accepts none of them.
 
 With `assetMarkers: true`, `convertToPlainText` writes `[video "title" (m:ss) asset:ID]` (duration
 left out when unknown, title falling back to `Video`) and `[moment m:ss "label" asset:ID]` (label left
 out when empty). `assetMarker` also accepts `kind: "video"` for the worker's memory attachment block.
+
+## Voice memos
+
+`isomorphic/voiceMemo` defines the `voiceMemo` block atom (selectable). `VoiceMemoAttrsSchema` holds
+`id` (the file upload id), `durationMs` (0 to `VOICE_MEMO_MAX_DURATION_MS`, 15 minutes), `peaks` (up
+to 64 waveform levels from 0 to 1), `mimeType` (`audio/*`) and `size`. It renders
+`div[data-type="voiceMemo"]` with the attributes from `voiceMemoHtmlAttributes` (`data-peaks` is a
+JSON array) and the text `Voice memo (m:ss)` from `voiceMemoText`, which is also its `renderText`,
+Markdown and `plainTextFromContent` output. That text is copy-free and never shown in the UI; the
+Svelte and React Native renderers draw their own copy-keyed chip. `voiceMemoNode(attrs)` builds a
+validated node and `getVoiceMemoNodes(...contents)` decodes every memo in order, skipping invalid
+ones.
+
+The node is in `richTextExtensions`, the server extension set, the document validators and
+`UPLOAD_NODE_TYPES` (`["file", "image", "video", "voiceMemo"]`), so upload association, the worker's
+agent text and the dashboard and mobile tray split treat the memo's audio as an upload. The public
+link snapshot keeps its own list on purpose and swaps the memo for a stand-in, so its audio never
+reaches a public page.
+Quotes drop it like files and images.
+
+The transcript reaches machine readers through `ConvertOptions.voiceMemos`, a
+`HashMap<fileUploadId, string>` threaded like `integrationBlocks`. The server `MarkdownVoiceMemo`
+renders the mapped text (one paragraph per line in Markdown). The agent marker
+`[voice memo m:ss asset:<id>, transcript pending]` (`voiceMemoPendingMarker`) is opt-in: it appears
+only when a caller passes a map that lacks the memo's id, in both `assetMarkers` modes. Without a
+map, every conversion renders the human stand-in `Voice memo (m:ss)` (`voiceMemoText`), and a node
+whose attributes don't decode renders nothing. The worker builds the map in
+`ai/voiceMemoTexts.ts` for its agent and structuring paths.
 
 ## Mention conversion
 
@@ -687,14 +715,15 @@ writes markdown for formatting (headings, code fences with their language, `>` q
 | Image | `<Image assetId title />` |
 | Video | `<Video assetId title duration status transcript />` |
 | Video moment | `<AssetRef assetId time label />` |
+| Voice memo | Its transcript from the `voiceMemo` lookup; `[voice memo m:ss asset:id, transcript pending]` when the lookup has none, and `Voice memo (m:ss)` with no lookup at all |
 | Quote | `<Quote …>` naming the source author and message, around the quoted text |
 
 Live data comes from the optional `lookups` in the options (`AgentRenderLookups`: `reference`,
-`agentBlock`, `integrationBlock`, `poll`, `asset`, `quoteSource`). When a lookup has nothing, the
+`agentBlock`, `integrationBlock`, `poll`, `asset`, `quoteSource`, `voiceMemo`). When a lookup has nothing, the
 stored node attributes render with `stale="true"`. Closing tags inside quoted text are escaped, so
 quoted words can't close the quote. A `maxChars` budget cuts at a block boundary
 (`renderBoundedBlocks`, `truncate.ts`), ends with `…`, and never drops an asset, poll, block or
-reference tag. The view and
+reference tag. A voice memo transcript counts as prose, so the budget cuts it like text. The view and
 lookup types are exported beside it; `IntegrationBlockView` shares its name with the type in
 `isomorphic/blockUiView/types.ts`, so alias one when a file imports both.
 
@@ -904,7 +933,10 @@ quote snapshots, and throws on malformed attributes or repeated poll IDs. `PollD
 accepts nullable UTC millisecond timestamps within JavaScript's supported date range and is shared
 by document attributes and lifecycle mutations. `isPollComplete` and
 `hasIncompletePoll` expose publication readiness. `getContentStatus().ready` is false for incomplete
-polls, while `TiptapDraftSchema` permits them to remain saved drafts. Live polls cannot occur inside
+polls, while `TiptapDraftSchema` permits them to remain saved drafts. `TiptapPossiblyEmptyContentSchema`
+applies `TiptapContentSchema`'s placeholder and incomplete-poll checks but accepts an empty document,
+for callers that decide emptiness with other arguments (a staged send with uploads and no text).
+Live polls cannot occur inside
 quotes; `quoteContentBlocks` flattens copied poll content into inert question-and-option text.
 
 `clonePoll(attrs, createId)` gives a copied poll and each option fresh identities, clears its

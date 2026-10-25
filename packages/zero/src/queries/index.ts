@@ -30,6 +30,7 @@ import { dmContextQueries } from "#queries/dmContext";
 import { dmExtrasQueries } from "#queries/dmExtras";
 import { editorDraftQueries } from "#queries/editorDrafts";
 import { eventQueries } from "#queries/events";
+import { externalWaitQueries } from "#queries/externalWaits";
 import { favouriteQueries } from "#queries/favourites";
 import { fileQueries } from "#queries/files";
 import { homeQueries } from "#queries/home";
@@ -46,6 +47,7 @@ import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
 import { panelTabQueries } from "#queries/panelTabs";
 import { personQueries } from "#queries/people";
+import { personIdentityQueries } from "#queries/persons";
 import { pollQueries } from "#queries/polls";
 import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
@@ -55,6 +57,7 @@ import { repliesQueries } from "#queries/replies";
 import { reviewCommentQueries } from "#queries/reviewComments";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
+import { voiceQueries } from "#queries/voice";
 
 export type { AgentAppPreviewsResult } from "#queries/agentAppPreviews";
 export type { MyAppInstallsResult, WorkspaceAppInstallsResult } from "#queries/appInstalls";
@@ -123,8 +126,11 @@ export {
 } from "#queries/callDebrief";
 export {
   CALL_RECAP_CITED_SEGMENTS_MAX,
+  CALL_RECAP_VOICE_SEGMENTS_MAX,
+  CALL_RECAP_VOICES_MAX,
   type CallRecapChatMessageRow,
   type CallRecapSegmentRow,
+  type CallRecapVoiceSegmentsResult,
 } from "#queries/callRecap";
 export {
   CIRCLE_BOARD_LIMIT,
@@ -167,6 +173,11 @@ export {
   type ConnectRosterPageRow,
   type ReintersectRosterPageRow,
 } from "#queries/connect";
+export {
+  type CircleStagedMessageRow,
+  type DirectStagedMessageRow,
+  STAGED_MESSAGES_LIMIT,
+} from "#queries/stagedMessages";
 
 type QueryDefinitionTree = {
   activity: typeof activityQueries;
@@ -187,6 +198,7 @@ type QueryDefinitionTree = {
   circleChatLinks: typeof circleChatLinkQueries;
   connect: typeof connectQueries;
   connectorResources: typeof connectorResourceQueries;
+  conversation: typeof externalWaitQueries;
   conversationNudges: typeof conversationNudgeQueries;
   customEmoji: typeof customEmojiQueries;
   decisions: typeof decisionQueries;
@@ -195,7 +207,7 @@ type QueryDefinitionTree = {
   drafts: typeof editorDraftQueries;
   orgs: typeof orgQueries;
   panelTabs: typeof panelTabQueries;
-  people: typeof personQueries;
+  people: typeof personQueries & typeof personIdentityQueries;
   postDrafts: typeof postDraftQueries;
   reviewComments: typeof reviewCommentQueries;
   posts: typeof postQueries;
@@ -224,6 +236,7 @@ type QueryDefinitionTree = {
   proactiveReads: typeof proactiveReadQueries;
   videoAssets: typeof videoAssetQueries;
   videoMomentReactions: typeof videoMomentReactionQueries;
+  voice: typeof voiceQueries;
   chatArchive: typeof chatArchiveQueries;
   chatImports: typeof chatImportQueries;
 };
@@ -247,6 +260,7 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   circleChatLinks: circleChatLinkQueries,
   connect: connectQueries,
   connectorResources: connectorResourceQueries,
+  conversation: externalWaitQueries,
   conversationNudges: conversationNudgeQueries,
   customEmoji: customEmojiQueries,
   decisions: decisionQueries,
@@ -255,7 +269,7 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   drafts: editorDraftQueries,
   orgs: orgQueries,
   panelTabs: panelTabQueries,
-  people: personQueries,
+  people: { ...personQueries, ...personIdentityQueries },
   postDrafts: postDraftQueries,
   reviewComments: reviewCommentQueries,
   posts: postQueries,
@@ -284,10 +298,15 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   proactiveReads: proactiveReadQueries,
   videoAssets: videoAssetQueries,
   videoMomentReactions: videoMomentReactionQueries,
+  voice: voiceQueries,
   chatArchive: chatArchiveQueries,
   chatImports: chatImportQueries,
 });
 
+export type {
+  ConversationExternalWaitsResult,
+  PersonExternalWaitsResult,
+} from "#queries/externalWaits";
 export type { IntegrationBlockMirrorResult } from "#queries/integrationBlockMirrors";
 export type {
   IntegrationBlockResult,
@@ -299,6 +318,10 @@ export type {
   MyMcpConnectionsResult,
   WorkspaceMcpConnectorsResult,
 } from "#queries/mcp";
+export {
+  VOICE_MEMO_PREVIEW_SEGMENTS_MAX,
+  VOICE_MEMOS_PER_MESSAGE_MAX,
+} from "#helpers/voiceMemo";
 export { SLACK_THREAD_REPLY_LIMIT } from "#queries/chatArchive";
 export {
   HOME_AROUND_APP_CONVERSATIONS_PER_STREAM,
@@ -331,6 +354,26 @@ export {
   type HomeSinceStatusChange,
   homeSinceEvents,
 } from "#queries/homeSince";
+export {
+  CIRCLE_EXTERNALS_MAX,
+  type CircleExternalsResult,
+  MEMBER_PERSONS_MAX,
+  type MemberPersonsResult,
+  type PairExternalPromisesResult,
+  PERSON_MERGE_SUGGESTIONS_MAX,
+  PERSON_MET_IN_MAX,
+  PERSON_PROMISES_MAX,
+  type PersonByIdResult,
+  type PersonMergeSuggestionsResult,
+  type PersonMetInResult,
+  type PersonPromisesResult,
+} from "#queries/persons";
+export {
+  UNLABELED_VOICES_MAX,
+  type UnlabeledCallVoicesResult,
+  type VoiceMemoForDirectMessageResult,
+  type VoiceMemoForMessageResult,
+} from "#queries/voice";
 
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 200;
 export const AGENT_CONVERSATION_MESSAGES_LIMIT = 200;

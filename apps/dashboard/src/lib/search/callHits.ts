@@ -17,6 +17,7 @@ const MeiliCallDocument = Schema.Struct({
   text: Schema.String,
   createdAt: Schema.Number,
   speakerName: Schema.NullOr(Schema.String),
+  speakerProbable: Schema.optionalWith(Schema.Boolean, { default: () => false }),
   summaryKind: Schema.NullOr(CallSummaryDocumentKindSchema),
   segmentSeq: Schema.NullOr(Schema.Number),
   messageId: Schema.NullOr(Schema.String),
@@ -40,6 +41,11 @@ export const toCallHit = (hit: Hit, circles: CirclesById | undefined) =>
   Schema.decodeUnknownOption(MeiliCallDocument)(hit).pipe(
     Option.flatMap((document) => {
       const snippet = matchedTokensOf(hit);
+      const speaker = Option.getOrNull(
+        Option.map(Option.fromNullable(document.speakerName), (name) =>
+          document.speakerProbable ? m.calls_recap_voice_probably({ name }) : name,
+        ),
+      );
       const placed = {
         postId: document.postId,
         circleSlug: document.teamSlug,
@@ -78,12 +84,12 @@ export const toCallHit = (hit: Hit, circles: CirclesById | undefined) =>
         ),
         Match.when("turn", () =>
           Option.map(Option.fromNullable(document.segmentSeq), (seq) =>
-            momentResult({ part: "turn", seq, speaker: document.speakerName }),
+            momentResult({ part: "turn", seq, speaker }),
           ),
         ),
         Match.when("chat", () =>
           Option.map(Option.fromNullable(document.messageId), (messageId) =>
-            momentResult({ part: "chat", messageId, author: document.speakerName }),
+            momentResult({ part: "chat", messageId, author: speaker }),
           ),
         ),
         Match.when("summary", () =>

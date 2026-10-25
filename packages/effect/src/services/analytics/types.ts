@@ -82,6 +82,12 @@ export type VideoDurationBucket = "lt_30s" | "30s_2m" | "2m_10m" | "10m_30m" | "
 
 export type VideoOrientation = "landscape" | "portrait" | "square";
 
+export type VoiceMemoSurface = "circle" | "pane" | "dm";
+
+export type VoiceMemoFailureReason = "transcription" | "storage" | "internal";
+
+export type VoiceMemoLatencyBucket = "lt_30s" | "30s_1m" | "1m_2m" | "2m_5m" | "gte_5m";
+
 export interface PreviewOutcomeProperties {
   conversation_id: string;
   preview_id: string;
@@ -275,6 +281,7 @@ export interface BackendAnalyticsEventProperties {
     resource_count: number;
     linked_post_count: number;
     call_id: string | null;
+    voice_memo_id?: string;
     origin?: "post" | "circle_agent";
     agent_kind: ConversationType;
   };
@@ -414,7 +421,7 @@ export interface BackendAnalyticsEventProperties {
   circle_chat_conversation_started: {
     conversation_id: string;
     message_count: number;
-    pass: "place" | "recheck" | "agent_mention" | "call_topics" | "overlap";
+    pass: "place" | "recheck" | "agent_mention" | "call_topics" | "overlap" | "voice_memo_topics";
     pipeline?: "frontier" | "cascade";
   };
   circle_chat_status_changed: {
@@ -427,7 +434,7 @@ export interface BackendAnalyticsEventProperties {
   };
   circle_chat_agreed_detected: {
     conversation_id: string;
-    source: "chat" | "call";
+    source: "chat" | "call" | "memo";
     trigger?: "candidate" | "signal";
     latency_ms?: number;
   };
@@ -1746,6 +1753,7 @@ export interface BackendAnalyticsEventProperties {
     post_id: string;
     scheduled: boolean;
     starter_kind: "member" | "external";
+    origin: "call" | "room";
   };
   call_joined:
     | { call_id: string; participant_kind: "member" | "guest" }
@@ -1775,6 +1783,10 @@ export interface BackendAnalyticsEventProperties {
   };
   dm_call_started: {
     call_id: string;
+  };
+  dm_call_scheduled: {
+    call_id: string;
+    lead_minutes: number;
   };
   dm_call_ring_outcome: {
     call_id: string;
@@ -1926,6 +1938,49 @@ export interface BackendAnalyticsEventProperties {
   };
   counterpart_promise_overdue_notified: {
     call_id: string;
+  };
+  voice_memo_sent: {
+    memo_id: string;
+    memo_surface: VoiceMemoSurface;
+    duration_bucket: VideoDurationBucket;
+  };
+  voice_memo_transcribed: {
+    memo_id: string;
+    latency_bucket: VoiceMemoLatencyBucket;
+    voices: number;
+    identified: number;
+  };
+  voice_memo_transcription_failed: {
+    memo_id: string;
+    reason: VoiceMemoFailureReason;
+  };
+  call_speakers_resolved: {
+    call_id: string;
+    voices: number;
+    auto: number;
+    confirmed: number;
+    unknown: number;
+    merged: number;
+  };
+  voice_speaker_labeled: {
+    source: "call" | "memo";
+    speaker: "voice" | "guest";
+    person: "existing" | "new";
+    relabel: boolean;
+    minutes_since_end: number | null;
+  };
+  person_merged: {
+    reason: "email" | "name" | "voice" | "manual";
+  };
+  voice_forgotten: {
+    scope: "self" | "other";
+  };
+  external_wait_resolved: {
+    mechanism: "auto" | "relayed" | "manual";
+    target: "wait" | "promise";
+  };
+  external_promise_overdue_notified: {
+    person_promise_id: string;
   };
   call_agenda_built: {
     call_id: string;

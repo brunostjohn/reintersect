@@ -20,6 +20,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `calls-rsvp.json` | The guest RSVP page on the share app: the invite, the three answers, closed calls and its preview card |
 | `calls-relationships.json` | What the circle knows about the people on the other side of a call: the scheduling line, the doorway lines, the guest card and the figure and consistency echoes |
 | `calls-dm.json` | 1:1 calls in DMs: the ringing push and missed-call notification, the incoming-call sheet, the caller's ringing state, the DM call button and the DM call and recap pages |
+| `calls-room.json` | Meetings in the room: the circle header's Record the room and Meeting menu, the room recorder (strip, living document, context notes, listening and degraded states), voice names and the grouped room tile |
 | `calls-panel.json` | The call side panel: chat, people, context tabs |
 | `calls-recap.json` | Call recaps, summaries, the calls block, timeline events and upcoming calls |
 | `common-actions.json` | Save, Cancel, Delete, Close, Back, Next, Done, Retry, Copy, Edit, Skip |
@@ -36,6 +37,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `ui` | `packages/ui` |
 | `notification-mute` | Muting a circle or a person: the duration choices, the typed time field, Mute and Unmute, and the muted-until line |
 | `video` | Video upload, player, transcript and moment copy across the dashboard, `tiptap-svelte` and `ui` |
+| `voice-memos` | Voice memos in chat and DMs: the composer recording bar, the memo player, summary, transcript and sheet, memo items with Do it, Also in links, and the Who's this? person picker |
 | `chat-import` | The chat import shared by Slack and Discord: the Slack wizard, the Circles workbench, shared Slack channels, people, extras, export upload, the home card, failures and the settings entry |
 | `chat-import-picker` | The Slack or Discord source picker in onboarding and Settings → Imports |
 | `chat-import-discord-connect` | The Discord connect step: adding the bot, its scope list, and the DiscordChatExporter upload |
@@ -81,7 +83,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `member-card` | The member hover card on names and avatars: presence, the displayed status, local time, and the Message or Edit profile button |
 | `member-profile` | Per-workspace profile cards: the status bubble, links, shared contact rows, the Profile card section in Settings → Profile, and the Edit profile menu item |
 | `circle-about` | A chat circle's About surfaces: the circle hover card (members, Join), the About panel (description, bookmarks, members, Connected to, its load failure) and the top bar's bookmark button |
-| `people` | People at scale: person pins and their menu items, the sidebar's hidden-activity hint, and the `/people/all` inbox (sections, row lines, search, selection and bulk actions) |
+| `people` | People at scale: person pins and their menu items, the sidebar's hidden-activity hint, the `/people/all` inbox (sections, row lines, search, selection and bulk actions), and the Person card for external people (rename, merge, forget voice, Met in, open waits and promises) with its Waiting on chip |
 
 Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The
 plugin merges every listed file; keys must be unique across the whole catalog because a

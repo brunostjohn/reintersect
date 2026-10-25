@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
 import { HOME_BRIEF_PARTICIPANTS_MAX, homeBriefMessageSourcesOf } from "@reintersect/effect/schema";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const BRIEF_SOURCE_MESSAGES_SCAN = 2000;
 
@@ -59,6 +60,7 @@ export const loadConversationSources = Effect.fn("home.brief.conversationSources
   if (Array.isEmptyReadonlyArray(postIds)) return HashMap.empty<string, BriefSources>();
 
   const inWindow = {
+    ...PUBLISHED_COMMENT,
     postId: { in: postIds },
     internal: false,
     createdAt: { gte: startedAt, lte: endedAt },
@@ -83,6 +85,7 @@ export const loadConversationSources = Effect.fn("home.brief.conversationSources
     ? []
     : yield* db.teamMessageBoardPostComment.findMany({
         where: {
+          ...PUBLISHED_COMMENT,
           id: { in: evidenceIds },
           postId: { in: Array.map(quiet, ({ postId }) => postId) },
           internal: false,

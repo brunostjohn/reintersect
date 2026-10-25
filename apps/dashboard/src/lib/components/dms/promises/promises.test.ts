@@ -39,6 +39,7 @@ const source = (overrides: Partial<PromiseSource>): PromiseSource => ({
   movedAt: null,
   counterparts: [{ memberId: VIEWER }],
   owner: { id: PARTNER, user: { firstName: "Kai", lastName: "Brennan" } },
+  probable: false,
   ...overrides,
 });
 
@@ -60,6 +61,7 @@ const promise = (overrides: Partial<ChatPromise>): ChatPromise => ({
   state: "open",
   machine: null,
   canReopen: false,
+  probable: false,
   ...overrides,
 });
 
@@ -87,6 +89,7 @@ describe("promisesByMessage", () => {
         state: "open",
         machine: null,
         canReopen: true,
+        probable: false,
       },
     ]);
     expect(lookup.get("dm-3")).toBeUndefined();
@@ -203,6 +206,11 @@ describe("promises Reintersect closed", () => {
 
     expect(chip).toMatchObject({ state: "dropped", machine: { kind: "removed", reason: "joke" } });
     expect(chip && promiseLabel(chip, NOW)).toBe("Reintersect removed this");
+  });
+
+  it("carries the probable flag from a guessed voice onto the chip", () => {
+    expect(chipOf(source({ probable: true }))?.probable).toBe(true);
+    expect(chipOf(source({}))?.probable).toBe(false);
   });
 
   it("leaves one a person closed as Done or Dropped", () => {
@@ -405,6 +413,19 @@ describe("promiseLabel", () => {
     expect(promiseLabel(promise({ dueAt }), NOW)).toBe(other);
     expect(own).toBe(`You, ${lowered}`);
     expect(other).toBe(`Kai, ${lowered}`);
+  });
+
+  it.each([
+    { name: "yours with no date", own: true, dueAt: null, label: "You probably promised" },
+    { name: "theirs with no date", own: false, dueAt: null, label: "Kai probably promised" },
+    { name: "yours tomorrow", own: true, dueAt: day(10), label: "Probably you, due tomorrow" },
+    { name: "theirs past due", own: false, dueAt: day(6), label: "Probably Kai, was due Tuesday" },
+  ])("marks a promise from a guessed voice as probable, $name", ({ own, dueAt, label }) => {
+    expect(promiseLabel(promise({ own, dueAt, probable: true }), NOW)).toBe(label);
+  });
+
+  it("drops the probable mark once the promise is closed", () => {
+    expect(promiseLabel(promise({ probable: true, state: "done" }), NOW)).toBe("Done");
   });
 });
 

@@ -11,6 +11,7 @@ import { documentNode, paragraphNode, textNode } from "@reintersect/tiptap/isomo
 import { Effect, Either, Match, Option, pipe } from "effect";
 import { deliveryPolicy } from "#connect/policy";
 import { CONNECT_CHAT_CONVERSATION_CODE, CONNECT_CHAT_MESSAGE_CODE } from "#connect/types";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export interface Outgoing {
   readonly kind: "post" | "reply" | "message";
@@ -116,7 +117,10 @@ const loadReply = Effect.fn("connect.slack.loadReply")(function* (options: LoadO
   const db = yield* PrismaService;
 
   const reply = yield* db.teamMessageBoardPostComment
-    .findUnique({ where: { id: options.delivery.sourceRowId }, select: SOURCE_REPLY_SELECT })
+    .findUnique({
+      where: { id: options.delivery.sourceRowId, ...PUBLISHED_COMMENT },
+      select: SOURCE_REPLY_SELECT,
+    })
     .pipe(
       Effect.map((row) =>
         Option.flatMap(Option.fromNullable(row), ({ post, ...filed }) =>

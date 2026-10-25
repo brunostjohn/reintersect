@@ -1,4 +1,9 @@
-import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
+import {
+  BackgroundJobs,
+  callLeadMinutes,
+  Notifications,
+  scheduleCallReminder,
+} from "@reintersect/background-jobs";
 import { generateShareToken } from "@reintersect/effect/calls";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { DM_CALL_RING_MS } from "@reintersect/effect/schema";
@@ -7,7 +12,9 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
   callDmClientMutators,
+  callDmScheduleClientMutators,
   DeclineDmCallArgsSchema,
+  ScheduleDmArgsSchema,
   StartDmCallArgsSchema,
 } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option } from "effect";
@@ -42,6 +49,37 @@ export const callDmServerMutators = {
           idempotencyKey: `call-ringing:${callId}`,
         }),
         analytics.sessionFromCtx(ctx).capture("dm_call_started", { call_id: callId }),
+      );
+
+      return result;
+    }),
+  ),
+  scheduleDm: defineServerEffectMutator(
+    ScheduleDmArgsSchema,
+    Effect.fn("call.scheduleDm.server")(function* ({
+      args: { callId, scheduledFor, ...restArgs },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+      const analytics = yield* AnalyticsService;
+
+      const result = yield* callDmScheduleClientMutators.scheduleDm.effect({
+        args: { callId, scheduledFor, ...restArgs },
+        ctx,
+      });
+
+      if (!result.created) return result;
+
+      const shareToken = yield* generateShareToken;
+      const nowMs = yield* Clock.currentTimeMillis;
+
+      yield* tx.mutate.call.update({ id: callId, shareToken });
+      yield* defer(
+        scheduleCallReminder({ callId, scheduledForMs: scheduledFor, nowMs }),
+        analytics.sessionFromCtx(ctx).capture("dm_call_scheduled", {
+          call_id: callId,
+          lead_minutes: callLeadMinutes({ scheduledFor, nowMs }),
+        }),
       );
 
       return result;

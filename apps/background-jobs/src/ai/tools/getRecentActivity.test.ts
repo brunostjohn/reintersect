@@ -379,6 +379,7 @@ describe("GetRecentActivity", () => {
       expect(findMessages).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
+            uploadStaged: false,
             OR: [{ fromMemberId: SUBJECT.memberId }, { toMemberId: SUBJECT.memberId }],
           }),
         }),
@@ -470,6 +471,7 @@ describe("GetRecentActivity", () => {
       expect(findReplies).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
+            uploadStaged: false,
             id: { in: ["message-1", "message-2"] },
             OR: [
               { post: { team: expect.objectContaining({ orgId: SUBJECT.orgId }) } },

@@ -52,8 +52,10 @@ describe("viewerCallsOf", () => {
 
 describe("callTitle", () => {
   it("falls back to the plain call label when the title is missing or blank", () => {
-    expect(callTitle({ title: null })).toBe(m.calls_recap_call_title_fallback());
-    expect(callTitle({ title: "   " })).toBe(m.calls_recap_call_title_fallback());
+    expect(callTitle({ title: null })).toBe(m.calls_recap_call_title_fallback({ noun: "meeting" }));
+    expect(callTitle({ title: "   " })).toBe(
+      m.calls_recap_call_title_fallback({ noun: "meeting" }),
+    );
     expect(callTitle({ title: " Launch plan " })).toBe("Launch plan");
   });
 });

@@ -56,7 +56,7 @@ const run = (effect: Effect.Effect<void, unknown, APIClient>, { failure, success
   );
 
 export const endCallForEveryone = (callId: string) =>
-  run(endCallRequest(callId), { failure: m.calls_end_failed() });
+  run(endCallRequest(callId), { failure: m.calls_end_failed({ noun: "call" }) });
 
 export const retryCallProcessing = (callId: string) =>
   run(retryProcessingRequest(callId), { failure: m.calls_retry_processing_failed() });

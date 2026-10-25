@@ -95,6 +95,22 @@ describe("calls index hits", () => {
     });
   });
 
+  it("marks a speaker the voice match only guessed as probable", () => {
+    expect(adapt({ ...turnHit, speakerProbable: true })).toMatchObject({
+      moment: { part: "turn", speaker: "Probably Ada Lovelace" },
+    });
+    expect(adapt({ ...chatHit, speakerProbable: true })).toMatchObject({
+      moment: { part: "chat", author: "Probably Sam" },
+    });
+  });
+
+  it("reads an older document without the probable flag as certain", () => {
+    expect(adapt({ ...turnHit, speakerProbable: false })).toMatchObject({
+      moment: { speaker: "Ada Lovelace" },
+    });
+    expect(adapt(turnHit)).toMatchObject({ moment: { speaker: "Ada Lovelace" } });
+  });
+
   it("turns a chat message into a row for its author and message", () => {
     expect(adapt(chatHit)).toMatchObject({
       key: "callTurn:callchat_chat-9",

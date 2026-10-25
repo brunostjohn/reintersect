@@ -1,5 +1,14 @@
+import type { SummarySegmentSpeaker } from "@reintersect/calls";
+import type { CallSummary } from "@/components/calls/callSummary";
 import type { CallCardState, CallRecord, CallRecordParticipant } from "@/components/calls/types";
-import { Array, Duration, Order, pipe } from "effect";
+import {
+  type CallSummaryHandles,
+  participantIdByHandle,
+  resolveSummaryHandles,
+  summaryItemProbable,
+} from "@reintersect/calls";
+import { Array, Duration, Option, Order, pipe } from "effect";
+import { citeSeq } from "@/components/calls/callSummary";
 
 export const CALL_JOIN_WINDOW_MS = Duration.toMillis(Duration.minutes(15));
 
@@ -15,6 +24,14 @@ type ParticipantOrderInput = Pick<
   CallRecordParticipant,
   "id" | "kind" | "firstJoinedAt" | "createdAt"
 >;
+
+type ParticipantHandleInput = ParticipantOrderInput &
+  Pick<CallRecordParticipant, "memberId" | "personId"> & {
+    readonly person?: { readonly memberId: string | null } | null | undefined;
+  };
+
+type ProbableStepParticipant = ParticipantHandleInput &
+  Pick<CallRecordParticipant, "voiceResolution">;
 
 export const nobodyJoined = (participants: readonly ParticipantOrderInput[]) =>
   joinedParticipants(participants).length === 0;
@@ -76,25 +93,50 @@ export const joinedParticipants = <Participant extends ParticipantOrderInput>(
     Array.sort(joinOrder),
   );
 
-const handlesFor = (participants: readonly ParticipantOrderInput[], prefix: string) =>
-  Array.map(
-    participants,
-    (participant, index) => [`${prefix}${index + 1}`, participant.id] as const,
+const handleOptions = (
+  participants: readonly ParticipantHandleInput[],
+  stored: CallSummaryHandles | undefined,
+) => ({
+  participants: Array.map(participants, (participant) => ({
+    ...participant,
+    personMemberId: participant.person?.memberId ?? null,
+  })),
+  speakerIds: new Set<string>(),
+  stored,
+});
+
+export const summaryHandles = (
+  participants: readonly ParticipantHandleInput[],
+  stored: CallSummaryHandles | undefined,
+) => participantIdByHandle(handleOptions(participants, stored));
+
+export const participantHandles = (
+  participants: readonly ParticipantHandleInput[],
+  stored: CallSummaryHandles | undefined,
+) => resolveSummaryHandles(handleOptions(participants, stored));
+
+interface ProbableStepKeysOptions {
+  participants: readonly ProbableStepParticipant[];
+  summary: CallSummary | null;
+  segments: readonly SummarySegmentSpeaker[];
+}
+
+export const probableStepKeys = ({ participants, summary, segments }: ProbableStepKeysOptions) => {
+  const handles = participantHandles(participants, summary?.handles);
+
+  return new Set(
+    Array.filterMap(summary?.nextSteps ?? [], ({ owner, cites }, index) =>
+      summaryItemProbable({
+        handle: owner,
+        segmentSeqs: Array.filterMap(cites, citeSeq),
+        handles,
+        participants,
+        segments,
+      })
+        ? Option.some(`n:${index}`)
+        : Option.none(),
+    ),
   );
-
-export const summaryHandles = (participants: readonly ParticipantOrderInput[]) => {
-  const joined = joinedParticipants(participants);
-
-  return new Map([
-    ...handlesFor(
-      Array.filter(joined, ({ kind }) => kind === "member"),
-      "m",
-    ),
-    ...handlesFor(
-      Array.filter(joined, ({ kind }) => kind === "guest"),
-      "g",
-    ),
-  ]);
 };
 
 export interface LiveTopicOptions {

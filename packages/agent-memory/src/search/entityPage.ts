@@ -12,6 +12,7 @@ import { MEMORY_SALIENCE_RANK, normalizeEntityName, scopeKey } from "#schema/ind
 import { sameMemoryText } from "#store/contentHash";
 import { memoryRowScope } from "#store/rows";
 import { findEntityAliases } from "./aliases";
+import { samePersonNames } from "./entityPersons";
 import { resolveExplicitEntity } from "./entityQuery";
 import { exploreEntityRelations } from "./relations";
 
@@ -95,7 +96,8 @@ export const entityPage = Effect.fn("agentMemory.entityPage")(function* ({
     organizationId: subject.orgId,
     scopes,
   });
-  const names = EffectArray.isNonEmptyReadonlyArray(resolved) ? resolved : ([normalized] as const);
+  const named = EffectArray.isNonEmptyReadonlyArray(resolved) ? resolved : ([normalized] as const);
+  const names = yield* samePersonNames({ organizationId: subject.orgId, names: named });
   const nowMillis = yield* Clock.currentTimeMillis;
 
   const [rows, aliases, relations] = yield* Effect.all(
@@ -123,7 +125,7 @@ export const entityPage = Effect.fn("agentMemory.entityPage")(function* ({
       }),
       findEntityAliases({ names, organizationId: subject.orgId, scopes }),
       exploreEntityRelations({
-        entity: EffectArray.headNonEmpty(names),
+        entity: EffectArray.headNonEmpty(named),
         limit,
         scopes,
         subject,

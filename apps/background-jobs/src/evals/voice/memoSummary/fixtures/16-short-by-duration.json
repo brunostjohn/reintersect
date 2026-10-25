@@ -1,0 +1,27 @@
+{
+  "description": "an eight word direct message memo under four seconds goes down the short memo path without a model call",
+  "slice": "short",
+  "circleName": null,
+  "durationMs": 3400,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Maya Chen"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Yes go ahead and merge it now please."
+    }
+  ],
+  "expected": {
+    "short": true,
+    "topics": {
+      "min": 0,
+      "max": 0
+    }
+  }
+}

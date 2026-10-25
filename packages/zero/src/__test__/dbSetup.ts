@@ -1,4 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { PrismaClient, seed as seedPrisma } from "@reintersect/database";
 import { DB_OBJECT_GROUPS, renderAll } from "@reintersect/database/dbObjects";
 import { PrismaPGlite } from "pglite-prisma-adapter";
@@ -17,7 +18,7 @@ export async function setup({ provide }: SetupProps) {
     console.log("✅ Database schema generated and cached");
 
     // Create a seeded PGlite and snapshot it for fast per-test restore
-    const pglite = new PGlite();
+    const pglite = new PGlite({ extensions: { vector } });
     await pglite.waitReady;
     await pglite.exec(getSchemaSql());
     await pglite.exec(renderAll(DB_OBJECT_GROUPS));

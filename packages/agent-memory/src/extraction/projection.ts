@@ -5,7 +5,7 @@ const projectModelInput = (source: MemoryExtractionSource): MemoryModelInput => 
   mode: source.mode,
   currentDate: source.currentDate,
   workspace: source.workspace,
-  people: source.people,
+  people: source.people.map(({ personId: _personId, ...person }) => person),
   peopleProfiles: source.peopleProfiles,
   members: source.members,
   circles: source.circles,

@@ -118,7 +118,7 @@ const STATUS_INPUT = {
   at: AT,
 };
 
-const STATUS_PROMPT_2026_10_22_2 = [
+const STATUS_PROMPT_2026_10_24_2 = [
   "You read one conversation from a team chat and say where it stands.",
   "statusId is one of these ids: discussing (discussing), waiting (waiting), agreed (agreed), decided (decided), doing (doing), done (done), quiet (quiet). Never choose a decided or quiet status: a Decision sets decided and time sets quiet. Runs, pull requests and Linear issues also set doing and done.",
   "Choose waiting when a question or request is addressed to a person who has not answered, reacted or handed it on yet. List those people's ids in waitingOn; otherwise waitingOn is empty.",
@@ -143,9 +143,9 @@ const STATUS_PROMPT_2026_10_22_2 = [
 ].join("\n");
 
 describe("the status prompt", () => {
-  it("stays the 2026-10-22.2 prompt for every status run but a request close", () => {
-    expect(STRUCTURING_STATUS_PROMPT_VERSION).toBe("2026-10-22.2");
-    expect(statusPrompt(STATUS_INPUT, DEFAULT_STATUS_SET)).toBe(STATUS_PROMPT_2026_10_22_2);
+  it("stays the 2026-10-24.2 prompt for every status run but a request close", () => {
+    expect(STRUCTURING_STATUS_PROMPT_VERSION).toBe("2026-10-24.2");
+    expect(statusPrompt(STATUS_INPUT, DEFAULT_STATUS_SET)).toBe(STATUS_PROMPT_2026_10_24_2);
   });
 
   it("adds the request done by the person it asked only to a request close run", () => {
@@ -153,11 +153,25 @@ describe("the status prompt", () => {
 
     expect(STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION).not.toBe(STRUCTURING_STATUS_PROMPT_VERSION);
     expect(requestClose).toContain("- the conversation opened with someone asking a named person");
-    expect(STATUS_PROMPT_2026_10_22_2).not.toContain("the conversation opened with someone asking");
+    expect(STATUS_PROMPT_2026_10_24_2).not.toContain("the conversation opened with someone asking");
     expect(requestClose.slice(requestClose.indexOf("\n\nConversation card:"))).toBe(
-      STATUS_PROMPT_2026_10_22_2.slice(
-        STATUS_PROMPT_2026_10_22_2.indexOf("\n\nConversation card:"),
+      STATUS_PROMPT_2026_10_24_2.slice(
+        STATUS_PROMPT_2026_10_24_2.indexOf("\n\nConversation card:"),
       ),
     );
+  });
+
+  it("adds the outside-wait rule and list only when the card has outside waits", () => {
+    const withWaits = statusPrompt(
+      {
+        ...STATUS_INPUT,
+        externalWaits: [{ handle: "x1", name: "Sam Lee", why: "Send the security questionnaire" }],
+      },
+      DEFAULT_STATUS_SET,
+    );
+
+    expect(withWaits).toContain("relayed lists each of those waits");
+    expect(withWaits).toContain("- x1 Sam Lee: Send the security questionnaire");
+    expect(STATUS_PROMPT_2026_10_24_2).not.toContain("relayed");
   });
 });

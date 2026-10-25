@@ -21,6 +21,7 @@ interface PromiseCounterpartRow {
 export interface ActivityPromiseSource {
   readonly id: string;
   readonly text: string;
+  readonly probable: boolean;
   readonly dueAt: number | null;
   readonly ownerMemberId: string;
   readonly status: MemberPromiseStatus;
@@ -59,7 +60,12 @@ export interface ActivityPromiseView {
   readonly source: MemberPromiseSource;
   readonly href: Href | null;
   readonly closedByReintersect: ActivityPromiseClosed | null;
+  readonly probable: boolean;
 }
+
+export type PromisePeopleLine =
+  | { readonly kind: "to" | "you"; readonly label: string }
+  | { readonly kind: "by"; readonly owner: ActivityPersonView; readonly label: string };
 
 const DAY_MS = 86_400_000;
 
@@ -204,6 +210,7 @@ export const activityPromiseOf = (
   source: row.source,
   href: sourceHref(row, viewerId),
   closedByReintersect: closedByReintersect(row),
+  probable: row.probable,
 });
 
 export const promiseRecipients = (people: ReadonlyArray<ActivityPersonView>) => {
@@ -212,4 +219,31 @@ export const promiseRecipients = (people: ReadonlyArray<ActivityPersonView>) => 
   return "ListFormat" in Intl
     ? new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(names)
     : names.join(", ");
+};
+
+export const promisePeopleLine = (view: ActivityPromiseView): PromisePeopleLine | null => {
+  if (view.mine && view.to.length > 0) {
+    const names = promiseRecipients(view.to);
+
+    return {
+      kind: "to",
+      label: view.probable
+        ? m.activity_promise_probably_to({ names })
+        : m.activity_promise_to({ names }),
+    };
+  }
+  if (view.mine) {
+    return view.probable ? { kind: "you", label: m.activity_promise_probably_yours() } : null;
+  }
+  if (view.owner === null) return null;
+
+  const name = view.owner.firstName;
+
+  return {
+    kind: "by",
+    owner: view.owner,
+    label: view.probable
+      ? m.activity_promise_probably_by({ name })
+      : m.activity_promise_by({ name }),
+  };
 };

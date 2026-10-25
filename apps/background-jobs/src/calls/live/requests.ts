@@ -39,8 +39,11 @@ export const newestAsk = ({ items, segments, echoes }: NewestAskOptions) => {
   return pipe(
     items,
     Array.filter(
-      ({ id, kind, text }) =>
-        kind === "ask" && !HashSet.has(echoed, id) && !HashSet.has(offered, taskWords(text)),
+      ({ id, kind, text, addresseePersonId }) =>
+        kind === "ask" &&
+        Option.isNone(addresseePersonId) &&
+        !HashSet.has(echoed, id) &&
+        !HashSet.has(offered, taskWords(text)),
     ),
     Array.filterMap((item) =>
       Option.map(

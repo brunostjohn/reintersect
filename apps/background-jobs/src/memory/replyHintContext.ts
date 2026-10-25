@@ -10,6 +10,7 @@ import {
   replyMessageInput,
 } from "#ai/agentMessages/index";
 import { Audience } from "#ai/tools/audience";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const CONTEXT_MESSAGES = 12;
 const MESSAGE_CHAR_CAP = AGENT_MESSAGE_BUDGETS.replyHint.perMessage;
@@ -46,7 +47,10 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
       postId: true,
       replyToMessageId: true,
       repliesToId: true,
-      post: { select: { teamId: true, title: true, content: true } },
+      team: { select: { orgId: true } },
+      post: {
+        select: { teamId: true, title: true, content: true, team: { select: { orgId: true } } },
+      },
     },
   });
 
@@ -66,7 +70,7 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
   const [nearby, conversation, parents] = yield* Effect.all(
     [
       db.teamMessageBoardPostComment.findMany({
-        where: { teamId, internal: false, AND: [beforeTarget] },
+        where: { ...PUBLISHED_COMMENT, teamId, internal: false, AND: [beforeTarget] },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: CONTEXT_MESSAGES,
         select: AGENT_MESSAGE_REPLY_SELECT,
@@ -74,7 +78,12 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
       conversationId === null
         ? Effect.succeed([])
         : db.teamMessageBoardPostComment.findMany({
-            where: { postId: conversationId, internal: false, AND: [beforeTarget] },
+            where: {
+              ...PUBLISHED_COMMENT,
+              postId: conversationId,
+              internal: false,
+              AND: [beforeTarget],
+            },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             take: CONTEXT_MESSAGES,
             select: AGENT_MESSAGE_REPLY_SELECT,
@@ -83,6 +92,7 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
         ? Effect.succeed([])
         : db.teamMessageBoardPostComment.findMany({
             where: {
+              ...PUBLISHED_COMMENT,
               id: { in: parentIds },
               internal: false,
               createdAt: { lte: target.createdAt },
@@ -97,6 +107,7 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
   const rows = Array.reverse(
     Array.filter(nearby, (message) => !Array.some(conversation, ({ id }) => id === message.id)),
   );
+  const organizationId = target.team?.orgId ?? target.post?.team.orgId;
   const renderMessages = (messages: ReadonlyArray<ContextMessageRow>) => {
     const inputs = Array.map(messages, replyMessageInput);
 
@@ -107,6 +118,7 @@ export const loadReplyHintContext = Effect.fn("memory.replyHint.context")(functi
         viewer: Option.none(),
         budget: AGENT_MESSAGE_BUDGETS.replyHint,
         replyScope: { circleId: teamId, sharedOnly: false },
+        organizationId,
       }),
       (rendered): RenderedLines => ({
         text: Array.map(rendered, ({ text }) => text),

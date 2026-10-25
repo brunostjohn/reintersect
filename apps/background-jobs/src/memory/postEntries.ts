@@ -10,7 +10,7 @@ import {
   redactSecrets,
 } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
-import { Array, Effect, Match, Option, pipe } from "effect";
+import { Array, Effect, HashMap, Match, Option, pipe } from "effect";
 import { attributeQuotes } from "#memory/quoteAttribution";
 import { withAttachmentBlock } from "#memory/sourceAttachments";
 import { renderLinkBlock, withLinkBlock } from "#memory/sourceLinks";
@@ -148,6 +148,7 @@ interface PostEntryOptions {
   readonly attachments: ReadonlyArray<MemoryAttachment>;
   readonly links: ReadonlyArray<MemoryLinkedRecord>;
   readonly post: EntryPost;
+  readonly voiceMemos?: HashMap.HashMap<string, string>;
 }
 
 interface ReplyEntryOptions {
@@ -155,16 +156,18 @@ interface ReplyEntryOptions {
   readonly event: PostReplyEvent;
   readonly links: ReadonlyArray<MemoryLinkedRecord>;
   readonly postId: string;
+  readonly voiceMemos?: HashMap.HashMap<string, string>;
 }
 
 export const postEntry = Effect.fn("memory.postSource.postEntry")(function* ({
   attachments,
   links,
   post,
+  voiceMemos = HashMap.empty(),
 }: PostEntryOptions) {
   const title = yield* convertToMarkdown("title", post.title);
   const content = yield* attributeQuotes({ content: post.content, postId: post.id });
-  const body = yield* convertToMarkdown("posts", content);
+  const body = yield* convertToMarkdown("posts", content, { voiceMemos });
   const { linkedRecords, text } = withSharedContext({
     attachments,
     body: attributedBody(post.author, `${title}\n\n${body}`),
@@ -201,7 +204,7 @@ export const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (
   if (reply === null || reply.author.kind === "agent") return Option.none<PostMemoryEntry>();
 
   const content = yield* attributeQuotes({ content: reply.content, postId: options.postId });
-  const body = yield* convertToMarkdown("comments", content);
+  const body = yield* convertToMarkdown("comments", content, { voiceMemos: options.voiceMemos });
   const author = entryAuthor(reply.author, reply.authorId);
   const { linkedRecords, text } = withSharedContext({
     attachments: options.attachments,

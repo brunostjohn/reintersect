@@ -244,4 +244,34 @@ describe("loadPostBrief for a chat mention", () => {
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     TEST_TIMEOUT,
   );
+
+  it.effect(
+    "leaves a reply still uploading out of the replies and their count",
+    () =>
+      Effect.gen(function* () {
+        yield* seedMentionedChat;
+        yield* seedChatMessage({
+          id: "staged",
+          text: "Staged pricing deck",
+          at: minute(MENTION_AT - 1),
+          authorId: FABIA_MEMBER_ID,
+          postId: "pricing",
+          uploadStaged: true,
+        });
+
+        const brief = yield* loadPostBrief({
+          owner: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID },
+          postId: "pricing",
+          asOf: AS_OF,
+          focusReplyId: "mention",
+          requesterMemberId: BRUNO_MEMBER_ID,
+          streamWindowBefore: "mention",
+        });
+
+        expect(brief).toContain("## Replies (7 of 7 as of the request)");
+        expect(brief).not.toContain("Staged pricing deck");
+        expect(brief).not.toMatch(/\(staged[,)]/u);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    TEST_TIMEOUT,
+  );
 });

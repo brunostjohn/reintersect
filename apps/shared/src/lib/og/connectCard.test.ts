@@ -126,7 +126,7 @@ describe("connectStateCard", () => {
   it.each([
     ["linkInvalid", "This link doesn't work"],
     ["conversationMissing", "This conversation isn't shared here"],
-    ["callMissing", "This call summary isn't shared here"],
+    ["callMissing", "This meeting summary isn't shared here"],
     ["inviteExpired", "This invite has expired"],
     ["inviteConsumed", "This invite was already used"],
     ["inviteRevoked", "This invite was cancelled"],

@@ -19,13 +19,17 @@ import {
   isUser,
   PaginationDir,
   paginate,
+  publishedDirectMessage,
   SEARCH_TERM_MAX_LENGTH,
   type SessionCtx,
+  visibleDirectMessage,
   WithPagination,
   withMemberPresence,
 } from "#helpers/index";
 import { ilikeContains } from "#helpers/search";
 import { searchTerms } from "#helpers/user";
+import { voiceMemoPreviews } from "#helpers/voiceMemo";
+import { directStagedMessageQueries } from "#queries/stagedMessages";
 
 export const PEOPLE_CO_ACTIVITY_LIMIT = 500;
 
@@ -61,10 +65,14 @@ const withPersonSignals =
           }),
       )
       .related("fromChatMessages", (message) =>
-        message.where("toMemberId", "=", ctx.memberId).orderBy("createdAt", "desc").limit(1).one(),
+        visibleDirectMessage(ctx)(message)
+          .where("toMemberId", "=", ctx.memberId)
+          .orderBy("createdAt", "desc")
+          .limit(1)
+          .one(),
       )
       .related("toChatMessages", (message) =>
-        message
+        visibleDirectMessage(ctx)(message)
           .where("fromMemberId", "=", ctx.memberId)
           .orderBy("createdAt", "desc")
           .limit(1)
@@ -121,11 +129,12 @@ const withDirectMessageBody =
       .related("attachments", (file) =>
         file.where("status", "=", "Uploaded").orderBy("createdAt", "asc"),
       )
+      .related("voiceMemos", voiceMemoPreviews)
       .related("call")
       .related("appInvocationResult", withAppInvocationHeader)
       .related("integrationBlocks", directHostedBlocks(ctx))
       .related("replyToMessage", (reply) =>
-        reply
+        visibleDirectMessage(ctx)(reply)
           .where(({ or, and, cmp }) =>
             or(
               and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
@@ -175,6 +184,7 @@ const ownDirectMessage =
     );
 
 export const personQueries = {
+  ...directStagedMessageQueries,
   sharedCircles: defineQuery(
     Schema.Struct({ memberId: Schema.String }),
     ({ args: { memberId }, ctx }) =>
@@ -202,8 +212,7 @@ export const personQueries = {
       personId: Schema.String,
     }),
     ({ args: { personId }, ctx }) =>
-      builder.memberChatMessage
-        .where(directMessagesWith(ctx, personId))
+      publishedDirectMessage(builder.memberChatMessage.where(directMessagesWith(ctx, personId)))
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"))
         .related("reactions", (q) =>
@@ -216,7 +225,7 @@ export const personQueries = {
     ({ args: { personId, dir, start, limit }, ctx }) =>
       paginate(
         withDirectMessageBody({ ctx, personId })(
-          builder.memberChatMessage.where(({ or, and, exists }) =>
+          publishedDirectMessage(builder.memberChatMessage).where(({ or, and, exists }) =>
             or(
               and(
                 exists("fromMember", (q) => isActive(q.where("id", "=", ctx.memberId)), {
@@ -243,22 +252,26 @@ export const personQueries = {
   messageCursorsPaginated: defineQuery(
     Schema.Struct({ personId: Schema.String }).pipe(WithPagination()),
     ({ args: { personId, dir, start, limit }, ctx }) =>
-      paginate(builder.memberChatMessage.where(directMessagesWith(ctx, personId)), {
-        limit,
-        dir,
-        start,
-      }),
+      paginate(
+        publishedDirectMessage(builder.memberChatMessage.where(directMessagesWith(ctx, personId))),
+        {
+          limit,
+          dir,
+          start,
+        },
+      ),
   ),
   oneSingularMessage: defineQuery(
     Schema.Struct({ id: Schema.String, personId: Schema.String }),
     ({ args: { id, personId }, ctx }) =>
       withDirectMessageBody({ ctx, personId })(
-        builder.memberChatMessage.where(directMessagesWith(ctx, personId)).where("id", "=", id),
+        visibleDirectMessage(ctx)(
+          builder.memberChatMessage.where(directMessagesWith(ctx, personId)).where("id", "=", id),
+        ),
       ).one(),
   ),
   messageWithPeople: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
-    builder.memberChatMessage
-      .where("id", "=", id)
+    visibleDirectMessage(ctx)(builder.memberChatMessage.where("id", "=", id))
       .where(ownDirectMessage(ctx))
       .related("fromMember", (member) => member.related("user"))
       .related("toMember", (member) => member.related("user"))

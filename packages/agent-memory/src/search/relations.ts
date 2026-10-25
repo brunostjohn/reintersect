@@ -10,6 +10,7 @@ import { Clock, Effect, Array as EffectArray, HashMap, Option, Order, pipe } fro
 import { normalizeEntityName, pairScopesOf, scopeKey } from "#schema/index";
 import { memoryRowScope } from "#store/rows";
 import { MEMORY_ENTITY_RELATION_LIMIT, MEMORY_RELATION_LIMIT } from "./constants";
+import { samePersonNames } from "./entityPersons";
 
 export const MEMORY_RELATION_SELECT = {
   memoryId: true,
@@ -154,10 +155,11 @@ export const exploreEntityRelations = Effect.fn("agentMemory.relations.forEntity
   }
 
   const nowMillis = yield* Clock.currentTimeMillis;
+  const names = yield* samePersonNames({ organizationId: subject.orgId, names: [normalized] });
   const rows = yield* db.agentMemoryRelation.findMany({
     where: {
       ...currentRelationWhere({ nowMillis, scopes, subject }),
-      OR: [{ subjectNormalized: normalized }, { objectNormalized: normalized }],
+      OR: [{ subjectNormalized: { in: [...names] } }, { objectNormalized: { in: [...names] } }],
     },
     select: MEMORY_RELATION_SELECT,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],

@@ -83,6 +83,7 @@ import {
   CallChatReactionEmoji,
   CallChatReactionSummary,
   CallLiveSchema,
+  CallPreconnectCapture,
   CallRelationshipsSchema,
   CircleRelationshipsQuerySchema,
   CircleRelationshipsSchema,
@@ -151,6 +152,8 @@ import {
 } from "#middleware/definitions";
 import { PassportUnavailableError } from "#passport/errors";
 import {
+  CallPreconnectAudioInvalidError,
+  CallPreconnectRefusedError,
   CallProcessingNotRetryableError,
   CallPromiseNotFoundError,
   CallRecapGuestNotFoundError,
@@ -181,6 +184,14 @@ import {
   TokenSchema,
 } from "#schema/index";
 import { ShareViewerCallSchema, ShareViewerSchema } from "#schema/shareViewer";
+import {
+  DroppedStagedMessageSchema,
+  MarkedStagedMessageFailedSchema,
+  MarkStagedMessageFailedPayload,
+  PublishedStagedMessageSchema,
+  PublishStagedMessagePayload,
+  StagedMessagePath,
+} from "#schema/stagedMessages";
 import {
   CompletedVideoUploadSchema,
   CreatedVideoUploadSchema,
@@ -1535,7 +1546,7 @@ const CallPath = Schema.Struct({ callId: Schema.String });
 
 const CallStatus = Schema.Literal("scheduled", "live", "ended", "cancelled");
 
-const CallParticipantKind = Schema.Literal("member", "guest", "agent", "external");
+const CallParticipantKind = Schema.Literal("member", "guest", "agent", "external", "voice");
 
 const CallChatMessage = Schema.Struct({
   id: Schema.String,
@@ -1578,17 +1589,30 @@ const CallJoinedGrant = Schema.extend(
   Schema.Struct({ participantId: Schema.String }),
 );
 
+const CallMemberJoinedGrant = Schema.extend(
+  CallJoinedGrant,
+  Schema.Struct({ roomDevice: Schema.Boolean }),
+);
+
+const CallJoinParams = Schema.Struct({ roomDevice: Schema.optional(Schema.BooleanFromString) });
+
 const CallConnectedBody = Schema.Struct({
   participantSid: Schema.String.pipe(Schema.pattern(/^PA_\w+$/)),
 });
 
 const ConnectedCallPath = Schema.Struct({ mirrorId: Schema.String });
 
+const CallPreconnectCaptureParams = Schema.Struct({
+  durationMs: Schema.compose(Schema.NumberFromString, CallPreconnectCapture.fields.durationMs),
+  rttMs: Schema.compose(Schema.NumberFromString, CallPreconnectCapture.fields.rttMs),
+});
+
 export const CallApi = HttpApiGroup.make("Calls")
   .add(
     HttpApiEndpoint.post("joinCall", "/calls/:callId/join")
       .setPath(CallPath)
-      .addSuccess(CallJoinedGrant)
+      .setUrlParams(CallJoinParams)
+      .addSuccess(CallMemberJoinedGrant)
       .addError(CallNotJoinableError)
       .addError(AnotherCallLiveError)
       .addError(CallsConfigurationError),
@@ -1724,6 +1748,21 @@ export const CallApi = HttpApiGroup.make("Calls")
       .setPayload(Schema.Struct({ offRecord: Schema.Boolean }))
       .addSuccess(Schema.Struct({ offRecordSince: Schema.NullOr(Schema.Number) }))
       .addError(CallOffRecordRefusedError),
+  )
+  .add(
+    HttpApiEndpoint.post("startCallPreconnect", "/calls/:callId/preconnect/start")
+      .setPath(CallPath)
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(CallPreconnectRefusedError),
+  )
+  .add(
+    HttpApiEndpoint.put("uploadCallPreconnect", "/calls/:callId/preconnect")
+      .setPath(CallPath)
+      .setUrlParams(CallPreconnectCaptureParams)
+      .setPayload(HttpApiSchema.Uint8Array({ contentType: "application/octet-stream" }))
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(CallPreconnectRefusedError)
+      .addError(CallPreconnectAudioInvalidError),
   )
   .add(
     HttpApiEndpoint.del("deleteCallRecap", "/calls/:callId/recap")
@@ -2135,6 +2174,51 @@ export const VideosApi = HttpApiGroup.make("Videos")
   .addError(HttpApiError.ServiceUnavailable)
   .middleware(PaidMiddleware);
 
+export const VoiceClipRangeSchema = Schema.Struct({
+  fileUploadId: Schema.String,
+  startMs: Schema.Int,
+  endMs: Schema.Int,
+});
+
+export const VOICE_SPEAKER_CLIPS_MAX = 3;
+
+export const VoiceSpeakerClipSchema = Schema.Struct({
+  clipId: Schema.String,
+  startMs: Schema.Int,
+  endMs: Schema.Int,
+  speechMs: Schema.Int,
+});
+
+export const OwnVoiceStatus = Schema.Struct({ samples: Schema.Int });
+
+export const VoiceSpeakerClipOwnerSchema = Schema.Union(
+  Schema.Struct({ callParticipantId: Schema.String }).pipe(
+    Schema.attachPropertySignature("_tag", "callParticipant"),
+  ),
+  Schema.Struct({ memoSpeakerId: Schema.String }).pipe(
+    Schema.attachPropertySignature("_tag", "memoSpeaker"),
+  ),
+);
+
+export const VoiceApi = HttpApiGroup.make("Voice")
+  .add(
+    HttpApiEndpoint.get("getVoiceClip", "/voice/clips/:clipId")
+      .setPath(Schema.Struct({ clipId: Schema.String }))
+      .addSuccess(VoiceClipRangeSchema),
+  )
+  .add(
+    HttpApiEndpoint.get("listVoiceSpeakerClips", "/voice/speakers/clips")
+      .setUrlParams(VoiceSpeakerClipOwnerSchema)
+      .addSuccess(
+        Schema.Array(VoiceSpeakerClipSchema).pipe(Schema.maxItems(VOICE_SPEAKER_CLIPS_MAX)),
+      ),
+  )
+  .add(HttpApiEndpoint.get("getOwnVoice", "/voice/me").addSuccess(OwnVoiceStatus))
+  .addError(NotFoundError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable)
+  .middleware(PaidMiddleware);
+
 export const MuxWebhookApi = HttpApiGroup.make("MuxWebhook").add(
   HttpApiEndpoint.post("muxWebhook", "/integrations/mux/webhook")
     .addSuccess(WebhookAccepted)
@@ -2170,6 +2254,31 @@ export const PushTokenApi = HttpApiGroup.make("PushTokens")
   )
   .middleware(AuthMiddleware);
 
+export const StagedMessagesApi = HttpApiGroup.make("StagedMessages")
+  .add(
+    HttpApiEndpoint.post("publishStagedMessage", "/chat/staged/:messageId/publish")
+      .setPath(StagedMessagePath)
+      .setPayload(PublishStagedMessagePayload)
+      .addSuccess(PublishedStagedMessageSchema),
+  )
+  .add(
+    HttpApiEndpoint.post("dropStagedMessage", "/chat/staged/:messageId/drop")
+      .setPath(StagedMessagePath)
+      .addSuccess(DroppedStagedMessageSchema),
+  )
+  .add(
+    HttpApiEndpoint.post("markStagedMessageFailed", "/chat/staged/:messageId/failed")
+      .setPath(StagedMessagePath)
+      .setPayload(MarkStagedMessageFailedPayload)
+      .addSuccess(MarkedStagedMessageFailedSchema),
+  )
+  .addError(NotFoundError)
+  .addError(NotAllowedError)
+  .addError(BadRequestError)
+  .addError(InvalidTiptapContentError)
+  .addError(GenericError)
+  .middleware(PaidMiddleware);
+
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
   .add(LinkAssetsApi)
@@ -2196,6 +2305,7 @@ export const Api = HttpApi.make("Api")
   .add(ConnectAvatarApi)
   .add(ChatApi)
   .add(ChatTasksApi)
+  .add(StagedMessagesApi)
   .add(SearchApi)
   .add(PassportApi)
   .add(IntegrationApi)
@@ -2210,6 +2320,7 @@ export const Api = HttpApi.make("Api")
   .add(LiveKitWebhookApi)
   .add(VideoUploadsApi)
   .add(VideosApi)
+  .add(VoiceApi)
   .add(MuxWebhookApi)
   .add(SlackOAuthCallbackApi)
   .add(DiscordInstallCallbackApi)
@@ -2235,6 +2346,7 @@ export const ClientApi = HttpApi.make("Api")
   .add(ConnectDiscordPublicApi)
   .add(ChatApi)
   .add(ChatTasksApi)
+  .add(StagedMessagesApi)
   .add(SearchApi)
   .add(PassportApi)
   .add(IntegrationApi)
@@ -2242,4 +2354,5 @@ export const ClientApi = HttpApi.make("Api")
   .add(WorkspacePublicRecapsApi)
   .add(VideoUploadsApi)
   .add(VideosApi)
+  .add(VoiceApi)
   .add(PushTokenApi);

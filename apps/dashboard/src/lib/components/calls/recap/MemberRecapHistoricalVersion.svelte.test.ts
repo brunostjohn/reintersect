@@ -11,6 +11,10 @@ vi.mock("$app/state", () => ({ page: { url: new URL("https://app.test/"), state:
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 
+vi.mock("$lib/components/calls/echo/useOneTapDoIt.svelte", () => ({
+  useOneTapDoIt: () => ({ blocked: false, start: vi.fn() }),
+}));
+
 vi.mock("$lib/components/calls/panel/callChatSurface.svelte", () => ({
   provideCallChatConversation: vi.fn(),
 }));

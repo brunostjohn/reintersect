@@ -34,6 +34,16 @@ export const sortedCallPair = (first: string, second: string) =>
     ? { dmMemberAId: first, dmMemberBId: second }
     : { dmMemberAId: second, dmMemberBId: first };
 
+const withParticipantPeople = <TReturn, TPinned extends string = never>(
+  q: Query<"callParticipant", LiveSchema, TReturn, TPinned>,
+) =>
+  q
+    .related("member", (member) => member.related("user").one())
+    .related("actor", withActorIdentity)
+    .related("person", (person) =>
+      person.related("member", (member) => member.related("user").one()).one(),
+    );
+
 export const callQueries = {
   forPost: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }),
@@ -43,9 +53,7 @@ export const callQueries = {
         .where("status", "!=", "cancelled")
         .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
         .orderBy("createdAt", "desc")
-        .related("participants", (q) =>
-          q.related("member", (m) => m.related("user").one()).related("actor", withActorIdentity),
-        )
+        .related("participants", withParticipantPeople)
         .related("invites")
         .related("createdBy", (q) => q.related("user").one()),
   ),
@@ -60,9 +68,7 @@ export const callQueries = {
   ),
   byId: defineQuery(Schema.Struct({ callId: Schema.String }), ({ args: { callId }, ctx }) =>
     visibleCall(ctx)(builder.call.where("id", "=", callId))
-      .related("participants", (q) =>
-        q.related("member", (m) => m.related("user").one()).related("actor", withActorIdentity),
-      )
+      .related("participants", withParticipantPeople)
       .related("invites")
       .related("createdBy", (q) => q.related("user").one())
       .related("offRecordPeriods", (q) => q.orderBy("startedAt", "asc"))
@@ -95,9 +101,7 @@ export const callQueries = {
         .orderBy("scheduledFor", "asc")
         .related("post")
         .related("team")
-        .related("participants", (q) =>
-          q.related("member", (m) => m.related("user").one()).related("actor", withActorIdentity),
-        )
+        .related("participants", withParticipantPeople)
         .related("invites"),
   ),
   reference: defineQuery(Schema.Struct({ callId: Schema.String }), ({ args: { callId }, ctx }) =>
@@ -133,7 +137,7 @@ export const callQueries = {
         .where("status", "IN", ["scheduled", "live"])
         .where(({ or, cmp }) => or(cmp("status", "=", "live"), cmp("scheduledFor", "IS", null)))
         .orderBy("createdAt", "desc")
-        .related("participants", (q) => q.related("member", (m) => m.related("user").one()))
+        .related("participants", withParticipantPeople)
         .one();
     },
   ),

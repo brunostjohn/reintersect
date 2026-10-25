@@ -156,6 +156,13 @@ describe("[zero.server] org.removeMember", () => {
         );
         expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
           expect.objectContaining({
+            jobId: "forget-removed-member-voice",
+            idempotencyKey: expect.stringContaining(removedMemberId),
+            payload: { memberId: removedMemberId },
+          }),
+        );
+        expect(yield* backgroundJobs.getScheduledJobs).toContainEqual(
+          expect.objectContaining({
             jobId: "reconcile-deactivated-member-ownership",
             idempotencyKey: expect.stringContaining(removedMemberId),
             payload: {

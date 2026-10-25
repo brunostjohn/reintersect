@@ -27,7 +27,8 @@ header is a route rather than a `headers` entry because Vercel refuses `headers`
 | `src/lib/stores/appShell.svelte.ts` | App-shell context that controls mobile topbar padding for the main scroll area. |
 | `src/lib/sentry.ts` | Sentry SvelteKit/browser setup and backend tunnel. |
 | `src/lib/attachments/imageSources.ts` | Avatar, logo, and banner variant URLs (`buildAvatarSrcset`, `buildBannerPictureSources`). |
-| `src/service-worker.js` | Workbox precache, offline navigation, Web Push, and notification click handling. |
+| `src/service-worker.js` | Workbox precache, offline navigation, Web Push, notification click handling, and staged message uploads. |
+| `src/lib/components/chatSurface/staged` | Staged messages: the IndexedDB store, the upload and publish pipeline the page and the service worker share, the page's adoption of live composer uploads, upload progress, the queue behind an upload, and the page uploader context. |
 | `src/lib/components/UpdatePlease.svelte` | Single service-worker registration owner and the update toast over `$lib/updates`. |
 | `src/lib/updates` | Unified app-update controller: update signals, the skip-waiting handshake, navigation-forced and hidden-tab updates. |
 | `vite.config.ts` | SvelteKit, PWA/Workbox, Sentry, Partytown, aliases, optimizeDeps. |
@@ -550,6 +551,220 @@ The production preview uses `/service-worker.js`; the lightweight development mo
 If the dashboard origin still has a broken worker from the earlier configuration, use
 **Application → Storage → Clear site data**, unregister the worker once, and reload. This resets
 only the Portless dashboard origin.
+
+### Staged message uploads
+
+A message sent while its files or voice memo are still uploading is a staged row (see
+[Staged messages](/apps/backend#staged-messages)). The dashboard saves it to IndexedDB before
+anything uploads, so a reload, a crash or a closed tab doesn't lose it.
+
+- **The entry.** `stagedStore.ts` keeps one database, `reintersect-staged-messages`, with an
+  `entries` store keyed by message id and a `meta` store. An entry holds the typed text, every file
+  as a `Blob` (the memo recording too), the destination, the composer key, the reply target, the
+  product header, the DM conversation ids minted at send, each file's upload id or finished node,
+  document details, the queue fields (`sentAt`, `order`, `queue`) and its `state`: `pending`,
+  `failed`, or `gone` once the server has no row for it. `meta` holds a random `deviceId` per
+  browser profile and the signed-in member. A schema change bumps `DATABASE_VERSION`, which clears
+  the stores.
+- **Persistent storage.** At the first staged send on a page the dispatcher asks for
+  persistent storage (`navigator.storage.persist()`, in `stagedPersistence.ts`) when
+  `navigator.storage.persisted()` is false, so the browser doesn't evict the saved entries under
+  storage pressure. It asks only where the browser decides without a prompt: an installed app
+  (`(display-mode: standalone)`) or Chromium (`navigator.userAgentData` exists). Firefox would
+  show a permission prompt, so a Firefox tab never asks. The request is fire-and-forget and shows
+  nothing; a refusal changes nothing.
+- **One pipeline.** `stagedPipeline.ts` uploads each file to `POST /files/upload`, waits for the
+  page's document details and video nodes, publishes with `POST /chat/staged/:messageId/publish`
+  and deletes the entry. A refused upload marks the entry and that file failed and keeps the row,
+  so the author can retry it; the first refused upload interrupts the others. A refused publish
+  marks the entry failed and drops the row with `POST /chat/staged/:messageId/drop`. A network
+  failure retries with a bounded jittered schedule, then defers. A `404` means the row is gone (the
+  24-hour sweep or a drop): the runner keeps the entry, marks it `gone` and broadcasts `gone`, so
+  its draft goes back to the composer (see **Gone**). A run of an entry that isn't `pending` skips
+  it. A run holds the Web Lock `reintersect-staged:<id>` from its
+  first upload to its publish and re-reads the entry once it has the lock, so a message never runs
+  twice: whoever gets the lock next finds a published entry gone and a dropped one failed, and
+  skips it. A page run, a `stagedRun` or a sync that finds the lock taken skips the message
+  (outcome `held`) instead of waiting, so nobody restarts an upload someone else is sending. A
+  queue member published right after its head, and a closed page's hand-off, wait for the lock
+  instead.
+- **Page first, the worker as a safety net.** The page that sent a message runs it. The composer's
+  `ChatUpload` handles are adopted as they are through `StagedLiveUploads` (`stagedLive.ts`): an
+  upload already in flight keeps going and the run waits for its node, a video starts its
+  `VideoUploadSession` there, and every file that hadn't started uploads through the pipeline. A
+  live upload that fails is uploaded again by the pipeline; a failed video fails the message. The
+  page holds `beforeunload` while it runs, and while any failed or gone entry is kept only in
+  memory (`uploader.unsaved`, `StagedHeld.hasUnsaved`), since the `pagehide` hand-off carries only
+  pending entries. It lets the tab close without asking when a worker controls the page and can
+  finish everything it holds (`workerCanFinish`: no video uploading on the page and nothing
+  unsaved), and on Chromium it registers the
+  `reintersect-staged-messages` Background Sync tag at send so the worker can pick the message up
+  if the tab closes. The entry is still written to IndexedDB at send, so a reload loses nothing; an
+  upload restarts from the beginning only when a new runner takes over, since `/files/upload`
+  isn't resumable. When that write fails the entry is `volatile` and lives in a memory store.
+  Every page run of a volatile entry (the next dispatch kick, or an `updated` event, which
+  re-dispatches a volatile entry once its current run ends) first writes it to IndexedDB again
+  (`stagedDurability.ts`), and a kick tries the same write for a failed or gone volatile entry.
+  When the write lands and the memory copy hasn't changed meanwhile, the memory copy is dropped,
+  `volatile` is cleared, the sync tag is registered and the run continues from IndexedDB;
+  otherwise the IndexedDB copy is removed and the next attempt tries again.
+- **A closed tab hands off at once.** On `pagehide` (the tab closes, reloads or navigates away)
+  the dispatcher posts one `stagedAdopt` message to `navigator.serviceWorker.controller` naming, in
+  queue order, every pending entry it holds that the worker can finish. Entries with a video that
+  hasn't uploaded stay behind. Entries kept only in memory (IndexedDB refused the write, so the
+  entry is `volatile`) can't be read by the worker, so the page posts them whole in a second
+  message, `stagedHandOff`, with their `Blob`s, which survive `postMessage`'s structured clone.
+  `StagedHandOffRequestSchema` (`stagedChannel.ts`, entries decoded with `StagedEntrySchema` from
+  `stagedSchema.ts`) types it, and the worker drops a message that doesn't decode. The worker keeps
+  those entries in an in-memory store for as long as it runs, adds an entry only when it doesn't
+  hold that id already, and runs each through `adoptStagedEntry` under the same Web Lock, so they
+  publish with no tab open. The copy is the page's state at `pagehide`: a file the dying page
+  finished after that uploads again, and a publish of a row that already published answers
+  without writing, so the message still posts once. A hand-off the worker can't finish in that run (the
+  network defers it, or the browser stops the worker) is lost with the worker, since Background
+  Sync only reads IndexedDB. Without a controller nothing is posted. The worker holds the message event open with
+  `waitUntil` and handles every id at once through `adoptStagedEntry`: it waits for the entry's Web
+  Lock, which the dying page releases as it unloads, and runs the entry inside that lock with the
+  usual progress broadcasts. Never release a lock and then ask `ifAvailable`: a browser frees a
+  released lock a moment later, so the second request sees its own lock and gives up. If another
+  runner takes the lock first, such as a reload handing the same entry over with `stagedRun`, the
+  hand-off waits for it and the re-read under the lock skips the entry once it's published, so it
+  uploads and publishes once. A closed tab's message publishes within seconds
+  instead of waiting for the Background Sync retry or the next open.
+- **Who runs an entry found on start.** One rule: an entry this page didn't send in this session
+  (a reload, another tab, resume on open) goes to the service worker. The page asks the controlling
+  worker over a `MessageChannel` (`stagedRun`) and waits 1.5 s for `stagedAccepted`; the worker
+  runs it only if the lock is free. Without an answer (no worker in dev, the first load, an older
+  worker) the page runs it itself. An entry with a video always runs on the page:
+  `VideoUploadSession` needs the DOM and `XMLHttpRequest`, and the video restarts from the start.
+  Document details (`readFileDetails`) need a pdf.js worker, so the page computes them beside the
+  run; a run whose uploads finish first ends waiting and runs again once they land.
+- **Progress.** Upload progress reaches the row's tiles as `progress` events (`messageId`,
+  `localId`, whole percent). On the page the pipeline uploads with `XMLHttpRequest` and reports
+  `upload.onprogress`; an adopted composer upload reports what `ChatUpload` knows, which is now
+  real bytes for every kind: videos through `VideoUploadSession`, files through the page uploader
+  context (`provideChatFileUpload` in `composer/chatFileUpload.ts`, filled by
+  `TipTapContextProvider` with `pageFileUpload`), which runs `uploadFileWithXhr` from
+  `stagedApi.ts` on `ReintersectClientRuntime`. `StagedHeld` keeps the latest percent per
+  `(messageId, localId)` whenever it arrives, before the entry is held or for an entry this page
+  never held, and drops it on `published`, `gone` or `clear`. The staged tiles draw a bar when the
+  percent is known, a full bar once the bytes are out or the file is stored while the row is still
+  sending, and a shimmer only when nothing is known yet. In the worker, where there is no
+  `XMLHttpRequest`, the pipeline streams the multipart body (`duplex: "half"`, Chromium over
+  HTTP/2 or HTTP/3) and counts bytes as `fetch` pulls them. Where a streaming body isn't supported
+  the worker sends a plain form and the tile keeps the shimmer; a streaming attempt that fails at
+  the transport turns streaming off for that worker and the same attempt is sent as a plain form.
+- **Resume and sync.** `StagedUploaderProvider` resumes the signed-in member's entries on start,
+  and the uploader kicks pending ones on `online`, and on becoming visible and every 30 s while it
+  holds a pending or failed entry (`StagedHeld.hasPending`, `StagedHeld.hasFailed`). A failed
+  entry found on start shows its failed row and no toast; one whose publish was refused gives its
+  draft back silently. `online` also re-runs, through Retry, every entry this page failed because
+  the network deferred it and nothing else would retry it (no Background Sync, or the entry is
+  `volatile` or has a video waiting). When the
+  sync tag fires the worker runs every pending entry whose lock is free; if a page still holds one,
+  or the network defers one, the sync fails so the browser retries it later (Chromium backs off by
+  minutes and gives up after a few attempts). iOS home-screen apps can't run the worker while
+  closed, so their entries resume on the next open. Both stay the fallback for a closed tab's
+  hand-off: Chromium stops an extended event after about 5 minutes and may stop the worker with
+  it, and a page with no controlling worker posts nothing. Outcomes and progress reach every tab
+  on the `reintersect-staged-messages` BroadcastChannel; the page listens and broadcasts on one
+  channel object, so it never hears its own events twice.
+- **The queue.** A message sent to the same destination less than 20 seconds
+  (`STAGED_QUEUE_WINDOW` in `stagedQueue.ts`) after the newest staged message you hold there,
+  pending or failed, is staged behind that message's queue, so it never publishes ahead of older
+  messages waiting on a failed head. After 20 quiet seconds in that destination a new message
+  posts normally. The server has no window of its own: it checks only that `queuedBehind` names
+  one of your staged rows in the same place. A message with no files of its own names a row of
+  that queue in `queuedBehind`: its earliest pending member, or the failed head when nothing else
+  waits. Each entry publishes only when nothing earlier in its queue is left (a `gone` entry
+  doesn't count), so the queue publishes in send order right after its head. When the head
+  publishes before a queued send reaches the server, the refusal on `queuedBehind` re-sends that
+  message normally. A failed head holds its queue for as long as it sits failed, until it expires
+  (see **Expired**): every message behind it shows queued and waits, since the pipeline counts a
+  failed entry still in the store as earlier in the queue. Retry keeps them queued behind the re-run head, which publishes first.
+  Delete releases the queue, which then publishes in order as it is. Closing the toast changes
+  nothing.
+- **Failed.** When an upload is refused (or a run can't finish the files and the browser won't
+  retry it later, which `online` then retries) the files are still on the device, so the row
+  stays and `rowStates` reads it as
+  `failed` (`StagedHeld.isFailed`: the entry is failed with at least one failed file and isn't
+  publishing). It stays until the author acts or it expires (see **Expired**). The row offers
+  Retry and Delete; the toast
+  (`staged-failure:<messageId>`) is only the error notice, and its Try again does what Retry
+  does. The toast shows only for a failure that happens while this page is open; an entry already
+  failed on start shows the row alone. Dismissing the toast or letting it close leaves the row
+  failed. Retry
+  (`uploader.retry`) re-runs the same message in place: same id, same queue place and the same DM
+  conversation ids. It resets the entry to pending, clears the failed files, rebuilds the page's
+  upload handles from the saved blobs and forgets the failed attempt's progress
+  (`StagedHeld.restart`), broadcasts `updated` so other tabs refresh, clears the server's failed
+  mark, closes the toast and dispatches the entry on this page; a second Retry or Try again is a
+  no-op. Delete
+  (`uploader.discard`) drops the row with `dropStaged`, deletes the entry and its uploads and
+  closes the toast. A failure with no failed file (the publish was refused) keeps the old path: a
+  toast, and the text and finished uploads go back to the composer.
+- **Failed elsewhere.** Whenever `failStagedEntry` (`stagedPipeline.ts`) fails an entry with at
+  least one failed file, on the page or in the worker, it then sends every failed file's
+  `localId` to `POST /chat/staged/:messageId/failed` through `StagedApi.markFailed`, which sets
+  `failed` on the row's `stagedUploads` items so Zero syncs it to the author's other devices.
+  Retry sends an empty list first, which clears every item, and only then dispatches the entry.
+  Both calls go through `markStagedFailed`: a network failure retries on the upload schedule
+  (three retries, jittered, from one second), and any answer that still fails is logged and
+  ignored, so the local failed state, its `failed` event and the retry never wait on the server's
+  answer for long or depend on it. The mark runs after the `failed` event, so the toast and row
+  show at once. On another device, a row this device doesn't hold, whose uploads carry no id of
+  this device and include a `failed` item, reads as `failedElsewhere` (only once the dispatcher
+  is ready; before that every unheld row reads as uploading). `StagedMessageRow` renders it like
+  Not sent: faded tiles, no spinner and no memo summary slot, with "Not sent from your other
+  device" (`circle_chat_stream_staged_not_sent_elsewhere`) and Delete alone, since the files are
+  only on the sending device. Delete drops the row with `dropStaged`. The sending device keeps its
+  failed entry, which no kick or start runs again: its next run, a Try again from a toast still
+  open there, meets the `404`, marks it gone and puts the draft back in its composer (see
+  **Gone**); otherwise it waits to expire (see **Expired**), holding its queue until then. A
+  queued row with no uploads behind such a head keeps
+  reading as queued, since its sending device still holds it. Until the mark lands (or when it
+  never does) the other device keeps showing the row as uploading, and the server drops it after
+  24 hours.
+- **Gone.** When a run hits `StagedMessageGone` the entry stays in its store as `gone`, and every
+  page holding it marks it gone, stops its run, kicks its queue and, if the store still has it,
+  toasts `circle_chat_composer_send_returned` ("Couldn't send your message. It's back in the
+  composer."). The draft goes back only into an open, blank composer with the entry's composer
+  key (`stagedReturns.ts`): when one is registered at that moment, when a composer registers, or
+  on start. Delivery takes every gone entry for that composer from its store, joins them in queue
+  order (texts separated by a blank line, uploads merged, finished files as uploaded nodes and the
+  rest as local blobs) and restores them once; until then they wait in IndexedDB, so a closed tab
+  or a composer in use loses nothing. A gone entry found on start goes back without a toast. A
+  message this device published never comes back: the run takes the entry from the store after
+  the publish answers and before it broadcasts `published`, a replayed publish of a published row
+  answers `200`, and any later run finds no entry and ends without a request or a `gone` event.
+  `StagedComposers.restoreTo` never drops a restore: one that finds its composer closed or in use
+  waits, joined with any earlier one, until that composer registers again.
+- **Expired.** The sweep (`drop-abandoned-staged-messages`) deletes staged rows older than
+  `STAGED_MESSAGE_SWEEP_AGE` (24 hours, exported by `@reintersect/database` and
+  `@reintersect/database/browser`, and read by the job too), but nothing runs a failed entry
+  again on its own, so it would never meet the `404`, and the messages waiting behind it would
+  wait for good. The page expires them itself (`stagedExpiry.ts`, with the selection in
+  `expiringQueues` in `stagedQueue.ts`) on start and on every kick, reading the time from
+  Effect's `Clock`. In each queue it takes the longest run from the head in which every entry was sent more
+  than `STAGED_MESSAGE_SWEEP_AGE` ago, the head is failed and every later entry is failed or
+  pending. It stops at the first entry that doesn't fit, at a pending entry this page is running,
+  and at one whose Web Lock is taken (a run in the worker or another tab), so a message mid-upload
+  is never expired and what comes back is always the front of the queue, in order. A pending head
+  is never expired by age: its own run meets the `404` and takes the **Gone** path. Each entry is
+  expired under its lock and only while its stored state still matches the page's copy: the
+  stored entry is marked `gone`, the page releases its uploads and marks it gone, and the drafts go
+  back through `stagedReturns.ts` like any gone entry, joined in queue order. On start that's
+  silent; in a running session one `circle_chat_composer_send_returned` toast covers the batch. An
+  entry another tab already expired is marked gone here without a toast, and one another tab
+  already gave back is forgotten. A message behind the expired head that is younger than the
+  sweep age stays pending and publishes once the head is gone.
+- **Not sent.** A row whose uploads carry this device's id but has no saved entry shows Not sent
+  with Delete: the files are gone, so it can't be retried. A queued row has no uploads, so it
+  shows Not sent only under a Not sent row; on any other device the author sees the waiting
+  state. An expired row can outlive its entry by up to one sweep interval (ten minutes), and
+  shows Not sent here until the sweep deletes it. A row whose entry is gone but still waiting for
+  its composer shows Not sent too; its Delete drops only the row and keeps the draft for the
+  composer.
 
 ## Avatar, logo, and banner images
 
@@ -4597,20 +4812,26 @@ quote dropped in chat.
   with an undo glyph on a note and "Dismiss" otherwise, shown on hover or focus except on notes and
   on touch screens. The room's handlers never reject, because `CallLiveStore` rolls back and toasts
   itself (see Room state above); the row only disables its controls while a handler runs.
-- **Do it.** `MemberCallView` creates `useCallDoIt({ callId, postId, teamId, doIts })`
-  (`echo/useCallDoIt.svelte.ts`) and passes `start` as `doIt`, `startItem` as `doItItem` and
-  `blocked` as `doItBlocked` to `CallStage`. `blocked` is true while `useModelProviderGate` blocks or the member's saved agent
-  model (`DefaultAgentModelStore`) is empty. `start(echo)` runs `mutators.ai.executePost` with the
-  echo's text as a one-paragraph `note` (`doItNote`) and
-  `call: { callId, echoId, fromMs, toMs }`, where `toMs` is the echo's `atMs` plus 10 s and `fromMs`
-  two minutes earlier, floored at 0 (`doItWindow` in `echo/doIt.ts`). `startItem(item)` does the
-  same for a live item, with the item's id in `echoId`, its text and `atMs`. `noModel` returns
-  before any write, and a tap while the saved model is still loading returns `failed`, which can be retried. A
-  server acceptance is `started` and captures `post_execute_submitted` (`source` `call_request`
-  from an echo, `call_item` from an item). The mutator wrapper rethrows
-  every server refusal as a generic `Effect Error`, so the client cannot read the refusal's message;
-  a refusal instead waits up to 3 s (`DO_IT_RELAY_WAIT`, `refusedDoItStart`) for a `call.doit` relay
-  for that id in `doIts`, and reads `taken` when one appears and `failed` otherwise. On `started` it opens the
+- **Do it.** `MemberCallView` creates `callDoIt = useOneTapDoIt({ postId, teamId, context,
+  analytics, refused })` (`echo/useOneTapDoIt.svelte.ts`, the one hook behind every one-tap Do it,
+  shared with the recap's next steps and voice memo items) and passes `doItEcho` as `doIt`,
+  `doItItem` as `doItItem` and `callDoIt.blocked` as `doItBlocked` to `CallStage`. Both handlers
+  call `start` with a `CallDoItTarget` (`{ id, task, atMs, source }`). `blocked` is true while
+  `useModelProviderGate` blocks or the member's saved agent model (`DefaultAgentModelStore`) is
+  empty. `start` runs `mutators.ai.executePost` with the target's text as a one-paragraph `note`
+  (`doItNote`) and the `context` window `call: { callId, echoId, fromMs, toMs }`, where `echoId`
+  is the echo's or the live item's id, `toMs` is the target's `atMs` plus 10 s and `fromMs` two
+  minutes earlier, floored at 0 (`doItWindow` in `echo/doIt.ts`); a target without `atMs` gets no
+  window and answers `failed`. `noModel` returns before any write, and a tap while the saved model
+  is still loading returns `failed`, which can be retried. A server acceptance is `started` and
+  captures `post_execute_submitted` with `skipped_dialog: true` and the `analytics` fields
+  (`source` `call_request` from an echo, `call_item` from an item, and `call_id`). The mutator
+  wrapper rethrows every server refusal as a generic `Effect Error`, so the client cannot read the
+  refusal's message; `refused` instead waits up to 3 s (`DO_IT_RELAY_WAIT`, `refusedDoItStart`)
+  for a `call.doit` relay for that id in `session.room.doIts`, and reads `taken` when one appears
+  and `failed` otherwise. The recap and memo rows show `echo/InlineDoItButton.svelte` instead of
+  `DoItButton`; the recap sends a recap window (`source: "recap"`, `nextStepIndex`) with no
+  `echoId`, see [Calls: Do it now](/architecture/calls#do-it-now). On `started` it opens the
   conversation's agent runs box (`openAgentRunsFor`), `CallStage`'s `startDoIt` opens the panel on
   the Context tab when the member has one, where the row shows whose agent is on it, and members
   also follow the run through its system line in the call chat (below). `echo/DoItButton.svelte`

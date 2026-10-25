@@ -144,8 +144,8 @@ inside `/reintersect/sandbox`, an `appId` names an app the member owns or admini
 repository yet (otherwise it answers `app-already-linked` with that repository's id), the folder
 isn't already a clone of another repository, no new file looks like a secret
 (`assertNoSecretFiles`), and there is a commit to push. It then initialises git when the folder has
-none, commits uncommitted files with the member as author and `Reintersect Agent
-<agent@users.noreply.reintersect.com>` as committer and co-author (`hostedCommitAuthor`, the
+none, commits uncommitted files with the member as author and
+`Reintersect Agent <agent@users.noreply.reintersect.com>` as committer and co-author (`hostedCommitAuthor`, the
 member's GitHub noreply address when they have a personal GitHub connection), calls
 `HostedRepositories.create` with `preferGithub` (false when the agent passed `provider: "code_storage"`,
 so the member's "keep it in Reintersect" never becomes a GitHub repository; when code.storage isn't

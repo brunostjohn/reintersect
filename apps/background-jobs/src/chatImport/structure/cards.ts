@@ -9,6 +9,7 @@ import { statusCauseOf } from "#circleChat/cards/provenance";
 import { runCardRefresh } from "#circleChat/cards/refresh";
 import { machinePhaseChange, statusChangeFor } from "#circleChat/cards/status";
 import { UNPRICED_CALL_USD } from "#circleChat/constants";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CircleChatNotificationScheduling } from "#notifications/circleChat/scheduling";
 
 const SILENT_NOTIFICATIONS = CircleChatNotificationScheduling.of({
@@ -43,7 +44,7 @@ const endsWithImportedHistory = Effect.fn("chatImport.structure.endsWithImported
     const db = yield* PrismaService;
 
     const newest = yield* db.teamMessageBoardPostComment.findFirst({
-      where: { postId },
+      where: { ...PUBLISHED_COMMENT, postId },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { chatArchiveMessage: { select: { id: true } } },
     });

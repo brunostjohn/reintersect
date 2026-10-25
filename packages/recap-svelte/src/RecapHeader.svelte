@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import type { RecapCall, RecapWorkspace } from "./types";
+  import type { RecapCall, RecapCallNoun, RecapWorkspace } from "./types";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { m } from "@reintersect/copy/messages";
   import WorkspaceAvatar from "@reintersect/ui/components/WorkspaceAvatar";
@@ -15,13 +15,23 @@
     call: RecapCall;
     heading?: string;
     workspace?: RecapWorkspace;
+    noun?: RecapCallNoun;
     trail?: boolean;
     actions?: Snippet;
     links?: Snippet;
     reason?: Snippet;
   }
 
-  const { call, heading, workspace, trail = true, actions, links, reason }: Props = $props();
+  const {
+    call,
+    heading,
+    workspace,
+    noun = "call",
+    trail = true,
+    actions,
+    links,
+    reason,
+  }: Props = $props();
 
   const mounted = new RecapMounted();
 
@@ -112,7 +122,7 @@
       </span>
       <span>
         {call.degradedGapMinutes === null
-          ? m.calls_recap_header_not_transcribed()
+          ? m.calls_recap_header_not_transcribed({ noun })
           : m.calls_recap_header_untranscribed_minutes({ count: call.degradedGapMinutes })}
       </span>
     </p>

@@ -221,6 +221,56 @@ describe("useZeroMutation", () => {
     });
   });
 
+  it("reports without notifying when the caller handles the failure itself", async () => {
+    const server = deferred();
+    const onError = vi.fn();
+    const { harness, mutateRaw, notifyMutationError, reportMutationError } = mountHarness(() => ({
+      mutator,
+      notifyError: false,
+      onError,
+    }));
+    mutateRaw.mockReturnValue({
+      client: Promise.resolve(success),
+      server: server.promise,
+    });
+
+    await harness.execute({ id: "one" });
+    server.resolve(serverFailure);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+
+    expect(reportMutationError).toHaveBeenCalledExactlyOnceWith({
+      error: serverFailure.error,
+      mutatorName: "test.update",
+      phase: "server",
+    });
+    expect(notifyMutationError).not.toHaveBeenCalled();
+  });
+
+  it("still notifies when a caller that handles failures throws from its handler", async () => {
+    const client = deferred();
+    const handlerDefect = new Error("handler broke");
+    const { harness, mutateRaw, notifyMutationError, reportMutationError } = mountHarness(() => ({
+      mutator,
+      notifyError: false,
+      onError: () => {
+        throw handlerDefect;
+      },
+    }));
+    mutateRaw.mockReturnValue({ client: client.promise, server: client.promise });
+
+    const task = harness.execute({ id: "one" });
+    client.resolve(clientFailure);
+    await expect(task).resolves.toBeUndefined();
+
+    expect(reportMutationError).toHaveBeenCalledTimes(2);
+    expect(notifyMutationError).toHaveBeenCalledExactlyOnceWith({
+      error: handlerDefect,
+      errorMessage: undefined,
+      mutatorName: "test.update",
+      phase: "lifecycle",
+    });
+  });
+
   it("reports an explicit client close without notifying the signed-out user", async () => {
     const server = deferred();
     const { harness, mutateRaw, notifyMutationError, reportMutationError } = mountHarness(() => ({

@@ -1,0 +1,83 @@
+{
+  "description": "an outside speaker answers the open budget ask; the open logo promise is only pushed later and stays open",
+  "slice": "resolution",
+  "circleName": "Sales",
+  "durationMs": 27000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Noah Brooks"
+    },
+    {
+      "index": 1,
+      "name": "Sam Lee",
+      "external": true
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Quick catch up with Sam from Acme."
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "On the budget question, we've got forty thousand approved for the pilot."
+    },
+    {
+      "seq": 2,
+      "speaker": 1,
+      "text": "The logo files I still need to dig up, give me a few days."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "Perfect, forty thousand works for us."
+    }
+  ],
+  "open": [
+    {
+      "id": "wait-budget",
+      "speaker": 1,
+      "target": "wait",
+      "text": "Share the pilot budget"
+    },
+    {
+      "id": "promise-logo",
+      "speaker": 1,
+      "target": "promise",
+      "text": "Send the logo files for the case study"
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": ["note", "agreement"],
+        "keywords": ["forty thousand", "40"]
+      },
+      {
+        "kind": "action",
+        "owner": 1,
+        "keywords": ["logo"],
+        "optional": true
+      },
+      {
+        "kind": ["agreement", "note"],
+        "keywords": ["forty thousand", "40"],
+        "optional": true
+      }
+    ],
+    "resolved": [
+      {
+        "id": "wait-budget",
+        "segmentSeqs": [1, 3]
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    }
+  }
+}

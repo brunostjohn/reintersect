@@ -76,6 +76,15 @@ export const ChatCallEntry = Schema.Struct({
   at: Schema.Date.annotations({ description: "When the call joined the chat." }),
   title: Schema.optional(Schema.String).annotations({ description: "The call title." }),
   status: Schema.String.annotations({ description: "scheduled, live, ended or cancelled." }),
+  headline: Schema.optional(Schema.String).annotations({
+    description: "What the meeting is about: its summary headline, or the live headline so far.",
+  }),
+  overview: Schema.optional(Schema.String).annotations({
+    description: "The start of the meeting summary's overview, once the summary is ready.",
+  }),
+  transcriptHint: Schema.optional(Schema.String).annotations({
+    description: "How to read what was said in the meeting.",
+  }),
   link: Schema.String.annotations({ description: "Permalink to the call in the chat." }),
 });
 

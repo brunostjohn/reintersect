@@ -1,10 +1,11 @@
 import type { MemorySubject } from "@reintersect/agent-memory";
+import type { CallSummaryHandles } from "@reintersect/calls";
 import type { Call, TeamMessageBoardPost } from "@reintersect/database/generatedClient";
 import type { Paid } from "#middleware/index";
 import type { CallContext, CallContextLastCall, SearchSettled } from "#schema/index";
 import type { SourceLinkRow } from "#searchAnswer/citations";
 import { MEMORY_SOURCE_LINK_SELECT } from "@reintersect/agent-memory";
-import { CallSummarySchema } from "@reintersect/calls";
+import { CallSummarySchema, resolveSummaryHandles } from "@reintersect/calls";
 import {
   AGENT_MEMORY_CURRENT_WHERE,
   agentMemoryAccessibleBy,
@@ -15,7 +16,6 @@ import {
   circleCallOf,
   findLastCall,
   loadCallForMember,
-  summaryHandlesByParticipant,
 } from "@reintersect/effect/calls";
 import { CallTopicsWire, getCallRecapPermalink } from "@reintersect/effect/schema";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
@@ -182,17 +182,27 @@ const openCommitments = Effect.fn("calls.context.open")(function* ({
 interface OwnSummaryHandlesOptions {
   readonly call: Pick<Call, "id" | "transcriptVersion" | "summaryTranscriptVersion">;
   readonly memberId: string;
+  readonly stored: CallSummaryHandles | undefined;
 }
 
 const ownSummaryHandles = Effect.fn("calls.context.ownHandles")(function* ({
   call,
   memberId,
+  stored,
 }: OwnSummaryHandlesOptions) {
   const db = yield* PrismaService;
 
   const participants = yield* db.callParticipant.findMany({
     where: { callId: call.id },
-    select: { id: true, kind: true, memberId: true, firstJoinedAt: true, createdAt: true },
+    select: {
+      id: true,
+      kind: true,
+      memberId: true,
+      personId: true,
+      firstJoinedAt: true,
+      createdAt: true,
+      person: { select: { memberId: true } },
+    },
   });
   const speakers = yield* db.callTranscriptSegment.findMany({
     where: {
@@ -203,9 +213,13 @@ const ownSummaryHandles = Effect.fn("calls.context.ownHandles")(function* ({
     select: { participantId: true },
   });
 
-  const handles = summaryHandlesByParticipant({
-    participants,
+  const handles = resolveSummaryHandles({
+    participants: Array.map(participants, ({ person, ...participant }) => ({
+      ...participant,
+      personMemberId: person?.memberId ?? null,
+    })),
     speakerIds: new Set(Array.map(speakers, ({ participantId }) => participantId)),
+    stored,
   });
 
   return Array.filterMap(participants, (participant) =>
@@ -239,7 +253,11 @@ const lastCallFor = Effect.fn("calls.context.lastCall")(function* ({
 
   if (Option.isNone(summary)) return Option.none<CallContextLastCall>();
 
-  const ownHandles = yield* ownSummaryHandles({ call: previous, memberId });
+  const ownHandles = yield* ownSummaryHandles({
+    call: previous,
+    memberId,
+    stored: summary.value.handles,
+  });
 
   return Option.some<CallContextLastCall>({
     callId: previous.id,

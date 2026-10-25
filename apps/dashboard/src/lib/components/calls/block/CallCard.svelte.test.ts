@@ -58,7 +58,7 @@ describe("CallCard", () => {
 
     expect(screen.getByText(/Live ·/)).toBeTruthy();
     expect(screen.getByText("24:12")).toBeTruthy();
-    expect(screen.getByText("3 in the call")).toBeTruthy();
+    expect(screen.getByText("3 in the meeting")).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
@@ -103,7 +103,7 @@ describe("CallCard", () => {
   it("offers Join once everyone has left", () => {
     renderCard(callFixture({ presentCount: 0 }));
 
-    expect(screen.getByText("Nobody's in the call right now")).toBeTruthy();
+    expect(screen.getByText("Nobody's in the meeting right now")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Join" })).toBeTruthy();
   });
 

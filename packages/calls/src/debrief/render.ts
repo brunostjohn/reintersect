@@ -1,6 +1,7 @@
 import type { CallSummary, CallSummaryItem } from "#schema/summary";
 import type { CallDebriefCandidate, CallDebriefCounterpart, CallDebriefParticipant } from "./types";
 import { Array, Match, Option, pipe } from "effect";
+import { CALL_SUMMARY_REINTERSECT_OWNER } from "#schema/summary";
 import { callDebriefRef } from "./refs";
 
 const DEBRIEF_SECTION_TAG =
@@ -18,7 +19,11 @@ export const debriefHandleNames = (participants: readonly CallDebriefParticipant
 const person = (names: HandleNames, handle: string | null) =>
   pipe(
     Option.fromNullable(handle),
-    Option.map((value) => names.get(value) ?? "someone not on the list"),
+    Option.map((value) =>
+      value === CALL_SUMMARY_REINTERSECT_OWNER
+        ? "Reintersect"
+        : (names.get(value) ?? "someone not on the list"),
+    ),
     Option.getOrElse(() => "no one named"),
   );
 

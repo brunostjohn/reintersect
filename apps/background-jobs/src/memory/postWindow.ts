@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { POST_ROOT_SORT_PATH } from "#memory/postEntries";
 
 export interface PostWindowStart {
@@ -58,6 +59,7 @@ export const rewindForDrift = Effect.fn("memory.postSource.drift")(function* ({
         kind: "reply",
         sortPath: { lte: lastExtractedSortPath },
         reply: {
+          ...PUBLISHED_COMMENT,
           OR: [
             { editedAt: changedSince },
             { createdAt: changedSince, author: { kind: { not: "agent" } } },

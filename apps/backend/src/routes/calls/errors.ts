@@ -34,6 +34,26 @@ export class CallRecapGuestNotFoundError extends Schema.TaggedError<CallRecapGue
   HttpApiSchema.annotations({ status: 404 }),
 ) {}
 
+export const CallPreconnectRefusedReason = Schema.Literal("notLive", "notRoomDevice");
+
+export type CallPreconnectRefusedReason = typeof CallPreconnectRefusedReason.Type;
+
+export class CallPreconnectRefusedError extends Schema.TaggedError<CallPreconnectRefusedError>()(
+  "CallPreconnectRefusedError",
+  { callId: Schema.String, reason: CallPreconnectRefusedReason },
+  HttpApiSchema.annotations({ status: 403 }),
+) {}
+
+export const CallPreconnectAudioInvalidReason = Schema.Literal("empty", "tooLong", "oddLength");
+
+export type CallPreconnectAudioInvalidReason = typeof CallPreconnectAudioInvalidReason.Type;
+
+export class CallPreconnectAudioInvalidError extends Schema.TaggedError<CallPreconnectAudioInvalidError>()(
+  "CallPreconnectAudioInvalidError",
+  { callId: Schema.String, reason: CallPreconnectAudioInvalidReason },
+  HttpApiSchema.annotations({ status: 400 }),
+) {}
+
 interface TaggedFailure {
   readonly _tag: string;
 }

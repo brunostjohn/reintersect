@@ -83,6 +83,7 @@ const seedCirclePromise = Effect.gen(function* () {
       pairMemberAId: null,
       pairMemberBId: null,
       confidence: 0.9,
+      probable: false,
       taskLogId: null,
     },
   ]);

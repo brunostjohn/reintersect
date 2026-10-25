@@ -1,7 +1,7 @@
 import { Either, Record, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { StatusPhaseSchema } from "./card.ts";
-import { TitleOutputSchema } from "./cardTasks.ts";
+import { StatusExternalWaitSchema, StatusOutputSchema, TitleOutputSchema } from "./cardTasks.ts";
 import { ChatMessageSchema, DESCRIPTION_MAX } from "./message.ts";
 import { AssignOutputSchema } from "./placementTasks.ts";
 import { STRUCTURING_TASK_SCHEMAS, StructuringTaskSchema } from "./tasks.ts";
@@ -144,6 +144,34 @@ describe("task outputs", () => {
     expect(Either.isRight(decode({ title: "Invite rate limit blocks big teams" }))).toBe(true);
     expect(Either.isLeft(decode({ title: "Invite rate limit blocks big teams." }))).toBe(true);
     expect(Either.isLeft(decode({ title: "x".repeat(61) }))).toBe(true);
+  });
+
+  it("decodes a status answer with or without the outside waits it relays", () => {
+    const decode = Schema.decodeUnknownEither(StatusOutputSchema);
+    const answer = {
+      statusId: "waiting",
+      waitingOn: [],
+      waitingOnRoom: false,
+      evidenceMessageIds: ["m1"],
+      confidence: 0.8,
+    };
+
+    expect(Either.isRight(decode(answer))).toBe(true);
+    expect(Either.isRight(decode({ ...answer, relayed: [{ wait: "x1", messageId: "m2" }] }))).toBe(
+      true,
+    );
+    expect(Either.isLeft(decode({ ...answer, relayed: [{ wait: "", messageId: "m2" }] }))).toBe(
+      true,
+    );
+  });
+
+  it("describes an outside wait by its handle, name and why", () => {
+    const decode = Schema.decodeUnknownEither(StatusExternalWaitSchema);
+
+    expect(
+      Either.isRight(decode({ handle: "x1", name: "Sam Lee", why: "Send the questionnaire" })),
+    ).toBe(true);
+    expect(Either.isLeft(decode({ name: "Sam Lee", why: "Send the questionnaire" }))).toBe(true);
   });
 
   it("registers an input and output schema for all thirteen tasks", () => {

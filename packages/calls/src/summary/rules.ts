@@ -43,7 +43,8 @@ export const ITEM_RULES = [
 
 export const NEXT_STEP_RULES = [
   'Next steps are commitments to do something after the call. Put them only in "nextSteps", never as topic items.',
-  'A next step\'s "owner" is the handle of the person who committed. Use null when nobody clearly took it on.',
+  'A next step\'s "owner" is the handle of the person who committed. Use "reintersect" when the people on the call asked Reintersect, the assistant, to do it. Use null when nobody clearly took it on.',
+  'When the call says something still needs doing but nobody takes it on, list it as a next step with "owner" null instead of leaving it out.',
   'Set "due" as YYYY-MM-DD only when a date or a day was said, resolving a day such as "Friday" against the date in <call>. Otherwise use null.',
 ];
 
@@ -79,7 +80,7 @@ export const MERGE_RULES = [
 export const NOTE_FIELDS = [
   '- "topics": up to 12 topics of { "title", "purpose", "items" }, each with 1 to 12 items.',
   '- Every item has "kind" and "cites" (1 to 6 segment ids) plus the fields of its kind: point { "text", "details": up to 4 strings }, agreement { "text" }, question { "text", "askedBy", "answer": { "text", "by" } or null }, figure { "label", "value", "statedBy" }, claim { "text", "statedBy" }, concern { "text", "raisedBy", "addressed" }, idea { "text", "by", "backed" }, lesson { "text", "tone" }, update { "text", "owner", "status" }, quote { "text", "by" }.',
-  '- "nextSteps": up to 15 items of { "text", "owner": handle or null, "due": "YYYY-MM-DD" or null, "cites" }.',
+  '- "nextSteps": up to 15 items of { "text", "owner": handle, "reintersect" or null, "due": "YYYY-MM-DD" or null, "cites" }.',
   "- A text is at most 400 characters, a topic title at most 80 and a figure label at most 60.",
 ];
 

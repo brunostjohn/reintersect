@@ -6,6 +6,7 @@ import { mentionsReintersect } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, HashSet, Option, Order, pipe, Record } from "effect";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
 import { loadCardMessageRows } from "#circleChat/load/rows";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import {
   AMBIENT_JEV_STATE_EARLIER_MESSAGES,
   AMBIENT_JEV_STATE_LATEST_MESSAGES,
@@ -26,10 +27,15 @@ type AmbientMessageRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
   select: typeof AMBIENT_MESSAGE_SELECT;
 }>;
 
+interface TimedRow {
+  readonly row: AmbientMessageRow;
+  readonly atMs: number;
+}
+
 const repliesToAgent = ({ replyToMessage, repliesTo }: AmbientMessageRow) =>
   replyToMessage?.author.kind === "agent" || repliesTo?.author.kind === "agent";
 
-const windowMessage = (row: AmbientMessageRow) =>
+const windowMessage = ({ row, atMs }: TimedRow) =>
   pipe(
     Option.fromNullable(row.postId),
     Option.filter(() => !(mentionsReintersect(row.content as JSONContent) || repliesToAgent(row))),
@@ -40,10 +46,15 @@ const windowMessage = (row: AmbientMessageRow) =>
         id: row.id,
         postId,
         authorMemberId: Option.map(structuring.member, ({ memberId }) => memberId),
-        atMs: row.createdAt.getTime(),
+        atMs,
       }),
     ),
   );
+
+const newestRowFirst = Order.combine(
+  Order.reverse(Order.mapInput(Order.number, ({ atMs }: TimedRow) => atMs)),
+  Order.reverse(Order.mapInput(Order.string, ({ row }: TimedRow) => row.id)),
+);
 
 export interface LoadWindowMessagesOptions {
   readonly teamId: string;
@@ -56,21 +67,47 @@ export const loadWindowMessages = Effect.fn("circleChat.ambient.windowMessages")
 }: LoadWindowMessagesOptions) {
   const db = yield* PrismaService;
 
-  const rows = yield* db.teamMessageBoardPostComment.findMany({
-    where: {
-      teamId,
-      postId: { not: null },
-      saidAt: null,
-      chatArchiveMessage: { is: null },
-      author: { kind: "member" },
-      createdAt: { gte: new Date(window.fromMs), lte: new Date(window.throughMs) },
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: AMBIENT_WINDOW_MAX_MESSAGES,
-    select: AMBIENT_MESSAGE_SELECT,
-  });
+  const inWindow = { gte: new Date(window.fromMs), lte: new Date(window.throughMs) };
+  const written = {
+    ...PUBLISHED_COMMENT,
+    teamId,
+    postId: { not: null },
+    saidAt: null,
+    chatArchiveMessage: { is: null },
+    author: { kind: "member" },
+  } satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
+  const [typed, memos] = yield* Effect.all(
+    [
+      db.teamMessageBoardPostComment.findMany({
+        where: { ...written, createdAt: inWindow, voiceMemos: { none: {} } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: AMBIENT_WINDOW_MAX_MESSAGES,
+        select: AMBIENT_MESSAGE_SELECT,
+      }),
+      db.voiceMemo.findMany({
+        where: { teamId, ambientAt: inWindow, comment: { is: written } },
+        orderBy: [{ ambientAt: "desc" }, { id: "desc" }],
+        take: AMBIENT_WINDOW_MAX_MESSAGES,
+        select: { ambientAt: true, comment: { select: AMBIENT_MESSAGE_SELECT } },
+      }),
+    ],
+    { concurrency: 2 },
+  );
+  const memoRows = Array.filterMap(memos, ({ ambientAt, comment }) =>
+    Option.map(
+      Option.all({ at: Option.fromNullable(ambientAt), row: Option.fromNullable(comment) }),
+      ({ at, row }): TimedRow => ({ row, atMs: at.getTime() }),
+    ),
+  );
 
-  return Array.filterMap(rows, windowMessage);
+  return pipe(
+    Array.map(typed, (row): TimedRow => ({ row, atMs: row.createdAt.getTime() })),
+    Array.appendAll(memoRows),
+    Array.sort(newestRowFirst),
+    Array.dedupeWith((left, right) => left.row.id === right.row.id),
+    Array.take(AMBIENT_WINDOW_MAX_MESSAGES),
+    Array.filterMap(windowMessage),
+  );
 });
 
 const newestFirst = Order.reverse(Order.mapInput(Order.number, ({ atMs }: WindowMessage) => atMs));

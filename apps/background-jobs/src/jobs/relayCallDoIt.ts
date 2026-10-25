@@ -10,7 +10,7 @@ import {
   conversationTurnStateSelect,
 } from "@reintersect/database/turnState";
 import { readDoIts, shareDoIt, updateDoIt } from "@reintersect/effect/calls";
-import { ExecuteSystemEventDataSchema } from "@reintersect/effect/schema";
+import { ExecuteSystemEventDataSchema, isLiveCallWindow } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { RelayCallDoItDefinition } from "#jobDefinitions/relayCallDoIt";
@@ -56,6 +56,7 @@ export const RelayCallDoIt = implementJob(RelayCallDoItDefinition, {
       Option.fromNullable(event),
       Option.flatMap(({ data }) => decodeExecuteData(data)),
       Option.flatMapNullable((data) => data.call),
+      Option.filter(isLiveCallWindow),
     );
 
     if (event === null || Option.isNone(window)) return;

@@ -1,0 +1,67 @@
+{
+  "description": "an outside speaker reports legal sign off, promises the signed MSA tomorrow and confirms the pilot price",
+  "slice": "external",
+  "circleName": "Sales",
+  "durationMs": 33000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Noah Brooks"
+    },
+    {
+      "index": 1,
+      "name": "Priya Raman",
+      "external": true
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Recording the end of the call with Priya from Northwind so the team has it."
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "Our legal team signed off on the redlines this morning."
+    },
+    {
+      "seq": 2,
+      "speaker": 1,
+      "text": "I'll send the signed MSA over tomorrow."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "Great. And the pilot price stays at twelve thousand a year."
+    },
+    {
+      "seq": 4,
+      "speaker": 1,
+      "text": "Correct, twelve thousand for the pilot year."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "action",
+        "owner": 1,
+        "keywords": ["MSA"]
+      },
+      {
+        "kind": ["agreement", "note"],
+        "keywords": ["twelve thousand", "12"]
+      },
+      {
+        "kind": "note",
+        "keywords": ["redlines"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    }
+  }
+}

@@ -8,7 +8,9 @@ import type {
   CallMoment,
   CallOffRecord,
   CallTopics,
+  CallTrackVoices,
   CallTranscriptLine,
+  CallVoice,
 } from "$lib/components/calls/types";
 import type { CallLiveStoreOptions } from "./types";
 import { m } from "@reintersect/copy/messages";
@@ -26,6 +28,7 @@ import {
   upsertItem,
 } from "./liveItems";
 import { mergeMoments, newerHeadline } from "./liveMoments";
+import { renameVoiceLines, unattributedRoomLines, upsertVoice } from "./liveSpeakers";
 import {
   AGENDA_TOPIC,
   DO_IT_TOPIC,
@@ -35,8 +38,10 @@ import {
   decodeHeadlinePayload,
   decodeItemPayload,
   decodeListenerPayload,
+  decodeListenerVoicesPayload,
   decodeMomentPayload,
   decodeRecordPayload,
+  decodeSpeakerPayload,
   decodeTopicsPayload,
   decodeTranscriptSegmentPayload,
   ECHO_TOPIC,
@@ -45,6 +50,7 @@ import {
   LISTENER_TOPIC,
   MOMENT_TOPIC,
   RECORD_TOPIC,
+  SPEAKER_TOPIC,
   TOPICS_TOPIC,
   TRANSCRIPT_TOPIC,
 } from "./roomSignals";
@@ -70,13 +76,19 @@ export class CallLiveStore {
   #items = $state.raw<readonly CallLiveItem[]>([]);
   #topics = $state.raw<CallTopics | null>(null);
   #offRecord = $state.raw<CallOffRecord | null | undefined>(undefined);
+  #voices = $state.raw<readonly CallVoice[]>([]);
+  #trackModes = $state.raw<readonly CallTrackVoices[] | null>(null);
+
+  readonly #namedTranscript = $derived(
+    unattributedRoomLines(renameVoiceLines(this.#transcript, this.#voices), this.#trackModes),
+  );
 
   constructor(options: CallLiveStoreOptions) {
     this.#options = options;
   }
 
   get transcript() {
-    return this.#transcript;
+    return this.#namedTranscript;
   }
 
   get echoes() {
@@ -119,6 +131,19 @@ export class CallLiveStore {
     return this.#offRecord ?? null;
   }
 
+  get voices() {
+    return this.#voices;
+  }
+
+  get trackModes() {
+    return this.#trackModes;
+  }
+
+  #receiveListener(payload: Uint8Array) {
+    this.#listener = decodeListenerPayload(payload) ?? this.#listener;
+    this.#trackModes = decodeListenerVoicesPayload(payload) ?? this.#trackModes;
+  }
+
   receive(payload: Uint8Array, topic: string | undefined) {
     switch (topic) {
       case TRANSCRIPT_TOPIC: {
@@ -134,8 +159,14 @@ export class CallLiveStore {
         return;
       }
       case LISTENER_TOPIC:
-        this.#listener = decodeListenerPayload(payload) ?? this.#listener;
+        this.#receiveListener(payload);
         return;
+      case SPEAKER_TOPIC: {
+        const voice = decodeSpeakerPayload(payload);
+
+        if (voice !== null) this.#voices = upsertVoice(this.#voices, voice);
+        return;
+      }
       case MOMENT_TOPIC: {
         const moment = decodeMomentPayload(payload);
 
@@ -190,6 +221,8 @@ export class CallLiveStore {
     this.#doIts = mergeDoIts(this.#doIts, live.doIts);
     this.#items = mergeLoadedItems(this.#items, live.items);
     this.#topics = newerTopics(this.#topics, live.topics);
+    this.#trackModes ??= live.voices;
+    this.#voices = Array.reduce(live.speakers, this.#voices, upsertVoice);
   }
 
   dismissItem = async (itemId: string) => {
@@ -232,6 +265,7 @@ export class CallLiveStore {
     this.#offRecord = undefined;
     this.#items = [];
     this.#topics = null;
+    this.#trackModes = null;
   }
 
   async #optimistic({ before, optimistic, request, failure }: OptimisticItemOptions) {

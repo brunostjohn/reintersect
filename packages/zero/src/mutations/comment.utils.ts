@@ -14,6 +14,7 @@ import {
   promoteLockedChatConversation,
 } from "#mutations/circleChat/surface";
 import { advanceTeamHead } from "#mutations/circleState";
+import { rejectStagedMessage } from "#mutations/stagedMessages";
 import {
   type AdjustPostCountsOptions,
   adjustPostCounts,
@@ -40,6 +41,8 @@ export const computeEventPlacement = Effect.fn("comment.computeEventPlacement.cl
   const parentComment = yield* tx
     .run(builder.teamMessageBoardPostComment.where("id", "=", repliesToId).one())
     .pipe(Effect.andThen(Option.fromNullable));
+
+  yield* rejectStagedMessage(parentComment);
 
   if (parentComment.postId !== rootPostId || parentComment.repliesToId != null) {
     return yield* Effect.fail(
@@ -134,7 +137,39 @@ export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.clie
     repliesToId,
     triggeredByMemberId,
     internal: internal ?? false,
+    uploadStaged: false,
   });
+
+  return yield* placeReplyEventRows({
+    id,
+    postId,
+    teamId,
+    repliesToId,
+    createdAt,
+    eventId,
+    authorId,
+    internal,
+    streamEntry,
+  });
+});
+
+type PlaceReplyEventRowsOptions = Omit<
+  InsertReplyEventRowsOptions,
+  "content" | "replyToMessageId" | "triggeredByMemberId"
+>;
+
+export const placeReplyEventRows = Effect.fn("comment.placeReplyEventRows.client")(function* ({
+  id,
+  postId,
+  teamId,
+  repliesToId,
+  createdAt,
+  eventId,
+  authorId,
+  internal,
+  streamEntry,
+}: PlaceReplyEventRowsOptions) {
+  const tx = yield* TransactionService;
 
   const placement = yield* computeEventPlacement({ eventId, rootPostId: postId, repliesToId });
 

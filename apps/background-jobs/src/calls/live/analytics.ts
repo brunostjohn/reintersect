@@ -133,7 +133,10 @@ export const captureNoteRecorded = Effect.fn("calls.live.captureNoteRecorded")(f
   });
 });
 
-const ownerKind = ({ ownerIdentity }: Pick<CallLiveItemWire, "ownerIdentity">) =>
+const ownerKind = ({
+  ownerIdentity,
+  ownerMemberId,
+}: Pick<CallLiveItemWire, "ownerIdentity" | "ownerMemberId">) =>
   Option.match(Option.flatMap(Option.fromNullable(ownerIdentity), parseCallIdentity), {
     onNone: () => "none" as const,
     onSome: ({ kind }) =>
@@ -141,6 +144,9 @@ const ownerKind = ({ ownerIdentity }: Pick<CallLiveItemWire, "ownerIdentity">) =
         Match.when("member", () => "member" as const),
         Match.when("external", () => "external" as const),
         Match.whenOr("guest", "agent", () => "guest" as const),
+        Match.when("voice", () =>
+          ownerMemberId === null ? ("guest" as const) : ("member" as const),
+        ),
         Match.exhaustive,
       ),
   });

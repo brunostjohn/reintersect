@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import { m } from "@reintersect/copy/messages";
 import { HashSet } from "effect";
 import { describe, expect, it } from "vitest";
 import {
@@ -93,6 +94,26 @@ describe("publicChatBody", () => {
     expect(JSON.stringify(shown)).toContain("videoMoment");
     expect(JSON.stringify(hidden)).not.toContain("videoMoment");
     expect(JSON.stringify(hidden)).not.toContain("file_video");
+  });
+
+  it("swaps a voice memo for a stand-in and never shares its audio or transcript", () => {
+    const content = doc(paragraph(text("Listen")), {
+      type: "voiceMemo",
+      attrs: {
+        id: "file_memo",
+        durationMs: 42_000,
+        peaks: [0.5],
+        mimeType: "audio/webm",
+        size: 2048,
+      },
+    });
+    const body = publicChatBody(content, NO_VIDEOS);
+
+    expect(body).toStrictEqual(
+      doc(paragraph(text("Listen")), paragraph(text(m.public_links_viewer_stand_in_voice_memo()))),
+    );
+    expect(JSON.stringify(body)).not.toContain("file_memo");
+    expect(uploadIds(content)).toStrictEqual([]);
   });
 
   it("answers an empty document when nothing is left", () => {

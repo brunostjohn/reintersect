@@ -4,6 +4,7 @@ import { Array, Duration, Effect, HashSet, Option } from "effect";
 import { CARD_SELECT, toConversationCard } from "#circleChat/load/cards";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
 import { loadPeople, referencedPeople } from "#circleChat/load/people";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const CONSOLIDATE_MESSAGE_LIMIT = 200;
 
@@ -24,6 +25,7 @@ export const loadConsolidationDay = Effect.fn("circleChat.consolidate.load")(fun
 
   const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       teamId,
       postId: { not: null },
       streamEntry: { isNot: null },

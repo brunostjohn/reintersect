@@ -20,10 +20,11 @@
   import type { StatusChip as StatusChipModel } from "$lib/components/circleChat/types";
   import { m } from "@reintersect/copy/messages";
   import { cn, mergeProps } from "@reintersect/ui";
+  import { Array, Option } from "effect";
   import { tick } from "svelte";
   import StatusIcon from "$lib/components/circleChat/settings/StatusIcon.svelte";
   import StatusWhy from "./StatusWhy.svelte";
-  import { showsStatus, statusChipLabel } from "./statusLabel";
+  import { showsStatus, statusChipLabel, waitsOnExternalFirst } from "./statusLabel";
   import { StatusWhyEngagement } from "./statusWhyEngagement.svelte";
 
   interface Props {
@@ -57,6 +58,10 @@
 
   const shown = $derived(showsStatus(status));
   const label = $derived(statusChipLabel(status));
+  const external = $derived(waitsOnExternalFirst(status));
+  const probable = $derived(
+    external && Option.exists(Array.head(status.waitingOn), (author) => author.probable === true),
+  );
   const personSet = $derived(status.setBy.kind === "person");
 
   const openWhy = (event: MouseEvent) => {
@@ -87,6 +92,16 @@
   >
     <StatusIcon phase={status.phase} icon={status.icon} class={GLYPH_CLASS[size]} />
     <span class={cn("min-w-0 truncate", labelClass)}>{label}</span>
+    {#if external}
+      <span class="shrink-0 text-muted-foreground" data-status-external="">
+        {m.people_external_mark()}
+      </span>
+    {/if}
+    {#if probable}
+      <span class="shrink-0 text-muted-foreground" data-status-probable="">
+        {m.people_probably_mark()}
+      </span>
+    {/if}
   </button>
 {/snippet}
 

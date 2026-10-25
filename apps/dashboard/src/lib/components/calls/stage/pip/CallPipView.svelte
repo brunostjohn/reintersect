@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { CallRoomView } from "$lib/components/calls/types";
+  import type { CallNoun } from "$lib/components/calls/callNoun.svelte";
+  import type { CallRoomView } from "$lib/components/calls/room/types";
   import Mic from "@lucide/svelte/icons/mic";
   import MicOff from "@lucide/svelte/icons/mic-off";
   import MonitorUp from "@lucide/svelte/icons/monitor-up";
@@ -15,10 +16,11 @@
 
   interface Props {
     room: CallRoomView;
+    noun: CallNoun;
     onLeave: () => void;
   }
 
-  const { room, onLeave }: Props = $props();
+  const { room, noun, onLeave }: Props = $props();
 
   const CONTROL =
     "flex size-8 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4";
@@ -122,8 +124,8 @@
       variant="destructive"
       size="icon"
       class="size-8 rounded-full [&_svg]:size-4"
-      aria-label={m.calls_stage_leave_the_call()}
-      title={m.calls_stage_leave_the_call()}
+      aria-label={m.calls_stage_leave_the_call({ noun })}
+      title={m.calls_stage_leave_the_call({ noun })}
       onclick={onLeave}
     >
       <PhoneOff />

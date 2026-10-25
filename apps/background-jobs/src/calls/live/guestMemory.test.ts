@@ -140,6 +140,7 @@ const options = (overrides: Partial<GuestMemoryOptions> = {}): GuestMemoryOption
   participantId: "participant_alex",
   name: "Alex Kim",
   email: "Alex@Acme.com",
+  verified: true,
   reads: {
     memoryReach: () => Effect.succeed(OPEN_REACH),
     newestProvenance: ({ memoryId }) =>
@@ -352,6 +353,31 @@ describe("guestMemoryEcho", () => {
 
     return Effect.gen(function* () {
       expect(yield* guestMemoryEcho(options())).toStrictEqual(Option.none());
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("recalls nothing for a link guest who typed a known email", () => {
+    const { findFirst, findPeople, layer } = guestLayer({
+      earlier: EARLIER_CALL,
+      people: [person()],
+    });
+
+    return Effect.gen(function* () {
+      expect(yield* guestMemoryEcho(options({ verified: false }))).toStrictEqual(Option.none());
+      expect(findFirst).not.toHaveBeenCalled();
+      expect(findPeople).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("still recalls the last call for a guest who entered on their sent invite", () => {
+    const { layer } = guestLayer({ earlier: EARLIER_CALL });
+
+    return Effect.gen(function* () {
+      const echo = yield* guestMemoryEcho(options({ verified: true }));
+
+      expect(Option.map(echo, ({ text }) => text)).toStrictEqual(
+        Option.some("Last call with Alex · Sep 2: Alex asked for SSO before the renewal"),
+      );
     }).pipe(Effect.provide(layer));
   });
 

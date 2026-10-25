@@ -28,6 +28,7 @@
     call: RecapCall;
     ourSide: string;
     people: ReadonlyMap<string, RecapPerson>;
+    probableRefs: ReadonlySet<string>;
     times: ReadonlyMap<number, number>;
     onCite?: (seq: number) => void;
     extraRowKinds: readonly CallSummarySpineSectionKind[];
@@ -41,6 +42,7 @@
     call,
     ourSide,
     people,
+    probableRefs,
     times,
     onCite,
     extraRowKinds,
@@ -87,6 +89,7 @@
           {item}
           {target}
           {people}
+          {probableRefs}
           {times}
           {onCite}
           topic={topic.title}

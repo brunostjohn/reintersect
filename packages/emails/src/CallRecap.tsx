@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { EmailSender, EmailWorkspace } from "#types";
+import type { EmailCallNoun, EmailSender, EmailWorkspace } from "#types";
 import { Button, Heading, MetaLine, Quote, Text, Workspace } from "#components";
 import { useEmailShell } from "#context";
 import { guestCallTitle } from "#guestCall";
@@ -46,8 +46,11 @@ interface CallRecapEmailProps {
   readonly counterpart: string | null;
   readonly sections: CallRecapSection[];
   readonly sender?: EmailSender;
+  readonly noun: EmailCallNoun;
   readonly assetOrigin: string;
 }
+
+const ATTENDED: Record<EmailCallNoun, string> = { meeting: "in a meeting", call: "on a call" };
 
 const LIST_TITLES: Record<Exclude<CallRecapListKind, "offer">, string> = {
   agreed: "Agreed",
@@ -280,17 +283,20 @@ export const CallRecapEmail = ({
   counterpart,
   sections,
   sender,
+  noun,
   assetOrigin,
 }: CallRecapEmailProps) => (
   <EmailShell
     assetOrigin={assetOrigin}
     sender={sender}
     preview={headline}
-    why={`You're getting this because you were on a call with ${workspace.name}, which shares call recaps with guests.`}
+    why={`You're getting this because you were ${ATTENDED[noun]} with ${workspace.name}, which shares ${noun} recaps with guests.`}
   >
     <Workspace {...workspace} size="meta" spacing="tight" />
     <Heading spacing="tight">{headline}</Heading>
-    <MetaLine spacing="block">{guestCallTitle(callTitle, workspace)}</MetaLine>
+    <MetaLine spacing="block">
+      {guestCallTitle({ callTitle, workspaceName: workspace.name, noun })}
+    </MetaLine>
     <Text spacing="none">{overview}</Text>
     {sections.map((section) => (
       <div key={section.kind}>

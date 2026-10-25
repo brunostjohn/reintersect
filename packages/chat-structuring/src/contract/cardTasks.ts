@@ -1,7 +1,13 @@
 import { Schema } from "effect";
 import { ConversationCardSchema, ConversationEventSchema, StatusSetSchema } from "./card.ts";
 import { ChatMessageSchema } from "./message.ts";
-import { ConfidenceSchema, IdSchema, ShortTextSchema } from "./primitives.ts";
+import {
+  ConfidenceSchema,
+  DisplayNameSchema,
+  IdSchema,
+  ShortTextSchema,
+  TextSchema,
+} from "./primitives.ts";
 
 export const TITLE_MAX_LENGTH = 60;
 
@@ -31,11 +37,23 @@ export const LineOutputSchema = Schema.Struct({
   show: Schema.Boolean,
 });
 
+export const StatusExternalWaitSchema = Schema.Struct({
+  handle: IdSchema,
+  name: DisplayNameSchema,
+  why: TextSchema,
+});
+
 export const StatusInputSchema = Schema.Struct({
   card: ConversationCardSchema,
   messages: Schema.NonEmptyArray(ChatMessageSchema),
   events: Schema.Array(ConversationEventSchema),
   statusSet: StatusSetSchema,
+  externalWaits: Schema.optionalWith(Schema.Array(StatusExternalWaitSchema), { exact: true }),
+});
+
+export const StatusRelaySchema = Schema.Struct({
+  wait: IdSchema,
+  messageId: IdSchema,
 });
 
 export const StatusOutputSchema = Schema.Struct({
@@ -44,6 +62,7 @@ export const StatusOutputSchema = Schema.Struct({
   waitingOnRoom: Schema.Boolean,
   evidenceMessageIds: Schema.Array(IdSchema),
   confidence: ConfidenceSchema,
+  relayed: Schema.optionalWith(Schema.Array(StatusRelaySchema), { exact: true }),
 });
 
 export const SettledInputSchema = Schema.Struct({
@@ -97,7 +116,9 @@ export type TitleInput = typeof TitleInputSchema.Type;
 export type TitleOutput = typeof TitleOutputSchema.Type;
 export type LineInput = typeof LineInputSchema.Type;
 export type LineOutput = typeof LineOutputSchema.Type;
+export type StatusExternalWait = typeof StatusExternalWaitSchema.Type;
 export type StatusInput = typeof StatusInputSchema.Type;
+export type StatusRelay = typeof StatusRelaySchema.Type;
 export type StatusOutput = typeof StatusOutputSchema.Type;
 export type SettledInput = typeof SettledInputSchema.Type;
 export type SettledProposal = typeof SettledProposalSchema.Type;

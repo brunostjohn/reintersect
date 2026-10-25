@@ -193,6 +193,42 @@ describe("stageCopies", () => {
     }).pipe(Effect.provide(reintersectApplyLayer)),
   );
 
+  it.effect("never copies a voice memo's audio to the peer", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const content = documentNode([
+        imageNode("originimage", "Diagram"),
+        {
+          type: "voiceMemo",
+          attrs: {
+            id: "originmemo",
+            durationMs: 4000,
+            peaks: [],
+            mimeType: "audio/webm",
+            size: 1024,
+          },
+        },
+      ]);
+      const postId = yield* conversationWith(content);
+      yield* createOriginUpload({
+        id: "originimage",
+        kind: "image",
+        location: { uploadLocation: "Post", locationId: postId },
+      });
+      yield* createOriginUpload({
+        id: "originmemo",
+        kind: "file",
+        location: { uploadLocation: "Post", locationId: postId },
+      });
+
+      const staged = yield* stageForGuest(postId, content);
+
+      expect(HashMap.toEntries(staged.targets)).toEqual([["originimage", copyFor("originimage")]]);
+      expect(yield* db.fileUpload.count({ where: { id: copyFor("originmemo") } })).toBe(0);
+    }).pipe(Effect.provide(reintersectApplyLayer)),
+  );
+
   it.effect("links a moment to the video the peer already plays", () =>
     Effect.gen(function* () {
       const content = documentNode([

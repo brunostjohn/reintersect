@@ -5,6 +5,8 @@ import { PrismaService } from "@reintersect/database";
 import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX } from "@reintersect/effect/services";
 import { Effect, Option, pipe } from "effect";
 import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
+import { VOICE_MEMO_TEXT_SELECT, voiceMemoStructuringMap } from "#ai/voiceMemoTexts";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import {
   messageAssetText,
   messageTitleText,
@@ -38,6 +40,7 @@ export const REPLY_MESSAGE_SELECT = {
     },
   },
   repliesToId: true,
+  voiceMemos: { select: VOICE_MEMO_TEXT_SELECT },
 } as const;
 
 type PostMessageRow = Prisma.TeamMessageBoardPostGetPayload<{
@@ -135,7 +138,9 @@ export const buildReplyMessageDocument = Effect.fn("meilisearch.buildReplyMessag
       aiGeneratedTitle: post.value.aiGeneratedTitle,
     });
     const content = reply.content as JSONContent;
-    const text = yield* replyBodyText(content);
+    const text = yield* replyBodyText(content, {
+      voiceMemos: voiceMemoStructuringMap(reply.voiceMemos),
+    });
 
     return postMessageDocument({
       assetText: messageAssetText({ content, attachments: reply.attachments }),
@@ -172,7 +177,7 @@ export const loadReplyMessageDocument = Effect.fn("meilisearch.loadReplyMessageD
     const db = yield* PrismaService;
 
     const reply = yield* db.teamMessageBoardPostComment
-      .findUnique({ select: REPLY_MESSAGE_SELECT, where: { id: replyId } })
+      .findUnique({ select: REPLY_MESSAGE_SELECT, where: { id: replyId, ...PUBLISHED_COMMENT } })
       .pipe(Effect.map(Option.fromNullable));
 
     return yield* Option.match(reply, {

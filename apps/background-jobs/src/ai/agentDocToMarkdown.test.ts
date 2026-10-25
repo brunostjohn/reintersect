@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { appUrl } from "@reintersect/effect/utils";
+import { voiceMemoNode } from "@reintersect/tiptap/isomorphic";
+import { HashMap } from "effect";
 import { describe, expect, it } from "vitest";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 
@@ -891,5 +893,42 @@ describe("agentDocToMarkdown", () => {
         ),
       ),
     ).toBe("before\n\nafter");
+  });
+
+  it("reads a voice memo as its resolved transcript, also inside a quote", () => {
+    const memo = voiceMemoNode({
+      id: "upload-memo",
+      durationMs: 102_000,
+      peaks: [0.5],
+      mimeType: "audio/webm",
+      size: 1,
+    });
+    const transcript =
+      '[voice memo 1:42 "Pricing" asset:upload-memo]\n[0:03] Bruno St John: Forty.';
+    const voiceMemos = HashMap.make(["upload-memo", transcript]);
+
+    expect(agentDocToMarkdown(doc(paragraph(text("Listen")), memo), { voiceMemos })).toBe(
+      `Listen\n\n${transcript}`,
+    );
+    expect(
+      agentDocToMarkdown(doc(quote(quoteAttrs("post", "post-1"), memo)), { voiceMemos }),
+    ).toContain("> [0:03] Bruno St John: Forty.");
+  });
+
+  it("marks a voice memo without a resolved transcript as pending and drops broken ones", () => {
+    const memo = voiceMemoNode({
+      id: "upload-memo",
+      durationMs: 123_000,
+      peaks: [],
+      mimeType: "audio/mp4",
+      size: 1,
+    });
+
+    expect(agentDocToMarkdown(doc(memo))).toBe(
+      "[voice memo 2:03 asset:upload-memo, transcript pending]",
+    );
+    expect(
+      agentDocToMarkdown(doc({ type: "voiceMemo", attrs: { id: "x" } }, paragraph(text("after")))),
+    ).toBe("after");
   });
 });

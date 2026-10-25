@@ -25,6 +25,7 @@ describe("buildCallMirrorDocument", () => {
           ].join("\n"),
           createdAt: CALL_ORIGIN_MS,
           speakerName: null,
+          speakerProbable: false,
           speakerMemberId: null,
           summaryKind: null,
           segmentSeq: null,

@@ -2,6 +2,7 @@ import type { PermalinkTarget, PostReplyHintCitation } from "@reintersect/effect
 import { PrismaService } from "@reintersect/database";
 import { parsePermalinkHash } from "@reintersect/effect/schema";
 import { Array, Effect, HashSet, Match, Option, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const RELATIVE_BASE = "https://hint.invalid";
 
@@ -39,7 +40,10 @@ export const replyHintSources = Effect.fn("memory.replyHintSources")(function* (
   if (!Array.isNonEmptyArray(links)) return [];
 
   const existing = yield* db.teamMessageBoardPostComment.findMany({
-    where: { id: { in: Array.dedupe(Array.map(links, ({ messageId }) => messageId)) } },
+    where: {
+      ...PUBLISHED_COMMENT,
+      id: { in: Array.dedupe(Array.map(links, ({ messageId }) => messageId)) },
+    },
     select: { id: true },
   });
   const present = HashSet.fromIterable(Array.map(existing, ({ id }) => id));

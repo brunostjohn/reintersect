@@ -100,9 +100,12 @@ model MemberPromise {
   dueNotifiedAt           DateTime?
   overdueNotifiedAt       DateTime?
   confidence              Float
+  probable                Boolean                      @default(false)
   extractorVersion        String
   createdAt               DateTime                     @default(now())
   updatedAt               DateTime                     @updatedAt
+
+  personCounterparts MemberPromisePersonCounterpart[]
 
   @@index([ownerMemberId, status, dueAt])
   @@index([status, dueAt])

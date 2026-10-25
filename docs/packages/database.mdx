@@ -132,6 +132,10 @@ Package exports include:
 - `@reintersect/database/loadtestContent`: shared Tiptap document builders for the load generators
 - `@reintersect/database/appStreamLog`: `writeAppStreamLogEntries` and `AppStreamLogEntryRow`, the
   one writer of app log rows, shared by backend ingest and the `app-stream-log` backfill
+- `@reintersect/database/voiceMemoAmbient`: `claimVoiceMemosForAmbient`, the one claim of ready,
+  unclaimed circle voice memos on the given messages for the ambient window (one `updateMany` that
+  sets `ambientAt` and returns the count), shared by the worker's transcript and placement paths
+  and the backend's structuring scheduler
 - `@reintersect/database/agentFixtures`: agent message, prompt, error, and row-size builders plus
   the kitchen-sink variant manifest, shared by `prisma db seed` and the load generators; also the
   `AGENT_SCRIPTS` scripted conversations built on `@shadcn/helpers/ai-sdk` (`createChat`), with SSE
@@ -155,6 +159,11 @@ Package exports include:
   (`execFile`, `readFile`) are injectable so tests never touch the real sources. It lives here
   rather than in `@reintersect/effect` because the seed consumes it and that package depends on
   this one
+- `@reintersect/database/browser` (and the root entrypoint): also the staged upload contract,
+  `StagedUploadsSchema`, `StagedUploadSchema`, `StagedUploadKindSchema`,
+  `StagedFailedLocalIdsSchema` (at most 20 non-empty `localId`s), `STAGED_UPLOADS_MAX`,
+  `STAGED_UPLOAD_MAX_PEAKS`, `STAGED_MESSAGE_SWEEP_AGE` and the `StagedUpload`, `StagedUploadKind`
+  and `StagedUploads` types (see [Staged messages](#staged-messages))
 - `@reintersect/database/dbObjects`: the database object registry (see below), free of PGlite so
   the compiled worker can import it
 - `@reintersect/database/dbObjects/scratch`: the PGlite-backed `expectedShapes`, `checkDbObjects`,
@@ -162,6 +171,44 @@ Package exports include:
 - generated Prisma and Zero clients
 
 Update this page when those exports change.
+
+## Staged messages
+
+A circle chat message (`TeamMessageBoardPostComment`) or a direct message (`MemberChatMessage`)
+whose uploads are still in flight is written at once as a staged row and published when every
+upload finishes. Migration `20261222110600_message_upload_staged` adds three columns to both
+tables, with no data migration:
+
+| Column | Holds |
+| --- | --- |
+| `uploadStaged` | `Boolean`, default `false`. `true` while the message waits for its uploads; only its author sees the row |
+| `publishedAt` | `DateTime?`. Set when a staged message publishes, to the same time as its new `createdAt`; null for every message sent normally, never backfilled |
+| `stagedUploads` | `Json?` tagged `/// [StagedUploads]`, typed `PrismaJson.StagedUploads` from `src/stagedUploads.ts` (registered in `browser.ts`): at most 20 `{ localId, deviceId, kind, fileName, mimeType, size, durationMs?, peaks?, failed? }` items, `kind` one of `image`, `video`, `file` or `voice`, `peaks` at most 64 numbers between 0 and 1. `deviceId` is required: the sending browser profile's stable random id, kept in IndexedDB, so the sending device can tell its own staged row from one another device is uploading. `failed` is the cross-device failed marker: absent at send, set to `true` on the items whose upload failed on the sending device and `false` on the rest by `POST /chat/staged/:messageId/failed` (`circleChat.markStagedFailed` and `message.markStagedFailed`), and reset to `false` everywhere by the same route with an empty list when the author retries. The author's other devices show a row with a `failed` item as not sent from the other device. The JSON column needed no migration; rows written before it simply have no `failed`. A message queued behind another staged message (`queuedBehind`) is written with `[]`, so it carries no `deviceId`. Cleared to null on publish |
+
+`STAGED_MESSAGE_SWEEP_AGE` (a `Duration` of 24 hours, in `src/stagedUploads.ts`) is how old a
+staged row gets before `drop-abandoned-staged-messages` deletes it. The dashboard reads the same
+constant to expire a failed message and the queue behind it on the device, so the draft goes back
+to the composer at about the time the server drops the row.
+
+Plain composite indexes back the author-only reads and the sweep that drops staged rows more than a
+day old, each built concurrently in its own folder:
+
+| Migration | Index |
+| --- | --- |
+| `20261222110700_message_upload_staged_index` | `TeamMessageBoardPostComment_uploadStaged_createdAt_idx` on `(uploadStaged, createdAt)` |
+| `20261222110710_message_upload_staged_author_index` | `TeamMessageBoardPostComment_authorId_uploadStaged_idx` on `(authorId, uploadStaged, teamId, createdAt)` |
+| `20261222110800_member_chat_message_upload_staged_index` | `MemberChatMessage_uploadStaged_createdAt_idx` on `(uploadStaged, createdAt)` |
+| `20261222110810_member_chat_message_upload_staged_pair_index` | `MemberChatMessage_fromMemberId_toMemberId_uploadStaged_idx` on `(fromMemberId, toMemberId, uploadStaged, createdAt)` |
+
+`20261222110650_connect_capture_upload_staged` keeps staged rows out of Connect: the replaced
+`connect_capture_reply` and `connect_capture_message` return early for a row that is staged before
+or after the write, so a staged insert, an edit of a staged row and the delete of a dropped one
+enqueue nothing, and the new `connect_capture_reply_publish` trigger (`AFTER UPDATE OF
+"uploadStaged"`, function `connect_capture_reply_published`) enqueues the reply `insert` when a
+filed message flips from staged to published. A loose message needs no extra trigger: publish
+writes its `CircleStreamEntry`, which `connect_capture_stream_message` captures as for any send.
+Direct messages have no capture triggers. See the
+[circle chat mutators](/architecture/circle-chat#mutators) for the send, publish and drop paths.
 
 ## Backfill Central persistence
 
@@ -1204,7 +1251,9 @@ Important domains:
 - `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads, where a system event stores only `kind` plus references such as a post id and never rendered prompt text), the tiered assistant transcript, shares, participants, and the `purpose` discriminator (`chat` or `execute`).
 - `auth.prisma`: users, sessions, orgs, billing/auth data, and the workspace-only `MemberProfile`
   card (see [Member profiles](#member-profiles)).
-- `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
+- `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters. A comment carries
+  the staged-upload columns `uploadStaged`, `publishedAt` and `stagedUploads` (see
+  [Staged messages](#staged-messages)).
 - `reaction.prisma`: post and reply reactions. Each has a nullable `anchor Json?` tagged `/// [ReactionAnchor]`, which `prisma-json-types-generator` types as `PrismaJson.ReactionAnchor` (declared in `src/browser.ts` from `src/reactionAnchor.ts`). The interface mirrors `TextAnchorSchema` in `@reintersect/tiptap/isomorphic`; change both together. `null` is a whole-message reaction.
 - `customEmoji.prisma`: workspace and circle custom emoji.
 - `member.prisma`: members, DMs, conversations, favorites. A `MemberChatMessage` has a `kind`
@@ -1214,7 +1263,8 @@ Important domains:
   so deleting the original keeps the reply), `mentionedOutsideMemberIds` (`String[]`, default
   empty, added by `20261116160000_dm_extras`: the workspace members a message names who aren't one
   of the two people, kept because the stored content turns those mentions into plain text; only
-  Move to a circle reads it) and `attachments`, the `FileUpload` rows linked through
+  Move to a circle reads it), the staged-upload columns `uploadStaged`, `publishedAt` and
+  `stagedUploads` (see [Staged messages](#staged-messages)) and `attachments`, the `FileUpload` rows linked through
   `FileUpload.memberChatMessageId` (`SetNull`, indexed). The send path links an upload when it
   places it; the `dm-upload-links` [Backfill Central](/reference/backfill-central#direct-message-upload-links)
   definition links older uploads whose `uploadLocation` is `Message` and whose id is still in the
@@ -1311,6 +1361,8 @@ Important domains:
 - `connect.prisma`: Connect links between circles and Slack or Discord channels, their delivery outbox, replicas, chat installations, channel rosters and viewer sessions.
 - `chatImport.prisma`: the Slack and Discord chat import, its archive, and its staged DMs (see [Chat import models](#chat-import-models)).
 - `publicLinks.prisma`: public links to posts, decisions, chat messages, chat conversations, agent chats and passports, and their frozen snapshots (see [Public link models](#public-link-models)).
+- `voice.prisma`: people, voiceprints, voice memos with their speakers and segments, external waits
+  and external promises (see [Voice and people models](#voice-and-people-models)).
 
 Migration `20261210120000_training_export_archive` makes `input` nullable on `CardTaskLog`,
 `CircleTaskLog`, `DmTaskLog` and `ReferenceContextRun`, and gives each `archivedAt` and `archiveKey`
@@ -1461,8 +1513,9 @@ derived binders only ever replace rows whose `dismissedAt` is null.
 the lifecycle). Nine enums, including `CallRingOutcome` (`answered`, `declined`, `missed`) for a DM
 call's ring: `CallStatus` (`scheduled`, `live`, `ended`, `cancelled`),
 `CallEndReason` (`roomFinished`, `endedByMember`, `maxDuration`, `neverJoined`),
-`CallParticipantKind` (`member`, `guest`, `agent`, and `external` for a person from a connected
-workspace), `CallRsvp` and `CallRsvpSource` (the invite
+`CallParticipantKind` (`member`, `guest`, `agent`, `external` for a person from a connected
+workspace, and `voice` for one voice on a room device, see
+[Voice and people models](#voice-and-people-models)), `CallRsvp` and `CallRsvpSource` (the invite
 answer and where it came from), `CallProcessingStatus` (`pending`, `transcribing`,
 `summarizing`, `ready`, `skipped`, `failed`), and for live items `CallLiveItemKind` (`note`,
 `action`, `ask`, `agreement`) and `CallLiveItemStatus` (`open`, `dismissed`).
@@ -1521,6 +1574,64 @@ the `CallLiveItem` table with its three indexes and foreign keys (call and speak
 `SET NULL`), with `Call.liveItems` and `CallParticipant.spokenLiveItems` and `ownedLiveItems` as
 back-relations. `CallLiveItem` is in the generator's `excludeTables`: members read it through
 `GET /calls/:callId/live` and the `call.item` LiveKit topic.
+
+## Voice and people models
+
+`prisma/voice.prisma` holds the people Reintersect can name in a voice memo or a meeting, their
+voiceprints, and the waits and promises that point at someone outside the workspace. Enums:
+`PersonKind` (`member`, `external`), `VoiceResolution` (`pending`, `auto`, `confirmed`, `labeled`,
+`unknown`), `VoiceChannel` (`memo`, `personal`, `room`), `VoiceprintSource` (`memo`, `meeting`,
+`label`, `auto`), `VoiceMemoStatus` (`pending`, `transcribing`, `ready`, `failed`),
+`PersonItemSource` (`call`, `memo`, `message`), `PersonItemResolution` (`answered`, `relayed`,
+`manual`, `dismissed`), `PersonPromiseStatus` (`open`, `kept`, `dropped`), `PersonMergeReason`
+(`email`, `name`, `voice`) and `CallOrigin` (`call`, `room`).
+
+| Model | Holds | Zero |
+| --- | --- | --- |
+| `Person` | One person in a workspace: `kind`, a unique optional `memberId` (`SetNull`) for a member, `name`, `normalizedName`, `email` (lowercased, unique per workspace), `domain`, `mergedIntoId` (the merge tombstone, self relation `PersonMerge`) and `createdById`. Indexed on `(organizationId, normalizedName)` and `mergedIntoId`. `Person_member_kind_check` keeps `memberId` on member Persons only. | Synced |
+| `Voiceprint` | One voice sample of a person: `model` and `modelVersion`, the `embedding` (`vector(256)`, see [pgvector](#pgvector)), `speechMs`, `channel`, `source`, the call or memo it came from (`SetNull`), the R2 `clipKey` with `clipStartMs` and `clipEndMs`, `quality` and `lastMatchedAt`. Cascades from the person. | Excluded |
+| `VoiceSpeakerClip` | A short clip and embedding of one unlabeled voice, owned by exactly one call participant or memo speaker (`VoiceSpeakerClip_owner_check`, both cascade). | Excluded |
+| `VoiceMemo` | One voice memo upload (`fileUploadId` unique, cascade), on exactly one circle chat message (`commentId`, with `teamId`) or direct message (`memberChatMessageId`) per `VoiceMemo_message_check`, with the sender (`VoiceMemoSender`), `durationMs`, `status`, `failure`, `attempt`, `transcriptRevision`, `speakerRevision`, `language`, the `summary` (`/// [VoiceMemoSummary]`, typed `PrismaJson.VoiceMemoSummary` from `src/voiceMemo.ts`) with its model and prompt version, `transcribedAt`, and `ambientAt` (when the circle's ambient pass claimed it, once it was ready and filed; indexed with `teamId`). | Synced |
+| `VoiceMemoSpeaker` | One diarized voice in a memo, unique on `(memoId, index)`: the resolved `personId` (`SetNull`), `resolution`, `confidence`, `speechMs`, and who labeled it when. | Synced |
+| `VoiceMemoSegment` | One transcript segment, unique on `(memoId, seq)`: its speaker (cascade), `startMs`, `endMs`, `text`, `confidence` and `wordCount`. | Synced |
+| `ConversationExternalWait` | A conversation waiting on an external person, unique on `(postId, personId, sourceRef)`: `since`, `why`, `source` and `sourceRef`, `probable` (default `false`), and the resolution (`resolvedAt`, `resolvedById`, `resolution`, `resolutionRef`). Cascades from the card, circle and person. | Synced |
+| `PersonPromise` | A promise an external person made, with a unique `sourceKey`: the person, optional circle, `postId`, the member it is owed to (`PersonPromiseOwedTo`, `SetNull`), `text`, `quote`, `dueAt`, `source`, the call or memo it came from (cascade), `probable` (default `false`), `status`, the resolution fields and `overdueNotifiedAt`. Member-owned promises stay in `MemberPromise`, whose `ownerMemberId` is still required. | Synced |
+| `MemberPromisePersonCounterpart` | An external counterpart of a member's promise, unique on `(promiseId, personId)`. | Synced |
+| `PersonMergeSuggestion` | A possible duplicate pair, unique on `(personAId, personBId)`: `reason`, `score`, and `dismissedAt` with `dismissedById`. | Synced |
+
+Existing models gained voice fields in `20261222110100_voice_identity`:
+
+- `CallParticipantKind` gained `voice` (in `20261222110000_voice_enums`, because Postgres refuses a
+  new enum value in the transaction that uses it). A voice participant is one voice heard on a room
+  device's track: `deviceParticipantId` (self relation `CallParticipantVoices`, cascade),
+  `voiceIndex`, identity `voice:<deviceParticipantId>:<voiceIndex>`, and
+  `CallParticipant_voice_shape_check` requires each of the two columns exactly when `kind` is
+  `voice`, so a non-voice row with only one of them set is rejected too.
+  `CallParticipant` also gained `personId` (`SetNull`), `voiceResolution`, `voiceConfidence`,
+  `voiceLabeledById`, `voiceLabeledAt` and `roomDevice` (default `false`), indexed on `personId` and
+  `deviceParticipantId`. `20261222110900_call_participant_email_verified` adds two guest fields:
+  `emailVerifiedAt` (nullable), stamped by `enterCallAsGuest` only when a guest entered on a sent
+  invite with that invite's email, which keys invite reuse and the live greeter's history; and
+  `enrollsVoice` (default `false`), set with `personId` only by the guest enter route's own link
+  (invite guests, and link guests linked to an external Person), which lets the guest's personal
+  track enroll voiceprints. Labels, the backfill and merges never set either.
+- `Call` gained `origin` (default `call`) and `speakerRevision` (default `0`).
+- `CallLiveItem` gained an indexed `addresseePersonId` (`CallLiveItemAddresseePerson`, `SetNull`);
+  the index keeps a Person merge from scanning every live item. It also gained an indexed
+  `addresseeParticipantId` (`CallLiveItemAddressee`, `SetNull`): the participant an ask or note was
+  addressed to. The minute pass writes it, refine repoints it when it folds one voice into another,
+  and re-attribution recomputes `addresseeMemberId` and `addresseePersonId` of open asks from it, so
+  a relabel moves the ask's addressee with its voice.
+- `MemberPromise` gained `probable` (default `false`, an `ALTER TABLE ... ADD COLUMN`), and
+  `PersonPromise` and `ConversationExternalWait` carry the same column from `CREATE TABLE`. It is
+  `true` when the promise's owner or the wait's addressee was credited only through a guessed
+  (`auto`) voice; it is set at creation and refreshed for open rows on every re-attribution, so a
+  confirm of the same person clears it.
+- `AgentMemoryEntity`, `Actor` and `CallCounterpartContact` gained an indexed `personId`
+  (`SetNull`).
+
+Members get their Person on demand and, for members that predate the migration, from the
+`person-members` [Backfill Central](/reference/backfill-central#people-for-members) definition.
 
 ## Actors and app streams
 
@@ -1821,8 +1932,9 @@ is unique, and it is indexed by `(postId, createdAt desc)`, `(teamId, status)`,
 and indexed, for call events written for an external actor or replayed onto a mirror.
 `ConnectCallMirrorPerson` and `ConnectCallMirrorPeoplePayload` (`src/connect.ts`, registered in
 `browser.ts`) type `people`: `key`, `kind` (`local`, `external` or `guest`), `actorId`, `name`,
-`workspaceName`, `avatarUrl`, `present`, `joined`, `invited`, `rsvp` and `handle`. See
-[Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles).
+`workspaceName`, `avatarUrl`, `present`, `joined`, `invited`, `rsvp`, `handle` and an optional
+`probable` (a person credited only through a guessed voice; absent on snapshots written before it).
+See [Connect: Calls in connected circles](/architecture/connect#calls-in-connected-circles).
 
 `TeamConnectionPeer` keeps an ordinary `(chatInstallationId, chatChannelId)` index; the unique
 rule lives in the registry's partial index `TeamConnectionPeer_live_chat_channel_key`, which
@@ -1864,6 +1976,7 @@ lifecycle rules are in [Connect](/architecture/connect). Migrations:
 | `20261121120000_connect_chat_structure_kinds` | `ConnectObjectKind` `card`, `filing` and `circleStatus`, for the shared structure of a chat circle shared with another workspace; nothing else in the migration uses them |
 | `20261122120000_connect_chat_structure_capture` | The replaced `connect_enqueue_chat_message` and `connect_capture_message` (chat messages reach Reintersect peers too) and the `connect_structure` registry markers |
 | `20261222101200_prospect_circle` | `ProspectCircle` (`prospect_circle`): a home workspace circle linked to a prospect's email (unique) and company domain (indexed) with the `ConnectBackfill` the [home connection](/architecture/connect#home-connection) uses; one per circle, cascading with it, excluded from Zero and from workspace snapshots |
+| `20261222110650_connect_capture_upload_staged` | The replaced `connect_capture_reply` and `connect_capture_message`, which skip staged rows, and `connect_capture_reply_published` with its `connect_capture_reply_publish` trigger (see [Staged messages](#staged-messages)) |
 
 ## Public link models
 
@@ -1998,9 +2111,12 @@ changes only; see [Connect: Chat circles](/architecture/connect#chat-circles)) a
 message's filing, `ConversationCard`, a post's merge, `ConversationStatusChange` and
 `CircleStatus` that queue the shared structure between workspaces; see
 [Connect: Workspace peers in a chat circle](/architecture/connect#workspace-peers-in-a-chat-circle))
-`member_sort_name` (`memberSortName.ts`, migration `20261206120000_member_sort_name`) and
+`member_sort_name` (`memberSortName.ts`, migration `20261206120000_member_sort_name`),
 `reference_occurrence_latest` (`referenceOccurrenceLatest.ts`, migration
-`20261207120000_reference_occurrence_latest_in_circle`).
+`20261207120000_reference_occurrence_latest_in_circle`) and `voice_shape` (`voiceShape.ts`:
+`VoiceMemo_message_check`, `VoiceSpeakerClip_owner_check`, `CallParticipant_voice_shape_check` and
+`Person_member_kind_check`, migration `20261222110100_voice_identity`; see
+[Voice and people models](#voice-and-people-models)).
 
 `member_sort_name` keeps `member.sortName`, the key `/people/all` pages Everyone by, equal to the
 member's display name lowercased with whitespace collapsed. The `IMMUTABLE` SQL function
@@ -2084,7 +2200,8 @@ Databases built without migrations apply the registry right after the schema:
 - The dev stack (`prepareData` in `packages/dev-stack/src/stack.ts`), `pnpm stack sync`
   (`packages/dev-stack/src/database.ts`) and the E2E stack (`packages/dev-stack/src/e2e.ts`) run
   `pnpm --filter @reintersect/database db:objects:apply` immediately after every `prisma db push`,
-  with the same Prisma environment, so `STACK_DATABASE_URL` selects the stack database.
+  with the same Prisma environment, so `STACK_DATABASE_URL` selects the stack database. Every
+  `db push` is preceded by the [pgvector](#pgvector) extension step.
 
 Deployed databases receive the objects only through migrations, and drift is checked in three places:
 
@@ -2099,6 +2216,32 @@ Deployed databases receive the objects only through migrations, and drift is che
   `@reintersect/database/dbObjects` only, never the PGlite-backed `scratch` entry.
 
 Both check jobs run `db:generate` first because the check script loads the generated Prisma client.
+
+## pgvector
+
+`Voiceprint.embedding` and `VoiceSpeakerClip.embedding` are `Unsupported("vector(256)")?` columns
+from the `vector` extension. Prisma 7 has no datasource `extensions` field, so the schema never
+creates the extension; SQL does, everywhere a database is built:
+
+- **Deployed databases:** staging and production (PlanetScale Postgres 18) already have `vector`
+  0.8.5. `20261222110100_voice_identity` starts with `CREATE EXTENSION IF NOT EXISTS vector;`, which
+  is a no-op there and creates it on a fresh database.
+- **Local and CI Postgres:** `compose.yml`, `compose.test.yml` and the `check-migrations` job in
+  `pr.yml` run `pgvector/pgvector:pg16`, the same major as before, so existing stack volumes keep
+  working once the container is recreated on the new image.
+- **Stack schema pushes:** `db:extensions` runs `prisma/extensions.sql` before every stack
+  `prisma db push`. `db:push` and the E2E prepare run `prisma/reset.sql` (drop and recreate
+  `public`, then create the extension) instead of `--force-reset`, which would drop the extension
+  with the schema and fail on the vector columns.
+- **PGlite:** every PGlite that loads the Prisma schema is created with
+  `extensions: { vector }` from `@electric-sql/pglite/vector` and runs `VECTOR_EXTENSION_SQL`
+  (exported from `@reintersect/database/dbObjects`) first. `getSchemaSql()` in
+  `@reintersect/zero/test` prepends it, so its PGlite instances and any real Postgres that applies it
+  need the extension available; a Testcontainers Postgres there needs a pgvector image.
+
+The Prisma client and the Drizzle schema leave the vector columns out, and both tables are in the
+Zero generator's `excludeTables`. Read and write embeddings with raw SQL, never through the Prisma
+model.
 
 ## Generators
 
@@ -2180,8 +2323,17 @@ invalid index that `IF NOT EXISTS` would accept on the next deploy, so drop it w
 `DROP INDEX CONCURRENTLY`, run `prisma migrate resolve --rolled-back <folder>` and deploy again.
 zero-cache's `ddl_command_end` event trigger fires for a concurrent build as for a plain one, so
 the index reaches the replica the same way; confirm it in the replica's `sqlitePlans` as
-[Zero](/architecture/zero) describes. There is no `NOT VALID` then `VALIDATE CONSTRAINT` convention
-yet, so foreign keys validate when they are added.
+[Zero](/architecture/zero) describes.
+
+A foreign key on a large table follows the same split. Add the column and the constraint with
+`NOT VALID` in one folder, so the `ADD CONSTRAINT` takes its lock without scanning existing rows and
+new writes are checked from then on. Validate it in the next folder, which holds only
+`-- ValidateForeignKey` followed by `ALTER TABLE ... VALIDATE CONSTRAINT`: validation scans the table
+under a `SHARE UPDATE EXCLUSIVE` lock, so reads and writes continue. Build the column's index
+concurrently in the folder after that. `20261222110300` (column and `NOT VALID` key),
+`20261222110350` (`VALIDATE CONSTRAINT`) and `20261222110400` (concurrent index) on
+`TeamMessageBoardPostEvent.voiceMemoId` are the example. Foreign keys on small or new tables still
+validate when they are added.
 
 ### Conversation surface seed
 

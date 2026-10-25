@@ -53,6 +53,10 @@ vi.mock("$lib/components/chatSurface/chatExtras.svelte", () => ({
   }),
 }));
 
+vi.mock("$lib/components/circleChat/chat/StagedMessages.svelte", () => ({
+  default: () => undefined,
+}));
+
 vi.mock("$lib/components/circleChat/chat/ChatTypingSlot.svelte", () => ({
   default: () => undefined,
   CHAT_TYPING_SLOT_PX: 24,

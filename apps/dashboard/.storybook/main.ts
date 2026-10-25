@@ -23,6 +23,7 @@ const config: StorybookConfig = {
     name: getAbsolutePath("@storybook/sveltekit"),
     options: { docgen: false },
   },
+  features: { changeDetection: false },
   viteFinal: (viteConfig) => ({
     ...viteConfig,
     plugins: [

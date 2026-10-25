@@ -1,4 +1,4 @@
-import type { EmailSender, EmailWorkspace } from "#types";
+import type { EmailCallNoun, EmailSender, EmailWorkspace } from "#types";
 import { Actions, Button, Heading, MetaLine, Quote, Text, TextLink, Workspace } from "#components";
 import { guestCallTitle } from "#guestCall";
 import { EmailShell } from "#shell";
@@ -21,6 +21,7 @@ interface CallInviteEmailProps {
   readonly callTitle?: string;
   readonly rsvpUrls?: CallRsvpUrls;
   readonly googleCalendarUrl?: string;
+  readonly noun: EmailCallNoun;
   readonly assetOrigin: string;
 }
 
@@ -30,6 +31,7 @@ interface CallCancelledEmailProps {
   readonly workspace: EmailWorkspace;
   readonly callTitle?: string;
   readonly startsAtLabel?: string;
+  readonly noun: EmailCallNoun;
   readonly assetOrigin: string;
 }
 
@@ -44,6 +46,7 @@ interface CallMovedEmailProps {
   readonly durationMinutes?: number;
   readonly rsvpUrls?: CallRsvpUrls;
   readonly googleCalendarUrl?: string;
+  readonly noun: EmailCallNoun;
   readonly assetOrigin: string;
 }
 
@@ -96,6 +99,7 @@ export const CallInviteEmail = ({
   callTitle,
   rsvpUrls,
   googleCalendarUrl,
+  noun,
   assetOrigin,
 }: CallInviteEmailProps) => (
   <EmailShell
@@ -103,18 +107,18 @@ export const CallInviteEmail = ({
     sender={sender}
     preview={
       startsAtLabel
-        ? `${inviterName} invited you to a call with ${workspace.name}.`
-        : `${inviterName} invited you to a call with ${workspace.name}. It's live now.`
+        ? `${inviterName} invited you to a ${noun} with ${workspace.name}.`
+        : `${inviterName} invited you to a ${noun} with ${workspace.name}. It's live now.`
     }
-    why={`You're getting this because ${inviterName} invited you to a call on Reintersect.`}
+    why={`You're getting this because ${inviterName} invited you to a ${noun} on Reintersect.`}
   >
     <Heading>
       {startsAtLabel
-        ? `${inviterName} invited you to a call`
-        : `${inviterName} invited you to a call happening now`}
+        ? `${inviterName} invited you to a ${noun}`
+        : `${inviterName} invited you to a ${noun} happening now`}
     </Heading>
     <Heading level={2} spacing="tight">
-      {guestCallTitle(callTitle, workspace)}
+      {guestCallTitle({ callTitle, workspaceName: workspace.name, noun })}
     </Heading>
     {startsAtLabel ? <MetaLine>{startsLine(startsAtLabel, durationMinutes)}</MetaLine> : null}
     <Workspace {...workspace} size="meta" spacing={note ? "block" : "section"} />
@@ -124,7 +128,7 @@ export const CallInviteEmail = ({
       </Quote>
     ) : null}
     <Actions
-      primary={<Button href={url}>Join the call</Button>}
+      primary={<Button href={url}>{`Join the ${noun}`}</Button>}
       secondary={
         googleCalendarUrl ? <TextLink href={googleCalendarUrl}>Add to calendar</TextLink> : null
       }
@@ -149,23 +153,24 @@ export const CallMovedEmail = ({
   durationMinutes,
   rsvpUrls,
   googleCalendarUrl,
+  noun,
   assetOrigin,
 }: CallMovedEmailProps) => (
   <EmailShell
     assetOrigin={assetOrigin}
     sender={sender}
-    preview={`${moverName} moved the call to ${startsAtLabel}.`}
-    why="You're getting this because you're invited to this call on Reintersect."
+    preview={`${moverName} moved the ${noun} to ${startsAtLabel}.`}
+    why={`You're getting this because you're invited to this ${noun} on Reintersect.`}
   >
-    <Heading>{`${moverName} moved the call`}</Heading>
+    <Heading>{`${moverName} moved the ${noun}`}</Heading>
     <Heading level={2} spacing="tight">
-      {guestCallTitle(callTitle, workspace)}
+      {guestCallTitle({ callTitle, workspaceName: workspace.name, noun })}
     </Heading>
     <MetaLine spacing="none">{startsLine(startsAtLabel, durationMinutes)}</MetaLine>
     <MetaLine>{`It was ${previousStartsAtLabel}`}</MetaLine>
     <Workspace {...workspace} size="meta" spacing="section" />
     <Actions
-      primary={<Button href={url}>Join the call</Button>}
+      primary={<Button href={url}>{`Join the ${noun}`}</Button>}
       secondary={
         googleCalendarUrl ? <TextLink href={googleCalendarUrl}>Add to calendar</TextLink> : null
       }
@@ -188,22 +193,23 @@ export const CallCancelledEmail = ({
   workspace,
   callTitle,
   startsAtLabel,
+  noun,
   assetOrigin,
 }: CallCancelledEmailProps) => (
   <EmailShell
     assetOrigin={assetOrigin}
     sender={sender}
-    preview={`${inviterName} cancelled a call with ${workspace.name}.`}
-    why={`You're getting this because ${inviterName} had invited you to this call on Reintersect.`}
+    preview={`${inviterName} cancelled a ${noun} with ${workspace.name}.`}
+    why={`You're getting this because ${inviterName} had invited you to this ${noun} on Reintersect.`}
   >
-    <Heading>This call was cancelled</Heading>
+    <Heading>{`This ${noun} was cancelled`}</Heading>
     <Heading level={2} spacing="tight">
-      {guestCallTitle(callTitle, workspace)}
+      {guestCallTitle({ callTitle, workspaceName: workspace.name, noun })}
     </Heading>
     {startsAtLabel ? <MetaLine>{`It was set for ${startsAtLabel}`}</MetaLine> : null}
     <Workspace {...workspace} size="meta" />
     <Text spacing="none">
-      {`${inviterName} cancelled the call. Your invite link no longer works, and there's nothing else you need to do.`}
+      {`${inviterName} cancelled the ${noun}. Your invite link no longer works, and there's nothing else you need to do.`}
     </Text>
   </EmailShell>
 );

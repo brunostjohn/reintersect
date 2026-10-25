@@ -161,6 +161,10 @@ model Organization {
   appInvocations            AppInvocation[]
   mcpConnectors             McpConnector[]
   hostedRepositories        HostedRepository[]
+  persons                   Person[]
+  voiceprints               Voiceprint[]
+  voiceSpeakerClips         VoiceSpeakerClip[]
+  voiceMemos                VoiceMemo[]
 
   @@unique([slug])
   @@map("organization")
@@ -353,6 +357,9 @@ model Member {
   followUps                 FollowUp[]
   agentMemoriesPairA        AgentMemory[]              @relation("AgentMemoryPairMemberA")
   agentMemoriesPairB        AgentMemory[]              @relation("AgentMemoryPairMemberB")
+  person                    Person?
+  sentVoiceMemos            VoiceMemo[]                @relation("VoiceMemoSender")
+  personPromisesOwedTo      PersonPromise[]            @relation("PersonPromiseOwedTo")
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

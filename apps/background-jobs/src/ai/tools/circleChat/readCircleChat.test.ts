@@ -13,6 +13,7 @@ import { updateTeamMemberReadStateMany } from "@reintersect/database/turnState";
 import { getChatMessagePermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
+import { voiceMemoNode } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Option } from "effect";
 import { Audience, ToolAudience } from "#ai/tools/audience";
@@ -329,8 +330,104 @@ describe("ReadCircleChat entries", () => {
           at: atMinute(5),
           title: "Pricing sync",
           status: "ended",
+          transcriptHint: "Use ReadCallTranscript with this call id",
           link: link(callEntryId),
         });
+      }).pipe(Effect.provide(seededDatabase())),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "reads a voice memo as its transcript and a live call with its headline",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const teamId = yield* seedChatCircle({ slug: "memo-chat" });
+
+        yield* seedChatMessage({ teamId, id: "memo-message", text: "", minute: 1 });
+        yield* seedChatCall({ teamId, id: "memo-call", title: "Standup", minute: 2 });
+        yield* db.call.update({
+          where: { id: "memo-call" },
+          data: { status: "live", liveHeadline: "Picking the pricing floor" },
+        });
+
+        const upload = yield* db.fileUpload.create({
+          data: {
+            fileName: "memo.webm",
+            mimeType: "audio/webm",
+            fileSize: 48_000,
+            memberId: BRUNO_MEMBER_ID,
+            bucket: "test",
+            objectUrl: "https://files.example.com/memo.webm",
+            status: "Uploaded",
+            commentId: "memo-message",
+            teamId,
+          },
+          select: { id: true },
+        });
+
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: "memo-message" },
+          data: {
+            content: {
+              type: "doc",
+              content: [
+                voiceMemoNode({
+                  id: upload.id,
+                  durationMs: 42_000,
+                  peaks: [0.5],
+                  mimeType: "audio/webm",
+                  size: 48_000,
+                }),
+              ],
+            },
+          },
+        });
+
+        const memo = yield* db.voiceMemo.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            fileUploadId: upload.id,
+            teamId,
+            commentId: "memo-message",
+            senderMemberId: BRUNO_MEMBER_ID,
+            durationMs: 42_000,
+            status: "ready",
+          },
+          select: { id: true },
+        });
+        const speaker = yield* db.voiceMemoSpeaker.create({
+          data: { memoId: memo.id, index: 0, resolution: "unknown" },
+          select: { id: true },
+        });
+
+        yield* db.voiceMemoSegment.create({
+          data: {
+            memoId: memo.id,
+            seq: 0,
+            speakerId: speaker.id,
+            startMs: 1000,
+            endMs: 5000,
+            text: "Floor is forty.",
+            wordCount: 3,
+          },
+        });
+
+        const { entries } = yield* ReadCircleChatLive({ circleId: teamId }).pipe(as(BRUNO));
+        const [message, call] = entries;
+
+        expect(message).toMatchObject({
+          kind: "message",
+          text: `[voice memo 0:42 asset:${upload.id}]\n[0:01] Voice 1: Floor is forty.`,
+        });
+        expect(call).toMatchObject({
+          kind: "call",
+          status: "live",
+          headline: "Picking the pricing floor",
+          transcriptHint: "Use ReadCallTranscript with this call id",
+        });
+        expect(call).not.toHaveProperty("overview");
       }).pipe(Effect.provide(seededDatabase())),
     TEST_TIMEOUT,
   );

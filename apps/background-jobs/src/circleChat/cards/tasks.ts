@@ -3,9 +3,10 @@ import type { CardTaskRun, CardTaskSpec } from "#circleChat/cards/task";
 import type { CardContext, CardTaskKind } from "#circleChat/cards/types";
 import type { PromptParts } from "#circleChat/prompts/cache";
 import type { CardPromptInput } from "#circleChat/prompts/cards";
-import { StatusOutputSchema, titleOverlap } from "@reintersect/chat-structuring/contract";
+import { titleOverlap } from "@reintersect/chat-structuring/contract";
 import { heardThroughMs, settledAsk } from "@reintersect/chat-structuring/status";
 import { Array, Effect, Option } from "effect";
+import { externalWaitHandles, relayProblems } from "#circleChat/cards/externalRelay";
 import {
   LINE_RESTATES_TITLE,
   lineProblems,
@@ -26,6 +27,7 @@ import {
   STRUCTURING_SETTLED_PROMPT_VERSION,
   STRUCTURING_STATUS_PROMPT_VERSION,
   STRUCTURING_TITLE_PROMPT_VERSION,
+  StatusAnswerSchema,
   settledPromptParts,
   statusPromptParts,
   TitleAnswerSchema,
@@ -124,9 +126,17 @@ export const runStatusTask = (
   environment: CardTaskEnvironment,
   closingReplies: Option.Option<ReadonlyArray<string>> = Option.none(),
 ) => {
-  const { card, messages, events, statusSet, people, state, timedReactions } = environment.context;
-  const input = promptInput(environment, card);
+  const { card, messages, events, statusSet, people, state, timedReactions, externalWaits } =
+    environment.context;
+  const waits = externalWaitHandles(externalWaits);
+  const input = { ...promptInput(environment, card), externalWaits: waits };
   const closesRequest = Option.isSome(closingReplies);
+  const statusValid = statusProblems({
+    statusSet,
+    messages: Array.map(messages, writtenMessage),
+    closesRequest,
+  });
+  const relayValid = relayProblems({ waits, messages });
 
   return runLogged({
     environment,
@@ -138,6 +148,7 @@ export const runStatusTask = (
       people,
       state,
       timedReactions,
+      externalWaits: Array.map(waits, ({ handle, wait }) => ({ handle, ...wait })),
       ...Option.match(closingReplies, {
         onNone: () => ({}),
         onSome: (closingReplyIds) => ({ closingReplyIds }),
@@ -145,7 +156,7 @@ export const runStatusTask = (
     },
     spec: {
       task: "status",
-      schema: StatusOutputSchema,
+      schema: StatusAnswerSchema,
       prompt: cardPrompt({
         environment,
         task: "status",
@@ -157,11 +168,7 @@ export const runStatusTask = (
       promptVersion: closesRequest
         ? STRUCTURING_REQUEST_CLOSE_PROMPT_VERSION
         : STRUCTURING_STATUS_PROMPT_VERSION,
-      validate: statusProblems({
-        statusSet,
-        messages: Array.map(messages, writtenMessage),
-        closesRequest,
-      }),
+      validate: (output) => [...statusValid(output), ...relayValid(output)],
     },
   });
 };

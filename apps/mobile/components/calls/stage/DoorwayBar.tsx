@@ -33,7 +33,7 @@ export const DoorwayBar = ({
     {joinFailed ? (
       <View className={NOTICE_CARD} style={NOTICE_SHAPE}>
         <Text accessibilityRole="alert" className="text-[13px] text-foreground leading-[18px]">
-          {m.calls_join_failed()}
+          {m.calls_join_failed({ noun: "call" })}
         </Text>
       </View>
     ) : null}

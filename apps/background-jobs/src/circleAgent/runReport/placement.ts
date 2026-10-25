@@ -2,6 +2,7 @@ import type { RunReportPlacement } from "./types";
 import { EXECUTE_SYSTEM_EVENT_KIND, PrismaService } from "@reintersect/database";
 import { ExecuteSystemEventDataSchema } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 interface ReplyAnchorOptions {
   readonly postId: string;
@@ -15,7 +16,7 @@ const replyAnchor = Effect.fn("circleAgent.runReport.replyAnchor")(function* ({
   const db = yield* PrismaService;
 
   const reply = yield* db.teamMessageBoardPostComment.findFirst({
-    where: { id: replyId, postId },
+    where: { ...PUBLISHED_COMMENT, id: replyId, postId },
     select: { id: true, repliesToId: true },
   });
 

@@ -1,26 +1,32 @@
 import { createCallOnServer } from "@reintersect/background-jobs";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
-import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
-import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
+import {
+  TiptapContentSchema,
+  TiptapPossiblyEmptyContentSchema,
+} from "@reintersect/tiptap/isomorphic/validators";
 import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { teamHead } from "@reintersect/zero/helpers";
 import {
   ConfirmAgreedArgsSchema,
   CreateCircleStatusArgsSchema,
+  chatSendFloorMs,
   circleChatClientMutators,
   createChatConversation,
   DismissAgreedArgsSchema,
   DismissProactiveArgsSchema,
+  DropStagedChatMessageArgsSchema,
   findLockedAccessibleTeamById,
   insertStreamEntry,
   lockPostMentionParticipants,
   MarkChatReadArgsSchema,
+  MarkStagedChatMessageFailedArgsSchema,
   MergeConversationsArgsSchema,
   MoveMessagesArgsSchema,
+  PublishStagedChatMessageArgsSchema,
   RemoveCircleStatusArgsSchema,
   RenameCircleStatusArgsSchema,
   RenameConversationArgsSchema,
@@ -35,34 +41,37 @@ import {
 } from "@reintersect/zero/mutations";
 import { findMergeCorrection, writeCorrection } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option, Schema } from "effect";
-import { syncIntegrationBlockHost } from "#apps/blocks/hostSync";
 import {
   scheduleAppConversationAgreed,
   scheduleAppMessageFiled,
   withAppConversationUpdate,
 } from "#apps/events/chatStructure";
-import { scheduleAppConversationEvents } from "#apps/events/schedule";
 import { rejectAgentBlock } from "#circleAgent/trigger";
 import { requireCircleChat } from "#circleChat/availability";
 import {
+  completeChatMessageSend,
   deferCorrectionMade,
-  deferMessageSent,
   deferStatusChangeNotifications,
-  recordFiledMessage,
 } from "#circleChat/effects";
 import { withCircleChatHooks } from "#circleChat/hooks";
 import { markChatNotificationsReadThrough } from "#circleChat/readNotifications";
-import { getMentionNotificationRecipientIds } from "#mentions";
+import { schedulePostSync } from "#meilisearchSync";
 import { clampEventArgs } from "#mutations/server/createdAt";
 import { decisionServerMutators } from "#mutations/server/decision";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import { validateQuotes } from "#mutations/server/quoteValidation";
 import { rejectInvalidTables } from "#mutations/server/tableValidation";
+import { publishStagedChatMessage } from "#stagedMessages/circle";
+import { stagedSendContentIssue } from "#stagedMessages/content";
 import { defineServerEffectMutator } from "#zero/effect/server";
-import { associateUploads } from "#zero/helpers/files";
 
 const SendChatMessageServerArgsSchema = Schema.Struct({
   ...SendChatMessageArgsSchema.fields,
+  content: TiptapPossiblyEmptyContentSchema,
+}).pipe(Schema.filter(stagedSendContentIssue));
+
+const PublishStagedChatMessageServerArgsSchema = Schema.Struct({
+  ...PublishStagedChatMessageArgsSchema.fields,
   content: TiptapContentSchema,
 });
 
@@ -82,45 +91,31 @@ export const circleChatServerMutators = {
         replyToMessageId,
         postId,
         postSubscriberId,
+        uploadStaged,
+        stagedUploads,
+        queuedBehind,
       },
       ctx,
     }) {
-      const tx = yield* TransactionService;
-      const activity = yield* RecentActivity;
-
-      const filedPostId = Option.fromNullable(postId);
+      const staged = uploadStaged === true;
 
       yield* rejectAgentBlock(submittedContent);
       yield* rejectInvalidTables(submittedContent);
       yield* requireCircleChat({ teamId, ctx });
-      yield* Effect.transposeMapOption(filedPostId, (sourcePostId) =>
+      yield* Effect.transposeMapOption(Option.fromNullable(postId), (sourcePostId) =>
         lockPostMentionParticipants({ sourcePostId, content: submittedContent, ctx }),
-      );
+      ).pipe(Effect.unless(() => staged));
 
       const team = yield* findLockedAccessibleTeamById({ teamId, ctx, access: "member" });
       const { content, count: quoteCount } = yield* validateQuotes({
         content: submittedContent,
         ctx,
       });
-      const tailEventId = yield* Effect.transposeMapOption(filedPostId, (filed) =>
-        tx
-          .run(
-            builder.teamMessageBoardPostEvent
-              .where("rootPostId", "=", filed)
-              .orderBy("id", "desc")
-              .one(),
-          )
-          .pipe(Effect.map((event) => event?.id)),
-      );
-      const head = teamHead(team);
+      const floorMs = yield* chatSendFloorMs({ team, postId });
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
         createdAt: rawCreatedAt,
-        floorMs: Math.max(
-          ulidMs(head.latestStreamEntryId),
-          ulidMs(head.latestActivityId),
-          ulidMs(Option.getOrUndefined(tailEventId)),
-        ),
+        floorMs,
       });
 
       yield* circleChatClientMutators.send
@@ -134,18 +129,17 @@ export const circleChatServerMutators = {
             replyToMessageId,
             postId,
             postSubscriberId,
+            uploadStaged,
+            stagedUploads,
+            queuedBehind,
           },
           ctx,
         })
         .pipe(withCircleChatHooks);
-      yield* syncIntegrationBlockHost({ kind: "comment", id }, ctx);
-      yield* scheduleAppConversationEvents({ kind: "reply", id, orgId: ctx.orgId });
 
-      yield* Effect.transposeMapOption(filedPostId, (filed) =>
-        recordFiledMessage({ ctx, postId: filed, messageId: id, content }),
-      );
-      yield* associateUploads(ctx.memberId, "Comment", id, content);
-      yield* deferMessageSent({
+      if (staged) return;
+
+      yield* completeChatMessageSend({
         ctx,
         teamId,
         messageId: id,
@@ -154,18 +148,28 @@ export const circleChatServerMutators = {
         content,
         createdAt,
         eventId,
-        attachmentCount: Array.dedupe(getUploadAssetIds(content)).length,
         quoteCount,
-        mentionedMemberIds: getMentionNotificationRecipientIds(content),
       });
-      yield* defer(
-        activity.record(ctx.memberId, {
-          kind: "chatMessageSent",
-          messageId: id,
-          teamId,
-          postId: postId ?? null,
-        }),
-      );
+    }),
+  ),
+  publishStaged: defineServerEffectMutator(
+    PublishStagedChatMessageServerArgsSchema,
+    Effect.fn("circleChat.publishStaged.server")(function* ({ args, ctx }) {
+      yield* publishStagedChatMessage({ ctx, ...args });
+    }),
+  ),
+  dropStaged: defineServerEffectMutator(
+    DropStagedChatMessageArgsSchema,
+    Effect.fn("circleChat.dropStaged.server")(function* ({ args, ctx }) {
+      yield* circleChatClientMutators.dropStaged.effect({ args, ctx }).pipe(withCircleChatHooks);
+    }),
+  ),
+  markStagedFailed: defineServerEffectMutator(
+    MarkStagedChatMessageFailedArgsSchema,
+    Effect.fn("circleChat.markStagedFailed.server")(function* ({ args, ctx }) {
+      yield* circleChatClientMutators.markStagedFailed
+        .effect({ args, ctx })
+        .pipe(withCircleChatHooks);
     }),
   ),
   markRead: defineServerEffectMutator(
@@ -672,6 +676,7 @@ export const circleChatServerMutators = {
         callId: call.callId,
         createdAt,
       });
+      yield* defer(schedulePostSync(call.postId));
     }),
   ),
 };

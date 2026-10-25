@@ -22,6 +22,23 @@ const guestEmailDomain = (participant: HandledParticipant) =>
     Option.getOrNull,
   );
 
+export const callSummarySourceHandles = ({
+  participants,
+  segments,
+}: Pick<CallSummarySource, "participants" | "segments">) =>
+  summaryHandlesByParticipant({
+    participants: Array.map(participants, (participant) => ({
+      id: participant.id,
+      kind: participant.kind,
+      memberId: participant.memberId,
+      personId: participant.personId ?? null,
+      personMemberId: participant.personMemberId ?? null,
+      firstJoinedAt: participant.joinedAtMs === null ? null : new Date(participant.joinedAtMs),
+      createdAt: new Date(participant.createdAtMs),
+    })),
+    speakerIds: new Set(Array.map(segments, (segment) => segment.participantId)),
+  });
+
 export const buildCallSummaryInput = (source: CallSummarySource): CallSummaryInput => {
   const participantNames = new Map(
     Array.map(source.participants, (participant) => [participant.id, participant.name] as const),
@@ -29,15 +46,7 @@ export const buildCallSummaryInput = (source: CallSummarySource): CallSummaryInp
   const participantsById = new Map(
     Array.map(source.participants, (participant) => [participant.id, participant] as const),
   );
-  const handles = summaryHandlesByParticipant({
-    participants: Array.map(source.participants, (participant) => ({
-      id: participant.id,
-      kind: participant.kind,
-      firstJoinedAt: participant.joinedAtMs === null ? null : new Date(participant.joinedAtMs),
-      createdAt: new Date(participant.createdAtMs),
-    })),
-    speakerIds: new Set(Array.map(source.segments, (segment) => segment.participantId)),
-  });
+  const handles = callSummarySourceHandles(source);
   const [heard, struck] = Array.partition(source.liveItems, (item) => item.struck);
   const toSummaryLiveItem = (item: CallSummarySourceLiveItem): CallSummaryLiveItem => ({
     kind: item.kind,
@@ -64,6 +73,7 @@ export const buildCallSummaryInput = (source: CallSummarySource): CallSummaryInp
     })),
     participants: pipe(
       Array.fromIterable(handles),
+      Array.dedupeWith(([, left], [, right]) => left === right),
       Array.filterMap(([participantId, handle]) =>
         pipe(
           Option.fromNullable(participantsById.get(participantId)),

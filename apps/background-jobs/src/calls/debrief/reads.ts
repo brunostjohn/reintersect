@@ -1,12 +1,24 @@
 import type { CallDebriefParticipant, CallSummary } from "@reintersect/calls";
 import type { DebriefContext } from "./types";
 import { normalizeEntityName } from "@reintersect/agent-memory";
+import {
+  participantIdByHandle,
+  resolveSummaryHandles,
+  summaryItemProbable,
+  voiceDisplayNumbers,
+} from "@reintersect/calls";
 import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
-import { externalSpeakerName, summaryHandlesByParticipant } from "@reintersect/effect/calls";
+import {
+  displayNameForParticipant,
+  externalSpeakerName,
+  probablyNamed,
+} from "@reintersect/effect/calls";
 import { actorDisplayName, userDisplayName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
+import { isProbableResolution } from "@reintersect/voice";
 import { Array, Clock, Effect, HashMap, Match, Option, Order, pipe } from "effect";
 import { EXTERNAL_EMAIL_ACTOR_SELECT, externalActorEmails } from "#calls/externalEmails";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import {
   debriefCallEntities,
   loadConsistencyMemories,
@@ -49,12 +61,17 @@ export const DEBRIEF_CALL_SELECT = {
       id: true,
       kind: true,
       memberId: true,
+      personId: true,
       guestName: true,
       guestEmail: true,
       firstJoinedAt: true,
       createdAt: true,
+      deviceParticipantId: true,
+      voiceIndex: true,
+      voiceResolution: true,
       actor: { select: { externalWorkspaceName: true, ...EXTERNAL_EMAIL_ACTOR_SELECT } },
       member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
+      person: { select: { memberId: true, name: true } },
     },
   },
   invites: { where: { cancelledAt: null }, select: { email: true } },
@@ -83,7 +100,7 @@ export const circleDebriefCall = ({ teamId, postId, team, post, ...row }: Debrie
 
 type DebriefCallParticipant = DebriefCallRow["participants"][number];
 
-const participantName = (participant: DebriefCallParticipant) =>
+const participantName = (participant: DebriefCallParticipant, voiceNumber: number | null) =>
   Match.value(participant).pipe(
     Match.when({ kind: "external" }, ({ guestName, actor }) =>
       externalSpeakerName({
@@ -91,32 +108,65 @@ const participantName = (participant: DebriefCallParticipant) =>
         workspaceName: actor?.externalWorkspaceName ?? null,
       }),
     ),
+    Match.when({ kind: "voice" }, (voice) => displayNameForParticipant({ ...voice, voiceNumber })),
     Match.orElse(({ guestName, member }) =>
       member === null ? guestName?.trim() || GUEST_FALLBACK_NAME : userDisplayName(member.user),
     ),
   );
+
+const participantNames = (call: DebriefCallRow) => {
+  const voiceNumbers = voiceDisplayNumbers(call.participants);
+
+  return new Map(
+    Array.map(
+      call.participants,
+      (participant) =>
+        [
+          participant.id,
+          participantName(participant, voiceNumbers.get(participant.id) ?? null),
+        ] as const,
+    ),
+  );
+};
 
 const MEMBERS_THEN_HANDLE = Order.combine(
   Order.mapInput(Order.boolean, ({ kind }: CallDebriefParticipant) => kind === "guest"),
   Order.mapInput(Order.number, ({ handle }: CallDebriefParticipant) => Number(handle.slice(1))),
 );
 
-const handledParticipants = (call: DebriefCallRow, speakerIds: ReadonlySet<string>) => {
-  const handles = summaryHandlesByParticipant({ participants: call.participants, speakerIds });
+interface HandledParticipantsOptions {
+  readonly call: DebriefCallRow;
+  readonly summary: CallSummary;
+  readonly names: ReadonlyMap<string, string>;
+  readonly speakerIds: ReadonlySet<string>;
+}
+
+const handledParticipants = ({ call, summary, names, speakerIds }: HandledParticipantsOptions) => {
+  const options = {
+    participants: Array.map(call.participants, (participant) => ({
+      ...participant,
+      personMemberId: participant.person?.memberId ?? null,
+    })),
+    speakerIds,
+    stored: summary.handles,
+  };
+  const handles = resolveSummaryHandles(options);
+  const probable = (handle: string) =>
+    summaryItemProbable({
+      handle,
+      segmentSeqs: [],
+      handles,
+      participants: call.participants,
+      segments: [],
+    });
 
   return pipe(
-    call.participants,
-    Array.filterMap((participant) =>
-      pipe(
-        Option.fromNullable(handles.get(participant.id)),
-        Option.filter(() => participant.kind !== "agent"),
-        Option.map((handle) => ({
-          handle,
-          name: participantName(participant),
-          kind: participant.kind === "member" ? ("member" as const) : ("guest" as const),
-        })),
-      ),
-    ),
+    Array.fromIterable(participantIdByHandle(options)),
+    Array.map(([handle, participantId]) => ({
+      handle,
+      name: probablyNamed(names.get(participantId) ?? UNKNOWN_SPEAKER, probable(handle)),
+      kind: handle.startsWith("m") ? ("member" as const) : ("guest" as const),
+    })),
     Array.sort(MEMBERS_THEN_HANDLE),
   );
 };
@@ -134,7 +184,7 @@ const loadDebriefConversation = Effect.fn("call.debrief.conversation")(function*
   const db = yield* PrismaService;
 
   const replies = yield* db.teamMessageBoardPostComment.findMany({
-    where: { postId: call.postId },
+    where: { ...PUBLISHED_COMMENT, postId: call.postId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: DEBRIEF_REPLY_LIMIT,
     select: { content: true, createdAt: true, author: { select: ACTOR_IDENTITY_SELECT } },
@@ -202,8 +252,12 @@ export const loadCallDebriefContext = Effect.fn("call.debrief.context")(function
   });
   const conversation = yield* loadDebriefConversation(call);
 
-  const speakerNames = new Map(
-    Array.map(call.participants, (participant) => [participant.id, participantName(participant)]),
+  const names = participantNames(call);
+  const spokenNames = new Map(
+    Array.map(call.participants, ({ id, voiceResolution }) => [
+      id,
+      probablyNamed(names.get(id) ?? UNKNOWN_SPEAKER, isProbableResolution(voiceResolution)),
+    ]),
   );
   const theirSide = yield* theirSideContacts(call);
   const summaryCounterpart = summary.counterpart?.name ?? null;
@@ -239,7 +293,7 @@ export const loadCallDebriefContext = Effect.fn("call.debrief.context")(function
     excluded: pipe(
       call.participants,
       Array.filter(({ kind }) => kind === "member"),
-      Array.map((participant) => normalizeEntityName(participantName(participant))),
+      Array.map(({ id }) => normalizeEntityName(names.get(id) ?? "")),
     ),
   });
   const continuity = yield* loadContinuityMemories({ ...circle, entities });
@@ -256,13 +310,15 @@ export const loadCallDebriefContext = Effect.fn("call.debrief.context")(function
     now,
     consistencyEnabled,
     summary,
-    participants: handledParticipants(
+    participants: handledParticipants({
       call,
-      new Set(Array.map(segments, ({ participantId }) => participantId)),
-    ),
+      summary,
+      names,
+      speakerIds: new Set(Array.map(segments, ({ participantId }) => participantId)),
+    }),
     segments: Array.map(segments, (segment) => ({
       seq: segment.seq,
-      speaker: speakerNames.get(segment.participantId) ?? UNKNOWN_SPEAKER,
+      speaker: spokenNames.get(segment.participantId) ?? UNKNOWN_SPEAKER,
       startMs: segment.startMs,
       text: segment.text,
     })),

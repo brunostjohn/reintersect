@@ -5,8 +5,10 @@ import type {
   CallLiveItemKind,
   CallLiveItemWire,
   CallMomentWire,
+  CallPreconnectCapture,
   CallTranscriptSegmentWire,
 } from "@reintersect/effect/schema/callLive";
+import type { TranscriptWord } from "@reintersect/voice";
 import type { Effect, HashSet, Option, Stream } from "effect";
 import type { RoomSessionError } from "./roomSession";
 
@@ -19,6 +21,7 @@ export interface LiveTranscriptSegment extends CallTranscriptSegmentWire {
   readonly listenSessionId: string;
   readonly trackSid: string;
   readonly transcriptVersion: number;
+  readonly memberId?: string | null;
 }
 
 export interface LiveTrack {
@@ -26,6 +29,7 @@ export interface LiveTrack {
   readonly participantId: string;
   readonly participantIdentity: string;
   readonly name: string;
+  readonly memberId?: string | null;
 }
 
 export interface LiveSegmentDraft extends LiveTrack {
@@ -36,6 +40,7 @@ export interface LiveSegmentDraft extends LiveTrack {
   readonly confidence: number;
   readonly wordCount: number;
   readonly final: boolean;
+  readonly words?: ReadonlyArray<TranscriptWord>;
 }
 
 export type TrackSocketState = "open" | "down";
@@ -58,13 +63,25 @@ export interface RoomIdentity {
   readonly microphone: boolean;
 }
 
+export interface RoomPreconnect {
+  readonly pcm: Int16Array;
+  readonly capture: CallPreconnectCapture;
+}
+
+export interface TrackAudio {
+  readonly subscribedAtMs: number;
+  readonly sinceSubscribed: Stream.Stream<Int16Array>;
+  readonly fromNow: Stream.Stream<Int16Array>;
+  readonly release: Effect.Effect<void>;
+}
+
 export type RoomSessionEvent =
   | {
       readonly _tag: "trackSubscribed";
       readonly trackSid: string;
       readonly participantIdentity: string;
       readonly name: string;
-      readonly audio: Stream.Stream<Int16Array>;
+      readonly audio: TrackAudio;
     }
   | { readonly _tag: "trackUnsubscribed"; readonly trackSid: string }
   | { readonly _tag: "trackMuted"; readonly trackSid: string }
@@ -191,6 +208,8 @@ export interface GroundedMinuteItem {
   readonly speakerParticipantId: string;
   readonly ownerParticipantId: Option.Option<string>;
   readonly addresseeMemberId: Option.Option<string>;
+  readonly addresseePersonId: Option.Option<string>;
+  readonly addresseeParticipantId: Option.Option<string>;
 }
 
 export interface MinuteAgendaCoverage {
@@ -230,6 +249,7 @@ export interface OnGuestJoinedOptions {
   readonly participantId: string;
   readonly name: string;
   readonly email: string | null;
+  readonly verified: boolean;
 }
 
 export interface LiveMinuteOutcome {

@@ -42,6 +42,7 @@ import {
   McpConnect,
   MeilisearchService,
   Mux,
+  Persons,
   PosthogService,
   RecentActivity,
   RedisClientService,
@@ -50,9 +51,11 @@ import {
   ResumableStreams,
   S3Service,
   Slack,
+  SpeakerDiarizationLive,
   Stripe,
   UserModelCredentials,
   VercelSandbox,
+  Voiceprints,
   WaitTokens,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
@@ -187,6 +190,8 @@ import { PreviewRoutes } from "#routes/previews";
 import { ScreenStudioEmbedApiLive } from "#routes/screenStudio/embedApi";
 import { ShareViewerApiLive } from "#routes/shareViewer";
 import { SlackOAuthCallbackApiLive } from "#routes/slackOAuthCallback";
+import { StagedMessagesApiLive } from "#routes/stagedMessages/index";
+import { VoiceApiLive } from "#routes/voice/index";
 import { AllRPCs } from "#rpc";
 import { effectOpenTelemetry } from "#sentry";
 import {
@@ -263,6 +268,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       InviteApiLive,
       ChatApiLive,
       ChatTasksApiLive,
+      StagedMessagesApiLive,
       IntegrationApiLive,
       IntegrationWebhookApiLive,
       CallApiLive,
@@ -277,6 +283,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       PassportApiLive,
       VideoUploadsApiLive,
       VideosApiLive,
+      VoiceApiLive,
       MuxWebhookApiLive,
       SlackOAuthCallbackApiLive,
       DiscordInstallCallbackApiLive,
@@ -435,6 +442,8 @@ const LayersLive = Layer.mergeAll(
   VercelSandbox.Default,
   CodingSandboxRuntimeLive.pipe(Layer.provide(VercelSandbox.Default)),
   LiveKit.Default,
+  SpeakerDiarizationLive.pipe(Layer.provide(FetchHttpClient.layer)),
+  Layer.mergeAll(Persons.Default, Voiceprints.Default).pipe(Layer.provide(PrismaLayer)),
   Notifications.Default,
   CallSideEffectsLive.pipe(
     Layer.provideMerge(CallSchedulerLive),

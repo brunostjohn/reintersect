@@ -26,6 +26,7 @@ import {
 import { documentNodes } from "#connect/chat/renderReferences";
 import { withUrlSearch } from "#connect/messages/links";
 import { loadViewerSharedIds } from "#connect/messages/viewable";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const MEDIA_NODE_TYPES: ReadonlyArray<unknown> = ["image", "file", "video"];
 
@@ -176,7 +177,7 @@ const sharedLocationMedia = Effect.fn("connect.chat.sharedFileLocations")(functi
         select: { id: true, content: true },
       }),
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: [...ids] } },
+        where: { id: { in: [...ids] }, ...PUBLISHED_COMMENT },
         select: { id: true, content: true },
       }),
     ],

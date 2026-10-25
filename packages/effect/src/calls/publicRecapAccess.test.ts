@@ -161,7 +161,11 @@ describe("public recap access", () => {
       const first = yield* readPublicRecap({ token: SHARE_TOKEN, nowMs: NOW_MS });
       const second = yield* readPublicRecap({ token: SHARE_TOKEN, nowMs: NOW_MS });
 
-      expect(first).toStrictEqual({ ...PUBLIC_RECAP_CHROME_FIXTURE, viewerParticipantIds: [] });
+      expect(first).toStrictEqual({
+        ...PUBLIC_RECAP_CHROME_FIXTURE,
+        probableRefs: [],
+        viewerParticipantIds: [],
+      });
       expect(second).toStrictEqual(first);
       expect(chromeCall).toHaveBeenCalledTimes(1);
       expect(yield* trackedPublicRecapTokens(CALL_ID)).toStrictEqual([SHARE_TOKEN]);

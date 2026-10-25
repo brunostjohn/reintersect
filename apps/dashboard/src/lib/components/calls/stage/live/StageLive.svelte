@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { CallRoomView } from "$lib/components/calls/room/types";
   import type {
     CallEcho,
     CallEchoKind,
     CallLiveItemKind,
-    CallRoomView,
     DoItStart,
   } from "$lib/components/calls/types";
   import type { OnTheRecord } from "./onTheRecord.svelte";
@@ -102,7 +102,7 @@
   {/if}
 </div>
 
-<div class={cn(LIVE_DOCK, pager && "pb-12")}>
+<div class={cn(LIVE_DOCK, pager && "pb-12", !pager && captions && "pb-10")}>
   {#if enabled}
     <CallEchoLine
       echo={presenter.current}

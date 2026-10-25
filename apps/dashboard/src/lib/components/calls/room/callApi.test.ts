@@ -92,6 +92,7 @@ describe("createMemberCallApi", () => {
       identity: "member:member-1",
       roomName: "room-1",
       participantId: "participant-1",
+      roomDevice: false,
     });
 
     await expect(createMemberCallApi({ callId: "call-1" }).join()).resolves.toMatchObject({
@@ -287,6 +288,8 @@ describe("createMemberCallApi", () => {
       doIts: [],
       items: [],
       topics: null,
+      voices: null,
+      speakers: [],
     });
   });
 
@@ -416,6 +419,54 @@ describe("createMemberCallApi", () => {
 
     expect(new URL(sent.url).pathname).toBe("/calls/call-1/off-record");
     expect(await sent.json()).toEqual({ offRecord: true });
+  });
+
+  it("marks the room recording as pending on its own path", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await createMemberCallApi({ callId: "call-1" }).preconnect.start();
+
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = new Request(request as RequestInfo, init);
+
+    expect(sent.method).toBe("POST");
+    expect(new URL(sent.url).pathname).toBe("/calls/call-1/preconnect/start");
+  });
+
+  it("uploads the room recording as raw PCM with its capture details", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    const pcm = Int16Array.from([1, -2, 3, -4]);
+
+    await createMemberCallApi({ callId: "call-1" }).preconnect.upload({
+      pcm,
+      durationMs: 6200,
+      rttMs: 120,
+    });
+
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = new Request(request as RequestInfo, init);
+    const url = new URL(sent.url);
+
+    expect(sent.method).toBe("PUT");
+    expect(url.pathname).toBe("/calls/call-1/preconnect");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ durationMs: "6200", rttMs: "120" });
+    expect(sent.headers.get("content-type")).toBe("application/octet-stream");
+    expect(Array.from(new Int16Array(await sent.arrayBuffer()))).toEqual([1, -2, 3, -4]);
+  });
+
+  it("rejects a refused upload so the device drops the recording", async () => {
+    respond(403, { _tag: "CallPreconnectRefusedError", callId: "call-1", reason: "notRoomDevice" });
+
+    await expect(
+      failureOf(
+        createMemberCallApi({ callId: "call-1" }).preconnect.upload({
+          pcm: Int16Array.from([1]),
+          durationMs: 10,
+          rttMs: 0,
+        }),
+      ),
+    ).resolves.toEqual({ kind: "unavailable" });
   });
 
   it("dismisses an item on its own path", async () => {

@@ -108,7 +108,7 @@
     const canvas = within(canvasElement);
 
     await expect(
-      await canvas.findByRole("list", { name: m.calls_panel_people_label() }),
+      await canvas.findByRole("list", { name: m.calls_panel_people_label({ noun: "call" }) }),
     ).toBeTruthy();
     await expect(
       canvas.queryByRole("button", { name: m.calls_panel_people_invite() }),

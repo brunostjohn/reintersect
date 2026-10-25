@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { CallDisconnectReason, CallPhase } from "$lib/components/calls/types";
+  import type { CallDisconnectReason, CallPhase } from "$lib/components/calls/room/types";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import CallStoryFrame from "$lib/components/calls/stories/CallStoryFrame.svelte";
   import AudioUnblockNotice from "./AudioUnblockNotice.svelte";
@@ -25,8 +25,6 @@
 <Story asChild name="Disconnected">{@render notice("disconnected", "connection_lost")}</Story>
 
 <Story asChild name="Removed">{@render notice("disconnected", "removed")}</Story>
-
-<Story asChild name="Ended">{@render notice("ended")}</Story>
 
 <Story asChild name="Joined elsewhere">
   {@render notice("disconnected", "duplicate_identity")}

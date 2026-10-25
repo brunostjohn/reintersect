@@ -11,6 +11,7 @@ import { InboundMessagePlacement } from "#connect/messages/types";
 import { delivered, mirrorEventId, skipped, targetCircle } from "#connect/reintersect/mirror";
 import { MirrorFollowUp } from "#connect/reintersect/types";
 import { ensureReplica, findReplica } from "#connect/replicas";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 type PlacedMessage = Extract<InboundMessagePlacement, { readonly _tag: "Placed" }>;
 
@@ -39,7 +40,7 @@ const threadFiling = Effect.fn("connect.messages.threadFiling")(function* (
   const rootCommentId = Option.flatMap(replica, ({ commentId }) => Option.fromNullable(commentId));
   const root = yield* Effect.transposeMapOption(rootCommentId, (id) =>
     db.teamMessageBoardPostComment.findUnique({
-      where: { id },
+      where: { id, ...PUBLISHED_COMMENT },
       select: { id: true, postId: true, filing: true },
     }),
   ).pipe(Effect.map(Option.flatMap(Option.fromNullable)));

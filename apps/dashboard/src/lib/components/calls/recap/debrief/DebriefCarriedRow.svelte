@@ -82,7 +82,13 @@
           sizes="16px"
           class="size-4"
         />
-        <span class="truncate text-foreground/80">{owner.name}</span>
+        {#if row.probable}
+          <span class="truncate text-muted-foreground" data-debrief-carried-probable="">
+            {m.calls_recap_voice_probably({ name: owner.name })}
+          </span>
+        {:else}
+          <span class="truncate text-foreground/80">{owner.name}</span>
+        {/if}
       </span>
     {:else if company !== null}
       <span class="text-foreground/80">{company}</span>

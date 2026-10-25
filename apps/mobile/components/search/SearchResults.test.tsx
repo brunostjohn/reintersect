@@ -261,6 +261,34 @@ it("opens the conversation behind a call moment and an opened imported message",
   expect(recordSearch).toHaveBeenCalledWith({ postId: "post-call", type: "post" });
 });
 
+it("marks a call moment whose speaker the voice match only guessed", () => {
+  const sections = {
+    ...emptySections(),
+    calls: [
+      {
+        id: "turn-2",
+        kind: "turn",
+        callId: "call-2",
+        postId: "post-call",
+        teamSlug: "circle",
+        title: "Weekly sync",
+        text: "The deck is ready",
+        createdAt: 1_700_000_000_000,
+        speakerName: "Ada",
+        speakerProbable: true,
+        summaryKind: null,
+        segmentSeq: 4,
+        messageId: null,
+      },
+    ],
+  } as unknown as SearchSections;
+  const screen = render(
+    <SearchResults sections={sections} open={openHandlers()} recordSearch={jest.fn()} />,
+  );
+
+  expect(screen.getByText(m.calls_recap_voice_probably({ name: "Ada" }))).toBeTruthy();
+});
+
 it("gives each agent chat its own blobatar and opens that chat", () => {
   const open = openHandlers();
   const sections = {

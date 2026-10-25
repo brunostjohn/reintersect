@@ -1,8 +1,11 @@
 import type { CaseOutputs } from "#evals/structuring/frontier/statusRows";
 import type { CardTaskRunOptions } from "#evals/structuring/types";
-import { StatusOutputSchema } from "@reintersect/chat-structuring/contract";
 import { Array, Console, Effect, Option } from "effect";
-import { SettledAnswerSchema, STRUCTURING_SETTLED_PROMPT_VERSION } from "#circleChat/prompts/cards";
+import {
+  SettledAnswerSchema,
+  STRUCTURING_SETTLED_PROMPT_VERSION,
+  StatusAnswerSchema,
+} from "#circleChat/prompts/cards";
 import { callModel, FRONTIER_CONCURRENCY } from "#evals/structuring/frontier/call";
 import { gatePaidRun } from "#evals/structuring/frontier/estimate";
 import { STRUCTURING_EVAL_CARD_PROMPT_VERSION } from "#evals/structuring/frontier/prompts";
@@ -37,7 +40,7 @@ const outputsFor = ({ statusCase, routes }: OutputsForOptions) =>
           {
             status: callModel({
               call: statusCall(input, routes.status),
-              schema: StatusOutputSchema,
+              schema: StatusAnswerSchema,
               promptName: "structuring_eval_status",
               promptVersion: STRUCTURING_EVAL_CARD_PROMPT_VERSION,
             }),

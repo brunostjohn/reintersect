@@ -1,3 +1,4 @@
+import type { VoiceMemoSummary } from "@reintersect/voice";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest, NotificationsTest } from "@reintersect/background-jobs/test";
@@ -21,6 +22,7 @@ import {
   reintersectMentionNode,
   textDocument,
   textNode,
+  voiceMemoNode,
 } from "@reintersect/tiptap/isomorphic";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { followUpId, messageClientMutators, movedCommentId } from "@reintersect/zero/mutations";
@@ -28,12 +30,14 @@ import { Array, Cause, Duration, Effect, Equal, Exit, Option, Order, Schema } fr
 import { vi } from "vitest";
 import {
   BRUNO_CTX,
+  createFileUpload,
   createServerTestLayer,
   FABIA_CTX,
   MockConfigProvider,
   runMutator,
   validParagraphContent,
 } from "#__test__/index";
+import { runInServerTransaction } from "#__test__/serverTransaction";
 import { circleChatServerMutators } from "#mutations/server/circleChat";
 import {
   dmServerMutators,
@@ -1040,6 +1044,168 @@ describe("[zero.server] dm.resolveMove", () => {
         ).toBeNull();
         expect(yield* capturedEvents("dm_move_resolved")).toEqual([]);
         expect(yield* jobsNamed("sync-post-to-meilisearch")).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const MEMO_SUMMARY: VoiceMemoSummary = {
+  version: 1,
+  headline: "Ship on Friday",
+  gist: "Friday works if QA signs off.",
+  topics: [],
+  items: [],
+};
+
+const sendVoiceMemoDm = Effect.fn("test.sendVoiceMemoDm")(function* () {
+  const db = yield* PrismaService;
+
+  const messageId = yield* sendDm({ ctx: BRUNO_CTX, toMemberId: FABIA_MEMBER_ID, text: ASK });
+  const upload = yield* createFileUpload({
+    fileName: "memo.webm",
+    mimeType: "audio/webm",
+    uploadLocation: "Message",
+    locationId: messageId,
+    memberChatMessageId: messageId,
+  });
+  const attrs = {
+    id: upload.id,
+    durationMs: 12_000,
+    peaks: [0.4, 0.9],
+    mimeType: "audio/webm",
+    size: 1024,
+  };
+
+  yield* db.memberChatMessage.update({
+    where: { id: messageId },
+    data: { content: documentNode([paragraphNode([textNode(ASK)]), voiceMemoNode(attrs)]) },
+  });
+
+  const memo = yield* db.voiceMemo.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      fileUploadId: upload.id,
+      memberChatMessageId: messageId,
+      senderMemberId: BRUNO_MEMBER_ID,
+      durationMs: 12_000,
+      status: "ready",
+      transcriptRevision: 1,
+      summary: MEMO_SUMMARY,
+      speakers: { create: { index: 0, resolution: "auto", speechMs: 9000 } },
+    },
+    select: { id: true, speakers: { select: { id: true } } },
+  });
+
+  yield* db.voiceMemoSegment.create({
+    data: {
+      memoId: memo.id,
+      seq: 0,
+      speakerId: memo.speakers[0]?.id ?? "",
+      startMs: 0,
+      endMs: 4000,
+      text: "Friday works if QA signs off",
+      wordCount: 6,
+    },
+  });
+
+  return { messageId, uploadId: upload.id, memoId: memo.id };
+});
+
+describe("[zero.server] dm.resolveMove voice memos", () => {
+  beforeEach(() => {
+    flag.enabled = true;
+  });
+
+  it.effect(
+    "clones a moved message's voice memo onto the circle copy so it reads the same",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const voice = yield* sendVoiceMemoDm();
+        const request = requestMoveArgs(ALL_HANDS_TEAM_ID, [voice.messageId]);
+
+        yield* runMutator(dmServerMutators.requestMove, { args: request, ctx: BRUNO_CTX });
+
+        const args = resolveArgs(request.id, true);
+
+        yield* runInServerTransaction(
+          dmServerMutators.resolveMove.effect({ args, ctx: FABIA_CTX }),
+        );
+
+        const copy = yield* db.fileUpload.findFirstOrThrow({
+          where: { copiedFromId: voice.uploadId, uploadLocation: "Comment" },
+        });
+        const clone = yield* db.voiceMemo.findUniqueOrThrow({
+          where: { fileUploadId: copy.id },
+          include: { speakers: true, segments: true },
+        });
+
+        expect(clone).toMatchObject({
+          commentId: movedCommentId(args.postId, 0),
+          teamId: ALL_HANDS_TEAM_ID,
+          memberChatMessageId: null,
+          senderMemberId: BRUNO_MEMBER_ID,
+          status: "ready",
+          transcriptRevision: 1,
+          summary: MEMO_SUMMARY,
+        });
+        expect(clone.id).not.toBe(voice.memoId);
+        expect(clone.speakers).toEqual([
+          expect.objectContaining({ index: 0, resolution: "auto", speechMs: 9000 }),
+        ]);
+        expect(clone.segments).toEqual([
+          expect.objectContaining({
+            seq: 0,
+            speakerId: clone.speakers[0]?.id,
+            text: "Friday works if QA signs off",
+          }),
+        ]);
+        expect(yield* db.voiceMemo.findUnique({ where: { id: voice.memoId } })).not.toBeNull();
+        expect(yield* jobsNamed("transcribe-voice-memo")).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "transcribes a clone whose memo hadn't finished",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const voice = yield* sendVoiceMemoDm();
+
+        yield* db.voiceMemo.update({
+          where: { id: voice.memoId },
+          data: { status: "transcribing" },
+        });
+
+        const request = requestMoveArgs(ALL_HANDS_TEAM_ID, [voice.messageId]);
+
+        yield* runMutator(dmServerMutators.requestMove, { args: request, ctx: BRUNO_CTX });
+        yield* runInServerTransaction(
+          dmServerMutators.resolveMove.effect({
+            args: resolveArgs(request.id, true),
+            ctx: FABIA_CTX,
+          }),
+        );
+
+        const copy = yield* db.fileUpload.findFirstOrThrow({
+          where: { copiedFromId: voice.uploadId, uploadLocation: "Comment" },
+        });
+        const clone = yield* db.voiceMemo.findUniqueOrThrow({ where: { fileUploadId: copy.id } });
+
+        expect(clone.status).toBe("pending");
+        expect(yield* jobsNamed("transcribe-voice-memo")).toEqual([
+          expect.objectContaining({
+            payload: { memoId: clone.id },
+            idempotencyKey: `voice-memo:${clone.id}:0`,
+          }),
+        ]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

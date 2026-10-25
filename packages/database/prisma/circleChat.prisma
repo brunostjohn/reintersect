@@ -44,6 +44,7 @@ enum ConversationStatusCause {
   quiet_sweep
   reopened
   doing_expired
+  memo_agreed
 }
 
 enum CircleStatusState {
@@ -222,6 +223,7 @@ model ConversationCard {
   taskLogs                 CardTaskLog[]
 
   activityItems ActivityItem[]
+  externalWaits ConversationExternalWait[]
 
   @@index([teamId, lastMessageAt])
   @@index([teamId, phase, lastMessageAt])

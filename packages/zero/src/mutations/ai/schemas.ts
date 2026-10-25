@@ -3,6 +3,7 @@ import {
   ConversationTypeSchema,
   Cuid2Schema,
   ExecuteCallWindowSchema,
+  ExecuteVoiceMemoWindowSchema,
   ModelProviderSchema,
   ReasoningEffort,
   UlidSchema,
@@ -148,6 +149,7 @@ export const ExecutePostArgsSchema = Schema.Struct({
   focusReplyId: Schema.optional(Schema.String),
   note: Schema.optional(Schema.Any),
   call: Schema.optional(ExecuteCallWindowSchema),
+  voiceMemo: Schema.optional(ExecuteVoiceMemoWindowSchema),
 });
 
 export const CompactConversationArgsSchema = Schema.Struct({

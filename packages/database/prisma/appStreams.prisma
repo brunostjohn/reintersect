@@ -43,6 +43,8 @@ model Actor {
   claimedByMemberId      String?
   private                ActorPrivate?
   claimedByMember        Member?                               @relation("ActorClaimedBy", fields: [claimedByMemberId], references: [id], onDelete: SetNull)
+  personId               String?
+  person                 Person?                               @relation(fields: [personId], references: [id], onDelete: SetNull)
   createdAt              DateTime                              @default(now())
   posts                  TeamMessageBoardPost[]
   comments               TeamMessageBoardPostComment[]
@@ -60,6 +62,7 @@ model Actor {
 
   @@unique([appStreamId, personaKey])
   @@unique([sourcePeerId, externalUserId])
+  @@index([personId])
 }
 
 model AppStream {

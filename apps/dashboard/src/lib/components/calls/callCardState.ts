@@ -1,3 +1,8 @@
+import {
+  type CallSummaryHandles,
+  participantIdByHandle,
+  resolveSummaryHandles,
+} from "@reintersect/calls";
 import { Array, Order, pipe } from "effect";
 
 export const CALL_JOIN_WINDOW_MS = 15 * 60_000;
@@ -25,9 +30,15 @@ export interface CallStateInput {
 
 export interface CallParticipantInput {
   id: string;
-  kind: "member" | "guest" | "agent" | "external";
+  kind: "member" | "guest" | "agent" | "external" | "voice";
   firstJoinedAt: number | null;
   createdAt: number;
+}
+
+export interface CallHandleParticipantInput extends CallParticipantInput {
+  memberId: string | null;
+  personId: string | null;
+  person?: { readonly memberId: string | null } | null | undefined;
 }
 
 export const isInJoinWindow = (scheduledFor: number | null, nowMs: number) =>
@@ -81,28 +92,24 @@ export const joinedParticipants = <Participant extends CallParticipantInput>(
     Array.sort(joinOrder),
   );
 
-const handlesFor = (participants: readonly CallParticipantInput[], prefix: string) =>
-  Array.map(
-    participants,
-    (participant, index) => [participant.id, `${prefix}${index + 1}`] as const,
-  );
+const handleOptions = (
+  participants: readonly CallHandleParticipantInput[],
+  stored: CallSummaryHandles | undefined,
+) => ({
+  participants: Array.map(participants, (participant) => ({
+    ...participant,
+    personMemberId: participant.person?.memberId ?? null,
+  })),
+  speakerIds: new Set<string>(),
+  stored,
+});
 
-export const summaryHandles = (participants: readonly CallParticipantInput[]) => {
-  const joined = joinedParticipants(participants);
+export const summaryHandles = (
+  participants: readonly CallHandleParticipantInput[],
+  stored: CallSummaryHandles | undefined,
+) => participantIdByHandle(handleOptions(participants, stored));
 
-  return new Map(
-    Array.map(
-      [
-        ...handlesFor(
-          Array.filter(joined, ({ kind }) => kind === "member"),
-          "m",
-        ),
-        ...handlesFor(
-          Array.filter(joined, ({ kind }) => kind === "guest" || kind === "external"),
-          "g",
-        ),
-      ],
-      ([participantId, handle]) => [handle, participantId] as const,
-    ),
-  );
-};
+export const participantHandles = (
+  participants: readonly CallHandleParticipantInput[],
+  stored: CallSummaryHandles | undefined,
+) => resolveSummaryHandles(handleOptions(participants, stored));

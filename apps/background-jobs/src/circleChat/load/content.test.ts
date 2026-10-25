@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
+import type { VoiceMemoTextRow } from "#ai/voiceMemoTexts";
 import { describe, expect, it } from "@effect/vitest";
+import { voiceMemoNode } from "@reintersect/tiptap/isomorphic";
 import { contentFacts, referenceKey } from "#circleChat/load/content";
 
 const paragraph = (...content: ReadonlyArray<JSONContent>): JSONContent => ({
@@ -71,5 +73,76 @@ describe("contentFacts", () => {
       mentions: [],
       references: [],
     });
+  });
+
+  it("splices each memo's headline, gist and transcript after the text", () => {
+    const memoContent: JSONContent = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Pricing thoughts" }] },
+        voiceMemoNode({
+          id: "upload-memo",
+          durationMs: 64_000,
+          peaks: [],
+          mimeType: "audio/webm",
+          size: 1,
+        }),
+      ],
+    };
+    const memo: VoiceMemoTextRow = {
+      fileUploadId: "upload-memo",
+      durationMs: 64_000,
+      status: "ready",
+      summary: {
+        version: 1,
+        headline: "Pricing floor",
+        gist: "The floor stays at forty.",
+        topics: [],
+        items: [],
+      },
+      segments: [
+        {
+          startMs: 2000,
+          text: "Forty it is.",
+          speaker: { index: 0, resolution: "unknown", person: null },
+        },
+      ],
+    };
+
+    expect(contentFacts(memoContent).text).toBe("Pricing thoughts Voice memo (1:04)");
+    expect(contentFacts(memoContent, [memo]).text).toBe(
+      [
+        "Pricing thoughts Voice memo (1:04)",
+        "Pricing floor. The floor stays at forty.",
+        "[0:02] Voice 1: Forty it is.",
+      ].join("\n"),
+    );
+    expect(
+      contentFacts(memoContent, [{ ...memo, status: "pending", summary: null, segments: [] }]).text,
+    ).toBe("Pricing thoughts Voice memo (1:04)");
+  });
+
+  it("keeps the spliced text within the message cap", () => {
+    const memoContent: JSONContent = {
+      type: "doc",
+      content: [
+        voiceMemoNode({ id: "long", durationMs: 1000, peaks: [], mimeType: "audio/webm", size: 1 }),
+      ],
+    };
+    const memo: VoiceMemoTextRow = {
+      fileUploadId: "long",
+      durationMs: 1000,
+      status: "ready",
+      summary: null,
+      segments: [
+        {
+          startMs: 0,
+          text: "word ".repeat(10_000),
+          speaker: { index: 0, resolution: "unknown", person: null },
+        },
+      ],
+    };
+
+    expect(Array.from(contentFacts(memoContent, [memo]).text)).toHaveLength(40_000);
   });
 });

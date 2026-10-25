@@ -3,6 +3,7 @@ import type { CircleScope } from "#circleChat/types";
 import type { PersonLead, SearchEvidence } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, HashSet, Option, Order, pipe } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { loadCalibration } from "./calibration.ts";
 import { LeadSource, StuckEvidence } from "./types.ts";
 
@@ -40,9 +41,9 @@ export const searchLeads = ({ decisions, conversations, calls }: SearchEvidence)
       }),
     ),
   ),
-  ...Array.filterMap(calls, ({ speakerMemberId, title, permalink, score }) =>
+  ...Array.filterMap(calls, ({ speakerMemberId, speakerProbable, title, permalink, score }) =>
     Option.map(
-      speakerMemberId,
+      Option.filter(speakerMemberId, () => !speakerProbable),
       (memberId): PersonLead => ({
         memberId,
         score,
@@ -82,6 +83,7 @@ const recentSpeakers = Effect.fn("circleChat.proactive.whoKnows.recent")(functio
 
   const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       postId,
       createdAt: { gte: new Date(nowMs - Duration.toMillis(RECENT_SPEAKER_WINDOW)) },
     },

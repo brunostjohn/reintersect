@@ -63,6 +63,8 @@ it("renders every rich read-only node and mark from the current Tiptap dialect",
     "Decision details",
     "Demo video",
     "Uploading video",
+    "editor_voice_memo",
+    "1:42",
     "https://example.com/media",
   ]) {
     expect(screen.getAllByText(text).length).toBeGreaterThan(0);

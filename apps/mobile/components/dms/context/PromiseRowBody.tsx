@@ -28,6 +28,11 @@ export const promiseOwnerLabel = ({ mine, owner }: ContextPromise, partnerName: 
     ? m.dm_context_promise_yours()
     : m.dm_context_promise_theirs({ name: partnerName || owner.shortName });
 
+export const promiseProbableOwnerLabel = ({ mine, owner }: ContextPromise, partnerName: string) =>
+  mine
+    ? m.dm_context_promise_probably_yours()
+    : m.dm_context_promise_probably_theirs({ name: partnerName || owner.shortName });
+
 interface PromiseLineProps {
   readonly glyph: LucideIcon;
   readonly label: string;
@@ -107,6 +112,47 @@ const DueLine = ({ dueAt, nowMs }: DueLineProps) => {
   );
 };
 
+interface PromiseLineForProps {
+  readonly promise: ContextPromise;
+  readonly change: PromiseMachineChange | null;
+  readonly nowMs: number;
+  readonly onWhy: (change: PromiseMachineChange) => void;
+}
+
+const PromiseLineFor = ({ promise, change, nowMs, onWhy }: PromiseLineForProps) =>
+  change === null ? (
+    <DueLine dueAt={promise.dueAt} nowMs={nowMs} />
+  ) : (
+    <MachineLine promise={promise} change={change} nowMs={nowMs} onWhy={onWhy} />
+  );
+
+interface ProbableOwnerProps {
+  readonly promise: ContextPromise;
+  readonly partnerName: string;
+  readonly separated: boolean;
+}
+
+const ProbableOwner = ({ promise, partnerName, separated }: ProbableOwnerProps) => (
+  <>
+    <Text
+      numberOfLines={1}
+      className="min-w-0 shrink text-xs leading-4 text-muted-foreground"
+      testID="dmContextPromiseProbable"
+    >
+      {promiseProbableOwnerLabel(promise, partnerName)}
+    </Text>
+    {separated ? (
+      <Text
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+        className="text-xs leading-4 text-muted-foreground"
+      >
+        ·
+      </Text>
+    ) : null}
+  </>
+);
+
 export interface PromiseRowBodyProps {
   readonly promise: ContextPromise;
   readonly change: PromiseMachineChange | null;
@@ -143,10 +189,17 @@ export const PromiseRowBody = ({
           className={cn("text-[13px] leading-5", MACHINE_TITLE_TONE)}
         />
       </Pressable>
-      {change === null ? (
-        <DueLine dueAt={promise.dueAt} nowMs={nowMs} />
+      {promise.probable ? (
+        <View className="min-w-0 flex-row items-center gap-1">
+          <ProbableOwner
+            promise={promise}
+            partnerName={partnerName}
+            separated={change !== null || promiseDueLabel(promise.dueAt, nowMs) !== null}
+          />
+          <PromiseLineFor promise={promise} change={change} nowMs={nowMs} onWhy={onWhy} />
+        </View>
       ) : (
-        <MachineLine promise={promise} change={change} nowMs={nowMs} onWhy={onWhy} />
+        <PromiseLineFor promise={promise} change={change} nowMs={nowMs} onWhy={onWhy} />
       )}
     </View>
   </View>

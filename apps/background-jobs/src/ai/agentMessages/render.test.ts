@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { AgentMessageData, AgentMessageInput } from "./types.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
+import { voiceMemoNode } from "@reintersect/tiptap/isomorphic";
 import { HashMap, Option } from "effect";
 import { agentBlockKey, excerptText, referenceKey, renderAgentMessage } from "./render.ts";
 
@@ -48,6 +49,7 @@ const NO_DATA: AgentMessageData = {
   replyTargets: HashMap.empty(),
   notes: HashMap.empty(),
   oneLiners: HashMap.empty(),
+  voiceMemos: HashMap.empty(),
 };
 
 const render = (
@@ -321,6 +323,30 @@ describe("renderAgentMessage budget", () => {
   });
 });
 
+const MEMO = { id: "memo_1", fileName: "memo.webm", mimeType: "audio/webm" };
+
+const memoContent = doc(
+  voiceMemoNode({ id: MEMO.id, durationMs: 64_000, peaks: [], mimeType: MEMO.mimeType, size: 1 }),
+);
+
+const MEMO_TRANSCRIPT = "[voice memo 1:04 asset:memo_1]\n[0:01] Voice 1: Floor is forty.";
+
+describe("renderAgentMessage voice memos", () => {
+  it("reads a voice memo as its transcript and never repeats it as an attachment", () => {
+    const rendered = render(row({ content: memoContent, attachments: [MEMO] }), {
+      voiceMemos: HashMap.make([MEMO.id, MEMO_TRANSCRIPT]),
+    });
+
+    expect(rendered.body).toBe(MEMO_TRANSCRIPT);
+  });
+
+  it("marks a memo with no loaded transcript as pending", () => {
+    expect(render(row({ content: memoContent, attachments: [MEMO] })).body).toBe(
+      "[voice memo 1:04 asset:memo_1, transcript pending]",
+    );
+  });
+});
+
 describe("renderAgentMessage direct message one-liners", () => {
   it("renders a call row as its header and one line", () => {
     const rendered = render(
@@ -359,5 +385,9 @@ describe("excerptText", () => {
     expect(excerpt.length).toBeLessThanOrEqual(160);
     expect(excerpt.endsWith("…")).toBe(true);
     expect(excerpt).not.toContain("\n");
+  });
+
+  it("says a voice memo reply target is a voice memo", () => {
+    expect(excerptText(memoContent)).toBe("Voice memo (1:04)");
   });
 });

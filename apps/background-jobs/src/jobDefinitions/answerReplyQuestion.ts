@@ -9,5 +9,10 @@ export const AnswerReplyQuestionDefinition = defineJob({
   concurrency: 2,
 });
 
+export const REPLY_HINT_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+} as const;
+
 export const replyHintKey = (replyId: string, writtenAt: number) =>
   `reply-hint-${replyId}-${writtenAt}`;

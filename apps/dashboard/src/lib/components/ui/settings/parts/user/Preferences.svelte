@@ -7,6 +7,7 @@
   import { IsPhone } from "@reintersect/ui";
   import { userPrefersMode } from "mode-watcher";
   import PreferenceRow from "$lib/components/ui/settings/parts/user/PreferenceRow.svelte";
+  import VoiceRecognitionSetting from "$lib/components/ui/settings/parts/user/VoiceRecognitionSetting.svelte";
   import { cmdOrCtrl, useFeatureFlag } from "$lib/hooks";
   import { useAgentNoun, useSendKeyPreferences } from "$lib/preferences";
 
@@ -94,4 +95,6 @@
       {/if}
     </div>
   </section>
+
+  <VoiceRecognitionSetting class="mt-10" />
 </div>

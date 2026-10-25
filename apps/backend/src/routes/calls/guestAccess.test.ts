@@ -17,6 +17,39 @@ const FAR_FUTURE = new Date("2100-01-01T00:00:00.000Z");
 const enterByShareLink = (callId: string, email = "greta@example.com") =>
   enterCallAsGuest({ shareToken: `${callId}-share`, name: "Greta Guest", email, nowMs: 0 });
 
+interface EnterByInviteOptions {
+  readonly inviteToken: string;
+  readonly name: string;
+  readonly email?: string;
+}
+
+const enterByInvite = ({ inviteToken, name, email = "greta@example.com" }: EnterByInviteOptions) =>
+  enterCallAsGuest({ inviteToken, name, email, nowMs: 0 });
+
+interface SeedSentInviteOptions {
+  readonly callId: string;
+  readonly email: string;
+  readonly inviteToken: string;
+}
+
+const seedSentInvite = ({ callId, email, inviteToken }: SeedSentInviteOptions) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.callInvite.create({
+      data: {
+        callId,
+        email,
+        invitedById: BRUNO_MEMBER_ID,
+        tokenHash: hashSecret(inviteToken),
+        sentAt: new Date(0),
+      },
+    }),
+  );
+
+const claimOf = (inviteId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.callInvite.findUniqueOrThrow({ where: { id: inviteId }, select: { participantId: true } }),
+  ).pipe(Effect.map(({ participantId }) => participantId));
+
 const chatBody = (text: string) =>
   CallChatBody.make(
     JSON.stringify({
@@ -130,46 +163,108 @@ describe("enterCallAsGuest", () => {
 
       yield* seedCall({ callId, status: "scheduled" });
 
-      const invite = yield* db.callInvite.create({
-        data: {
-          callId,
-          email: "greta@example.com",
-          invitedById: BRUNO_MEMBER_ID,
-          tokenHash: hashSecret(inviteToken),
-        },
-      });
-      const first = yield* enterCallAsGuest({
-        inviteToken,
-        name: "Greta",
-        email: "other@example.com",
-        nowMs: 0,
-      });
-      const second = yield* enterCallAsGuest({
-        inviteToken,
-        name: "Greta G",
-        email: "other@example.com",
-        nowMs: 0,
-      });
+      const invite = yield* seedSentInvite({ callId, email: "greta@example.com", inviteToken });
+      const first = yield* enterByInvite({ inviteToken, name: "Greta" });
+      const second = yield* enterByInvite({ inviteToken, name: "Greta G" });
 
       expect(second.participant.id).toBe(first.participant.id);
       expect(second.participant.guestName).toBe("Greta G");
       expect(first.participant).toMatchObject({
         inviteId: invite.id,
         guestEmail: "greta@example.com",
+        emailVerifiedAt: new Date(0),
       });
       expect(yield* db.callParticipant.count({ where: { callId, kind: "guest" } })).toBe(1);
+      expect(yield* claimOf(invite.id)).toBe(first.participant.id);
 
       yield* db.callInvite.update({ where: { id: invite.id }, data: { cancelledAt: new Date(0) } });
 
-      const error = yield* enterCallAsGuest({
-        inviteToken,
-        name: "Greta",
-        email: "other@example.com",
-        nowMs: 0,
-      }).pipe(Effect.flip);
+      const error = yield* enterByInvite({ inviteToken, name: "Greta" }).pipe(Effect.flip);
 
       expect(error).toMatchObject({ _tag: "CallLinkInvalidError", reason: "inviteRevoked" });
     }).pipe(provideCalls),
+  );
+
+  it.effect("gives an invite holder who typed another email a new unverified guest each time", () =>
+    Effect.gen(function* () {
+      const callId = createId();
+      const inviteToken = "invite-token-forwarded";
+
+      yield* seedCall({ callId, status: "live", startedAt: new Date(0) });
+
+      const invite = yield* seedSentInvite({ callId, email: "greta@example.com", inviteToken });
+      const first = yield* enterByInvite({ inviteToken, name: "Otto", email: "otto@example.com" });
+      const second = yield* enterByInvite({ inviteToken, name: "Otto", email: "otto@example.com" });
+
+      expect(second.participant.id).not.toBe(first.participant.id);
+      expect(first.participant).toMatchObject({
+        inviteId: invite.id,
+        guestEmail: "otto@example.com",
+        emailVerifiedAt: null,
+      });
+      expect(yield* claimOf(invite.id)).toBeNull();
+    }).pipe(provideCalls),
+  );
+});
+
+describe("enterCallAsGuest invite takeover", () => {
+  it.effect("never lets a link guest who typed an invited email take over the invite", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const callId = createId();
+      const inviteToken = "invite-token-for-sam";
+
+      yield* seedCall({ callId, status: "live", startedAt: new Date(0) });
+
+      const invite = yield* seedSentInvite({ callId, email: "sam@acme.com", inviteToken });
+      const impostor = yield* enterByShareLink(callId, "sam@acme.com");
+
+      expect(impostor.participant).toMatchObject({ inviteId: invite.id, emailVerifiedAt: null });
+      expect(yield* claimOf(invite.id)).toBeNull();
+
+      const sam = yield* enterByInvite({ inviteToken, name: "Sam", email: "sam@acme.com" });
+      const rejoined = yield* enterByInvite({ inviteToken, name: "Sam", email: "sam@acme.com" });
+      const impostorRow = yield* db.callParticipant.findUniqueOrThrow({
+        where: { id: impostor.participant.id },
+      });
+
+      expect(sam.participant.id).not.toBe(impostor.participant.id);
+      expect(sam.participant.emailVerifiedAt).toStrictEqual(new Date(0));
+      expect(rejoined.participant.id).toBe(sam.participant.id);
+      expect(impostorRow.emailVerifiedAt).toBeNull();
+      expect(yield* claimOf(invite.id)).toBe(sam.participant.id);
+    }).pipe(provideCalls),
+  );
+
+  it.effect(
+    "gives the invited guest a new row when an unverified guest already holds the claim",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const callId = createId();
+        const inviteToken = "invite-token-claimed-earlier";
+
+        yield* seedCall({ callId, status: "live", startedAt: new Date(0) });
+
+        const invite = yield* seedSentInvite({ callId, email: "sam@acme.com", inviteToken });
+        const earlier = yield* seedGuest({ callId, present: true });
+
+        yield* db.callInvite.update({
+          where: { id: invite.id },
+          data: { participantId: earlier.id },
+        });
+
+        const sam = yield* enterByInvite({ inviteToken, name: "Sam", email: "sam@acme.com" });
+
+        expect(sam.participant.id).not.toBe(earlier.id);
+        expect(sam.participant.emailVerifiedAt).toStrictEqual(new Date(0));
+        expect(yield* claimOf(invite.id)).toBe(sam.participant.id);
+        expect(
+          yield* db.callParticipant.findUniqueOrThrow({ where: { id: earlier.id } }),
+        ).toMatchObject({ emailVerifiedAt: null });
+      }).pipe(provideCalls),
   );
 });
 
@@ -223,7 +318,7 @@ describe("enterCallAsGuest by share link", () => {
       expect(invites[0]).toMatchObject({
         email: "greta@example.com",
         invitedById: BRUNO_MEMBER_ID,
-        participantId: first.participant.id,
+        participantId: null,
         tokenHash: null,
       });
       expect(first.participant).toMatchObject({
@@ -254,8 +349,13 @@ describe("enterCallAsGuest by share link", () => {
       });
       const entered = yield* enterByShareLink(callId);
 
-      expect(entered.participant).toMatchObject({ inviteId: invite.id, invitedAt: new Date(0) });
+      expect(entered.participant).toMatchObject({
+        inviteId: invite.id,
+        invitedAt: new Date(0),
+        emailVerifiedAt: null,
+      });
       expect(yield* db.callInvite.count({ where: { callId } })).toBe(1);
+      expect(yield* claimOf(invite.id)).toBeNull();
     }).pipe(provideCalls),
   );
 });

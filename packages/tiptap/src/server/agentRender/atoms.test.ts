@@ -431,6 +431,43 @@ describe("renderAgentDocument assets", () => {
   });
 });
 
+const voiceMemo = (id: string, durationMs: number): JSONContent => ({
+  type: "voiceMemo",
+  attrs: { id, durationMs, peaks: [], mimeType: "audio/webm", size: 1 },
+});
+
+const MEMO_HEADER = "[voice memo 1:04 asset:memo-1]\n[0:01] Voice 1: ";
+
+const MEMO_TRANSCRIPT = `${MEMO_HEADER}${Array.from({ length: 20 }, () => "forty").join(" ")}`;
+
+describe("renderAgentDocument voice memos", () => {
+  it("reads a voice memo as its transcript", () => {
+    const lookup = vi.fn(() => Option.some(MEMO_TRANSCRIPT));
+
+    expect(render({ voiceMemo: lookup }, voiceMemo("memo-1", 64_000))).toBe(MEMO_TRANSCRIPT);
+    expect(lookup).toHaveBeenCalledWith("memo-1");
+  });
+
+  it("marks a memo the lookup has no transcript for as pending", () => {
+    expect(render({ voiceMemo: () => Option.none() }, voiceMemo("memo-1", 64_000))).toBe(
+      "[voice memo 1:04 asset:memo-1, transcript pending]",
+    );
+  });
+
+  it("labels a memo when nothing looks its transcript up", () => {
+    expect(render({}, voiceMemo("memo-1", 64_000))).toBe("Voice memo (1:04)");
+  });
+
+  it("bounds the transcript with the rest of the message", () => {
+    expect(
+      renderAgentDocument(doc(voiceMemo("memo-1", 64_000)), {
+        lookups: { voiceMemo: () => Option.some(MEMO_TRANSCRIPT) },
+        maxChars: 80,
+      }),
+    ).toBe(`${MEMO_HEADER}forty forty forty forty forty\n\n…`);
+  });
+});
+
 describe("renderAgentDocument quotes", () => {
   it("wraps a quoted post with its stored message id", () => {
     expect(render({}, quote({ kind: "post", id: "01JPOST" }, paragraph(text("Ship it"))))).toBe(

@@ -49,11 +49,12 @@ export interface OffRecordLineOptions {
 
 export const offRecordLine = ({ offRecord, selfMemberId, names }: OffRecordLineOptions) => {
   if (offRecord === null) return null;
-  if (offRecord.byMemberId === selfMemberId) return m.calls_stage_off_record_notice_you();
+  if (offRecord.byMemberId === selfMemberId)
+    return m.calls_stage_off_record_notice_you({ noun: "call" });
 
   const name = offRecord.byMemberId === null ? undefined : names.get(offRecord.byMemberId);
 
   return name === undefined
-    ? m.calls_stage_off_record_notice()
-    : m.calls_stage_off_record_notice_by({ name });
+    ? m.calls_stage_off_record_notice({ noun: "call" })
+    : m.calls_stage_off_record_notice_by({ name, noun: "call" });
 };

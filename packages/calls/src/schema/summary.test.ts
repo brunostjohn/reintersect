@@ -57,6 +57,46 @@ describe("CallSummarySchema", () => {
     }),
   );
 
+  it.effect("decodes a v3 summary with the participants behind each handle", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decode({
+        ...summary,
+        schemaVersion: 3,
+        handles: { m1: ["p-bruno", "p-room-voice-0"], g1: ["p-priya"] },
+      });
+
+      expect(decoded.handles).toStrictEqual({ m1: ["p-bruno", "p-room-voice-0"], g1: ["p-priya"] });
+      expect((yield* decode(summary)).handles).toBeUndefined();
+    }),
+  );
+
+  it.effect("decodes the credits behind each handle, and summaries written before them", () =>
+    Effect.gen(function* () {
+      const decoded = yield* decode({
+        ...summary,
+        schemaVersion: 3,
+        handles: { m1: ["p-bruno", "p-room-voice-0"] },
+        handleCredits: { m1: ["member-bruno"] },
+      });
+
+      expect(decoded.handleCredits).toStrictEqual({ m1: ["member-bruno"] });
+      expect(
+        (yield* decode({ ...summary, schemaVersion: 3, handles: { m1: ["p-bruno"] } }))
+          .handleCredits,
+      ).toBeUndefined();
+    }),
+  );
+
+  it.effect("rejects an empty handle group", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(
+        decode({ ...summary, schemaVersion: 3, handles: { m1: [] } }),
+      );
+
+      expect(Exit.isFailure(exit)).toBe(true);
+    }),
+  );
+
   it.effect("rejects the v1 shape", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(

@@ -1,6 +1,8 @@
 import type {
+  CallDebriefTarget,
   CallSummary,
   CallSummaryItem,
+  CallSummaryItemRef,
   CallSummaryNextStepRef,
   CallSummarySpineSection,
 } from "@reintersect/calls";
@@ -11,6 +13,7 @@ import type {
   RecapTranscript,
 } from "@reintersect/recap-svelte";
 import {
+  callDebriefRef,
   callSummaryItemText,
   callSummarySpine,
   formatCallTimestamp,
@@ -43,9 +46,12 @@ const suffix = (parts: readonly (string | null | undefined)[]) => {
   return present.length === 0 ? "" : ` (${present.join(", ")})`;
 };
 
-const stepLine = ({ text, owner, due }: RecapActionItem) =>
+const creditName = (name: string | null | undefined, probable: boolean) =>
+  name === null || name === undefined || !probable ? name : m.calls_recap_voice_probably({ name });
+
+const stepLine = ({ text, ownerName, due, probable }: RecapActionItem) =>
   `- [ ] ${text}${suffix([
-    owner?.name,
+    creditName(ownerName, probable),
     due === null ? null : m.calls_recap_markdown_due({ date: formatRecapDue(due, true) }),
   ])}`;
 
@@ -76,10 +82,12 @@ interface ItemLinesOptions {
   item: CallSummaryItem;
   people: ReadonlyMap<string, RecapPerson>;
   labelled: boolean;
+  probable: boolean;
 }
 
-const itemLines = ({ item, people, labelled }: ItemLinesOptions) => {
-  const nameOf = (handle: string | null) => (handle === null ? null : people.get(handle)?.name);
+const itemLines = ({ item, people, labelled, probable }: ItemLinesOptions) => {
+  const nameOf = (handle: string | null) =>
+    creditName(handle === null ? null : people.get(handle)?.name, probable);
   const label = labelled ? recapItemLabel(item) : null;
   const text = item._tag === "quote" ? `"${item.text}"` : callSummaryItemText(item);
   const by = item._tag === "quote" ? suffix([nameOf(item.by)]) : "";
@@ -95,6 +103,9 @@ const itemLines = ({ item, people, labelled }: ItemLinesOptions) => {
   ];
 };
 
+const isProbable = (call: RecapCall, target: CallDebriefTarget) =>
+  (call.probableRefs ?? []).includes(callDebriefRef(target));
+
 interface SpineLinesOptions {
   call: RecapCall;
   summary: CallSummary;
@@ -107,8 +118,13 @@ const spineLines = ({ call, summary, people, spineSection }: SpineLinesOptions) 
     return stepLines({ call, summary, people, entries: spineSection.entries });
   }
 
-  return Array.flatMap(spineSection.entries, ({ item }: { readonly item: CallSummaryItem }) =>
-    itemLines({ item, people, labelled: item._tag === "lesson" }),
+  return Array.flatMap(spineSection.entries, ({ item, target }: CallSummaryItemRef) =>
+    itemLines({
+      item,
+      people,
+      labelled: item._tag === "lesson",
+      probable: isProbable(call, target),
+    }),
   );
 };
 
@@ -120,7 +136,9 @@ const summaryBlocks = (call: RecapCall) => {
   const people = recapPeopleByHandle(call.people);
   const notes = Array.flatMap(recapNoteTopics(summary), ({ title, items }) => [
     `### ${title}`,
-    ...Array.flatMap(items, ({ item }) => itemLines({ item, people, labelled: true })),
+    ...Array.flatMap(items, ({ item, target }) =>
+      itemLines({ item, people, labelled: true, probable: isProbable(call, target) }),
+    ),
   ]);
 
   return [

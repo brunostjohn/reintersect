@@ -8,7 +8,7 @@ import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { ConfigProvider, Context, Effect, Layer } from "effect";
 import { Client } from "pg";
 
-const POSTGRES_IMAGE = "postgres:17-alpine";
+const POSTGRES_IMAGE = "pgvector/pgvector:pg17";
 
 export class PostgresTestDatabase extends Context.Tag("@reintersect/backend/PostgresTestDatabase")<
   PostgresTestDatabase,

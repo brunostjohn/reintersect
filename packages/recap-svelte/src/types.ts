@@ -19,6 +19,8 @@ export type RecapStatus =
 
 export type RecapViewer = "member" | "guest";
 
+export type RecapCallNoun = "meeting" | "call";
+
 export type RecapPane = "summary" | "transcript" | "chat";
 
 export type RecapListView = Exclude<RecapPane, "summary">;
@@ -47,6 +49,7 @@ export interface RecapCall {
   summary: CallSummary | null;
   people: readonly RecapPerson[];
   viewerParticipantIds: readonly string[];
+  probableRefs?: readonly string[];
   deletedBy?: string | null;
 }
 
@@ -123,6 +126,24 @@ export interface RecapDockOptions {
   readonly frame: HTMLElement | undefined;
 }
 
+export interface RecapPanelStart {
+  readonly pane: RecapPane;
+  readonly focusSeq: number | undefined;
+  readonly focusMessageId: string | undefined;
+}
+
+export interface RecapPanelStateOptions {
+  readonly available: boolean;
+  readonly motion: boolean;
+  readonly docked: boolean;
+  readonly sheet: boolean;
+  readonly root: HTMLElement | undefined;
+  readonly column: HTMLElement | undefined;
+  readonly onPanelOpen: ((open: RecapPanelOpen) => void) | undefined;
+  readonly onPaneChange: ((pane: RecapPane) => void) | undefined;
+  readonly onCite: ((seq: number) => void) | undefined;
+}
+
 export interface RecapItem {
   key: string;
   text: string;
@@ -133,8 +154,10 @@ export type RecapStepSide = "them" | "us" | null;
 
 export interface RecapActionItem extends RecapItem {
   owner: RecapPerson | null;
+  ownerName: string | null;
   due: string | null;
   mine: boolean;
+  probable: boolean;
   side: RecapStepSide;
   target: CallDebriefTarget;
 }
@@ -230,6 +253,7 @@ export interface GuestCallRecap {
   readonly participants: readonly GuestRecapParticipant[];
   readonly viewerParticipantIds: readonly string[];
   readonly summary: CallSummary;
+  readonly probableRefs?: readonly string[];
 }
 
 export interface RecapSegmentSlice {

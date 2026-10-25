@@ -57,6 +57,7 @@ const promise = (overrides: Partial<ContextPromise>): ContextPromise => ({
   machine: null,
   citedHref: null,
   canReopen: true,
+  probable: false,
   ...overrides,
 });
 
@@ -152,5 +153,35 @@ describe("PromisesSection with promises Reintersect closed", () => {
       container.querySelector('[data-dm-context-promise-line="moved"]')?.textContent,
     ).toContain("Due Monday");
     expect(undoButton(container)).toBeNull();
+  });
+});
+
+describe("PromisesSection with promises from a guessed voice", () => {
+  afterEach(() => cleanup());
+
+  const probableLabels = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll("[data-dm-context-promise-probable]"), (node) =>
+      node.textContent?.trim(),
+    );
+
+  it("names who probably made each one beside its due date", () => {
+    const { container } = renderSection([
+      promise({ id: "theirs", probable: true }),
+      promise({ id: "mine", mine: true, probable: true, dueAt: null }),
+      promise({ id: "sure" }),
+    ]);
+
+    expect(probableLabels(container)).toEqual(["Probably Kai", "Probably you"]);
+    expect(container.querySelector("[data-dm-context-promise-due]")?.textContent).toContain(
+      "Probably Kai",
+    );
+  });
+
+  it("keeps the probable owner on a promise Reintersect closed", () => {
+    const { container } = renderSection([markedDone({ probable: true })]);
+
+    expect(container.querySelector('[data-dm-context-promise-line="done"]')?.textContent).toContain(
+      "Probably Kai",
+    );
   });
 });

@@ -257,8 +257,12 @@ side effects and captures analytics.
   for the last member the red pill's main action is End ("End call" when alone, acting on click;
   "End for everyone" with guests in, behind the confirm dialog) and Leave moves under the chevron
   (the phone tray's More sheet) with "Keeps the room open for 5 minutes". The client leaves the room
-  locally with reason `ended` as soon as the request succeeds, so it lands on the ended notice
-  without waiting for LiveKit to drop it. Leaving instead keeps the wind-down below.
+  locally with reason `ended` as soon as the request succeeds, without waiting for LiveKit to drop
+  it. Whenever a member session reaches the `ended` phase (its own End, or the room closing because
+  someone else ended the call), `CallRouteController` replaces the call route with where the call
+  lives: the conversation, or the DM thread for a 1:1 call. Local tracks are stopped in the room's
+  teardown, so the microphone and camera are released before the navigation. Guests land on the
+  ended doorway instead. Leaving instead keeps the wind-down below.
 - **`calls.cancel`** is decided by the backend override, not the optimistic Zero write. Zero push
   transactions run at `READ COMMITTED`, so a status read followed by an unguarded write could cancel
   a call a join had just started. The override authorizes with `loadCallForMember` and
@@ -388,12 +392,17 @@ whose id matches a retained failed or completed job, so a retry must use a new i
 
 ### Scheduling from jobs
 
-Jobs never import `BackgroundJobs`, because its signature is derived from the job list that
-includes them. The call jobs enqueue through the `CallScheduling` tag
-(`src/calls/scheduling.ts`), whose only live implementation, `CallSchedulerLive`, is the single
-worker importer of `BackgroundJobs` for calls. The lifecycle core in `@reintersect/effect` reaches
-the queue through the smaller `CallSideEffects` tag instead: the backend implements it on
-`BackgroundJobs` and `Notifications`, and the worker implements it on `CallScheduling` so
+`BackgroundJobs` is typed from `jobDefinitionsList.ts`, which imports only job definitions, so a
+job module can import it without a cycle, and the worker provides it to every job run through
+`WorkerDependenciesLive` in `src/index.ts`. Most call jobs still enqueue through the
+`CallScheduling` tag (`src/calls/scheduling.ts`), whose live implementation is `CallSchedulerLive`.
+The re-attribution and summary refresh helpers are the exception: `scheduleSummaryRefresh`,
+`scheduleCallReruns` and `rewriteCallDebrief` in `src/calls/summaryRefresh.ts` yield
+`BackgroundJobs` directly, so `reattribute-voice-session` and `summarize-call` reach the queue
+without the tag, and `voiceMemos/reattribute.ts` does the same for memos. The lifecycle core in
+`@reintersect/effect` reaches the queue through the smaller `CallSideEffects` tag instead: the
+backend implements it on `BackgroundJobs` and `Notifications`, and the worker implements it on
+`CallScheduling` so
 `markCallEnded` can run inside `end-call-at-cap` and `reconcile-calls`. There is one implementation,
 `CallSideEffectsLive` in `apps/background-jobs/src/calls/sideEffects.ts`, exported with
 `CallSchedulerLive` from `@reintersect/background-jobs`; the backend provides the same layers on
@@ -408,7 +417,7 @@ A guest never has an account. Their access is built from three secrets:
 | Secret | Stored as | Grants |
 | --- | --- | --- |
 | Share token | `Call.shareToken` in plain text, visible to circle members through Zero | Entry to the call from `/call/<shareToken>`. Rotating it invalidates the old link but not guests who already entered. |
-| Invite token | SHA-256 in `CallInvite.tokenHash` | Entry from an invite email (`/call/<shareToken>?invite=<token>`). Issued when the invite email is sent; re-entering with it reuses the same guest participant, and it keeps working after a share-token rotation. Refused once the invite is marked cancelled. |
+| Invite token | SHA-256 in `CallInvite.tokenHash` | Entry from an invite email (`/call/<shareToken>?invite=<token>`). Issued when the invite email is sent; it keeps working after a share-token rotation and is refused once the invite is marked cancelled. An entry with the invite's own email verifies the guest (`CallParticipant.emailVerifiedAt`), claims the invite (`CallInvite.participantId`), and re-entering that way reuses the same guest participant. An entry with another email gets a new unverified participant each time and never claims the invite. |
 | Guest credential | SHA-256 in `CallGuestCredential.secretHash` | Every later guest request, as `Authorization: Bearer <participantId>.<secret>`. Valid for 24 hours and until the call closes; compared in constant time. |
 
 `POST /call-guest/enter` validates the display name (NFC, collapsed whitespace, 1 to 60 printable
@@ -417,7 +426,12 @@ active member of the call's circle or of the call's creator (`refuseMemberGuestN
 `packages/effect/src/calls/access.ts`, run inside `enterCallAsGuest`, answering
 `CallGuestNameInvalidError { reason: "taken" }`, which the guest doorway shows as "That name belongs
 to someone in this call's circle. Use a different one."), and returns the credential. A guest cannot
-pass as a member in the chat, the transcript or a quote. From then on the guest polls
+pass as a member in the chat, the transcript or a quote. A share-link entry records the typed email
+as an invite from the call's creator (or links to the existing invite for that email) but never
+claims it, so a link guest who types an invited email can't take over the invitee's participant or
+its verification. After the entry commits, `linkGuestPerson` links the guest to a Person: an invite
+guest to the Person for the invited email, a link guest to an external Person for the typed email,
+never a member's (see [Voice: Identity](/architecture/voice#identity)). From then on the guest polls
 `GET /call-guest/state` (`scheduled`, `lobby`, `joinable`, `ended`) and asks for a token with
 `POST /call-guest/join` once joinable. LiveKit tokens for members and guests grant join, subscribe
 and publish; member tokens also carry `canUpdateOwnMetadata` so a member's client can set its own
@@ -440,6 +454,13 @@ call is named, its title comes first and the conversation title becomes the subt
 the conversation title stands alone. The `call-scheduled`, `call-reminder`, `call-started` and
 `call-summary-ready` notifications name the call title in the subject and move the conversation
 title into the body line when both exist.
+
+A meeting started from a chat circle's header gets a conversation with an empty machine title. Once
+the summary is stored, `structure-call-topics` files the first summary topic into that conversation,
+because nothing in it predates the call. A call started inside a conversation that already had
+messages files its first topic by search like the others. Either way, a call's own conversation
+that is still untitled takes the summary headline as its title, unless someone named it first or the
+machine already titled it. See [Calls, agents and proactive messages](/architecture/circle-chat#calls-agents-and-proactive-messages).
 
 ## RSVP
 
@@ -716,7 +737,7 @@ who pastes one gets the member recap without the anchor.
 
 ## Summary and citations
 
-`Call.summary` stores exactly `CallSummarySchema` (v2) from `@reintersect/calls`: a headline, a
+`Call.summary` stores exactly `CallSummarySchema` (v3, still decoding v2) from `@reintersect/calls`: a headline, a
 cited overview, the call's `purposes` (primary first), the outside `counterpart` company when
 guests came from one, `nextSteps`, and topic-first notes whose items are typed (`point`,
 `agreement`, `question`, `figure`, `claim`, `concern`, `idea`, `lesson`, `update`, `quote`). The
@@ -750,10 +771,19 @@ field limits and the spine order per purpose are on
   [recap-svelte](/packages/recap-svelte#summary)).
 - A next step owner, and every asker, answerer, stater, raiser and author on an item, is a
   request-local handle: `m1`, `m2`, and so on for members and `g1`, `g2` for guests, numbered in
-  order of first join. A `g…` owner makes a step theirs and an `m…` owner ours. Handles are not stored with the call; the dashboard
-  rebuilds the same numbering from the synced participants (`summaryHandles` in
-  `callCardState.ts`). The worker also numbers a participant with transcript segments but no
-  `firstJoinedAt`, which is the one case where the two orders could differ.
+  order of first join. A `g…` owner makes a step theirs and an `m…` owner ours. A v3 summary stores
+  the handles it was written with (`handles`, handle to participant ids) and each handle's credit
+  keys (`handleCredits`). Every renderer, the worker readers (Connect snapshot, debrief, agent call
+  records, external promises, memory mirror, recap email, Slack and Discord cards, search) and the
+  backend's context endpoint and recap Do it owner check resolve handles with
+  `resolveSummaryHandles`, which prefers the stored map and rebuilds the numbering from the
+  participants only for a v2 summary (`summaryHandles` in `callCardState.ts` on the dashboard). A
+  rebuilt numbering also numbers a participant with transcript segments but no `firstJoinedAt`,
+  which is the one case where two rebuilds could differ.
+- A credit through a guessed voice shows as probable until someone confirms it:
+  `summaryItemProbable` marks an owner, asker or author whose handle is credited only through
+  `auto` voice rows. UI renders "Probably {name}" (`calls_recap_voice_probably`), text renderers
+  "Name (probably)" (`calls_recap_owner_probably` for email, Slack and Discord).
 - `validateCallSummary` rejects unknown citations, unknown handles, impossible due dates,
   cite-only texts and items repeated across topics. One repair attempt runs before the call is
   marked `failed` with `processingFailure: "summary"`.
@@ -781,6 +811,57 @@ field limits and the spine order per purpose are on
   unless one of its cites also carries an open item. Agreements and struck asks rely on the prompt
   alone. The eval fixture `13-live-corrections` covers the prompt side. The deterministic mirror stays the only commitment
   writer, so live items never write memory of their own through the summary.
+
+### Summary refresh after a relabel
+
+The summary text names people (the prompt's rule is to refer to people by name, never by handle),
+so a correction that changes who a voice is would leave the stored summary crediting the old
+person. Re-attribution (`reattributeCall`, `calls/reattribute.ts`) therefore compares the stored
+`handleCredits` with the credits of the stored `handles` computed from the current participants
+(`summaryPeopleChanged` in `calls/summaryRefresh.ts`), for a `ready` call whose summary covers the
+current transcript version:
+
+- **Same people** (a confirm of the guess, or a relabel that keeps the member or Person) is
+  render-only: re-attribution schedules the memory mirror, memory extraction and promise
+  extraction reruns as before, invalidates the shared public recap and queues an `update` delivery
+  for each live Slack or Discord summary card (`refreshCallSummaryCards`,
+  `connect/calls/summaryCards.ts`), so the cards drop "(probably)". `refreshCallSummaryCards` also
+  queues a rebuild of the call's Reintersect mirrors (`connect_enqueue_coalesced` for the `call`
+  object on `reintersect` peers, then a drain wake), because the `CallParticipant` capture trigger watches
+  only `present`, `firstJoinedAt`, `rsvp` and `invitedAt`, so a voice's resolution changing never
+  reaches the mirror on its own. The rebuilt snapshot clears the person's `probable` flag. A person
+  change needs no extra step: the refreshed summary's write fires the `Call` capture trigger.
+- **Different people** (Bruno to Fabia, a Person merge, an unnamed voice getting a name) still
+  retracts extracted memories and withdraws or reflags misattributed promises and waits, but does
+  not rerun memory or promises itself. It enqueues `summarize-call` with
+  `{ callId, mode: "refresh" }` through `scheduleSummaryRefresh`, debounced per call.
+
+Refreshes are batched, so naming the voices of a meeting one by one rewrites the recap once. The job
+is delayed by `SUMMARY_REFRESH_QUIET` (2 minutes after the last change) and carries the BullMQ deduplication id
+`refresh:<callId>` in debounce mode (`memoryDeduplication`: `ttl` one second under the delay,
+`extend` and `replace`), with a random job id. Every person change inside the quiet period replaces
+the delayed job and pushes the timer back, so the call keeps one pending refresh. The deduplication
+key lapses just before the job runs, so a change that arrives while a refresh runs, or after it
+finished, adds a new delayed job, and no retained completed job id can swallow it.
+
+The refresh mode of `SummarizeCall` reads the call as it is when it runs. It skips a call that no
+longer shows a current `ready` summary, and it is a no-op when the stored `handleCredits` already
+match the credits of the current participants (`summaryPeopleChanged`), for example after an undo or
+a duplicate run. Otherwise it regenerates the summary once from the current participants with the
+same model and prompt as the first run, and `recordRefreshedCallSummary` writes it only while
+`processingStatus`, `transcriptVersion` and `speakerRevision` are unchanged, keeping `summaryAt`. A
+write a newer label overtook is discarded; that label's re-attribution still sees the old credits
+and schedules the next refresh. The old summary stays visible until the new
+one lands, and a refresh that fails validation or fails for good keeps it. There is no
+`call-summary-ready` notification, recap email, call-topic fan-out, app recap event, DM recap
+phase or `processingStatus` change. After the write it invalidates the shared public recap,
+schedules the transcript search sync and the memory mirror, memory extraction and promise
+extraction reruns (job ids suffixed `speakers-<speakerRevision>`), then deletes the call's debrief,
+whose refs point at the old items, and schedules `write-call-debrief` 30 seconds later under
+`call-debrief-<callId>-v<transcriptVersion>:speakers-<speakerRevision>` (the mirror's own debrief
+key would be swallowed by the retained first-run job); the summary write itself makes
+the Connect capture trigger edit the Slack and Discord summary cards in place. A summary without
+`handleCredits` (v2, or v3 written before them) never refreshes.
 
 ## Memory source
 
@@ -1180,13 +1261,23 @@ thing, and private from guests.
    frames or 100 ms, a keepalive every 5 seconds, and up to 50 names as key terms: the call's
    participants first, then the circle's members, then the rest of the workspace
    (`keytermsFor` in `calls/live/listenerLoad.ts`), so a name said about someone who is not there
-   transcribes too; a roster read failure falls back to the participants. Attribution is exact because each socket carries one person; there is no diarization.
+   transcribes too; a roster read failure falls back to the participants. A personal track carries
+   one person, so its words go to that participant; a track that hears a room is split by voice
+   (see [Voices in the room](#voices-in-the-room)).
    A connect failure retries on a jittered exponential schedule from one second, six times, while
    the error is retryable; a socket that drops after running for 10 seconds reconnects. When the
-   retries run out the track is `down` and re-arms a minute later. `startMs` and `endMs` are the
-   wall-clock moments the audio was sent, relative to `timelineOriginMs`, read from send checkpoints
-   (`calls/live/sendClock.ts`) that every final prunes, empty ones included, and that are capped at
-   the newest minute (`MAX_SEND_CHECKPOINTS`), so a silent open microphone holds a fixed amount. A
+   retries run out the track is `down` and re-arms a minute later. Audio that arrives while no
+   socket is open (before the first one opens, or while one reconnects) is held, the newest 300
+   batches (`PENDING_BATCHES_MAX`, about 30 seconds), and sent first when a socket opens. Every frame
+   is stamped with its arrival time as it comes off the track (`stampArrival` in
+   `calls/live/preconnect.ts`, one stamp for frames read together), so `startMs` and `endMs` are
+   the wall-clock moments the audio arrived, relative to `timelineOriginMs` and never below 0,
+   however late it was sent. The frames the first pass finds already held since the subscription
+   are laid back to back from the subscription time (`heldSinceMs`) up to the moment the pass
+   opened the stream; every frame after that gets its arrival stamp. They are read from send
+   checkpoints (`calls/live/sendClock.ts`) that every final prunes, empty ones included, and that
+   are capped at the newest minute (`MAX_SEND_CHECKPOINTS`), so a silent open microphone holds a
+   fixed amount. A
    track from an identity with no `CallParticipant` row is skipped. A second subscription for a
    track that is still running is ignored; one that arrives while the old run winds down after an
    unsubscribe replaces it, and the 5 second unsubscribe grace only ever stops the run it was
@@ -1229,6 +1320,175 @@ thing, and private from guests.
    lease. It clears the living row (`clearHeadline`) unless the call is still live and a re-dispatch
    is recorded, and once the call is no longer live it deletes the call's Redis live keys.
 
+### Voices in the room
+
+A meeting can record the room: the starter's device joins with `roomDevice` and every voice it
+hears becomes its own speaker. The code lives beside the listener in
+`apps/background-jobs/src/calls/live/`, and the matcher is `@reintersect/voice`.
+
+- **Starting.** `calls.create` (through `circleChat.startCall`) takes `origin: "call" | "room"`
+  (default `call`, written to `Call.origin`; a room meeting must be `instant`). `markCallLive`
+  skips the `call-started` notification for `origin: "room"` (DM calls never carry it, so there is
+  no ring to skip), captures `call_started { origin }`, and warms the voice service fire and forget
+  when the runtime provides `SpeakerDiarization` (`Effect.serviceOption`). The starter joins with
+  `POST /calls/:callId/join?roomDevice=true`, which sets `CallParticipant.roomDevice` and adds the
+  `reintersect.room = "1"` attribute to the minted token. The flag is a URL parameter, not a body,
+  because deployed clients post the join with no body. Record the room starts the microphone in the
+  click (`beginRoomStart` in `room/roomStart.ts`: the `livekit-client` import and a room-device
+  `LocalAudioTrack` with the saved input), and the route claims it and publishes it the moment the
+  room connects instead of calling `getUserMedia` after the connect. The first `/join` waits for
+  the start mutation's server settlement (capped at 5 seconds) rather than retrying the 404 a join
+  gets before the call row commits; a mic nobody claims within 15 seconds is stopped.
+- **First words** (`room/roomPreconnect.ts`, `routes/calls/preconnect.ts`,
+  `calls/live/preconnect.ts`). The listener joins about 6 seconds after the click, so the room
+  device records from the click: a `MediaRecorder` on the same microphone track
+  (`startPreconnectRecording`, at most `PRECONNECT_MAX`, 20 seconds). A room device publishes its
+  microphone only after `POST /calls/:callId/connected` has settled (so the device is present) and
+  `POST /calls/:callId/preconnect/start` has answered (`markPreconnect`, from `#publishMedia` in
+  `callRoom.svelte.ts`), so the marker exists before anyone can subscribe; the recording runs
+  while it waits, and if either call fails the microphone is published anyway, without first
+  words. Personal devices publish while `connected` is in flight. The start writes a pending marker
+  `{ startedAt, capture: null }` (server time) under `callPreconnectMarkerKey` for the call and
+  the device's identity (`member:<memberId>`); it isn't called when nothing is recording (no
+  `MediaRecorder`, or it failed). LiveKit's `RoomEvent.LocalTrackSubscribed` fires once, for the
+  first subscriber, and doesn't say who that was, so the recording stops once that event has fired
+  for the microphone and the listener (an `agent:` identity) is active in the room
+  (`RoomEvent.ParticipantActive`, or already active when the subscription lands). It is then
+  decoded to 16 kHz mono PCM16 (`OfflineAudioContext.decodeAudioData`), less whatever it kept
+  recording between the subscription and that stop (the live audio already carries it; a live QA
+  run heard about 1.4 s of it twice before this cut), and goes
+  up as the raw body of `PUT /calls/:callId/preconnect` (`application/octet-stream`, at most
+  `CALL_PRECONNECT_MAX_BYTES`, 30 seconds, an even byte count), with the recorded `durationMs` and
+  the sender's round trip to the SFU (`rttMs`, from `LocalAudioTrack.getSenderStats`, capped at
+  1 second) as URL parameters. The route keeps the bytes under `callPreconnectAudioKey` with one
+  `SET … EX` and then rewrites the marker with the capture, both for two minutes
+  (`CALL_PRECONNECT_TTL`). Both routes
+  refuse anyone but a member whose `CallParticipant` in the live call is present with `roomDevice`
+  (`CallPreconnectRefusedError`, 403), and the upload refuses an empty, oversized or odd-length body
+  (`CallPreconnectAudioInvalidError`, 400). A failed start still uploads (the route then starts
+  the clock at the upload), and the device
+  drops the recording quietly on disconnect, after 20 seconds, or on any failure; the microphone
+  is never touched. A room device's first transcription pass reads the marker
+  (`makeRoomPreconnect`): with no marker it starts at once; with one it polls Redis every 250 ms
+  (`PRECONNECT_POLL`) until the capture lands, 5 seconds after the first live frame
+  (`PRECONNECT_LIVE_WAIT_MAX`; the upload follows the subscription within a second or two) or
+  `startedAt` plus 20 seconds (`PRECONNECT_WAIT_MAX`), whichever comes first, then deletes both
+  keys. A capture that already landed is taken even after the 5 seconds; past the 20 seconds it
+  is dropped. While it waits, the live frames keep
+  arriving into a buffer of the newest 4096 frames with their arrival stamps; after the wait they
+  flow with ordinary backpressure. The recording, less its last `rttMs / 2` (the stretch the live
+  audio also carries: the device stops when the subscription reaches it, about one one-way trip
+  after the SFU starts forwarding), is laid out so it ends at the first live frame
+  (`withPreconnect`); a later pass (after off the record) never replays it. The first live frame
+  is the one the SFU forwarded first: the listener opens the track's `AudioStream` in the
+  `TrackSubscribed` handler (`trackAudio` in `calls/live/roomSession.ts`), before any per-track
+  setup, and the first pass reads that stream; later passes open a fresh one (so does the first
+  pass when opening it at the subscription threw). A duplicate subscription, a skipped track or a
+  track that starts off the record cancels the held stream so it buffers nothing. LiveKit's own pre-connect buffer (`preConnectBuffer`) isn't used:
+  it sends WebM Opus (MP4 on iOS) the worker can't decode, and waits only 10 seconds for an agent.
+- **Hearing on the dashboard** (`recorder/recorderHearing.svelte.ts`). The recorder says
+  "Listening…" only once the listener is confirmed to hear this device: `call.listener` is
+  `listening` and the microphone is published, and either the listener's `voices` lists this
+  device, a transcript line from this device or one of its voices arrives, or the listener has been
+  subscribed to the microphone (`RoomEvent.LocalTrackSubscribed`) for a second. Until then it reads
+  "Starting…", and with nothing confirmed 10 seconds after the room connected, "Not listening yet"
+  with a Try again that rejoins (a member join of a live call re-dispatches `listen-call`). The
+  `/live` read answers `down` before the listener has stored any state, so a negative state is only
+  shown after the device had been heard and stayed unheard for 3 seconds ("Transcription is
+  paused"). A rejoin starts a new attempt.
+- **Room device on the dashboard** (`room/roomDevice.ts`, `room/liveSpeakers.ts`). The room
+  device captures with no echo cancellation, noise suppression or gain control; when someone joins
+  from another device it turns echo cancellation on (and off again when they leave) by capturing a
+  second microphone track beside the live one and swapping it in with `replaceTrack`, so the
+  published track never stops and no room audio is lost; only when that side capture fails does it
+  fall back to `restartTrack`. While the listener reports the device as `multi`, any line still on
+  the device identity (an interim with no dominant voice, or a run with no speaker) reads "Someone
+  in the room" (`unattributedRoomLines`), never the device owner's name. The doorway names a room
+  device "Sam Hale's room" and its presence line "Sam's room is in".
+- **Track modes** (`trackMode.ts`). A track is `multi` when its participant is a room device or
+  when the personal tap hears a second voice; otherwise `single`. A track never goes back to
+  `single` during the meeting. The listener state carries the active tracks as
+  `voices: [{ deviceIdentity, mode }]`.
+- **Personal tracks** (`enrollTap.ts`). The worker keeps a 60 second PCM ring per track that has
+  a voice owner: a member, resolved through `ensureMemberPerson`, or a guest whose own entry linked
+  them to a Person (`CallParticipant.enrollsVoice`: invite guests, and link guests linked to an
+  external Person), resolved to the root of their `personId` (see
+  [Voice: Identity](/architecture/voice#identity)). `loadTrackParticipant` (`listenerLoad.ts`)
+  picks the owner; any other guest, an external or an agent gets none, so their tracks never
+  enroll. After every 5 seconds of speech by Deepgram's word timings it embeds a
+  2 to 4 second window with `SpeakerEmbedding.embed`. Three consecutive windows that are pure
+  (`isPureWindowSet`) and score at least accept plus margin against the owner, or are pure while
+  the owner has no voiceprints yet, become one `Voiceprint` (channel `personal`, source `meeting`,
+  clip through `putClip`) when it adds diversity, then `enforceCaps`; at most three per person per
+  meeting. Two consecutive windows below suggest against an owner who has voiceprints flip the
+  track to `multi`.
+- **Multi tracks** (`trackVoice.ts`, `diarizedTrack.ts`). The same PCM goes to
+  `SpeakerDiarization.stream()`. Activity offsets are mapped to the call timeline through the
+  stream's own send clock, so they line up with Deepgram's words. Each final is held until 3
+  seconds after its end (`DIARIZED_FINAL_HOLD_MS`), split with `splitBySpeaker`, and every run with
+  a speaker becomes its own segment on a `voice` participant; runs with no speaker stay on the
+  device. Interims publish with the dominant known voice of their span, or the device name.
+- **Voice participants** (`packages/effect/src/calls/voiceParticipants.ts`). Identity
+  `voice:<deviceParticipantId>:<voiceIndex>`, unique per call, `voiceResolution` `pending` at
+  first. Channel numbers are stable for one stream only, so a reconnected stream or a new
+  on-the-record pass takes the next generation and `voiceIndex` is `generation * 8 + channel`;
+  identification converges again from the new embeddings. The meeting allocates generations per
+  device (`voiceGenerations.ts`), seeded from the stored voices (`max(voiceIndex) / 8 + 1` for that
+  device), so a resubscribed track or a redispatched listener never reuses a voice identity. A
+  stream that drops after staying up at least 10 s (`DIARIZATION_STABLE_STREAM_MS`) reconnects
+  with a fresh budget; a stream that fails sooner retries up to four times (exponential from 2 s,
+  jittered). A stream the service closes as `Idle` (no audio for 15 minutes) reopens on the next audio frame,
+  under a new generation. A voice that a person labeled or confirmed is never overwritten by the listener.
+- **Identification** (`meetingSpeakers.ts`, `speakerView.ts`, `speakerCandidates.ts`). Candidates
+  are loaded once per meeting and embedder model: circle members, members on the call, invited
+  guests' Persons, and Persons already heard in this circle's calls and memos. They reload when
+  someone joins and when the listener finds a voice labeled. Each `embedding` event runs `decide`
+  with `VOICE_THRESHOLDS.live` from `@reintersect/voice` (`packages/voice/src/constants.ts`,
+  accept 0.60, suggest 0.50, margin 0.05),
+  excluding Persons locked to another voice and Persons speaking on their own personal track
+  right now. With no accept and at least 8 s of clean speech, the voice searches the whole
+  workspace once (`searchWorkspace`). `assignSession` keeps one person per voice, then
+  `advanceLock` locks a voice after `LOCK_AFTER` agreeing accepts. An unlocked accept shows the
+  name, a suggestion shows "might be" to members only (everyone else gets the same wire with
+  `suggestion: null`, since the name may come from the workspace-wide search), and every change is
+  written to the voice participant and published on `call.speaker`.
+- **Dedupe** (`dedupe.ts`). Before a run from a multi track is written it is dropped when it
+  echoes the recent words of any personal track (`isEchoOfPersonalTrack`, within 1.5 s): at least
+  half of the run's distinct words also appear in the overlapping personal words (containment, so
+  a short room run inside a long personal stretch still counts). That one rule covers double capture (a person in the room also on their laptop) and loudspeaker bleed
+  (the room mic hearing a remote person). A muted laptop keeps its owner's room words.
+- **Room buffer** (`roomBuffer.ts`). Multi tracks spool raw PCM16 16 kHz mono to
+  `voice/buffers/<callId>/<trackSid>/<chunk>.pcm` in the `aphrodite` bucket in 60 s chunks, where
+  `<chunk>` is the call-timeline time in ms of the chunk's first frame, so a respooled track never
+  overwrites an earlier chunk, and append `{ trackSid, deviceParticipantId, chunk, startMs, endMs,
+  objectKey }` to the `::buffer` stream. At most two chunks wait for upload
+  (`PCM_SPOOL_UPLOAD_BACKLOG`); a newer one is dropped with a warning while uploads are behind. The after-meeting pass ([After the meeting](/architecture/voice#after-the-meeting))
+  reads and deletes them; the listener never clears that key. The room buffer is one instance of
+  the generic PCM spool (`makePcmSpool`); the other is eval capture
+  ([Eval capture](/architecture/voice#eval-capture)), which in listed organizations spools every
+  microphone track to `voice/eval/` and sets `evalCapture: true` on the listener state.
+- **Members.** Every accepted resolution (`auto`, `confirmed`, `labeled`) carries the Person's
+  `memberId` (null for an external), and live segments of that voice carry the same `memberId`, so
+  the transcript agrees with the participant row. A pending or unknown voice attributes no member.
+  An unnamed voice reads as "Voice n", the rank of its `voiceIndex` among the device's voices
+  (`voiceDisplayNumbers`); the listener loads each device's voice rows once to number them.
+- **Readers.** `calls.forPost`, `byId`, `upcomingForMember` and `dmOpen` relate `person` (with its
+  member's user) on every participant, so voice rows show names and photos. Decision call parts
+  cite a voice as a member when it has a `memberId`, otherwise as a guest. The Slack and Discord
+  summary cards and the Connect mirror resolve summary handles from the summary's stored map
+  (falling back to `memberId`, `personId` and the Person's member for a v2 summary), so their
+  handles match the summary's; the mirror lists named voices as guests, folds a member's
+  voice into that member's own seat and leaves unnamed voices out. The minute pass resolves known
+  item owners for a voice that shares its member's handle, and addressees by member, then Person.
+  Call chat refuses `voiceMemo` nodes.
+- **Counting.** Voice participants never get a `CallParticipantSession`, so `presentCount`,
+  `presentMemberCount`, the lobby, the last-member rule and reconciliation never see them. Summary
+  handles key on `memberId ?? personMemberId ?? personId ?? participantId` (`personMemberId` is
+  the participant's Person's member), so a member heard on the room device and on their laptop is
+  one handle.
+- **Kill switch.** With `VOICE_IDENTITY_ENABLED=false` or no voice service configured, every track
+  runs exactly as before (one participant per track) and `voices` is `[]`.
+
 <Warning>
 The compiled worker binary loads `@livekit/rtc-node` from a bundle `build.ts` stages beside it
 (`stageRtcNode`, with the native binding for each architecture). The staging is in place but has not
@@ -1248,14 +1508,17 @@ absent seat adds `call.moment`, `call.headline` and the `away_until` attribute (
 | --- | --- | --- |
 | `call.transcript.segment` | `CallTranscriptSegmentWire`: `{ id, seq, participantIdentity, name, startMs, endMs, text, final }` | Everyone in the room |
 | `call.echo` | `CallEchoWire`: `{ id, kind, text, quote, permalink, observedAt, sourceLabel, memberId, action, atMs }`, with `kind` one of `decision`, `commitment`, `pastCall`, `kept`, `missing`, `guest`, `request`; `atMs` is the call-timeline time of a `request` and `null` for every other kind | Member identities only |
-| `call.listener` | `{ state }`, with `state` one of `listening`, `paused`, `down` | Everyone in the room |
+| `call.listener` | `{ state, voices? }`, with `state` one of `listening`, `paused`, `down` and `voices` the active tracks `{ deviceIdentity, mode }` (`single` or `multi`, `[]` when voice identity is off) | Everyone in the room |
 | `call.record` | `CallRecordWire`: `{ offRecord, since, byName }`, `since` epoch ms or `null` | Everyone in the room |
 | `call.item` (`CALL_ITEM_TOPIC`) | One `CallLiveItemWire` per message, upserted by `id`: `{ id, kind, status, text, quote, seq, atMs, speakerIdentity, speakerName, ownerParticipantId, ownerIdentity, ownerName, ownerMemberId, addresseeMemberId, addresseeName, reachesAt, createdAt }`, `kind` one of `note`, `action`, `ask`, `agreement` and `status` `open` or `dismissed`; `reachesAt` is the note memory's `dueAt`. Sent through `shareCallLiveItems` by the worker for each new item and again when a note's memory is linked, and by the item routes after a dismiss or reassign | Member identities with a `present` participant row |
 | `call.topics` (`CALL_TOPICS_TOPIC`) | `CallTopicsWire`: `{ revision, topics, atMs }`, at most three written-form phrases; a client keeps the higher `revision` | Member identities only |
+| `call.speaker` (`CALL_SPEAKER_TOPIC`) | `CallSpeakerWire`: `{ deviceIdentity, voiceIdentity, index, personId, memberId, name, resolution, confidence, suggestion }`, one message per change of one voice, `suggestion` `{ personId, name }` or `null`. Segments from a voice carry its `voiceIdentity` and its name, or "Voice n" (the voice's rank among its device's voices) | Everyone in the room; only member identities receive a non-null `suggestion` |
 
 `CallLiveSchema` is `{ listener, offRecordSince, echoes, headline, moments, agenda, doIts, items,
-topics }`, the answer of `GET /calls/:callId/live`; `items` is every live item of the call from
-Postgres, dismissed ones included, and `topics` is the stored `CallTopicsWire` or `null`. The Redis
+topics, voices, speakers }`, the answer of `GET /calls/:callId/live`; `items` is every live item of
+the call from Postgres, dismissed ones included, `topics` is the stored `CallTopicsWire` or `null`,
+`voices` comes from the stored listener state and `speakers` is the stored `call.speaker` set
+(both optional in the schema, always sent). Newcomers get the same speakers in their replay. The Redis
 keys live in `packages/effect/src/calls/liveKeys.ts`, all under
 `reintersect::calls::live::{<callId>}`:
 
@@ -1269,6 +1532,10 @@ keys live in `packages/effect/src/calls/liveKeys.ts`, all under
 | `::agenda`, `::requestThrottle`, `::doit::<echoId>`, `::doits` | The gestures, see [Gesture wire and keys](#gesture-wire-and-keys) | 5 hours, the request throttle 120 seconds |
 | `::topics` (`callLiveTopicsKey`) | JSON `CallTopicsWire`, the latest topics of the minute pass; the revision rises only when the set of topics changes (compared without case) | 5 hours (`CALL_LIVE_TOPICS_TTL`) |
 | `::minuteBudget` (`callLiveMinuteBudgetKey`) | `INCR` counter of minute passes, at most 240 a call (`CALL_LIVE_MINUTE_PASSES_MAX`) | 5 hours (`CALL_LIVE_MINUTE_BUDGET_TTL`) |
+| `::speakers` (`callLiveSpeakersKey`) | JSON list of every voice's latest `CallSpeakerWire` | 5 hours (`CALL_LIVE_SPEAKERS_TTL`) |
+| `::buffer` (`callLiveBufferKey`) | Stream of room buffer chunks, read by the after-meeting pass; not cleared on exit | 6 hours (`CALL_LIVE_BUFFER_TTL`) |
+| `::preconnect::<identity>::marker` (`callPreconnectMarkerKey`, in `schema/callLive.ts`) | JSON `CallPreconnectMarker`: when a room device started recording before the listener joined, and its capture once uploaded | 2 minutes (`CALL_PRECONNECT_TTL`); the listener deletes it on take |
+| `::preconnect::<identity>::audio` (`callPreconnectAudioKey`) | That device's first words, raw PCM16 mono 16 kHz, at most 30 s | 2 minutes; deleted on take |
 
 ### Rewind
 
@@ -1684,7 +1951,7 @@ request and agenda model calls:
   `safeText`) in the window, then spends one pass with `INCR ::minuteBudget` (expiry five hours);
   past 240 passes (`CALL_LIVE_MINUTE_PASSES_MAX`) it stops for the rest of the call.
 - **Input** (`buildCallMinutePrompt` from `@reintersect/agent-memory/prompts`,
-  `CALL_MINUTE_PROMPT_VERSION` `2026-09-30.1`). *Lines* are the window's finals as
+  `CALL_MINUTE_PROMPT_VERSION` `2026-10-23.1`). *Lines* are the window's finals as
   `[s<seq>] <handle>: <words>`, scrubbed with `safeText`. *People* are the call's participants under
   their summary handles (`summaryHandlesByParticipant`: `m1…` members, `g1…` guests), each `here`,
   `away` or `absent`, then the workspace members not on the call as `w1…`, circle members first, 60
@@ -1709,7 +1976,10 @@ request and agenda model calls:
   still a note after that is dropped when a guest spoke it, while a guest's message for someone
   listening still becomes that person's action. An `action` owned by someone on the call (`m` or
   `g`) is theirs; with no owner, an owner who does not resolve, or a `w` owner who is not on the
-  call, it is ownerless. `ask` and `agreement` never carry people. The id is
+  call, it is ownerless. An `ask` carries a person only when it is put to an outside person on the call: its `g` addressee
+must resolve to a participant whose Person is `external`, and it is stored as
+`addresseePersonId` (see [Voice: Externals](/architecture/voice#externals-waits-promises-and-identity));
+such an ask is never offered as a request echo. `agreement` never carries people. The id is
   `<callId>_<kind>_<seq>_<personKey>` after that conversion, `personKey` being the owner's
   participant id, else the addressee's member id, else `none`, so one line can hold items for two
   people. `heldItems` (`minuteInputs.ts`) holds a candidate back when its id is already stored, when
@@ -1725,9 +1995,10 @@ request and agenda model calls:
 
 On a guest's connect the listener's guest greeter (`makeGuestGreeter` in `hookEchoes.ts`) loads the
 guest's `CallParticipant` (name, and `guestEmail` or the invite's email) and calls
-`CallLiveHooks.onGuestJoined` once per guest identity per run, under the 5 second
-`LIVE_HOOK_TIMEOUT` the segment hook also uses, then
-publishes the echo it returns the same way. Guests already in the room when the listener connects
+`CallLiveHooks.onGuestJoined` with `verified` (the guest entered on their sent invite with its email,
+`emailVerifiedAt`, or is a person from a connected workspace) once per guest identity per run, under
+the 5 second `LIVE_HOOK_TIMEOUT` the segment hook also uses, then publishes the echo it returns the
+same way. Guests already in the room when the listener connects
 are greeted too, right after it announces `listening`; a second greet for the same guest is
 harmless because the echo id is stored.
 
@@ -1828,7 +2099,10 @@ realtime and Web Push. `afterCreate` captures `call_nudge_sent`.
 ### The room remembers your guest
 
 `guestMemoryEcho` (`calls/live/guestMemory.ts`) answers `onGuestJoined` with at most one `guest`
-echo per guest per call (id `<callId>_guest_<participantId>`):
+echo per guest per call (id `<callId>_guest_<participantId>`). A guest who isn't `verified` gets no
+echo at all, neither an earlier call nor a person fact, even when they are linked to a Person by the
+email they typed: a link guest typing a customer's email must not surface that customer's last call.
+For a verified guest:
 
 1. With an email, the newest other call in the same circle that `ended` with a `ready` summary and
    has a guest participant or an invite with that email (compared case-insensitively). The line is
@@ -2116,27 +2390,39 @@ agreements have no Do it, and the server refuses them too. An action a guest own
 nobody until a member reassigns it. The row reuses `DoItButton`, its states and the
 relay, keyed by the item id.
 
-**The tap.** `useCallDoIt` (`calls/echo/useCallDoIt.svelte.ts`) starts an Execute run on the
-conversation through `mutators.ai.executePost`, with the member's saved default agent model, the
-task as a one-paragraph `note` (`doItNote`), and `call: { callId, echoId, fromMs, toMs }` where
-`toMs` is the request's `atMs` plus 10 seconds (`DO_IT_LEAD_MS`) and `fromMs` is two minutes earlier
-(`DO_IT_WINDOW_MS`, never below 0). `start(echo)` sends the echo id and `startItem(item)` the item
-id in `echoId`; item ids and echo ids never collide. Without a connected model provider or a default
-model the pill is disabled with "Connect a model to use your agent." as a hint, on the stage and in
-the panel alike (`CallContextTabArgs.doItBlocked`); while the saved model is still loading a tap
-answers `failed`, which can be retried. `useCallDoIt({ callId, postId, teamId, doIts })` captures
-`post_execute_submitted` with `source: "call_request"` for an echo or `"call_item"` for an item,
-`skipped_dialog: true` and `call_id` only once the server accepts the run. The mutator wrapper
-rethrows every server refusal as a generic error, so the client cannot read the refusal's message;
-instead a refusal waits up to 3 seconds (`DO_IT_RELAY_WAIT`, `refusedDoItStart` in `echo/doIt.ts`)
-for a `call.doit` relay for that id and reads `taken` if one arrives, `failed` otherwise. A started
-run opens the panel on the Context tab when the member has one, where the row says whose agent is
-on it; without a Context tab the panel stays as it was. The client mutator writes `call` into the
-execute system event data (`ExecuteCallWindowSchema` in
+**The tap.** One hook starts every one-tap Do it: `useOneTapDoIt({ postId, teamId, context,
+analytics, refused })` (`calls/echo/useOneTapDoIt.svelte.ts`). The live call, the recap's next steps
+and voice memo items each create one and differ only in those callbacks. `start(target)` starts an
+Execute run on the conversation through `mutators.ai.executePost`, with the member's saved default
+agent model, the task from `context(target)` as a one-paragraph `note` (`doItNote`), and the
+window that `context` returns (`call` or `voiceMemo`); a `null` context answers `failed`.
+`MemberCallView` builds the live one: `doItEcho(echo)` and `doItItem(item)` both call `start` with a
+`CallDoItTarget`, and `context` returns `call: { callId, echoId, fromMs, toMs }`, where `echoId` is
+the echo id or the item id (they never collide), `toMs` is the target's `atMs` plus 10 seconds
+(`DO_IT_LEAD_MS`) and `fromMs` is two minutes earlier (`DO_IT_WINDOW_MS`, never below 0;
+`doItWindow` in `echo/doIt.ts`). `blocked` is true while `useModelProviderGate` blocks or the saved
+model is empty, and the pill is then disabled with "Connect a model to use your agent." as a hint,
+on the stage and in the panel alike (`CallContextTabArgs.doItBlocked`); while the saved model is
+still loading a tap answers `failed`, which can be retried. Once the server accepts the run, the
+hook captures `post_execute_submitted` with `skipped_dialog: true` plus what `analytics(target)`
+returns: `source: "call_request"` for an echo or `"call_item"` for an item, and `call_id`. The
+mutator wrapper rethrows every server refusal as a generic error, so the client cannot read the
+refusal's message; the live call's `refused` instead waits up to 3 seconds (`DO_IT_RELAY_WAIT`,
+`refusedDoItStart` in `echo/doIt.ts`) for a `call.doit` relay for that id and reads `taken` if one
+arrives, `failed` otherwise (without `refused`, a refusal is `failed`). A started run opens the
+conversation's agent runs (`openAgentRunsFor`), and the stage opens the panel on the Context tab
+when the member has one, where the row says whose agent is on it; without a Context tab the panel
+stays as it was. The recap and memo rows render the result with `InlineDoItButton`
+(`echo/InlineDoItButton.svelte`), the stage and the This call rows with `DoItButton`. The client
+mutator writes `call` into the execute system event data (`ExecuteCallWindowSchema` in
 `packages/effect/src/schema/agentConversation.ts`).
 
-**The server check.** `ExecuteCallWindowSchema` already requires `echoId` of 1 to 200 characters,
-`fromMs >= 0` and `toMs > fromMs` ("The call window must end after it starts."). The execute override
+**The server check.** `ExecuteCallWindowSchema` is a union of two windows that share `callId`,
+`fromMs >= 0` and `toMs > fromMs` ("The call window must end after it starts."). The live window
+carries `echoId` of 1 to 200 characters and an optional `source: "live"` (stored windows from
+before the recap have no `source`). The recap window carries `source: "recap"` and
+`nextStepIndex`, a whole number of at least 0, and no `echoId`. `isLiveCallWindow` tells them
+apart. The execute override
 (`apps/backend/src/mutations/server/ai/execute.ts`, with `executeCall.ts`) then runs, before anything
 is written, `requireCallDoItPost` (the caller must be an active member of the conversation's
 circle, read through Prisma; otherwise `ExecutePostNotFoundError`) and `requireCallDoIt`:
@@ -2152,6 +2438,20 @@ circle, read through Prisma; otherwise `ExecutePostNotFoundError`) and `requireC
 | When `echoId` names a live item of this call (`requireCallItemDoIt`): the item is not dismissed | `NotAllowedException`: "This item was dismissed." |
 | When it names a live item: the item is an `ask` or an `action` | `NotAllowedException`: "Only asks and actions can go to your agent." |
 | When it names an `action` with an owner: the caller is that owner | `NotAllowedException`: "Only the owner of this item can hand it to their agent." |
+
+**From the recap.** A recap window hands `summary.nextSteps[nextStepIndex]` of an ended call's
+summary to the agent; `MemberRecapDocument` sends `call: { callId, source: "recap",
+nextStepIndex, fromMs, toMs }`, where `recapDoItWindow` reaches 60 seconds either side of the
+step's first cited line with a known time. The window and note checks are the same; the call must
+be on this post and `ended` ("This call hasn't ended yet.") with a summary that decodes ("This call
+doesn't have a recap yet."), and the next step must exist (`InvalidArgumentException` on `call`: "This next step isn't in the recap."). The owner
+rule matches the live path: a next step with an owner handle goes only to a member holding that
+handle (the summary's handle map over the call's participants, matched on `memberId`); anyone else
+gets "Only the owner of this item can hand it to their agent." A next step without an owner is open
+to anyone. The `callsLive`, presence and live-item checks do not apply, and the claim, the running
+line and the relay are skipped because the room is gone (the override narrows to the live window
+with `isLiveCallWindow` before `claimCallDoIt`, `releaseCallDoIt` and `shareRunningDoIt`); the brief still reads the window from the
+stored transcript (`ai/execute/callWindow.ts`).
 
 **First tap wins.** After the usual execute checks, `claimCallDoIt` takes `SET NX ::doit::<echoId>`
 with the member id. Losing the claim is `NotAllowedException("Someone's agent is already on it.")`;
@@ -2729,8 +3029,12 @@ call is a DM call with `status: "scheduled"` and a `scheduledFor`; a call that r
 ring-outcome capture skip planned calls, and `queries.calls.dmOpen` (the DM header's Join) returns a
 planned call only once it is live.
 
-- **Write.** `scheduleDmCall` (worker-only, `packages/zero/src/mutations/dmExtras/agentCall.ts`,
-  idempotent on the call id) runs as the asker, who is the organiser. It writes the call, both
+- **Write.** `scheduleDmCall` (`packages/zero/src/mutations/dmExtras/agentCall.ts`, idempotent
+  on the call id) runs as the asker, who is the organiser. The agent path calls it from the worker;
+  the dashboard calls `calls.scheduleDm` (`packages/zero/src/mutations/calls.dmSchedule.ts`), which
+  takes the same arguments without `shareToken` and delegates to it, so the rules match. Its server
+  override rotates the share token, arms the reminder and captures `dm_call_scheduled`
+  (`lead_minutes`). It writes the call, both
   participants with the other person's `invitedAt` set, and the DM's call row with phase
   `scheduled`. The worker then arms `send-call-reminder` for the start
   (`reminder:<callId>:<scheduledForMs>`). Nobody is rung and no invite email is sent; the other

@@ -5,6 +5,7 @@ import { SWEEP_SCHEDULE_CONCURRENCY, utcDay } from "#circleChat/periodicJobs";
 import { CircleChatPeriodicScheduling } from "#circleChat/periodicScheduling";
 import { openCircles } from "#circleChat/place/circle";
 import { completeQuietWindow, isQuietWindowDue, readQuietWindow } from "#lib/jobs/quietWindow";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { runSmalltalkMemory } from "./run.ts";
 import { SMALLTALK_MEMORY_TIMING, smalltalkWindowKey } from "./window.ts";
 
@@ -82,6 +83,7 @@ export const sweepSmalltalkMemory = Effect.gen(function* () {
 
   const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       postId: null,
       createdAt: { gte: new Date(nowMs - Duration.toMillis(SMALLTALK_SWEEP_LOOKBACK)) },
       team: { kind: "chat" },

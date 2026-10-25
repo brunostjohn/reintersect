@@ -11,8 +11,8 @@ import type {
   RoomSession,
   RoomSessionEvent,
   SegmentWriter,
-  TrackSocketState,
 } from "./types";
+import type { MeetingVoices } from "./voiceTypes";
 import { createId } from "@paralleldrive/cuid2";
 import { evictStaleListener, mintListenerJoin, openListenSession } from "@reintersect/effect/calls";
 import {
@@ -25,7 +25,6 @@ import {
   Fiber,
   FiberMap,
   HashMap,
-  HashSet,
   Match,
   Option,
   Ref,
@@ -36,24 +35,26 @@ import { drainRequested } from "#lib/jobs/drainSignal";
 import { captureListenerDropped, captureListenerStarted } from "./analytics";
 import { makeAwayTracker } from "./away";
 import { loadCircleMembers } from "./circleMembers";
-import {
-  bestEffort,
-  makeInterimPublisher,
-  publishListenerState,
-  welcomeParticipant,
-} from "./fanout";
+import { bestEffort, publishListenerState, welcomeParticipant } from "./fanout";
 import { callsLiveEnabled } from "./flag";
 import { isGreetedKind, makeGuestGreeter } from "./hookEchoes";
 import { holdLease } from "./lease";
 import { abandonListenSession, finishListening, redispatchListener } from "./listenerExit";
-import { loadListenerCall, loadTrackParticipant } from "./listenerLoad";
-import { INITIAL_STATE, withPauseAccounting } from "./listenerState";
+import { loadListenerCall } from "./listenerLoad";
+import {
+  INITIAL_STATE,
+  withoutTrack,
+  withPauseAccounting,
+  withTrackSocket,
+  withTrackStarted,
+} from "./listenerState";
+import { type LiveTrackContext, runLiveTrack } from "./liveTrack";
+import { makeMeetingVoices } from "./meetingVoices";
 import { runLiveMinutes } from "./minute";
-import { transcribeOnRecord, watchOffRecord } from "./record";
+import { watchOffRecord } from "./record";
 import { watchRoomPresence } from "./roomPresence";
 import { CallRoomSessions } from "./roomSession";
 import { makeSegmentWriter } from "./segments";
-import { runTrackTranscription } from "./trackStream";
 import { setListenerState } from "./window";
 
 const TRACK_UNSUBSCRIBE_GRACE = Duration.seconds(5);
@@ -69,6 +70,7 @@ interface ListenOptions {
   readonly circleMembers: ReadonlyArray<CircleMember>;
   readonly away: AwayTracker;
   readonly record: OffRecordWatch;
+  readonly voices: MeetingVoices;
 }
 
 const listenForEvents = Effect.fn("calls.listener.events")(function* ({
@@ -82,6 +84,7 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
   circleMembers,
   away,
   record,
+  voices,
 }: ListenOptions) {
   const unsubscribed = yield* Ref.make(HashMap.empty<string, Deferred.Deferred<void>>());
   const presence = yield* watchRoomPresence(session);
@@ -96,8 +99,24 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
     });
 
   const announce = (published: CallListenerState) =>
-    setListenerState({ callId: call.callId, state: published }).pipe(
-      Effect.zipRight(publishListenerState({ session, state: published })),
+    voices.modes.snapshot.pipe(
+      Effect.flatMap((tracked) =>
+        setListenerState({
+          callId: call.callId,
+          state: published,
+          voices: tracked,
+          evalCapture: voices.evalCapture,
+        }).pipe(
+          Effect.zipRight(
+            publishListenerState({
+              session,
+              state: published,
+              voices: tracked,
+              evalCapture: voices.evalCapture,
+            }),
+          ),
+        ),
+      ),
       bestEffort("Could not announce the listener state"),
     );
 
@@ -118,70 +137,17 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
       }),
     );
 
-  const trackState = (trackSid: string, socket: TrackSocketState) =>
-    transition((current) => ({
-      ...current,
-      downTracks:
-        socket === "down"
-          ? HashSet.add(current.downTracks, trackSid)
-          : HashSet.remove(current.downTracks, trackSid),
-    }));
-
-  const runTrack = Effect.fn("calls.listener.track")(function* (
-    event: Extract<RoomSessionEvent, { _tag: "trackSubscribed" }>,
-    unsubscribe: Deferred.Deferred<void>,
-  ) {
-    const participant = yield* loadTrackParticipant({
-      callId: call.callId,
-      identity: event.participantIdentity,
-    });
-
-    if (Option.isNone(participant)) {
-      return yield* Effect.logWarning("Skipped a track from someone who isn't on the call", {
-        trackSid: event.trackSid,
-      });
-    }
-
-    const track = {
-      trackSid: event.trackSid,
-      participantId: participant.value.participantId,
-      participantIdentity: event.participantIdentity,
-      name: participant.value.name,
-    };
-    const interims = yield* makeInterimPublisher({
-      session,
-      callId: call.callId,
-      trackSid: event.trackSid,
-    });
-
-    yield* transition((current) => ({
-      ...current,
-      tracks: HashSet.add(current.tracks, event.trackSid),
-      tracksSeen: HashSet.add(current.tracksSeen, event.trackSid),
-    }));
-    yield* transcribeOnRecord({
-      record,
-      stops: [stopping, unsubscribe],
-      transcribe: (stop) =>
-        runTrackTranscription({
-          track,
-          audio: event.audio,
-          stop,
-          keyterms: participant.value.keyterms,
-          timelineOriginMs: listen.timelineOriginMs,
-          onResult: (draft) =>
-            interims
-              .offer(draft)
-              .pipe(
-                Effect.zipRight(Effect.when(writer.offer(draft), () => draft.final)),
-                Effect.asVoid,
-              ),
-          onState: (socket) => trackState(event.trackSid, socket),
-        }).pipe(
-          Effect.zipRight(Effect.whenEffect(trackState(event.trackSid, "open"), record.offRecord)),
-        ),
-    });
-  }, Effect.scoped);
+  const trackContext: LiveTrackContext = {
+    call,
+    session,
+    listen,
+    writer,
+    record,
+    stopping,
+    voices,
+    trackStarted: (trackSid) => transition(withTrackStarted(trackSid)),
+    trackState: (trackSid, socket) => transition(withTrackSocket(trackSid, socket)),
+  };
 
   const pendingUnsubscribe = (trackSid: string) =>
     Effect.map(Ref.get(unsubscribed), HashMap.get(trackSid));
@@ -191,15 +157,7 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
       Option.exists(HashMap.get(pending, trackSid), (current) => current === unsubscribe)
         ? HashMap.remove(pending, trackSid)
         : pending,
-    ).pipe(
-      Effect.zipRight(
-        transition((current) => ({
-          ...current,
-          tracks: HashSet.remove(current.tracks, trackSid),
-          downTracks: HashSet.remove(current.downTracks, trackSid),
-        })),
-      ),
-    );
+    ).pipe(Effect.zipRight(transition(withoutTrack(trackSid))));
 
   const trackSubscribed = Effect.fn("calls.listener.trackSubscribed")(function* (
     subscribed: Extract<RoomSessionEvent, { _tag: "trackSubscribed" }>,
@@ -209,7 +167,7 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
       Effect.flatMap(Option.match({ onNone: () => Effect.succeed(true), onSome: Deferred.isDone })),
     );
 
-    if (Option.isSome(running) && !windingDown) return;
+    if (Option.isSome(running) && !windingDown) return yield* subscribed.audio.release;
 
     yield* FiberMap.remove(tracks, subscribed.trackSid);
 
@@ -219,7 +177,7 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
     yield* FiberMap.run(
       tracks,
       subscribed.trackSid,
-      runTrack(subscribed, unsubscribe).pipe(
+      runLiveTrack({ context: trackContext, event: subscribed, unsubscribe }).pipe(
         Effect.catchAllCause((cause) => Effect.logWarning("A track listener failed", cause)),
         Effect.ensuring(trackEnded(subscribed.trackSid, unsubscribe)),
       ),
@@ -253,15 +211,18 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
       Match.tag("participantConnected", ({ identity, kind, attributes }) =>
         presence.recheck.pipe(
           Effect.zipRight(away.update(identity, attributes)),
+          Effect.zipRight(voices.candidates.refresh),
           Effect.zipRight(
-            Effect.all([SynchronizedRef.get(state), record.current]).pipe(
-              Effect.flatMap(([{ published }, offRecord]) =>
+            Effect.all([SynchronizedRef.get(state), record.current, voices.modes.snapshot]).pipe(
+              Effect.flatMap(([{ published }, offRecord, tracked]) =>
                 welcomeParticipant({
                   session,
                   callId: call.callId,
                   identity,
                   kind,
                   state: published,
+                  voices: tracked,
+                  evalCapture: voices.evalCapture,
                   offRecord,
                   timelineOriginMs: listen.timelineOriginMs,
                 }),
@@ -284,6 +245,13 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
     );
 
   yield* announce("listening");
+  yield* voices.modes.changes.pipe(
+    Stream.drop(1),
+    Stream.runForEach(() =>
+      SynchronizedRef.get(state).pipe(Effect.flatMap(({ published }) => announce(published))),
+    ),
+    Effect.forkScoped,
+  );
   yield* Effect.transposeMapOption(call.circle, (circleCall) =>
     Effect.fork(
       runLiveMinutes({
@@ -353,6 +321,11 @@ const listenWhileHoldingLease = Effect.fn("calls.listener.run")(function* ({
   const record = yield* watchOffRecord(call.callId);
   const away = yield* makeAwayTracker;
   const writer = yield* makeSegmentWriter({ call, session, listen, circleMembers, away });
+  const voices = yield* makeMeetingVoices({
+    call,
+    session,
+    timelineOriginMs: listen.timelineOriginMs,
+  });
   const state = yield* SynchronizedRef.make(INITIAL_STATE);
   const stopping = yield* Deferred.make<void>();
   const tracks = yield* FiberMap.make<string>();
@@ -376,6 +349,7 @@ const listenWhileHoldingLease = Effect.fn("calls.listener.run")(function* ({
       circleMembers,
       away,
       record,
+      voices,
     }),
     Effect.raceFirst(
       drainRequested.pipe(Effect.as<ListenerExitReason>("worker_shutdown")),

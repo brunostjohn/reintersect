@@ -65,6 +65,12 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
   });
   yield* runCommand({
     command: "pnpm",
+    args: ["--filter", "@reintersect/database", "db:extensions"],
+    cwd: runtime.cwd,
+    environment,
+  });
+  yield* runCommand({
+    command: "pnpm",
     args: [
       "--filter",
       "@reintersect/database",

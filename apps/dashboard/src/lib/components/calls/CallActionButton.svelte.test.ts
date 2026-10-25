@@ -16,8 +16,8 @@ describe("CallActionButton", () => {
   });
 
   it.each([
-    { label: "Start a call", live: false },
-    { label: "Join the call · 3 in it", live: true },
+    { label: "Start meeting", live: false },
+    { label: "Join · 3", live: true },
   ])("labels the button $label", ({ label, live }) => {
     render(CallActionButtonTestHost, { label, live, onRequest: vi.fn() });
 
@@ -27,23 +27,23 @@ describe("CallActionButton", () => {
   it("opens the menu on a plain press", async () => {
     const onRequest = vi.fn();
     render(CallActionButtonTestHost, { onRequest });
-    const button = screen.getByRole("button", { name: "Start a call" });
+    const button = screen.getByRole("button", { name: "Start meeting" });
 
     await fireEvent.pointerDown(button, { button: 0, pointerType: "mouse" });
 
-    expect(await screen.findByText("Schedule a call…")).toBeTruthy();
+    expect(await screen.findByText("Schedule…")).toBeTruthy();
     expect(onRequest).not.toHaveBeenCalled();
   });
 
   it("joins straight in on alt-click without opening the menu", async () => {
     const onRequest = vi.fn();
     render(CallActionButtonTestHost, { onRequest });
-    const button = screen.getByRole("button", { name: "Start a call" });
+    const button = screen.getByRole("button", { name: "Start meeting" });
 
     await fireEvent.pointerDown(button, { button: 0, pointerType: "mouse", altKey: true });
     await fireEvent.click(button, { altKey: true });
 
     expect(onRequest).toHaveBeenCalledWith({ skipPreview: true });
-    expect(screen.queryByText("Schedule a call…")).toBeNull();
+    expect(screen.queryByText("Schedule…")).toBeNull();
   });
 });

@@ -121,6 +121,12 @@
       "definition": "CREATE TRIGGER connect_capture_reply_insert AFTER INSERT ON public.\"TeamMessageBoardPostComment\" FOR EACH ROW EXECUTE FUNCTION connect_capture_reply()"
     },
     {
+      "name": "connect_capture_reply_publish",
+      "table": "TeamMessageBoardPostComment",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER connect_capture_reply_publish AFTER UPDATE OF \"uploadStaged\" ON public.\"TeamMessageBoardPostComment\" FOR EACH ROW EXECUTE FUNCTION connect_capture_reply_published()"
+    },
+    {
       "name": "connect_capture_reply_reaction_delete",
       "table": "TeamMessageBoardPostCommentReaction",
       "enabled": "O",
@@ -212,7 +218,7 @@
     },
     {
       "name": "connect_capture_message",
-      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_message()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    IF NOT EXISTS (SELECT 1 FROM \"Actor\" WHERE \"id\" = OLD.\"authorId\")\n      OR NOT EXISTS (SELECT 1 FROM \"Team\" WHERE \"id\" = OLD.\"teamId\") THEN\n      RETURN NULL;\n    END IF;\n\n    PERFORM connect_enqueue_chat_message(OLD.\"teamId\", OLD.\"id\", 'delete');\n\n    RETURN NULL;\n  END IF;\n\n  IF EXISTS (SELECT 1 FROM \"CircleStreamEntry\" WHERE \"messageId\" = NEW.\"id\") THEN\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'slack');\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'discord');\n\n    IF OLD.\"content\" IS DISTINCT FROM NEW.\"content\" THEN\n      PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'reintersect');\n    END IF;\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_message()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    IF OLD.\"uploadStaged\"\n      OR NOT EXISTS (SELECT 1 FROM \"Actor\" WHERE \"id\" = OLD.\"authorId\")\n      OR NOT EXISTS (SELECT 1 FROM \"Team\" WHERE \"id\" = OLD.\"teamId\") THEN\n      RETURN NULL;\n    END IF;\n\n    PERFORM connect_enqueue_chat_message(OLD.\"teamId\", OLD.\"id\", 'delete');\n\n    RETURN NULL;\n  END IF;\n\n  IF OLD.\"uploadStaged\" OR NEW.\"uploadStaged\" THEN\n    RETURN NULL;\n  END IF;\n\n  IF EXISTS (SELECT 1 FROM \"CircleStreamEntry\" WHERE \"messageId\" = NEW.\"id\") THEN\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'slack');\n    PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'discord');\n\n    IF OLD.\"content\" IS DISTINCT FROM NEW.\"content\" THEN\n      PERFORM connect_enqueue_coalesced(NEW.\"teamId\", 'message', NEW.\"id\", NEW.\"id\", 'reintersect');\n    END IF;\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
     },
     {
       "name": "connect_capture_post",
@@ -228,7 +234,11 @@
     },
     {
       "name": "connect_capture_reply",
-      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_reply()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_id text;\n  v_post_id text;\n  v_team_id text;\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    IF NOT EXISTS (SELECT 1 FROM \"Actor\" WHERE \"id\" = OLD.\"authorId\")\n      OR (OLD.\"repliesToId\" IS NOT NULL\n        AND NOT EXISTS (SELECT 1 FROM \"TeamMessageBoardPostComment\" WHERE \"id\" = OLD.\"repliesToId\")) THEN\n      RETURN NULL;\n    END IF;\n\n    v_id := OLD.\"id\";\n    v_post_id := OLD.\"postId\";\n  ELSE\n    v_id := NEW.\"id\";\n    v_post_id := NEW.\"postId\";\n  END IF;\n\n  SELECT \"teamId\" INTO v_team_id FROM \"TeamMessageBoardPost\" WHERE \"id\" = v_post_id;\n\n  IF FOUND THEN\n    PERFORM connect_enqueue(v_team_id, 'reply', v_id, v_post_id, lower(TG_OP)::\"ConnectOp\");\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_reply()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_id text;\n  v_post_id text;\n  v_team_id text;\nBEGIN\n  IF connect_capture_skipped() THEN\n    RETURN NULL;\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    IF OLD.\"uploadStaged\"\n      OR NOT EXISTS (SELECT 1 FROM \"Actor\" WHERE \"id\" = OLD.\"authorId\")\n      OR (OLD.\"repliesToId\" IS NOT NULL\n        AND NOT EXISTS (SELECT 1 FROM \"TeamMessageBoardPostComment\" WHERE \"id\" = OLD.\"repliesToId\")) THEN\n      RETURN NULL;\n    END IF;\n\n    v_id := OLD.\"id\";\n    v_post_id := OLD.\"postId\";\n  ELSIF NEW.\"uploadStaged\" OR (TG_OP = 'UPDATE' AND OLD.\"uploadStaged\") THEN\n    RETURN NULL;\n  ELSE\n    v_id := NEW.\"id\";\n    v_post_id := NEW.\"postId\";\n  END IF;\n\n  SELECT \"teamId\" INTO v_team_id FROM \"TeamMessageBoardPost\" WHERE \"id\" = v_post_id;\n\n  IF FOUND THEN\n    PERFORM connect_enqueue(v_team_id, 'reply', v_id, v_post_id, lower(TG_OP)::\"ConnectOp\");\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
+    },
+    {
+      "name": "connect_capture_reply_published",
+      "definition": "CREATE OR REPLACE FUNCTION public.connect_capture_reply_published()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE\n  v_team_id text;\nBEGIN\n  IF connect_capture_skipped() OR NOT OLD.\"uploadStaged\" OR NEW.\"uploadStaged\" THEN\n    RETURN NULL;\n  END IF;\n\n  SELECT \"teamId\" INTO v_team_id FROM \"TeamMessageBoardPost\" WHERE \"id\" = NEW.\"postId\";\n\n  IF FOUND THEN\n    PERFORM connect_enqueue(v_team_id, 'reply', NEW.\"id\", NEW.\"postId\", 'insert');\n  END IF;\n\n  RETURN NULL;\nEND;\n$function$\n"
     },
     {
       "name": "connect_capture_reply_reaction",
@@ -312,6 +322,11 @@
       "definition": "CHECK ((((kind = 'Workspace'::\"AppInstallKind\") AND (\"memberId\" IS NULL)) OR ((kind = 'DevMember'::\"AppInstallKind\") AND (\"memberId\" IS NOT NULL))))"
     },
     {
+      "name": "CallParticipant_voice_shape_check",
+      "table": "CallParticipant",
+      "definition": "CHECK ((((kind = 'voice'::\"CallParticipantKind\") = (\"deviceParticipantId\" IS NOT NULL)) AND ((kind = 'voice'::\"CallParticipantKind\") = (\"voiceIndex\" IS NOT NULL))))"
+    },
+    {
       "name": "Call_scope_check",
       "table": "Call",
       "definition": "CHECK ((((\"teamId\" IS NOT NULL) AND (\"postId\" IS NOT NULL) AND (\"dmMemberAId\" IS NULL) AND (\"dmMemberBId\" IS NULL) AND (\"ringOutcome\" IS NULL)) OR ((\"teamId\" IS NULL) AND (\"postId\" IS NULL) AND (\"dmMemberAId\" IS NOT NULL) AND (\"dmMemberBId\" IS NOT NULL) AND ((\"dmMemberAId\" COLLATE \"C\") < (\"dmMemberBId\" COLLATE \"C\")))))"
@@ -332,9 +347,24 @@
       "definition": "CHECK ((((\"commentId\" IS NULL) OR (\"teamId\" IS NOT NULL)) AND ((\"postId\" IS NULL) OR (\"teamId\" IS NOT NULL)) AND ((\"messageId\" IS NULL) OR ((\"postId\" IS NULL) AND (\"teamId\" IS NULL))) AND ((\"invocationId\" IS NULL) OR ((\"postId\" IS NULL) AND (\"commentId\" IS NULL) AND (\"messageId\" IS NULL)))))"
     },
     {
+      "name": "Person_member_kind_check",
+      "table": "Person",
+      "definition": "CHECK (((kind = 'member'::\"PersonKind\") OR (\"memberId\" IS NULL)))"
+    },
+    {
       "name": "ThirdPartyModelAuth_owner_check",
       "table": "ThirdPartyModelAuth",
       "definition": "CHECK ((num_nonnulls(\"userId\", \"organizationId\") = 1))"
+    },
+    {
+      "name": "VoiceMemo_message_check",
+      "table": "VoiceMemo",
+      "definition": "CHECK (((\"commentId\" IS NULL) <> (\"memberChatMessageId\" IS NULL)))"
+    },
+    {
+      "name": "VoiceSpeakerClip_owner_check",
+      "table": "VoiceSpeakerClip",
+      "definition": "CHECK (((\"callParticipantId\" IS NULL) <> (\"memoSpeakerId\" IS NULL)))"
     },
     {
       "name": "WorkspaceModelShare_reservePercent_check",

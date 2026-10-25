@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { CallRoomView } from "$lib/components/calls/room/types";
   import type {
     CallContextTabArgs,
     CallPanelTab,
-    CallRoomView,
     CallViewerKind,
   } from "$lib/components/calls/types";
   import X from "@lucide/svelte/icons/x";

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { matchTokens, pickMatchedField } from "./snippet";
+import {
+  matchTokens,
+  pickMatchedField,
+  textWithoutTranscriptMarkers,
+  withoutTranscriptMarkers,
+} from "./snippet";
 
-const render = (tokens: ReturnType<typeof matchTokens>) =>
+const render = (tokens: Readonly<ReturnType<typeof matchTokens>>) =>
   tokens.map((token) => (token.highlighted ? `[${token.text}]` : token.text)).join("");
 
 describe("matchTokens", () => {
@@ -133,5 +138,60 @@ describe("pickMatchedField", () => {
   it("returns null without match positions", () => {
     expect(pickMatchedField({ decisionTitle: "Ship" }, fields)).toBeNull();
     expect(pickMatchedField({ decisionTitle: "Ship", _matchesPosition: {} }, fields)).toBeNull();
+  });
+});
+
+describe("withoutTranscriptMarkers", () => {
+  it("drops memo timestamp markers and keeps the speaker and words", () => {
+    expect(
+      textWithoutTranscriptMarkers(
+        "Pricing.\n[0:15] Test User 1: we should ship\n[1:02:03] Ana (external): fine",
+      ),
+    ).toBe("Pricing.\nTest User 1: we should ship\nAna (external): fine");
+  });
+
+  it("keeps the highlight on a speaker name right after a marker", () => {
+    const tokens = matchTokens("[0:15] Test User 1: ship it", [{ start: 7, length: 4 }]);
+
+    expect(render(withoutTranscriptMarkers(tokens))).toBe("[Test] User 1: ship it");
+  });
+
+  it("removes a marker the query highlighted part of", () => {
+    expect(
+      render(
+        withoutTranscriptMarkers([
+          { text: "…", highlighted: false },
+          { text: "[0:", highlighted: false },
+          { text: "15", highlighted: true },
+          { text: "] Test User 1: ship it", highlighted: false },
+        ]),
+      ),
+    ).toBe("…Test User 1: ship it");
+  });
+
+  it("drops markers a crop cut in half at either end", () => {
+    expect(textWithoutTranscriptMarkers("…15] Test User 1: hello there [0:…")).toBe(
+      "…Test User 1: hello there …",
+    );
+  });
+
+  it("keeps bracketed times that aren't transcript markers", () => {
+    expect(textWithoutTranscriptMarkers("standup moved to [10:30] tomorrow")).toBe(
+      "standup moved to [10:30] tomorrow",
+    );
+    expect(textWithoutTranscriptMarkers("[10:30] standup moved")).toBe("[10:30] standup moved");
+    expect(textWithoutTranscriptMarkers("[10:30] standup moved to 3:00")).toBe(
+      "[10:30] standup moved to 3:00",
+    );
+  });
+
+  it("keeps Unicode text around a marker intact", () => {
+    expect(textWithoutTranscriptMarkers("🚀 [0:05] Bé: café")).toBe("🚀 Bé: café");
+  });
+
+  it("returns the tokens unchanged without markers", () => {
+    const tokens = matchTokens("ship the launch plan", [{ start: 0, length: 4 }]);
+
+    expect(withoutTranscriptMarkers(tokens)).toBe(tokens);
   });
 });

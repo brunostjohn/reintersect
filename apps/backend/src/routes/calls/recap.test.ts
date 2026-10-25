@@ -176,7 +176,13 @@ const TRANSCRIPT_AND_CHAT_TEXT = [
   "🎉",
 ];
 
-const PUBLIC_RECAP_FIELDS = ["call", "participants", "summary", "viewerParticipantIds"];
+const PUBLIC_RECAP_FIELDS = [
+  "call",
+  "participants",
+  "probableRefs",
+  "summary",
+  "viewerParticipantIds",
+];
 
 layer(TestLayer, { timeout: "180 seconds" })("public recap endpoints", (it) => {
   it.effect("serves the summary chrome with no transcript, chat, circle or conversation", () =>

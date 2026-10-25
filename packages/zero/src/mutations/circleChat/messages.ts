@@ -4,89 +4,32 @@ import { NotificationKeys } from "@reintersect/effect/schema";
 import { Array, Effect, Option, Predicate, pipe } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { InvalidArgumentException } from "#effect/errors";
-import {
-  isActiveTeamMemberBySession,
-  type SessionCtx,
-  teamHead,
-  teamMemberReadState,
-} from "#helpers/index";
+import { type SessionCtx, teamHead, teamMemberReadState } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
-import { clearActivityOnChatReply, clearActivityOnConversationOpen } from "#mutations/activityItem";
+import { clearActivityOnConversationOpen } from "#mutations/activityItem";
 import { clearChatActivityReadThrough } from "#mutations/activityRead";
-import { promoteLockedAppConversation } from "#mutations/appConversation";
 import { callClientMutators } from "#mutations/calls";
-import { lockCirclePost, lockWritableCircle } from "#mutations/circleChat/access";
+import { lockWritableCircle } from "#mutations/circleChat/access";
+import {
+  lockChatSendTarget,
+  lockSessionTeamMember,
+  placeChatMessage,
+} from "#mutations/circleChat/delivery";
 import {
   MarkChatReadArgsSchema,
   SendChatMessageArgsSchema,
   SetChatNotificationModeArgsSchema,
   StartChatCallArgsSchema,
 } from "#mutations/circleChat/schemas";
+import { requireChatQueueHead } from "#mutations/circleChat/staged";
 import { createChatConversation, insertStreamEntry } from "#mutations/circleChat/surface";
 import { joinCircle } from "#mutations/circleMembership";
 import { advanceReadState } from "#mutations/circleState";
-import {
-  advanceReplyActivity,
-  ensurePostFollow,
-  insertReplyEventRows,
-} from "#mutations/comment.utils";
-import { rejectUnfiledPolls, syncDocumentPolls } from "#mutations/documentPolls";
-import { lockTeamMemberRow } from "#mutations/locking";
+import { rejectUnfiledPolls } from "#mutations/documentPolls";
 import { validateMemberDocument } from "#mutations/memberDocument";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
 import { markConversationSubscriberRead } from "#mutations/postSubscriberRead";
-
-interface SessionTeamMemberOptions {
-  readonly teamId: string;
-  readonly ctx: SessionCtx;
-}
-
-const findSessionTeamMember = Effect.fn("circleChat.findSessionTeamMember.client")(function* ({
-  teamId,
-  ctx,
-}: SessionTeamMemberOptions) {
-  const tx = yield* TransactionService;
-
-  return yield* tx
-    .run(
-      isActiveTeamMemberBySession(ctx)(builder.teamMember)
-        .where("teamId", "=", teamId)
-        .related("readState")
-        .one(),
-    )
-    .pipe(Effect.andThen(Option.fromNullable));
-});
-
-const lockSessionTeamMember = Effect.fn("circleChat.lockSessionTeamMember.client")(function* (
-  options: SessionTeamMemberOptions,
-) {
-  const candidate = yield* findSessionTeamMember(options);
-
-  yield* lockTeamMemberRow(candidate.id);
-
-  return yield* findSessionTeamMember(options);
-});
-
-interface KeepSenderCaughtUpOptions {
-  readonly ctx: SessionCtx;
-  readonly teamId: string;
-  readonly previousHead: string | null;
-  readonly entryId: string;
-}
-
-const keepSenderCaughtUp = Effect.fn("circleChat.keepSenderCaughtUp.client")(function* ({
-  ctx,
-  teamId,
-  previousHead,
-  entryId,
-}: KeepSenderCaughtUpOptions) {
-  const teamMember = yield* lockSessionTeamMember({ teamId, ctx });
-  const readThrough = teamMemberReadState(teamMember).chatReadEntryId;
-  if (readThrough === null || (previousHead !== null && readThrough < previousHead)) return;
-
-  yield* advanceReadState({ teamMemberId: teamMember.id, chatReadEntryId: entryId });
-});
+import { isBareStagedSend, stagedSend } from "#mutations/stagedMessages";
 
 const nothingRead = () => ({
   notificationIds: Array.empty<string>(),
@@ -159,12 +102,50 @@ export const circleChatMessageMutators = {
         replyToMessageId,
         postId,
         postSubscriberId,
+        uploadStaged,
+        stagedUploads,
+        queuedBehind,
       },
       ctx,
     }) {
       const tx = yield* TransactionService;
 
       const team = yield* lockWritableCircle({ teamId, ctx, access: "member" });
+      const staged = yield* stagedSend({ uploadStaged, stagedUploads, queuedBehind, content });
+
+      yield* Effect.transposeMapOption(Option.fromNullable(queuedBehind), (messageId) =>
+        requireChatQueueHead({ messageId, teamId: team.id, postId, ctx }),
+      );
+      yield* validateMemberDocument({ type: "comments", document: content }).pipe(
+        Effect.unless(() => isBareStagedSend({ staged, content })),
+      );
+      yield* joinCircle({ teamId: team.id, ctx, source: "message" }).pipe(
+        Effect.when(() => Option.isNone(staged)),
+      );
+
+      const post = yield* lockChatSendTarget({ teamId: team.id, postId, replyToMessageId });
+
+      if (Option.isSome(staged)) {
+        yield* rejectUnfiledPolls(content).pipe(Effect.when(() => Option.isNone(post)));
+        yield* tx.mutate.teamMessageBoardPostComment.insert({
+          id,
+          content,
+          postId: Option.getOrNull(Option.map(post, ({ id: filedPostId }) => filedPostId)),
+          teamId: team.id,
+          replyToMessageId: replyToMessageId ?? null,
+          filing: Option.isSome(post) ? "explicit" : "pending",
+          createdAt: requestedCreatedAt,
+          updatedAt: requestedCreatedAt,
+          authorId: ctx.memberId,
+          triggeredByMemberId: null,
+          internal: false,
+          uploadStaged: true,
+          stagedUploads: staged.value,
+        });
+
+        return { filed: Option.isSome(post) };
+      }
+
       const previousHead = teamHead(team).latestStreamEntryId;
       const eventId = clampSortPath({
         candidate: requestedEventId,
@@ -173,106 +154,19 @@ export const circleChatMessageMutators = {
       });
       const createdAt = eventId === requestedEventId ? requestedCreatedAt : decodeUlidTime(eventId);
 
-      yield* validateMemberDocument({ type: "comments", document: content });
-      yield* joinCircle({ teamId: team.id, ctx, source: "message" });
-
-      const post = yield* Effect.transposeMapOption(Option.fromNullable(postId), (filedPostId) =>
-        lockCirclePost(team.id, filedPostId),
-      );
-
-      if (Option.exists(post, ({ mergedIntoPostId }) => mergedIntoPostId !== null)) {
-        return yield* new InvalidArgumentException({
-          message: "That conversation was merged into another one",
-          argumentName: "postId",
-        });
-      }
-
-      yield* Effect.transposeMapOption(Option.fromNullable(replyToMessageId), (targetId) =>
-        tx
-          .run(
-            builder.teamMessageBoardPostComment
-              .where("id", "=", targetId)
-              .where("teamId", "=", team.id)
-              .one(),
-          )
-          .pipe(Effect.andThen(Option.fromNullable)),
-      );
-
-      yield* Option.match(post, {
-        onNone: () =>
-          rejectUnfiledPolls(content).pipe(
-            Effect.andThen(() =>
-              tx.mutate.teamMessageBoardPostComment.insert({
-                id,
-                content,
-                postId: null,
-                teamId: team.id,
-                replyToMessageId: replyToMessageId ?? null,
-                filing: "pending",
-                createdAt,
-                updatedAt: createdAt,
-                authorId: ctx.memberId,
-                triggeredByMemberId: null,
-                internal: false,
-              }),
-            ),
-          ),
-        onSome: Effect.fn("circleChat.send.filed.client")(function* (filedPost) {
-          const placement = yield* insertReplyEventRows({
-            id,
-            postId: filedPost.id,
-            teamId: team.id,
-            content,
-            replyToMessageId,
-            createdAt,
-            eventId,
-            authorId: ctx.memberId,
-            triggeredByMemberId: null,
-            streamEntry: "byCaller",
-          });
-          const publishedContent = yield* syncDocumentPolls({
-            content,
-            postId: filedPost.id,
-            commentId: id,
-            memberId: ctx.memberId,
-          });
-
-          yield* tx.mutate.teamMessageBoardPostComment
-            .update({ id, content: publishedContent })
-            .pipe(Effect.when(() => publishedContent !== content));
-          yield* promoteLockedAppConversation({
-            post: filedPost,
-            team,
-            eventId,
-            createdAt,
-            promotedByMemberId: ctx.memberId,
-          }).pipe(
-            Effect.when(() => filedPost.appStreamId !== null && filedPost.promotedAt === null),
-          );
-          yield* advanceReplyActivity({
-            postId: filedPost.id,
-            teamId: team.id,
-            eventId,
-            mintedParent: placement.mintedParent,
-          });
-
-          const teamMember = yield* findSessionTeamMember({ teamId: team.id, ctx });
-
-          yield* Effect.transposeMapOption(Option.fromNullable(postSubscriberId), (subscriberId) =>
-            ensurePostFollow({ postId: filedPost.id, teamMemberId: teamMember.id, subscriberId }),
-          );
-        }),
-      });
-
-      yield* clearActivityOnChatReply({ memberId: ctx.memberId, postId, replyToMessageId });
-      yield* insertStreamEntry({
-        id: eventId,
-        teamId: team.id,
-        kind: "message",
-        messageId: id,
+      yield* placeChatMessage({
+        ctx,
+        team,
+        post,
+        id,
+        content,
+        replyToMessageId,
+        postSubscriberId,
+        eventId,
         createdAt,
+        previousHead,
+        write: "insert",
       });
-      yield* keepSenderCaughtUp({ ctx, teamId: team.id, previousHead, entryId: eventId });
 
       return { filed: Option.isSome(post) };
     }),

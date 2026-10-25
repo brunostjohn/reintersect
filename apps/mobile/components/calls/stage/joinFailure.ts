@@ -1,18 +1,19 @@
 import type { CallNotJoinableReason } from "@reintersect/effect/errors";
 import type { CallDisconnectReason, CallJoinOutcome } from "@/components/calls/stage/types";
+import type { CallNoun } from "@/components/calls/types";
 import { m } from "@reintersect/copy/messages";
 import { Alert } from "react-native";
 import { haptics } from "@/lib/haptics";
 import { showToast } from "@/lib/toast";
 
-const NOT_JOINABLE: Record<CallNotJoinableReason, string> = {
-  tooEarly: m.calls_not_joinable_too_early(),
-  ended: m.calls_not_joinable_ended(),
-  cancelled: m.calls_not_joinable_cancelled(),
-  lobby: m.calls_not_joinable_lobby(),
-  full: m.calls_not_joinable_full(),
-  guestsFull: m.calls_not_joinable_full(),
-};
+const notJoinableMessages = (noun: CallNoun): Record<CallNotJoinableReason, string> => ({
+  tooEarly: m.calls_not_joinable_too_early({ noun }),
+  ended: m.calls_not_joinable_ended({ noun }),
+  cancelled: m.calls_not_joinable_cancelled({ noun }),
+  lobby: m.calls_not_joinable_lobby({ noun }),
+  full: m.calls_not_joinable_full({ noun }),
+  guestsFull: m.calls_not_joinable_full({ noun }),
+});
 
 export type CallJoinRefusal = Exclude<CallJoinOutcome, { readonly _tag: "Granted" }>;
 
@@ -22,6 +23,12 @@ export interface JoinFailureActions {
   readonly close: () => void;
 }
 
+export interface JoinRefusalOptions {
+  readonly refusal: CallJoinRefusal;
+  readonly actions: JoinFailureActions;
+  readonly noun: CallNoun;
+}
+
 export const connectFailureKind = (reason: CallDisconnectReason | null) => {
   if (reason === "token") return "token";
   if (reason === "connection_lost") return "connect";
@@ -29,18 +36,18 @@ export const connectFailureKind = (reason: CallDisconnectReason | null) => {
   return null;
 };
 
-export const presentNetworkFailure = (retry: () => void) => {
+export const presentNetworkFailure = (retry: () => void, noun: CallNoun) => {
   haptics.error();
-  Alert.alert(m.calls_join_failed(), undefined, [
+  Alert.alert(m.calls_join_failed({ noun }), undefined, [
     { style: "cancel", text: m.common_actions_cancel() },
     { text: m.common_actions_retry(), onPress: retry },
   ]);
 };
 
-export const presentJoinRefusal = (refusal: CallJoinRefusal, actions: JoinFailureActions) => {
+export const presentJoinRefusal = ({ refusal, actions, noun }: JoinRefusalOptions) => {
   switch (refusal._tag) {
     case "NotJoinable":
-      showToast({ kind: "error", title: NOT_JOINABLE[refusal.reason] });
+      showToast({ kind: "error", title: notJoinableMessages(noun)[refusal.reason] });
       return;
     case "AnotherCallLive":
       haptics.warning();
@@ -58,12 +65,12 @@ export const presentJoinRefusal = (refusal: CallJoinRefusal, actions: JoinFailur
       return;
     case "Unavailable":
       haptics.error();
-      Alert.alert(m.calls_stage_member_page_missing(), undefined, [
+      Alert.alert(m.calls_stage_member_page_missing({ noun }), undefined, [
         { text: m.common_actions_go_back(), onPress: actions.close },
       ]);
       return;
     case "NetworkFailed":
-      presentNetworkFailure(actions.retry);
+      presentNetworkFailure(actions.retry, noun);
       return;
   }
 };

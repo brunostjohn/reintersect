@@ -41,7 +41,7 @@ describe("echoGlyph", () => {
 
 describe("echoKindLabel", () => {
   it("names each kind for screen readers", () => {
-    expect(KINDS.map(echoKindLabel)).toEqual([
+    expect(KINDS.map((kind) => echoKindLabel(kind, "call"))).toEqual([
       "Settled",
       "Still open",
       "Earlier call",

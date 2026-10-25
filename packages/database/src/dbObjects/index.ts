@@ -14,6 +14,7 @@ import { MEMBER_ACTOR_PROFILE } from "./memberActorProfile.ts";
 import { MEMBER_SORT_NAME } from "./memberSortName.ts";
 import { MODEL_AUTH_SHAPE } from "./modelAuthShape.ts";
 import { REFERENCE_OCCURRENCE_LATEST } from "./referenceOccurrenceLatest.ts";
+import { VOICE_SHAPE } from "./voiceShape.ts";
 
 export {
   type CheckAgainstReferenceOptions,
@@ -21,6 +22,7 @@ export {
   type DiffDbObjectsOptions,
   diffDbObjects,
 } from "./check.ts";
+export { VECTOR_EXTENSION_SQL } from "./extensions.ts";
 export { allObjects, fingerprintObject, normaliseSql, objectsOf } from "./fingerprint.ts";
 export {
   introspectAll,
@@ -57,4 +59,5 @@ export const DB_OBJECT_GROUPS: ReadonlyArray<DbObjectGroup> = [
   MEMBER_SORT_NAME,
   MODEL_AUTH_SHAPE,
   REFERENCE_OCCURRENCE_LATEST,
+  VOICE_SHAPE,
 ];

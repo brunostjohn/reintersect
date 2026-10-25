@@ -1,4 +1,5 @@
-import type { CallRoomView } from "$lib/components/calls/types";
+import type { CallNoun } from "$lib/components/calls/callNoun.svelte";
+import type { CallRoomView } from "$lib/components/calls/room/types";
 import type { CallElsewhere, CallPopOutMode } from "./types";
 import { mount, unmount } from "svelte";
 import { on } from "svelte/events";
@@ -15,6 +16,7 @@ import {
 export interface CallPictureInPictureOptions {
   readonly room: () => CallRoomView;
   readonly title: () => string;
+  readonly noun: () => CallNoun;
   readonly enabled: () => boolean;
   readonly onLeave: () => void;
   readonly onPoppedOut?: (mode: CallPopOutMode) => void;
@@ -117,7 +119,7 @@ class CallPictureInPicture implements CallElsewhere {
 
     const view = mount(CallPipView, {
       target: opened.document.body,
-      props: { room, onLeave: this.#options.onLeave },
+      props: { room, noun: this.#options.noun(), onLeave: this.#options.onLeave },
     });
 
     this.#window = opened;

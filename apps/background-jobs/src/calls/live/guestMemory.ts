@@ -233,7 +233,10 @@ const personFactEcho = Effect.fn("calls.live.guestMemory.personFact")(function* 
 export const guestMemoryEcho = Effect.fn("calls.live.guestMemory")(function* (
   options: GuestMemoryOptions,
 ) {
-  const { call, email, name, participantId } = options;
+  const { call, email, name, participantId, verified } = options;
+
+  if (!verified) return Option.none<CallEchoWire>();
+
   const earlier = yield* Option.match(Option.fromNullable(email), {
     onNone: () => Effect.succeedNone,
     onSome: (address) => earlierCallWith({ call, email: address }),

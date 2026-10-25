@@ -1,0 +1,61 @@
+{
+  "description": "the outside speaker says the budget comes next week; saying it will happen later must not resolve the open ask",
+  "slice": "no-resolution",
+  "circleName": "Sales",
+  "durationMs": 18000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Noah Brooks"
+    },
+    {
+      "index": 1,
+      "name": "Sam Lee",
+      "external": true
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Sam, any news on the budget for the pilot?"
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "Not yet, finance meets on Thursday, I'll have the number for you next week."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "Okay, no rush."
+    }
+  ],
+  "open": [
+    {
+      "id": "wait-budget",
+      "speaker": 1,
+      "target": "wait",
+      "text": "Share the pilot budget"
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "action",
+        "owner": 1,
+        "keywords": ["budget", "number"]
+      },
+      {
+        "kind": "note",
+        "keywords": ["Thursday"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    }
+  }
+}

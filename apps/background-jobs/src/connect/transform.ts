@@ -8,6 +8,9 @@ import {
   documentNode,
   paragraphNode,
   textNode,
+  VOICE_MEMO,
+  voiceMemoAttrsOption,
+  voiceMemoText,
 } from "@reintersect/tiptap/isomorphic";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { convertToPlainText, sanitizeSharedDocument } from "@reintersect/tiptap/server";
@@ -23,6 +26,7 @@ import {
   Record,
   String,
 } from "effect";
+import { documentVoiceMemoStandIns } from "#voiceMemos/headlines";
 
 const ASSET_LABELS = { image: "Image", file: "File", video: "Video" } as const;
 
@@ -52,8 +56,23 @@ const isRemoteImage = (node: JSONContent) =>
   Option.isNone(attr(node, "id")) &&
   Option.exists(attr(node, "src"), (src) => WEB_URL.test(src));
 
+interface PeerTransform {
+  readonly copies: PeerCopies;
+  readonly voiceMemos: HashMap.HashMap<string, string>;
+}
+
+const voiceMemoStandIn = (voiceMemos: PeerTransform["voiceMemos"], node: JSONContent) =>
+  Option.match(voiceMemoAttrsOption(node.attrs), {
+    onNone: () => [],
+    onSome: (attrs) => [
+      paragraphNode([
+        textNode(Option.getOrElse(HashMap.get(voiceMemos, attrs.id), () => voiceMemoText(attrs))),
+      ]),
+    ],
+  });
+
 const transformNode =
-  (copies: PeerCopies) =>
+  (transform: PeerTransform) =>
   (node: JSONContent): ReadonlyArray<JSONContent> =>
     Match.value(node.type ?? "").pipe(
       Match.when("customEmoji", () =>
@@ -62,8 +81,9 @@ const transformNode =
           onSome: (name) => [textNode(customEmojiShortcode(name), node.marks)],
         }),
       ),
+      Match.when(VOICE_MEMO, () => voiceMemoStandIn(transform.voiceMemos, node)),
       Match.when("videoMoment", () =>
-        Option.match(peerCopy(copies, attr(node, "assetId")), {
+        Option.match(peerCopy(transform.copies, attr(node, "assetId")), {
           onNone: () => [
             textNode(
               Option.getOrElse(attr(node, "label"), () => ASSET_LABELS.video),
@@ -78,7 +98,7 @@ const transformNode =
         () => [node],
       ),
       Match.when(isAssetNode, (type) =>
-        Option.match(peerCopy(copies, attr(node, "id")), {
+        Option.match(peerCopy(transform.copies, attr(node, "id")), {
           onNone: () => [
             paragraphNode([
               textNode(
@@ -96,7 +116,7 @@ const transformNode =
           onNone: () => node,
           onSome: (content) => ({
             ...node,
-            content: Array.flatMap(content, transformNode(copies)),
+            content: Array.flatMap(content, transformNode(transform)),
           }),
         }),
       ]),
@@ -127,8 +147,13 @@ export const transformForPeer = Effect.fn("connect.transformForPeer")(function* 
   scope,
 }: TransformForPeerOptions) {
   const shared = sanitizeSharedDocument(scope, content);
-  const transformed = Option.getOrElse(Array.head(transformNode(copies)(shared)), () =>
-    documentNode(),
+  const voiceMemos = yield* documentVoiceMemoStandIns({
+    teamId: scope.teamId,
+    documents: [shared],
+  });
+  const transformed = Option.getOrElse(
+    Array.head(transformNode({ copies, voiceMemos })(shared)),
+    () => documentNode(),
   );
 
   return yield* validateTiptapDocument({ type, document: transformed }).pipe(

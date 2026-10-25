@@ -10,6 +10,7 @@ import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { hasIncompletePoll } from "#isomorphic/poll/content.ts";
 import { isQuoteNode } from "#isomorphic/quote/attrs.ts";
 import { isCallQuoteNode } from "#isomorphic/quote/call.ts";
+import { VOICE_MEMO, voiceMemoAttrsOption } from "#isomorphic/voiceMemo/attrs.ts";
 import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 
 const isEmptyBlock = (block: JSONContent) => {
@@ -237,11 +238,18 @@ export const getAuthoredNodes = (
   return node.type && types.includes(node.type) ? [...nested, node] : nested;
 };
 
-export const UPLOAD_NODE_TYPES = ["file", "image", "video"] as const;
+export const UPLOAD_NODE_TYPES = ["file", "image", "video", VOICE_MEMO] as const;
 
 export const getUploadAssetIds = (content: JSONContent | null | undefined) =>
   Array.filterMap(getMatchingNodes(content, UPLOAD_NODE_TYPES), (node) =>
     Schema.decodeUnknownOption(Schema.NonEmptyString)(node.attrs?.id),
+  );
+
+export const getVoiceMemoNodes = (...contents: ReadonlyArray<JSONContent | null | undefined>) =>
+  contents.flatMap((content) =>
+    Array.filterMap(getMatchingNodes(content, VOICE_MEMO), (node) =>
+      voiceMemoAttrsOption(node.attrs),
+    ),
   );
 
 export const getMentionedPersonIds = (

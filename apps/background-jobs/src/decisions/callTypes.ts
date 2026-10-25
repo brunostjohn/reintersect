@@ -40,7 +40,12 @@ export const DECISION_CALL_SEGMENT_SELECT = {
     select: {
       kind: true,
       guestName: true,
+      memberId: true,
+      personId: true,
+      voiceIndex: true,
+      voiceResolution: true,
       actor: { select: { externalWorkspaceName: true } },
+      person: { select: { name: true } },
       member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
     },
   },

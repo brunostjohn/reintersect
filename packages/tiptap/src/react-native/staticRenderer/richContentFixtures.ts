@@ -44,6 +44,16 @@ export const postContent: JSONContent = {
       },
     },
     { type: "videoPlaceholder", attrs: { title: "Uploading video" } },
+    {
+      type: "voiceMemo",
+      attrs: {
+        id: "memo-1",
+        durationMs: 102_000,
+        peaks: [0, 0.5, 1],
+        mimeType: "audio/webm",
+        size: 2048,
+      },
+    },
     { type: "mediaPlaceholder", attrs: { url: "https://example.com/media" } },
   ],
 };

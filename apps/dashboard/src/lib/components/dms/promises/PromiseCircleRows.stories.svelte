@@ -45,6 +45,18 @@
       1,
     );
   };
+
+  const marksGuessedVoices = async ({ canvasElement }: PlayContext) => {
+    await waitFor(() => {
+      const chip = chipOn(canvasElement, "kai-pricing", "promise-discount");
+
+      expect(chip?.getAttribute("data-promise-probable")).toBe("");
+      expect(chip?.textContent).toContain("Probably Kai, due");
+    }, SETTLE);
+    expect(chipOn(canvasElement, "theo-follow", "promise-rollback")?.textContent).toContain(
+      "Probably you, due",
+    );
+  };
 </script>
 
 <Story name="Circle chat rows, dark" args={{ theme: "dark" }} play={showsADatedPromise} />
@@ -60,3 +72,11 @@
 />
 
 <Story name="Re-dated by a later message, light" args={{ redated: true, theme: "light" }} />
+
+<Story
+  name="From a guessed voice, dark"
+  args={{ probable: true, theme: "dark" }}
+  play={marksGuessedVoices}
+/>
+
+<Story name="From a guessed voice, light" args={{ probable: true, theme: "light" }} />

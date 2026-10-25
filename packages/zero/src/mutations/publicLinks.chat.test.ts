@@ -25,11 +25,13 @@ import {
   runMutator,
   seedDecision,
 } from "#__test__/index";
+import { NotAllowedException } from "#effect/errors";
 import {
   circleChatClientMutators,
   postClientMutators,
   publicLinkClientMutators,
 } from "#mutations/index";
+import { STAGED_MESSAGE_REFUSAL } from "#mutations/stagedMessages";
 
 const MESSAGE_TEXT = "Shipping Thursday works for me.";
 
@@ -182,6 +184,36 @@ describe("[zero.client] publicLinks.create for a chat message", () => {
         }).pipe(Effect.exit);
 
         expectNotShareable(exit, "unsupported_message");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "refuses a message that is still uploading",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const messageId = yield* sendMessage({ ctx: BRUNO_CTX, teamId: ALL_HANDS_TEAM_ID });
+
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: messageId },
+          data: { uploadStaged: true },
+        });
+
+        const exit = yield* share({
+          ctx: BRUNO_CTX,
+          kind: "chatMessage",
+          sourceId: messageId,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            exit,
+            Exit.fail(new NotAllowedException({ message: STAGED_MESSAGE_REFUSAL })),
+          ),
+        ).toBe(true);
+        expect(yield* db.publicLink.findMany({ where: { messageId } })).toEqual([]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -42,6 +42,7 @@ const call = (index: number, agreements = 1): AgentCall => ({
       },
     ],
     people: HashMap.make(["m1", { name: "Dara Quinn", guest: false }]),
+    voices: { handles: new Map(), participants: [], segments: [] },
   }),
   liveHeadline: Option.none(),
   degraded: false,

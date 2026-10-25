@@ -1,9 +1,9 @@
 import type {
-  CallEndControl,
   CallParticipantKind,
   CallParticipantView,
   CallViewerKind,
 } from "$lib/components/calls/types";
+import type { CallEndControl } from "./types";
 
 export interface EndControlOptions {
   readonly participants: readonly CallParticipantView[];

@@ -18,6 +18,7 @@ import {
   writeStructure,
 } from "#connect/reintersect/structureRun";
 import { ApplyOutcome } from "#connect/types";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const loadSourceFiling = Effect.fn("connect.structure.loadSourceFiling")(function* (
   messageId: string,
@@ -25,7 +26,7 @@ const loadSourceFiling = Effect.fn("connect.structure.loadSourceFiling")(functio
   const db = yield* PrismaService;
 
   const message = yield* db.teamMessageBoardPostComment.findUnique({
-    where: { id: messageId },
+    where: { id: messageId, ...PUBLISHED_COMMENT },
     select: { id: true, postId: true, filing: true, streamEntry: { select: { id: true } } },
   });
 

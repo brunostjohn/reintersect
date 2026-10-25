@@ -109,6 +109,7 @@ export const detectAndSchedule = Effect.fn("circleChat.proactive.detect")(functi
     signals,
     scene,
     reopens: judged.reopens,
+    evidence: options.evidence ?? [],
     nowMs,
   });
 
@@ -127,7 +128,7 @@ export const detectAndSchedule = Effect.fn("circleChat.proactive.detect")(functi
   const outcome = yield* scheduling.schedule({
     organizationId: scope.organizationId,
     circleId: scope.teamId,
-    sourceKey: sceneSourceKey({ postId, scene: scene._tag, anchorMessageId, nowMs }),
+    sourceKey: sceneSourceKey({ postId, scene, anchorMessageId, nowMs }),
     anchor: UnpromptedAnchor.Thread({ postId, anchorMessageId }),
     origin: {
       _tag: "Proactive",

@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { CallRelationships } from "$lib/components/calls/relationships/types";
-  import type { CallParticipantView, CallViewerKind } from "$lib/components/calls/types";
+  import type { CallParticipantView, CallViewerKind, CallVoice } from "$lib/components/calls/types";
   import { setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { COMPLETE, ERRORED, setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import RelationshipsStoryScope from "$lib/components/calls/relationships/RelationshipsStoryScope.svelte";
+  import { provideTileVoices } from "$lib/components/calls/stage/tileVoices.svelte";
   import CallStoryFrame from "$lib/components/calls/stories/CallStoryFrame.svelte";
   import PeopleTab from "./PeopleTab.svelte";
 
@@ -16,6 +17,7 @@
     viewer?: CallViewerKind;
     width?: number;
     relationships?: CallRelationships | "loading";
+    voices?: readonly CallVoice[];
   }
 
   const {
@@ -24,7 +26,10 @@
     viewer = "member",
     width = 380,
     relationships,
+    voices = [],
   }: Props = $props();
+
+  provideTileVoices(() => ({ voices, transcript: [] }));
 
   const queryClient = new QueryClient();
 

@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { TrayFileSource } from "./rowContent";
+import type { AttachmentTrayItem } from "./types";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic/plainText";
 import { describe, expect, it } from "vitest";
 import {
@@ -38,6 +39,17 @@ const MESSAGE = doc(
   { type: "image", attrs: { id: "upload-2", src: "blob:2" } },
   { type: "file", attrs: { id: "upload-1", title: "notes.txt" } },
 );
+
+const trayItemId = (item: AttachmentTrayItem) =>
+  item.kind === "voice" ? item.attrs.id : item.view.fileUploadId;
+
+const VOICE_MEMO = {
+  id: "upload-voice",
+  durationMs: 42_000,
+  peaks: [0.5, 1],
+  mimeType: "audio/webm",
+  size: 2048,
+};
 
 describe("uploadOrder", () => {
   it("lists upload ids in the order the nodes appear", () => {
@@ -87,7 +99,7 @@ describe("trayItems", () => {
       content: MESSAGE,
     });
 
-    expect(items.map(({ kind, view }) => [kind, view.fileUploadId])).toStrictEqual([
+    expect(items.map((item) => [item.kind, trayItemId(item)])).toStrictEqual([
       ["media", "upload-2"],
       ["doc", "upload-1"],
       ["file", "upload-3"],
@@ -114,7 +126,50 @@ describe("trayItems", () => {
       content: doc(),
     });
 
-    expect(item?.view.downloadable).toBe(false);
+    expect(item).toMatchObject({ view: { downloadable: false } });
+  });
+
+  it("lifts each voice memo out of the files once and skips malformed memo nodes", () => {
+    const items = trayItems({
+      attachments: [file("upload-voice", "audio/webm"), file("upload-3", "application/pdf")],
+      content: doc(
+        { type: "voiceMemo", attrs: VOICE_MEMO },
+        { type: "voiceMemo", attrs: VOICE_MEMO },
+        { type: "voiceMemo", attrs: { ...VOICE_MEMO, id: "" } },
+      ),
+    });
+
+    expect(items.map((item) => [item.kind, trayItemId(item)])).toStrictEqual([
+      ["voice", "upload-voice"],
+      ["file", "upload-3"],
+    ]);
+  });
+
+  it("paints a voice memo from its node before the upload links to the message", () => {
+    expect(
+      trayItems({ attachments: [], content: doc({ type: "voiceMemo", attrs: VOICE_MEMO }) }),
+    ).toStrictEqual([{ kind: "voice", attrs: VOICE_MEMO }]);
+  });
+
+  it("carries the preloaded memo row, or null while the server hasn't written it yet", () => {
+    const content = doc({ type: "voiceMemo", attrs: VOICE_MEMO });
+    const memo = {
+      id: "memo-1",
+      fileUploadId: "upload-voice",
+      senderMemberId: "member-1",
+      durationMs: 42_000,
+      status: "ready" as const,
+      summary: null,
+      speakers: [],
+      segments: [],
+    };
+
+    expect(trayItems({ attachments: [], content, voiceMemos: [memo] })).toStrictEqual([
+      { kind: "voice", attrs: VOICE_MEMO, memo },
+    ]);
+    expect(
+      trayItems({ attachments: [], content, voiceMemos: [{ ...memo, fileUploadId: "other" }] }),
+    ).toStrictEqual([{ kind: "voice", attrs: VOICE_MEMO, memo: null }]);
   });
 });
 

@@ -40,6 +40,7 @@ const source = (overrides: Partial<PromiseSource>): PromiseSource => ({
   movedAt: null,
   counterparts: [{ memberId: VIEWER }],
   owner: { id: PARTNER, user: { firstName: "Kai", lastName: "Brennan" } },
+  probable: false,
   ...overrides,
 });
 
@@ -61,6 +62,7 @@ const promise = (overrides: Partial<ChatPromise>): ChatPromise => ({
   state: "open",
   machine: null,
   canReopen: false,
+  probable: false,
   ...overrides,
 });
 
@@ -88,9 +90,20 @@ describe("promisesByMessage", () => {
         state: "open",
         machine: null,
         canReopen: true,
+        probable: false,
       },
     ]);
     expect(lookup.get("dm-3")).toBeUndefined();
+  });
+
+  it("carries the probable flag from a guessed voice onto the chip", () => {
+    const lookup = promisesByMessage({
+      rows: [source({ probable: true })],
+      key: "dmMessageId",
+      viewerId: VIEWER,
+    });
+
+    expect(lookup.get("dm-1")?.[0]?.probable).toBe(true);
   });
 
   it("names the owner by first name and knows which are yours", () => {

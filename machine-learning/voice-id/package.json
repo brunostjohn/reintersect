@@ -1,0 +1,6 @@
+{
+  "name": "@reintersect/voice-id",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Speaker diarization and identification service on Modal, plus its eval harness (a uv project)"
+}

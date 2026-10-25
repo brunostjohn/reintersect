@@ -36,7 +36,8 @@ export const liveMessage = (scope: ExportScope, alias: string) => {
   const message = Prisma.raw(`"${alias}"`);
 
   return Prisma.sql`
-    ${notTombstoned("message", Prisma.sql`${message}."id"`)}
+    ${message}."uploadStaged" = false
+    AND ${notTombstoned("message", Prisma.sql`${message}."id"`)}
     AND NOT ${replicaFromOptedOut(scope, Prisma.sql`replica."commentId"`, Prisma.sql`${message}."id"`)}
     AND NOT EXISTS (
       SELECT 1

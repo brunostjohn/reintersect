@@ -1,12 +1,14 @@
+import type { CallSummary } from "@reintersect/calls";
 import type { JSONContent } from "@tiptap/core";
 import type { AgentMessage } from "#ai/agentMessages/index";
 import type { ChatEntryRow, ChatMessageRow, ConversationRow } from "./chatRows";
 import type { ReadableCircle } from "./types";
+import { CallSummarySchema } from "@reintersect/calls";
 import { getChatMessagePermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { conversationTitlePlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, HashMap, Option, pipe, String } from "effect";
+import { Array, Effect, HashMap, Option, pipe, Schema, String } from "effect";
 import {
   AGENT_MESSAGE_BUDGETS,
   loadAgentMessages,
@@ -19,6 +21,14 @@ import { attachmentKindOf } from "#circleChat/load/messages";
 const UNKNOWN_AUTHOR = "Someone";
 
 const REACTION_SEPARATOR = "; ";
+
+const CALL_OVERVIEW_MAX_CHARS = 400;
+
+const CALL_TRANSCRIPT_HINT = "Use ReadCallTranscript with this call id";
+
+const CALL_STATUSES_WITH_TRANSCRIPT: ReadonlyArray<string> = ["live", "ended"];
+
+const ELLIPSIS = "…";
 
 const authorOf = (author: ChatMessageRow["author"]) => formatActorName(author) ?? UNKNOWN_AUTHOR;
 
@@ -118,6 +128,46 @@ const messageEntry = Effect.fn("ai.ReadCircleChat.messageEntry")(function* ({
   };
 });
 
+type ChatCallRow = NonNullable<ChatEntryRow["call"]>;
+
+const boundedOverview = (value: string) => {
+  const text = String.trim(value);
+
+  return text.length > CALL_OVERVIEW_MAX_CHARS
+    ? `${String.trimEnd(text.slice(0, CALL_OVERVIEW_MAX_CHARS))}${ELLIPSIS}`
+    : text;
+};
+
+const callHeadline = (call: ChatCallRow, summary: Option.Option<CallSummary>) =>
+  Option.orElse(
+    Option.map(summary, ({ headline }) => headline),
+    () =>
+      Option.filter(
+        Option.fromNullable(call.liveHeadline),
+        (headline) => call.status === "live" && String.isNonEmpty(String.trim(headline)),
+      ),
+  );
+
+const callDetails = (call: ChatCallRow) => {
+  const summary = Schema.decodeUnknownOption(CallSummarySchema)(call.summary);
+
+  return {
+    ...(call.title === null ? {} : { title: call.title }),
+    status: call.status,
+    ...Option.match(callHeadline(call, summary), {
+      onNone: () => ({}),
+      onSome: (headline) => ({ headline }),
+    }),
+    ...Option.match(summary, {
+      onNone: () => ({}),
+      onSome: ({ overview }) => ({ overview: boundedOverview(overview.text) }),
+    }),
+    ...(Array.contains(CALL_STATUSES_WITH_TRANSCRIPT, call.status)
+      ? { transcriptHint: CALL_TRANSCRIPT_HINT }
+      : {}),
+  };
+};
+
 const entryOf = (row: ChatEntryRow, context: EntryContext) =>
   pipe(
     [
@@ -131,8 +181,7 @@ const entryOf = (row: ChatEntryRow, context: EntryContext) =>
           kind: "call" as const,
           id: call.id,
           at: row.createdAt,
-          ...(call.title === null ? {} : { title: call.title }),
-          status: call.status,
+          ...callDetails(call),
           link: chatLink(context.circle, row.id),
         }),
       ),

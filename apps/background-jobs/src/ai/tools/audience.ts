@@ -3,6 +3,7 @@ import type { Prisma } from "@reintersect/database";
 import type { ReintersectSearchSubject } from "#services/reintersectSearch/types";
 import { Array, Context, Data, Effect, Option } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { PUBLISHED_DM } from "#lib/publishedMessages";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 export type Audience = Data.TaggedEnum<{
@@ -52,6 +53,7 @@ const activeMemberOf = (orgId: string, memberId: string) =>
 
 export const pairMessageWhere = ({ memberIds: [left, right] }: Pick<PairAudience, "memberIds">) =>
   ({
+    ...PUBLISHED_DM,
     OR: [
       { fromMemberId: left, toMemberId: right },
       { fromMemberId: right, toMemberId: left },

@@ -15,8 +15,13 @@ import {
   quoteCaption,
   serializeAgentMention,
   tableToMarkdown,
+  VOICE_MEMO,
+  voiceMemoAttrsOption,
+  voiceMemoPendingMarker,
 } from "@reintersect/tiptap/isomorphic";
-import { Array, DateTime, Either, Match, Option, Schema } from "effect";
+import { Array, DateTime, Either, HashMap, Match, Option, Schema } from "effect";
+
+type VoiceMemoTexts = HashMap.HashMap<string, string>;
 
 const BLOCK_SEPARATOR = "\n\n";
 const BULLET_MARKER = "- ";
@@ -98,6 +103,13 @@ const integrationBlockToMarkdown = (value: unknown) =>
       `<IntegrationBlock ${jsxAttributes({ blockId, appId, blockType, title })} />\n${untrustedContent({ source: INTEGRATION_BLOCK_SOURCE, text: summary })}`,
   });
 
+const voiceMemoToMarkdown = (value: unknown, voiceMemos: VoiceMemoTexts) =>
+  Option.match(voiceMemoAttrsOption(value), {
+    onNone: () => "",
+    onSome: (memo) =>
+      Option.getOrElse(HashMap.get(voiceMemos, memo.id), () => voiceMemoPendingMarker(memo)),
+  });
+
 const pollToMarkdown = (value: unknown) =>
   Option.match(Schema.decodeUnknownOption(PollAttrsSchema)(value), {
     onNone: () => "",
@@ -167,24 +179,24 @@ const orderedListStart = (attrs: JSONContent["attrs"]) => {
   return typeof start === "number" ? start : 1;
 };
 
-const listItemBodyToMarkdown = (blocks: ReadonlyArray<JSONContent>) =>
+const listItemBodyToMarkdown = (blocks: ReadonlyArray<JSONContent>, voiceMemos: VoiceMemoTexts) =>
   blocks
     .map((block, index) =>
       Option.match(Array.get(blocks, index - 1), {
-        onNone: () => blockToMarkdown(block),
+        onNone: () => blockToMarkdown(block, voiceMemos),
         onSome: (previous) =>
-          `${isTable(previous) || isTable(block) ? BLOCK_SEPARATOR : "\n"}${blockToMarkdown(block)}`,
+          `${isTable(previous) || isTable(block) ? BLOCK_SEPARATOR : "\n"}${blockToMarkdown(block, voiceMemos)}`,
       }),
     )
     .join("");
 
-const listToMarkdown = (node: JSONContent): string => {
+const listToMarkdown = (node: JSONContent, voiceMemos: VoiceMemoTexts): string => {
   const start = orderedListStart(node.attrs);
 
   return (node.content ?? [])
     .map((item, index) => {
       const marker = node.type === "orderedList" ? `${start + index}. ` : BULLET_MARKER;
-      const body = listItemBodyToMarkdown(item.content ?? []);
+      const body = listItemBodyToMarkdown(item.content ?? [], voiceMemos);
 
       return prefixFirstLine(body, marker, " ".repeat(marker.length));
     })
@@ -245,10 +257,10 @@ const quoteSourceToken = (attrs: JSONContent["attrs"]) =>
     ),
   );
 
-const quoteToMarkdown = (node: JSONContent) => {
+const quoteToMarkdown = (node: JSONContent, voiceMemos: VoiceMemoTexts) => {
   const caption = [quoteCaption(node.attrs), ...Option.toArray(quoteSourceToken(node.attrs))];
   const body = (node.content ?? [])
-    .map(blockToMarkdown)
+    .map((block) => blockToMarkdown(block, voiceMemos))
     .filter((block) => block.trim().length > 0)
     .join(BLOCK_SEPARATOR);
   const bodyLines = body.length === 0 ? [] : body.split("\n");
@@ -258,18 +270,28 @@ const quoteToMarkdown = (node: JSONContent) => {
     .join("\n");
 };
 
-const blockToMarkdown = (node: JSONContent): string => {
-  if (isQuoteNode(node)) return quoteToMarkdown(node);
-  if (node.type === "bulletList" || node.type === "orderedList") return listToMarkdown(node);
+const BLOCK_ATOM_TOKENS = HashMap.fromIterable<string | undefined, (attrs: unknown) => string>([
+  ["referenceBlock", externalReferenceToken],
+  ["video", videoToken],
+  ["image", imageToken],
+  ["file", fileToken],
+  ["poll", pollToMarkdown],
+  [AGENT_BLOCK, agentBlockToken],
+  [INTEGRATION_BLOCK, integrationBlockToMarkdown],
+]);
+
+const blockToMarkdown = (node: JSONContent, voiceMemos: VoiceMemoTexts): string => {
+  if (isQuoteNode(node)) return quoteToMarkdown(node, voiceMemos);
+  if (node.type === "bulletList" || node.type === "orderedList") {
+    return listToMarkdown(node, voiceMemos);
+  }
   if (node.type === "paragraph") return paragraphToMarkdown(node);
   if (isTable(node)) return tableToMarkdown(node, paragraphToMarkdown);
-  if (node.type === "referenceBlock") return externalReferenceToken(node.attrs);
-  if (node.type === "video") return videoToken(node.attrs);
-  if (node.type === "image") return imageToken(node.attrs);
-  if (node.type === "file") return fileToken(node.attrs);
-  if (node.type === "poll") return pollToMarkdown(node.attrs);
-  if (node.type === AGENT_BLOCK) return agentBlockToken(node.attrs);
-  if (node.type === INTEGRATION_BLOCK) return integrationBlockToMarkdown(node.attrs);
+  if (node.type === VOICE_MEMO) return voiceMemoToMarkdown(node.attrs, voiceMemos);
+
+  const atomToken = HashMap.get(BLOCK_ATOM_TOKENS, node.type);
+  if (Option.isSome(atomToken)) return atomToken.value(node.attrs);
+
   if (
     node.type === "text" ||
     node.type === "mention" ||
@@ -281,12 +303,21 @@ const blockToMarkdown = (node: JSONContent): string => {
     return inlineToMarkdown(node);
   }
 
-  return (node.content ?? []).map(blockToMarkdown).join(BLOCK_SEPARATOR);
+  return (node.content ?? [])
+    .map((child) => blockToMarkdown(child, voiceMemos))
+    .join(BLOCK_SEPARATOR);
 };
 
-export const agentDocToMarkdown = (doc: JSONContent): string =>
+export interface AgentDocToMarkdownOptions {
+  readonly voiceMemos?: VoiceMemoTexts;
+}
+
+export const agentDocToMarkdown = (
+  doc: JSONContent,
+  { voiceMemos = HashMap.empty() }: AgentDocToMarkdownOptions = {},
+): string =>
   (doc.content ?? [])
-    .map(blockToMarkdown)
+    .map((block) => blockToMarkdown(block, voiceMemos))
     .filter((block) => block.trim().length > 0)
     .join(BLOCK_SEPARATOR)
     .trim();

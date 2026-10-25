@@ -25,6 +25,12 @@ const MODAL_ROUTES: ReadonlySet<string> = new Set([
   "person/[id]/call/[callId]/index",
 ]);
 
+const scheduleTitle = (params: object = {}) => {
+  if (!("callId" in params)) return m.calls_schedule_title();
+
+  return m.calls_move_title({ noun: "postId" in params ? "meeting" : "call" });
+};
+
 const AppNavigator = () => {
   const headerOptions = useNativeHeaderOptions();
   const screenListeners = useStackBarListeners("app", MODAL_ROUTES);
@@ -55,8 +61,7 @@ const AppNavigator = () => {
           options={({ route }) => ({
             headerShown: true,
             presentation: "modal",
-            title:
-              "callId" in (route.params ?? {}) ? m.calls_move_title() : m.calls_schedule_title(),
+            title: scheduleTitle(route.params),
           })}
         />
         <Stack.Screen

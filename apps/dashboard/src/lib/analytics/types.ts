@@ -76,7 +76,9 @@ export type ExecuteSource =
   | "nudge"
   | "call_request"
   | "call_item"
-  | "proactive_triage";
+  | "proactive_triage"
+  | "voice_memo_item"
+  | "recap_item";
 
 export type ReactionSource =
   | "reaction_chip"
@@ -224,7 +226,7 @@ export interface ConversationNudgeEventProperties {
   blocked_reason?: "none" | "stale" | "missingForModel" | "missingForAgent";
 }
 
-export type CallParticipantKind = "member" | "guest" | "external";
+export type CallParticipantKind = "member" | "guest" | "external" | "voice";
 
 export type CallControlVia = "control_bar" | "shortcut";
 
@@ -242,6 +244,10 @@ export type VideoUploadFailureCategory =
   | "unknown";
 
 export type VideoUploadSizeBucket = "lt_100mb" | "lt_500mb" | "lt_1gb" | "lt_2gb";
+
+export type VoiceMemoDurationBucket = "lt_3s" | "3s_10s" | "10s_1m" | "1m_5m" | "gte_5m";
+
+export type VoiceMemoCancelReason = "esc" | "button" | "permission" | "navigation";
 
 export interface FrontendAnalyticsEventProperties {
   gif_inserted: { provider: "klipy" };
@@ -344,6 +350,10 @@ export interface FrontendAnalyticsEventProperties {
     file_upload_id: string;
     video_surface: VideoSurface;
     cue_count: number;
+  };
+  voice_memo_recording_cancelled: {
+    duration_bucket: VoiceMemoDurationBucket;
+    reason: VoiceMemoCancelReason;
   };
   video_upload_failed: {
     editor_surface: VideoUploadEditorSurface;
@@ -455,7 +465,8 @@ export interface FrontendAnalyticsEventProperties {
       | "pane_link"
       | "proactive"
       | "agreed_nudge"
-      | "app_log";
+      | "app_log"
+      | "voice_memo_topic";
   };
   circle_catch_up_shown: {
     target_circle_id: string;
@@ -522,6 +533,7 @@ export interface FrontendAnalyticsEventProperties {
     skipped_dialog: boolean;
     source: ExecuteSource;
     call_id?: string;
+    voice_memo_id?: string;
   };
   conversation_text_copied: {
     source: "post" | "reply";

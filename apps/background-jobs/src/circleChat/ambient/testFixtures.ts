@@ -12,6 +12,7 @@ import {
   reintersectMentionNode,
   textDocument,
   textNode,
+  voiceMemoNode,
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Context, Effect, Layer, Record, Ref } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
@@ -97,6 +98,7 @@ export interface MessageFixture {
   readonly text?: string;
   readonly replyToMessageId?: string;
   readonly saidAt?: Date;
+  readonly uploadStaged?: boolean;
 }
 
 export const seedMessage = Effect.fn("test.ambient.message")(function* ({
@@ -108,6 +110,7 @@ export const seedMessage = Effect.fn("test.ambient.message")(function* ({
   content = textDocument(text),
   replyToMessageId,
   saidAt,
+  uploadStaged = false,
 }: MessageFixture) {
   const db = yield* PrismaService;
 
@@ -124,10 +127,81 @@ export const seedMessage = Effect.fn("test.ambient.message")(function* ({
       createdAt: at,
       replyToMessageId: replyToMessageId ?? null,
       saidAt: saidAt ?? null,
+      uploadStaged,
     },
   });
 
   return id;
+});
+
+export interface MemoMessageFixture extends Omit<MessageFixture, "content" | "text"> {
+  readonly words: string;
+  readonly transcribedAt: Date | null;
+  readonly ambientAt?: Date | null;
+}
+
+export const seedMemoMessage = Effect.fn("test.ambient.memoMessage")(function* ({
+  words,
+  transcribedAt,
+  ambientAt = null,
+  ...message
+}: MemoMessageFixture) {
+  const db = yield* PrismaService;
+
+  const uploadId = createId();
+  const memo = { id: uploadId, durationMs: 4000, peaks: [], mimeType: "audio/webm", size: 2048 };
+  const id = yield* seedMessage({ ...message, content: documentNode([voiceMemoNode(memo)]) });
+
+  yield* db.fileUpload.create({
+    data: {
+      id: uploadId,
+      fileName: "memo.webm",
+      mimeType: "audio/webm",
+      fileSize: 2048,
+      memberId: message.authorId,
+      bucket: "aphrodite",
+      objectUrl: `voice/memos/${uploadId}.webm`,
+      status: "Uploaded",
+      uploadLocation: "Comment",
+      locationId: id,
+      teamId: message.teamId,
+      commentId: id,
+    },
+  });
+
+  const voiceMemo = yield* db.voiceMemo.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      fileUploadId: uploadId,
+      teamId: message.teamId,
+      commentId: id,
+      senderMemberId: message.authorId,
+      durationMs: memo.durationMs,
+      status: transcribedAt === null ? "transcribing" : "ready",
+      transcribedAt,
+      ambientAt,
+      createdAt: message.at,
+    },
+    select: { id: true },
+  });
+  const speaker = yield* db.voiceMemoSpeaker.create({
+    data: { memoId: voiceMemo.id, index: 0, resolution: "confirmed" },
+    select: { id: true },
+  });
+
+  yield* db.voiceMemoSegment.create({
+    data: {
+      memoId: voiceMemo.id,
+      seq: 0,
+      speakerId: speaker.id,
+      startMs: 0,
+      endMs: memo.durationMs,
+      text: words,
+      wordCount: words.split(" ").length,
+    },
+  });
+
+  return { id, memoId: voiceMemo.id };
 });
 
 export const seedAgentMessage = Effect.fn("test.ambient.agentMessage")(function* (

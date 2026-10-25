@@ -2,6 +2,7 @@
   import type { Component } from "svelte";
   import type { EmojiPick } from "$lib/customEmoji";
   import type { KlipyGif } from "$lib/gifs/types";
+  import Mic from "@lucide/svelte/icons/mic";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { m } from "@reintersect/copy/messages";
@@ -32,6 +33,7 @@
     onPickEmoji: (pick: EmojiPick) => void;
     onPickGif: (gif: KlipyGif) => boolean;
     onSend: () => void;
+    onRecord?: () => void;
     command?: CommandRun;
   }
 
@@ -43,6 +45,7 @@
     onPickEmoji,
     onPickGif,
     onSend,
+    onRecord,
     command,
   }: Props = $props();
 
@@ -114,6 +117,21 @@
         {m.circle_chat_composer_block_send_hint({ modifier: cmdOrCtrl })}
       {/if}
     </p>
+
+    {#if onRecord}
+      <Tooltip.Root delayDuration={800}>
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            {@render action(
+              Mic,
+              m.voice_memos_record(),
+              mergeProps(props, { onclick: onRecord, onpointerdown: keepEditorFocus }),
+            )}
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content>{m.voice_memos_record()}</Tooltip.Content>
+      </Tooltip.Root>
+    {/if}
 
     <SendMessageButton {readyToSend} onSendMessage={onSend} />
   {/if}

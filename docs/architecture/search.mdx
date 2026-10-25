@@ -241,8 +241,8 @@ only by the call's circle, and it is written behind the `calls` feature flag alo
 | --- | --- | --- | --- |
 | `call` | `call_<callId>` | The call title, then the summary headline and overview, one per line; the title alone without a summary. | `createdAt` at the call start. |
 | `summary` | `callsum_<callId>_<summaryKind>_<index>` | One summary item: the headline with the overview, a next step, or a topic item, prefixed with the name of the person on it when the handle resolves. | `summaryKind`, `segmentSeq` of its first `s<seq>` cite, `createdAt` at the call start. |
-| `turn` | `callturn_<callId>_<firstSeq>`, plus `_p<part>` | A window of one speaker turn. | `speakerName`, `speakerMemberId`, `segmentSeq` (its first segment), `startMs` (call-relative), `createdAt` at the window's start. |
-| `chat` | `callchat_<messageId>`, plus `_p<part>` | A call chat message as readable text (`readableCallChat`). | `speakerName`, `speakerMemberId`, `messageId`, `createdAt` at the message time. |
+| `turn` | `callturn_<callId>_<firstSeq>`, plus `_p<part>` | A window of one speaker turn. | `speakerName`, `speakerProbable`, `speakerMemberId`, `segmentSeq` (its first segment), `startMs` (call-relative), `createdAt` at the window's start. |
+| `chat` | `callchat_<messageId>`, plus `_p<part>` | A call chat message as readable text (`readableCallChat`). | `speakerName`, `speakerProbable`, `speakerMemberId`, `messageId`, `createdAt` at the message time. |
 | `call` (a mirror) | `callmirror_<mirrorId>` (`callMirrorDocumentId`) | A call held in another connected workspace, indexed for the peer: the title, the summary headline and overview, then the names of the people who joined, `Name · Workspace` for the other side. Never transcript or chat text. | `callId` is the mirror id, `circleIds` the mirror's circle, `createdAt` at the call start. |
 
 Every document also carries `orgId`, `circleIds: [teamId]`, `callId`, `postId`, `teamSlug` and
@@ -250,11 +250,16 @@ Every document also carries `orgId`, `circleIds: [teamId]`, `callId`, `postId`, 
 `null`, never absent. `createdAt` is epoch milliseconds, unlike the epoch seconds of
 `agentMessages`. `speakerName` is the member's display name, the guest's name, or, for a person
 from a connected workspace who joined as an `external` participant, `Name · Workspace`, through
-`displayNameForParticipant` ("Guest" when a guest left none) and is `null` only for the listener;
-`speakerMemberId` is set only when a member spoke or wrote. The filterable attributes are `orgId`,
+`displayNameForParticipant` ("Guest" when a guest left none) and is `null` only for the listener.
+A room voice is named by its member, then its Person, then "Voice n", always as the plain name so a
+search for "Bruno" still matches a turn a guessed voice spoke. `speakerProbable` is `true` when
+that voice's resolution is probable (`auto`) and `false` everywhere else, including `call` and
+`summary` documents; readers add the marker themselves. `speakerMemberId` is set only when a member
+spoke or wrote. The filterable attributes are `orgId`,
 `circleIds`, `kind`, `callId`, `postId`, `speakerMemberId`, `summaryKind` and `createdAt`,
 `createdAt` is the one sortable attribute, `text`, `speakerName` and `title` are searchable in that
-order, and `circleIds` is never displayed. The `calls-text` indexing fragment says whether the text
+order, `speakerProbable` is displayed but neither filterable nor searchable, and `circleIds` is
+never displayed. The `calls-text` indexing fragment says whether the text
 was said on the call, written in its chat, taken from its summary or describes the call, names the
 call and the speaker, and keeps `truncatewords: 150` of `text`.
 
@@ -302,7 +307,8 @@ The agent's `SearchConversations` uses it for `kind: "call"` and merges it by sc
 search answer adds up to four call citations. `SearchReintersect`'s `call` kind queries `calls`
 with no `distinct` and groups a page's hits under their call
 (`services/reintersectSearch/callResults.ts`): up to three moments per call, one per line and best
-first, `[s<seq>] <speaker>: …` for a turn, `Chat, <author>: …` for a chat message, and
+first, `[s<seq>] <speaker>: …` for a turn (`<speaker> (probably)` when `speakerProbable`),
+`Chat, <author>: …` for a chat message, and
 `[s<seq>] Agreed: …` (or `Summary`, `Next step`, `Note`, `Question`, `Figure`, `Claim`, `Concern`,
 `Idea`, `Lesson`, `Update`, `Quote`) for a summary item, cropped at 40 words each. The `call`
 document only speaks for its call (`Summary: …`) when nothing said on it matched. Call hits use
@@ -334,11 +340,14 @@ and the score is the higher of the two. `FileRow` prefixes the context line with
 Everything and Calls also query `calls` behind the `calls` flag alone: the search runs on `text`
 alone at federation weight 0.9 in keyword or hybrid mode like the other indexes, and retrieves the
 id, `kind`, `callId`, `postId`, `teamSlug`, `title`, `text`, `createdAt`, `speakerName`,
-`summaryKind`, `segmentSeq` and `messageId`. Everything adds `distinct: "callId"`, so a call
+`speakerProbable`, `summaryKind`, `segmentSeq` and `messageId`. Everything adds `distinct: "callId"`, so a call
 contributes its best moment; Calls keeps every match. `toCallHit` (`$lib/search/callHits.ts`)
 decodes a `call` document into a call row and any other kind into a `callTurn` result whose
 `moment` is a turn (segment and speaker), a chat message (message id and author) or a summary item
-(kind and cited segment), and drops a document missing what its row needs. A pick opens the recap
+(kind and cited segment), and drops a document missing what its row needs. A flagged speaker or
+author reads "Probably {name}" (`calls_recap_voice_probably`); a document indexed before
+`speakerProbable` existed decodes it as `false`, so its name shows unmarked until the next
+reindex. The phone app's `CallResults` row does the same. A pick opens the recap
 at the turn's segment, in the chat at the message (`pane=chat&message=<id>`,
 `callRecapMessageHref`), or at the segment a summary item
 cites, falling back to the summary. Picks are recorded with

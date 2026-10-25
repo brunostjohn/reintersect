@@ -1,7 +1,9 @@
 import { PrismaService } from "@reintersect/database";
 import { Clock, Duration, Effect } from "effect";
 import { callListenerLease } from "#calls/live/lease";
-import { maybeSummarizeCall } from "#calls/maybeSummarize";
+import { voiceIdentityAvailable } from "#calls/live/meetingVoices";
+import { discardRoomBuffer, hasRoomBuffer } from "#calls/refine/buffer";
+import { finishCallSpeakers } from "#calls/refine/finish";
 import { CallScheduling } from "#calls/scheduling";
 import { FinalizeCallDefinition } from "#jobDefinitions/finalizeCall";
 import { implementJob } from "#lib/jobs/index";
@@ -52,6 +54,28 @@ export const FinalizeCall = implementJob(FinalizeCallDefinition, {
       where: { callId, endedAt: null },
       data: { endedAt: new Date(nowMs), endReason: FINALIZE_TIMEOUT_END_REASON },
     });
-    yield* maybeSummarizeCall({ callId });
+
+    const buffered = yield* hasRoomBuffer(callId);
+    const refine = buffered && (yield* voiceIdentityAvailable);
+
+    yield* Effect.annotateCurrentSpan("call.refine_speakers", refine);
+
+    if (refine) {
+      return yield* scheduling.scheduleRefineSpeakers({
+        callId,
+        processingAttempt: call.processingAttempt,
+      });
+    }
+
+    yield* discardRoomBuffer(callId).pipe(
+      Effect.catchAll((error) =>
+        Effect.logWarning("Couldn't delete a room buffer the speaker pass skipped", {
+          callId,
+          errorTag: error._tag,
+        }),
+      ),
+      Effect.when(() => buffered),
+    );
+    yield* finishCallSpeakers(callId);
   }),
 });

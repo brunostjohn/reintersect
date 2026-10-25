@@ -13,6 +13,7 @@ import type {
 import { PrismaService } from "@reintersect/database";
 import { sharedConversationIds } from "@reintersect/zero/mutations";
 import { Array, Duration, Effect, HashMap, HashSet, Option, Order, Schema } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import {
   PROACTIVE_BUDGET_DAY,
   PROACTIVE_LEVEL_POLICY,
@@ -154,6 +155,7 @@ const loadRepliedSince = Effect.fn("circleChat.proactive.budgets.replies")(funct
 
   const replies = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       postId,
       createdAt: { gt: new Date(Array.min(mentionTimes, Order.number)) },
       author: { memberId: { in: Array.fromIterable(HashMap.keys(lastMentions)) } },

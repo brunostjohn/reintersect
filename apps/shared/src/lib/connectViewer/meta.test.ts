@@ -229,11 +229,11 @@ describe("viewerStateMeta", () => {
       shareOrigin: SHARE_ORIGIN,
     });
 
-    expect(meta.title).toBe("This call summary isn't shared here");
+    expect(meta.title).toBe("This meeting summary isn't shared here");
     expect(meta.description).toBe("It may not be ready yet, or it was deleted.");
     expect(meta.openGraph.images[0]).toMatchObject({
       url: `${VIEW_URL}/c/post_1/call/call_gone/og.png`,
-      alt: "This call summary isn't shared here",
+      alt: "This meeting summary isn't shared here",
     });
   });
 });

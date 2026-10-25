@@ -1,0 +1,67 @@
+{
+  "description": "an outside speaker says the promised signed order form is already in the sender's inbox",
+  "slice": "resolution",
+  "circleName": "Legal",
+  "durationMs": 19000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Ines Moreau"
+    },
+    {
+      "index": 1,
+      "name": "Kofi Mensah",
+      "external": true
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Kofi, thanks for calling back."
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "No problem. The signed order form is in your inbox, I sent it about an hour ago."
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "Got it, I'll forward it to finance today."
+    }
+  ],
+  "open": [
+    {
+      "id": "promise-signed",
+      "speaker": 1,
+      "target": "promise",
+      "text": "Send the signed copy of the order form"
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "action",
+        "owner": 0,
+        "keywords": ["finance", "forward"]
+      },
+      {
+        "kind": "note",
+        "keywords": ["inbox"],
+        "optional": true
+      }
+    ],
+    "resolved": [
+      {
+        "id": "promise-signed",
+        "segmentSeqs": [1]
+      }
+    ],
+    "topics": {
+      "min": 1,
+      "max": 2
+    }
+  }
+}

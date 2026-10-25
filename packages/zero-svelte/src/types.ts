@@ -44,6 +44,7 @@ interface BaseZeroMutationOptions<
   TWrappedTransaction,
 > {
   readonly errorMessage?: string;
+  readonly notifyError?: boolean;
   readonly key?: (args: TInput) => string;
   readonly mutator: Mutator<TInput, TSchema, TContext, TWrappedTransaction>;
   readonly onError?: (

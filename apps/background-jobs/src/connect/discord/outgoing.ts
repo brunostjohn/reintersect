@@ -7,6 +7,7 @@ import { Effect, Either, Match, Option } from "effect";
 import { discordPerson } from "#connect/discord/names";
 import { deliveryPolicy } from "#connect/policy";
 import { CONNECT_CHAT_CONVERSATION_CODE, CONNECT_CHAT_MESSAGE_CODE } from "#connect/types";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const DISCORD_AUTHOR_SELECT = {
   ...ACTOR_IDENTITY_SELECT,
@@ -100,7 +101,10 @@ const loadReply = Effect.fn("connect.discord.loadReply")(function* (options: Loa
   const db = yield* PrismaService;
 
   const reply = yield* db.teamMessageBoardPostComment
-    .findUnique({ where: { id: options.delivery.sourceRowId }, select: SOURCE_REPLY_SELECT })
+    .findUnique({
+      where: { id: options.delivery.sourceRowId, ...PUBLISHED_COMMENT },
+      select: SOURCE_REPLY_SELECT,
+    })
     .pipe(
       Effect.map((row) =>
         Option.flatMap(Option.fromNullable(row), ({ post, ...filed }) =>

@@ -94,12 +94,15 @@ const ON_EXPORTED_MESSAGE = `("dmMessageId" IS NULL OR "dmMessageId" IN (${CHAT_
 const OWNED_PROMISES = `"ownerMemberId" IN (${MEMBERS}) AND ${ON_EXPORTED_MESSAGE} AND ("teamId" IS NULL OR "teamId" IN (${TEAMS}))`;
 const PROMISES = `SELECT id FROM "MemberPromise" WHERE ${OWNED_PROMISES}`;
 const WATCHES = 'SELECT id FROM "CircleAgentWatch" WHERE "organizationId" = $1';
+const VOICE_MEMOS = `SELECT id FROM "VoiceMemo" WHERE ${ORGANIZATION_OWNED}`;
 const APP_INSTALLS = 'SELECT id FROM "AppInstall" WHERE "organizationId" = $1';
 const INSTALLED_APPS = 'SELECT "appId" FROM "AppInstall" WHERE "organizationId" = $1';
 const INSTALLED_VERSIONS = `SELECT "versionId" FROM "AppInstall" WHERE "organizationId" = $1 UNION SELECT "pinnedVersionId" FROM "AppInstall" WHERE "organizationId" = $1 AND "pinnedVersionId" IS NOT NULL`;
 
 export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   MIGRATIONS_TABLE,
+  "Voiceprint",
+  "VoiceSpeakerClip",
   "BackfillRun",
   "BackfillRunItem",
   "BackfillRunEvent",
@@ -393,6 +396,14 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "CallLiveItem", where: `"callId" IN (${CALLS})` },
   { table: "CallOffRecordPeriod", where: `"callId" IN (${CALLS})` },
   { table: "CallDebrief", where: `"callId" IN (${CALLS})` },
+  { table: "Person", where: ORGANIZATION_OWNED },
+  { table: "PersonMergeSuggestion", where: ORGANIZATION_OWNED },
+  { table: "PersonPromise", where: ORGANIZATION_OWNED },
+  { table: "MemberPromisePersonCounterpart", where: `"promiseId" IN (${PROMISES})` },
+  { table: "ConversationExternalWait", where: ORGANIZATION_OWNED },
+  { table: "VoiceMemo", where: ORGANIZATION_OWNED },
+  { table: "VoiceMemoSpeaker", where: `"memoId" IN (${VOICE_MEMOS})` },
+  { table: "VoiceMemoSegment", where: `"memoId" IN (${VOICE_MEMOS})` },
   { table: "CallCounterpart", where: `"teamId" IN (${TEAMS})` },
   { table: "CircleStatus", where: `"teamId" IN (${TEAMS})` },
   { table: "ConversationCard", where: `"teamId" IN (${TEAMS})` },

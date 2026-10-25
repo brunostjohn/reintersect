@@ -105,6 +105,9 @@ model Team {
   activityItems  ActivityItem[]
   memberPromises MemberPromise[]
   dmMoveRequests DmMoveRequest[]
+  voiceMemos     VoiceMemo[]
+  externalWaits  ConversationExternalWait[]
+  personPromises PersonPromise[]
 
   @@unique([slug, orgId])
   @@index([orgId, visibility])
@@ -429,6 +432,10 @@ model TeamMessageBoardPostComment {
   editedAt                DateTime?
   saidAt                  DateTime?
   internal                Boolean                                       @default(false)
+  uploadStaged            Boolean                                       @default(false)
+  publishedAt             DateTime?
+  /// [StagedUploads]
+  stagedUploads           Json?
   authorId                String
   repliesToId             String?
   repliesTo               TeamMessageBoardPostComment?                  @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
@@ -471,6 +478,7 @@ model TeamMessageBoardPostComment {
 
   memberPromises MemberPromise[]
   followUps      FollowUp[]
+  voiceMemos     VoiceMemo[]
 
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
@@ -480,6 +488,8 @@ model TeamMessageBoardPostComment {
   @@index([triggeredByMemberId])
   @@index([teamId, filing, createdAt])
   @@index([replyToMessageId])
+  @@index([uploadStaged, createdAt])
+  @@index([authorId, uploadStaged, teamId, createdAt], map: "TeamMessageBoardPostComment_authorId_uploadStaged_idx")
 }
 
 enum TeamMessageBoardPostEventKind {
@@ -492,6 +502,7 @@ enum TeamMessageBoardPostEventKind {
   callEnded
   callMoved
   callTopic
+  voiceMemoTopic
 }
 
 model TeamMessageBoardPostEvent {
@@ -523,6 +534,9 @@ model TeamMessageBoardPostEvent {
   callMirrorId        String?
   callMirror          ConnectCallMirror?            @relation(fields: [callMirrorId], references: [id], onDelete: SetNull)
   callTopicIndex      Int?
+  voiceMemoId         String?
+  voiceMemo           VoiceMemo?                    @relation(fields: [voiceMemoId], references: [id], onDelete: SetNull)
+  voiceMemoTopicIndex Int?
 
   @@unique([rootPostId, kind, sourcePostId])
   @@unique([rootPostId, sortPath])
@@ -534,6 +548,7 @@ model TeamMessageBoardPostEvent {
   @@index([callId])
   @@index([actorId])
   @@index([callMirrorId])
+  @@index([voiceMemoId])
 }
 
 model TeamMessageBoardEvent {

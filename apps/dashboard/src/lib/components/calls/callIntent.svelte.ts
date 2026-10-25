@@ -1,4 +1,5 @@
 import type { CallEntrySource } from "./callRecord";
+import type { CallMenuModel } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { goto } from "$app/navigation";
 import { callPath } from "./callPaths";
@@ -20,7 +21,7 @@ interface CallEnterOptions extends CallRequest {
   callId: string;
 }
 
-export class CallIntentState {
+export class CallIntentState implements CallMenuModel {
   readonly #inputs: () => CallIntentInputs;
   readonly #calls;
   #pending = $state(false);
@@ -78,6 +79,24 @@ export class CallIntentState {
 
   get schedule() {
     return this.#calls.openSchedule;
+  }
+
+  get copyLink() {
+    const { primary } = this.#calls;
+
+    return primary === null ? undefined : () => void this.#calls.copyLink(primary, "menu");
+  }
+
+  get upcomingAt() {
+    const { liveCall, joinableScheduled, nextScheduled } = this.#calls;
+
+    return liveCall === undefined && joinableScheduled === undefined
+      ? (nextScheduled?.scheduledFor ?? null)
+      : null;
+  }
+
+  get nowMs() {
+    return this.#calls.nowMs;
   }
 
   request = async ({ skipPreview }: CallRequest) => {

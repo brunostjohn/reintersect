@@ -56,7 +56,8 @@ is pending.
 - Declare mutations at component initialization with `useZeroMutation` from
   `$lib/components/zero`; call sites are bare `void mutation.mutate(args)` with no `try/catch`
   and no `server.catch`.
-- Put lifecycle policy at the declaration: `errorMessage` for the user-facing failure toast,
+- Put lifecycle policy at the declaration: `errorMessage` for the user-facing failure toast
+  (or `notifyError: false` when `onError` shows its own message),
   `onSuccess` for optimistic continuation, `onServerFailure` and `onServerSettled` for late
   server outcomes, and `settlement: "authoritative"` when success must wait for the server.
 - Drive disabled and spinner state from `mutation.isPending`, or from `isPendingFor(key)` with a

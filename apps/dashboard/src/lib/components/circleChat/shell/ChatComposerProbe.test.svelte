@@ -7,6 +7,7 @@
   import { setContext } from "svelte";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import { createChatComposerAttachments } from "$lib/components/circleChat/composer/chatComposerAttachments.svelte";
+  import { provideChatFileUpload } from "$lib/components/circleChat/composer/chatFileUpload";
   import { ADA } from "$lib/components/circleChat/primitives/primitiveStoryFixtures";
 
   const pending = () => new Promise<never>(() => undefined);
@@ -17,6 +18,7 @@
 
   setQueryClientContext(new QueryClient());
   setContext(UPLOAD_PROVIDER_CONTEXT_KEY, uploads);
+  provideChatFileUpload(pending);
 
   const interaction = useChatInteraction();
   const attachments = createChatComposerAttachments();

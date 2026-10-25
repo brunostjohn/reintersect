@@ -180,6 +180,12 @@ export const findKept = Effect.fn("calls.live.findKept")(function* ({
   return yield* Match.value(kind).pipe(
     Match.when("member", () => memberKept({ event, memberId: id, reads })),
     Match.whenOr("guest", "external", () => counterpartKept(event)),
+    Match.when("voice", () =>
+      Option.match(Option.fromNullable(event.segment.memberId), {
+        onSome: (memberId) => memberKept({ event, memberId, reads }),
+        onNone: () => counterpartKept(event),
+      }),
+    ),
     Match.when("agent", () => Effect.succeed(Option.none<KeptMatch>())),
     Match.exhaustive,
   );

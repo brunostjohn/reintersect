@@ -15,6 +15,7 @@ import { createAllDbsLayer, runZQL, validParagraphContent } from "#__test__/inde
 import { builder } from "#builder";
 import { withAppInvocationHeader } from "#helpers/circleChat";
 import { directHostedBlocks, isActive, paginate } from "#helpers/index";
+import { voiceMemoPreviews } from "#helpers/voiceMemo";
 import { personQueries } from "#queries/people";
 
 const ctx = {
@@ -78,6 +79,7 @@ describe("people.messagesPaginated", () => {
         .related("attachments", (file) =>
           file.where("status", "=", "Uploaded").orderBy("createdAt", "asc"),
         )
+        .related("voiceMemos", voiceMemoPreviews)
         .related("call")
         .related("appInvocationResult", withAppInvocationHeader)
         .related("integrationBlocks", directHostedBlocks(ctx))

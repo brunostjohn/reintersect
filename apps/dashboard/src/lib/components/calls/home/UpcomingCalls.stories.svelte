@@ -162,7 +162,7 @@
   asChild
   globals={{ viewport: { value: "mobile1", isRotated: false } }}
   play={async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: /more calls/ }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /^See \d+ more$/ }));
   }}
 >
   <UpcomingCallsPlayground calls={many} />

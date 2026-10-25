@@ -1,13 +1,14 @@
 import type { CallSummary, CallSummaryAgreement, CallSummaryItem } from "@reintersect/calls";
 import type { TeamConnectionPeer } from "@reintersect/database/generatedClient";
-import type { CallSource } from "#connect/calls/source";
+import type { CallSource, SummaryOwners } from "#connect/calls/source";
 import type { ReintersectWorkspaces } from "#connect/slack/types";
+import { voiceDisplayNumbers } from "@reintersect/calls";
 import { m } from "@reintersect/copy/messages";
-import { summaryHandlesByParticipant } from "@reintersect/effect/calls";
+import { voiceNumberName } from "@reintersect/effect/calls";
 import { actorIdentity } from "@reintersect/effect/utils";
 import { escapeDiscordMarkdown } from "@reintersect/tiptap/server";
 import { Array, Effect, Match, Option, pipe } from "effect";
-import { loadSpeakerIds } from "#connect/calls/source";
+import { loadSummaryCredits, summaryStepOwner } from "#connect/calls/source";
 import { botRendering } from "#connect/discord/botMessage";
 import {
   DISCORD_EMBED_DESCRIPTION_MAX_CHARS,
@@ -42,18 +43,25 @@ const fitLines = (lines: ReadonlyArray<string>, max: number) =>
 
 interface ParticipantNameOptions {
   readonly participant: CallSource["participants"][number];
+  readonly voiceNumbers: ReadonlyMap<string, number>;
   readonly workspaces: ReintersectWorkspaces;
   readonly sourcePeer: TeamConnectionPeer;
 }
 
-const participantName = ({ participant, workspaces, sourcePeer }: ParticipantNameOptions) =>
-  Match.value(participant.kind).pipe(
+const participantName = ({
+  participant,
+  voiceNumbers,
+  workspaces,
+  sourcePeer,
+}: ParticipantNameOptions) => {
+  const memberName = () =>
+    Option.map(Option.fromNullable(participant.member?.actor), (actor) =>
+      localPersonName({ name: actorIdentity(actor).name, workspaces, sourcePeer }),
+    );
+
+  return Match.value(participant.kind).pipe(
     Match.withReturnType<Option.Option<string>>(),
-    Match.when("member", () =>
-      Option.map(Option.fromNullable(participant.member?.actor), (actor) =>
-        localPersonName({ name: actorIdentity(actor).name, workspaces, sourcePeer }),
-      ),
-    ),
+    Match.when("member", memberName),
     Match.when("external", () =>
       Option.flatMap(Option.fromNullable(participant.actor), (actor) =>
         Option.map(Option.fromNullable(actor.displayName), (name) =>
@@ -68,8 +76,17 @@ const participantName = ({ participant, workspaces, sourcePeer }: ParticipantNam
     ),
     Match.when("guest", () => Option.fromNullable(participant.guestName)),
     Match.when("agent", () => Option.none()),
+    Match.when("voice", () =>
+      Option.orElse(memberName(), () =>
+        Option.some(
+          participant.person?.name ??
+            voiceNumberName(voiceNumbers.get(participant.id) ?? (participant.voiceIndex ?? 0) + 1),
+        ),
+      ),
+    ),
     Match.exhaustive,
   );
+};
 
 export interface SummaryOwnerNamesOptions {
   readonly call: CallSource;
@@ -82,32 +99,25 @@ export const summaryOwnerNames = Effect.fn("connect.discord.summaryOwnerNames")(
   connectionId,
   sourcePeer,
 }: SummaryOwnerNamesOptions) {
-  const speakerIds = yield* loadSpeakerIds(call);
+  const { handles, probableRefs } = yield* loadSummaryCredits(call);
   const workspaces = yield* loadReintersectWorkspaces(connectionId);
 
-  const handles = summaryHandlesByParticipant({
-    participants: Array.map(call.participants, ({ id, kind, firstJoinedAt, createdAt }) => ({
-      id,
-      kind: kind === "external" ? "guest" : kind,
-      firstJoinedAt,
-      createdAt,
-    })),
-    speakerIds,
-  });
-
-  return new Map(
+  const voiceNumbers = voiceDisplayNumbers(call.participants);
+  const names = new Map(
     Array.filterMap(call.participants, (participant) =>
       Option.all([
         Option.fromNullable(handles.get(participant.id)),
-        participantName({ participant, workspaces, sourcePeer }),
+        participantName({ participant, voiceNumbers, workspaces, sourcePeer }),
       ]),
     ),
   );
+
+  return { names, probableRefs } satisfies SummaryOwners;
 });
 
 export interface RenderDiscordSummaryCardOptions {
   readonly summary: CallSummary;
-  readonly ownerNames: ReadonlyMap<string, string>;
+  readonly ownerNames: SummaryOwners;
   readonly recapUrl: string;
 }
 
@@ -121,16 +131,12 @@ export const renderDiscordSummaryCard = ({
     Array.flatMap(({ items }) => items),
     Array.filter(isAgreement),
   );
-  const nextStepLine = ({ text, owner, due }: CallSummary["nextSteps"][number]) =>
+  const nextStepLine = ({ text, owner, due }: CallSummary["nextSteps"][number], index: number) =>
     Array.join(
       [
         `- ${escapeDiscordMarkdown(text)}`,
         ...Array.map(
-          Option.toArray(
-            Option.flatMap(Option.fromNullable(owner), (handle) =>
-              Option.fromNullable(ownerNames.get(handle)),
-            ),
-          ),
+          Option.toArray(summaryStepOwner(ownerNames, owner, index)),
           escapeDiscordMarkdown,
         ),
         ...Array.map(Option.toArray(Option.fromNullable(due)), (date) =>

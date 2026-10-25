@@ -1,0 +1,52 @@
+{
+  "description": "an ask for the logo files is withdrawn a line later, so the memo ends with nothing to do",
+  "slice": "negative",
+  "circleName": "Brand",
+  "durationMs": 12000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Lena Okafor"
+    },
+    {
+      "index": 1,
+      "name": "Tom Becker"
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Tom, can you send me the logo files?"
+    },
+    {
+      "seq": 1,
+      "speaker": 1,
+      "text": "Which ones, the new set?"
+    },
+    {
+      "seq": 2,
+      "speaker": 0,
+      "text": "Actually never mind, I found them in the shared drive."
+    },
+    {
+      "seq": 3,
+      "speaker": 1,
+      "text": "Ha, okay."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": "note",
+        "keywords": ["shared drive"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 0,
+      "max": 1
+    }
+  }
+}

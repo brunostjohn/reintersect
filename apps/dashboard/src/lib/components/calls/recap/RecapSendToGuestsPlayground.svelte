@@ -14,6 +14,7 @@
   import {
     provideRecapStoryZero,
     RECAP_STORY_CALL_ID,
+    RECAP_STORY_POST_ID,
     RECAP_STORY_TEAM_ID,
   } from "./recapStoryZero.svelte";
 
@@ -80,6 +81,7 @@
   <MemberRecapDocument
     {call}
     callId={RECAP_STORY_CALL_ID}
+    postId={RECAP_STORY_POST_ID}
     teamId={RECAP_STORY_TEAM_ID}
     summaryAt={null}
     transcriptVersion={0}

@@ -1,6 +1,8 @@
 import type { CircleChatRunSteerRequest, CircleChatStructuringRequest } from "#circleChat/types";
 import { StructuringScheduling } from "@reintersect/background-jobs";
+import { PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
+import { claimVoiceMemosForAmbient } from "@reintersect/database/voiceMemoAmbient";
 import { Array, Clock, Context, Effect, Layer, Option } from "effect";
 
 export class CircleChatStructuringScheduler extends Context.Tag(
@@ -33,13 +35,15 @@ export const CircleChatStructuringSchedulerLive = Layer.effect(
         teamId,
         unfiledMessageIds,
         filedMessageIds = [],
+        correctedMessageIds = [],
         conversationIds,
         activity,
         recheck,
         smalltalkRewindEntryId,
       }: CircleChatStructuringRequest) {
-        const nowMs = yield* Clock.currentTimeMillis;
+        const prisma = yield* Effect.serviceOption(PrismaService);
 
+        const nowMs = yield* Clock.currentTimeMillis;
         const windows = {
           teamId,
           activity: Option.getOrElse(Option.fromNullable(activity), () => ({
@@ -72,9 +76,42 @@ export const CircleChatStructuringSchedulerLive = Layer.effect(
         yield* scheduling
           .advancePromises(windows)
           .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(filedMessageIds)));
+        const claimable = Array.appendAll(filedMessageIds, correctedMessageIds);
+        const claimed = yield* Option.match(prisma, {
+          onNone: () =>
+            Effect.as(
+              Effect.logWarning(
+                "Couldn't claim the filed voice memos for the ambient window without a database",
+                { teamId },
+              ),
+              0,
+            ),
+          onSome: (db) =>
+            claimVoiceMemosForAmbient({
+              teamId,
+              messageIds: claimable,
+              ambientAt: new Date(windows.activity.occurredAt),
+            }).pipe(
+              Effect.provideService(PrismaService, db),
+              Effect.catchAllCause((cause) =>
+                Effect.as(
+                  Effect.logWarning("Couldn't claim the filed voice memos for the ambient window", {
+                    teamId,
+                    cause,
+                  }),
+                  0,
+                ),
+              ),
+            ),
+        }).pipe(
+          Effect.when(() => Array.isNonEmptyReadonlyArray(claimable)),
+          Effect.map(Option.getOrElse(() => 0)),
+        );
         yield* scheduling.advanceAmbient(windows).pipe(
-          Effect.when(() =>
-            Array.isNonEmptyReadonlyArray(Array.appendAll(unfiledMessageIds, filedMessageIds)),
+          Effect.when(
+            () =>
+              claimed > 0 ||
+              Array.isNonEmptyReadonlyArray(Array.appendAll(unfiledMessageIds, filedMessageIds)),
           ),
           Effect.catchTags({
             RedisError: (cause) => logAmbientFailure(teamId, cause),

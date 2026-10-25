@@ -32,6 +32,7 @@ import { endCallAsMember } from "./memberEnd";
 import { joinCallAsMember } from "./memberJoin";
 import { nudgeCallMember } from "./nudge";
 import { setCallOffRecord } from "./offRecord";
+import { startCallPreconnect, uploadCallPreconnect } from "./preconnect";
 import { retryCallProcessing } from "./processing";
 import { markCallPromiseKept } from "./promiseKept";
 import { consumeCallRateLimit } from "./rateLimits";
@@ -63,10 +64,10 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
   handlers
     .handle(
       "joinCall",
-      Effect.fn("calls.join")(function* ({ path: { callId } }) {
+      Effect.fn("calls.join")(function* ({ path: { callId }, urlParams: { roomDevice } }) {
         const auth = yield* CurrentPaid;
 
-        return yield* joinCallAsMember({ callId, auth });
+        return yield* joinCallAsMember({ callId, auth, roomDevice });
       }, withCallInfrastructureErrors),
     )
     .handle(
@@ -228,6 +229,26 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
         const auth = yield* CurrentPaid;
 
         return yield* setCallOffRecord({ auth, callId, offRecord });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "startCallPreconnect",
+      Effect.fn("calls.preconnect.start.handle")(function* ({ path: { callId } }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* startCallPreconnect({ auth, callId });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "uploadCallPreconnect",
+      Effect.fn("calls.preconnect.upload.handle")(function* ({
+        path: { callId },
+        urlParams: capture,
+        payload: audio,
+      }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* uploadCallPreconnect({ auth, callId, capture, audio });
       }, withCallInfrastructureErrors),
     )
     .handle(

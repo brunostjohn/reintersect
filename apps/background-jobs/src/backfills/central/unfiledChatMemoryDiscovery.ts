@@ -2,6 +2,7 @@ import type { DiscoverBackfillOptions } from "./types";
 import type { UnfiledChatMemoryParameters } from "./unfiledChatMemory";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, HashSet, Option } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { memoryEnabled } from "#memory/flag";
 import { MEDIA_PAGE_SIZE, mediaPage, workspaceFilter } from "./mediaDiscovery";
 
@@ -28,6 +29,7 @@ export const discoverUnfiledChatMemory = Effect.fn("backfill.unfiledChatMemory.d
     const counts = yield* db.teamMessageBoardPostComment.groupBy({
       by: ["teamId"],
       where: {
+        ...PUBLISHED_COMMENT,
         teamId: { in: circleIds },
         postId: null,
         createdAt: { lte: request.cutoff },

@@ -1,0 +1,4 @@
+{
+  "calls_voices_unlabeled_subject": "{count, plural, one {A voice in your meeting still needs a name} other {{count} voices in your meeting still need names}}",
+  "calls_voices_unlabeled_body": "Name them in the recap of {title} so what they said is credited to them."
+}

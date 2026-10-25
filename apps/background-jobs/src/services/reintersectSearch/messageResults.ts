@@ -13,6 +13,7 @@ import { Array, Effect, HashMap, Option, pipe, Tuple } from "effect";
 import { sharedRepliesOnly } from "#ai/tools/audience";
 import { cardTitle } from "#ai/tools/conversationCard";
 import { isChatMessage } from "#ai/tools/conversationReplies";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
@@ -120,6 +121,7 @@ export const makeMessageResultHydrator = (db: PrismaService) =>
     const circleWhere = activeCircleWhere(subject);
     const rows = yield* db.teamMessageBoardPostComment.findMany({
       where: {
+        ...PUBLISHED_COMMENT,
         id: { in: ids },
         AND: [{ OR: [{ post: { team: circleWhere } }, { postId: null, team: circleWhere }] }],
         ...(sharedOnly ? CONNECT_SHARED_REPLY_WHERE : {}),

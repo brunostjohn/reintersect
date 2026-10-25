@@ -3,6 +3,7 @@ import { PROMISE_CONTEXT_MAX } from "@reintersect/chat-structuring/contract";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Order } from "effect";
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const LOOKBACK_CONCURRENCY = 4;
 
@@ -34,6 +35,7 @@ export const loadCircleLookback = Effect.fn("dmExtras.promises.circleLookback")(
     (postId) =>
       db.teamMessageBoardPostComment.findMany({
         where: {
+          ...PUBLISHED_COMMENT,
           teamId,
           postId,
           streamEntry: { isNot: null },

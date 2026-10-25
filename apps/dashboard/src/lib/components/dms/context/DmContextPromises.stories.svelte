@@ -102,6 +102,17 @@
     expect(closedRow(section)?.dataset.promiseState).toBe("done");
   };
 
+  const showsProbableOwners = async ({ canvasElement }: PlayContext) => {
+    const section = await promisesSection(canvasElement);
+
+    await waitFor(() =>
+      expect(section.querySelectorAll("[data-dm-context-promise-probable]")).toHaveLength(2),
+    );
+    expect(section.textContent).toContain("Probably you");
+    expect(section.textContent).toContain("Probably Alex");
+    expect(section.querySelector("[data-external-promise-probable]")).not.toBeNull();
+  };
+
   const showsNoPromises = async ({ canvasElement }: PlayContext) => {
     await waitFor(
       () => expect(canvasElement.querySelector('[data-dm-context-state="ready"]')).not.toBeNull(),
@@ -153,6 +164,20 @@
   name="Undo fails"
   args={{ promiseChange: "done", failActions: true, theme: "dark" }}
   play={undoFailsAndStaysClosed}
+/>
+
+<Story
+  name="Probably theirs, dark"
+  args={{ promiseChange: "probable", theme: "dark" }}
+  play={showsProbableOwners}
+/>
+
+<Story name="Probably theirs, light" args={{ promiseChange: "probable", theme: "light" }} />
+
+<Story
+  name="Phone drawer, probably theirs"
+  args={{ promiseChange: "probable", theme: "dark" }}
+  globals={PHONE}
 />
 
 <Story name="Loading" args={{ panel: "loading", theme: "dark" }} />

@@ -2,10 +2,12 @@ import { exec } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { Effect } from "effect";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CONNECT_CAPTURE } from "./connectCapture.ts";
 import { CONNECT_REACTIONS } from "./connectReactions.ts";
+import { VECTOR_EXTENSION_SQL } from "./extensions.ts";
 import { fingerprintObject, objectsOf } from "./fingerprint.ts";
 import { introspectAll } from "./introspect.ts";
 import { renderGroup } from "./render.ts";
@@ -48,7 +50,7 @@ interface ReactionOptions {
   readonly actorId?: string | null;
 }
 
-const pglite = new PGlite();
+const pglite = new PGlite({ extensions: { vector } });
 
 const sqlValue = (value: string | null) => (value === null ? "NULL" : `'${value}'`);
 
@@ -113,6 +115,7 @@ beforeAll(async () => {
   );
 
   await pglite.waitReady;
+  await pglite.exec(VECTOR_EXTENSION_SQL);
   await pglite.exec(schemaSql);
   await pglite.exec(renderGroup(CONNECT_CAPTURE));
   await pglite.exec(renderGroup(CONNECT_REACTIONS));

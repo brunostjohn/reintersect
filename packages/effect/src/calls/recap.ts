@@ -1,7 +1,6 @@
-import type { CallParticipantKind } from "@reintersect/database/generatedClient";
 import type { CallRecapUnavailableReason } from "#errors/index";
 import { PrismaService } from "@reintersect/database";
-import { Array, Duration, Effect, Order, pipe } from "effect";
+import { Array, Duration, Effect } from "effect";
 import { CallRecapUnavailableError } from "#errors/index";
 import { isRecapTokenShape } from "#schema/externalReferences/reintersectCall";
 import { requireRow } from "./rows";
@@ -128,47 +127,8 @@ export const markRecapOpened = Effect.fn("calls.markRecapOpened")(function* ({
   return marked.count > 0;
 });
 
-export interface SummaryHandleParticipant {
-  readonly id: string;
-  readonly kind: CallParticipantKind;
-  readonly firstJoinedAt: Date | null;
-  readonly createdAt: Date;
-}
-
-const joinOrder = Order.combine(
-  Order.mapInput(
-    Order.number,
-    (participant: SummaryHandleParticipant) =>
-      participant.firstJoinedAt?.getTime() ?? Number.POSITIVE_INFINITY,
-  ),
-  Order.mapInput(Order.number, (participant: SummaryHandleParticipant) =>
-    participant.createdAt.getTime(),
-  ),
-);
-
-export interface SummaryHandlesOptions {
-  readonly participants: readonly SummaryHandleParticipant[];
-  readonly speakerIds: ReadonlySet<string>;
-}
-
-export const summaryHandlesByParticipant = ({
-  participants,
-  speakerIds,
-}: SummaryHandlesOptions) => {
-  const handlesFor = (kinds: ReadonlyArray<CallParticipantKind>, prefix: string) =>
-    pipe(
-      participants,
-      Array.filter(
-        (participant) =>
-          Array.contains(kinds, participant.kind) &&
-          (participant.firstJoinedAt !== null || speakerIds.has(participant.id)),
-      ),
-      Array.sort(joinOrder),
-      Array.map((participant, index) => [participant.id, `${prefix}${index + 1}`] as const),
-    );
-
-  return new Map<string, string>([
-    ...handlesFor(["member"], "m"),
-    ...handlesFor(["guest", "external"], "g"),
-  ]);
-};
+export {
+  type SummaryHandleParticipant,
+  type SummaryHandlesOptions,
+  summaryHandlesByParticipant,
+} from "@reintersect/calls";

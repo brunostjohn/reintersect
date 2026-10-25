@@ -21,7 +21,7 @@ export interface CaptureCardOutcomesOptions {
   readonly circle: CircleScope;
   readonly member: SessionCtx;
   readonly postId: string;
-  readonly agreementSource: "chat" | "call";
+  readonly agreementSource: "chat" | "call" | "memo";
   readonly statusChange: Option.Option<RecordedStatusChange>;
   readonly agreement: Option.Option<string>;
   readonly trigger: Option.Option<SettledTrigger>;

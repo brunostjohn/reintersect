@@ -159,6 +159,8 @@ interface CallOptions {
   readonly headline?: string;
   readonly nobodyJoined?: boolean;
   readonly instant?: boolean;
+  readonly unnamedVoices?: number;
+  readonly inRoom?: boolean;
 }
 
 export const callRow = ({
@@ -168,6 +170,8 @@ export const callRow = ({
   headline,
   nobodyJoined = false,
   instant = false,
+  unnamedVoices = 0,
+  inRoom = false,
 }: CallOptions): ChatCallRow => ({
   kind: "call",
   entryId: `entry-call-${status}-${minutes}`,
@@ -184,6 +188,8 @@ export const callRow = ({
     nobodyJoined,
     startedBy: MIRA,
     participantCount: status === "scheduled" ? 0 : 4,
+    inRoom,
+    unnamedVoices,
     headline: headline ?? null,
     topics: [],
   },

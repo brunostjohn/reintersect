@@ -40,7 +40,7 @@ describe("inviteToCallForm", () => {
       ]),
     ).toStrictEqual([
       "sam@example, tom@ and noor@ aren't valid email addresses.",
-      "already@example.com is already invited to this call.",
+      "already@example.com is already invited to this meeting.",
       "You've added guest@example.com twice.",
     ]);
   });

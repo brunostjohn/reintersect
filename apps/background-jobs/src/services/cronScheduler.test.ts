@@ -272,6 +272,7 @@ describe("crons", () => {
       "35 20 * * *",
       "45 20 * * *",
       "50 20 * * *",
+      "55 20 * * *",
       "0 21 * * *",
       "15 21 * * *",
       "30 21 * * *",
@@ -358,7 +359,7 @@ describe("crons", () => {
     );
   });
 
-  it("keeps the agent recovery sweeps, the stuck app invocation sweep, poll closures, the resource resolver, the video reconcile, the model limit sweep, the chat structuring sweep, the activity sweep, the circle agent routine, watch and note sweeps, the workspace model pool sweep and the proactive outcome scoring as local development crons", () => {
+  it("keeps the agent recovery sweeps, the stuck app invocation sweep, poll closures, the resource resolver, the video reconcile, the model limit sweep, the chat structuring sweep, the activity sweep, the circle agent routine, watch and note sweeps, the workspace model pool sweep, the proactive outcome scoring and the pending voice memo sweep as local development crons", () => {
     expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
       "recover-backfills",
       "process-poll-closures",
@@ -377,6 +378,7 @@ describe("crons", () => {
       "sweep-circle-agent-notes",
       "sweep-workspace-model-pools",
       "score-proactive-outcomes",
+      "sweep-pending-voice-memos",
     ]);
   });
 

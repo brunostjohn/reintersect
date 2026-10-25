@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { userEvent, within } from "storybook/test";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import DmCallButtonPlayground from "./DmCallButtonPlayground.svelte";
   import DmCallNoAnswer from "./DmCallNoAnswer.svelte";
@@ -17,6 +18,10 @@
     },
   };
 
+  const openMenu = async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await userEvent.click(await within(canvasElement).findByLabelText(/call options/i));
+  };
+
   const { Story } = defineMeta({
     title: "Dashboard/Calls/DM call",
     parameters: { layout: "fullscreen" },
@@ -24,6 +29,10 @@
 </script>
 
 <Story name="Call button" asChild>
+  <AvatarDataStoryProvider><DmCallButtonPlayground /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Call menu open" asChild play={openMenu}>
   <AvatarDataStoryProvider><DmCallButtonPlayground /></AvatarDataStoryProvider>
 </Story>
 

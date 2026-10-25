@@ -2,6 +2,7 @@ import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, DateTime, Duration, Effect, Option } from "effect";
 import { Notifications } from "#exports/services/notifications";
+import { PUBLISHED_COMMENT, PUBLISHED_DM } from "#lib/publishedMessages";
 import {
   DM_EXTRAS_NOTIFY_OPTIONS,
   FOLLOW_UP_SWEEP_BATCH,
@@ -132,6 +133,7 @@ const dmReplied = Effect.fn("dmExtras.sweep.dmReplied")(function* (followUp: Due
 
   const replies = yield* db.memberChatMessage.count({
     where: {
+      ...PUBLISHED_DM,
       kind: "message",
       fromMemberId: followUp.partnerMemberId,
       toMemberId: followUp.memberId,
@@ -150,6 +152,7 @@ const chatReplied = Effect.fn("dmExtras.sweep.chatReplied")(function* (followUp:
   const { id, postId, createdAt } = followUp.chatMessage;
   const replies = yield* db.teamMessageBoardPostComment.count({
     where: {
+      ...PUBLISHED_COMMENT,
       authorId: { not: followUp.memberId },
       OR: [
         { replyToMessageId: id },

@@ -4,6 +4,7 @@ export type {
   RecapActionItem,
   RecapAnnotationSlot,
   RecapCall,
+  RecapCallNoun,
   RecapChatMessage,
   RecapChatReaction,
   RecapCiteContext,

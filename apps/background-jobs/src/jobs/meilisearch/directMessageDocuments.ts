@@ -4,7 +4,9 @@ import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Either, Option } from "effect";
 import { MESSAGE_ATTACHMENTS_SELECT } from "#ai/messageAttachments";
+import { VOICE_MEMO_TEXT_SELECT, voiceMemoStructuringMap } from "#ai/voiceMemoTexts";
 import { userDisplayName } from "#circleChat/load/messages";
+import { PUBLISHED_DM } from "#lib/publishedMessages";
 import { messageAssetText, userMessageText } from "./agentMessageText";
 import { assetTextField } from "./assetText";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
@@ -26,6 +28,7 @@ export const DIRECT_MESSAGE_SEARCH_SELECT = {
       user: { select: { name: true, firstName: true, lastName: true } },
     },
   },
+  voiceMemos: { select: VOICE_MEMO_TEXT_SELECT },
 } satisfies Prisma.MemberChatMessageSelect;
 
 type DirectMessageSearchRow = Prisma.MemberChatMessageGetPayload<{
@@ -39,7 +42,9 @@ export const buildDirectMessageDocument = Effect.fn("meilisearch.buildDirectMess
     if (row.kind !== "message") return Option.none<DirectMessagesIndexDocument>();
 
     const content = row.content as JSONContent;
-    const text = yield* userMessageText(content);
+    const text = yield* userMessageText(content, {
+      voiceMemos: voiceMemoStructuringMap(row.voiceMemos),
+    });
 
     return Option.liftPredicate(
       {
@@ -64,7 +69,7 @@ export const loadDirectMessageDocument = Effect.fn("meilisearch.loadDirectMessag
     const db = yield* PrismaService;
 
     const row = yield* db.memberChatMessage.findUnique({
-      where: { id: messageId },
+      where: { id: messageId, ...PUBLISHED_DM },
       select: DIRECT_MESSAGE_SEARCH_SELECT,
     });
 
@@ -84,7 +89,7 @@ export const loadDirectMessageDocumentsPage = Effect.fn(
     select: DIRECT_MESSAGE_SEARCH_SELECT,
     orderBy: { id: "asc" },
     take: REINDEX_PAGE_SIZE,
-    where: { kind: "message", ...getReindexWhere(cursor) },
+    where: { kind: "message", ...PUBLISHED_DM, ...getReindexWhere(cursor) },
   });
   const results = yield* Effect.forEach(rows, (row) =>
     buildDirectMessageDocument(row).pipe(
@@ -109,7 +114,7 @@ export const loadLiveDirectMessageDocumentIds = Effect.fn(
 
   const rows = yield* db.memberChatMessage.findMany({
     select: { id: true },
-    where: { id: { in: Array.fromIterable(documentIds) }, kind: "message" },
+    where: { id: { in: Array.fromIterable(documentIds) }, kind: "message", ...PUBLISHED_DM },
   });
 
   return Array.map(rows, ({ id }) => id);

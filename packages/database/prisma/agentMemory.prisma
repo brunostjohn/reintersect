@@ -147,12 +147,15 @@ model AgentMemoryEntity {
   type           AgentMemoryEntityType
   memberId       String?
   member         Member?               @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  personId       String?
+  person         Person?               @relation(fields: [personId], references: [id], onDelete: SetNull)
   createdAt      DateTime              @default(now())
 
   @@unique([memoryId, normalizedName])
   @@index([organizationId, normalizedName])
   @@index([organizationId, scopeKey, normalizedName])
   @@index([memberId])
+  @@index([personId])
 }
 
 model AgentMemoryEntityAlias {

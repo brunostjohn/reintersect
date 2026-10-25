@@ -2,6 +2,7 @@ import { type Prisma, PrismaService } from "@reintersect/database";
 import { linkHostname } from "@reintersect/effect/links";
 import { Array, Effect, HashMap, Option, Order, pipe } from "effect";
 import { boundPostResourcesWhere } from "#ai/executionResources";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { attachmentsFor, loadPostAttachments } from "#memory/sourceAttachments";
 
 export const MATERIALIZED_REFERENCES_MAX = 40;
@@ -74,7 +75,7 @@ const listPostFiles = Effect.fn("codingWorkspaceMaterialize.listPostFiles")(func
   const [post, replies] = yield* Effect.all([
     db.teamMessageBoardPost.findUnique({ where: { id: postId }, select: { content: true } }),
     db.teamMessageBoardPostEvent.findMany({
-      where: { rootPostId: postId, kind: "reply" },
+      where: { rootPostId: postId, kind: "reply", reply: { is: PUBLISHED_COMMENT } },
       orderBy: [{ sortPath: "asc" }, { id: "asc" }],
       select: { id: true, reply: { select: { id: true, content: true } } },
     }),

@@ -55,6 +55,7 @@ const row = ({
   },
   reactions: [],
   attachments,
+  voiceMemos: [],
   connectReplica: null,
   chatArchiveMessage: null,
 });

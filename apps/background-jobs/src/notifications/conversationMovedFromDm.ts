@@ -6,6 +6,7 @@ import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { chatMessageBody } from "#notifications/circleChat/message";
 import { withoutChatViewers } from "#notifications/circleChat/viewers";
@@ -54,7 +55,7 @@ const firstMovedMessage = Effect.fn("ConversationMovedFromDmNotification.firstMe
   const db = yield* PrismaService;
 
   const message = yield* db.teamMessageBoardPostComment.findFirst({
-    where: { postId },
+    where: { ...PUBLISHED_COMMENT, postId },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { id: true, content: true },
   });

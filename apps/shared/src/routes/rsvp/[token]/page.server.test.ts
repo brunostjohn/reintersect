@@ -97,7 +97,7 @@ describe("RSVP page load", () => {
       action: "TEMPLATE",
       text: "Importer launch plan",
       dates: "20260930T150000Z/20260930T154500Z",
-      details: `Change your answer or join the call here: ${pageUrl}`,
+      details: `Change your answer or join the meeting here: ${pageUrl}`,
     });
   });
 
@@ -119,7 +119,7 @@ describe("RSVP page load", () => {
 
     expect(meta).toMatchObject({
       title: "Importer launch plan | Reintersect",
-      description: "Ada Lovelace invited you to a call on Wed, Sep 30, 3:00 PM UTC.",
+      description: "Ada Lovelace invited you to a meeting on Wed, Sep 30, 3:00 PM UTC.",
       canonical: pageUrl,
       robots: "noindex, nofollow, noarchive",
       openGraph: {

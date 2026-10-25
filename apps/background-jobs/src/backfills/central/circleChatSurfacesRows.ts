@@ -1,6 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { Array, Effect, Option, pipe, Schema } from "effect";
+import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 export const STAMP_REPLIES_PER_STEP = 5000;
 
@@ -92,6 +93,7 @@ const stampPostTail = Effect.fn("backfills.circleChatSurfaces.stampPostTail")(fu
   const after = new Date(reply.createdAt);
   const replies = yield* db.teamMessageBoardPostComment.findMany({
     where: {
+      ...PUBLISHED_COMMENT,
       postId: reply.postId,
       createdAt: { gte: after, lte: cutoff },
       OR: [{ createdAt: { gt: after } }, { id: { gt: reply.id } }],
@@ -135,7 +137,7 @@ const stampPostBatch = Effect.fn("backfills.circleChatSurfaces.stampPostBatch")(
   });
   const postIds = Array.map(posts, ({ id }) => id);
   const replies = yield* db.teamMessageBoardPostComment.findMany({
-    where: { postId: { in: postIds }, createdAt: { lte: cutoff } },
+    where: { ...PUBLISHED_COMMENT, postId: { in: postIds }, createdAt: { lte: cutoff } },
     select: STAMPED_ROW_SELECT,
     orderBy: [{ postId: "asc" }, { createdAt: "asc" }, { id: "asc" }],
     take: STAMP_REPLIES_PER_STEP,

@@ -4,11 +4,12 @@ import type { OriginActor } from "#connect/actors";
 import type { CallSource, CallSourceEvent, CallSourceParticipant } from "#connect/calls/source";
 import type { CallMirrorSnapshot, MirroredCallEvent } from "#connect/calls/types";
 import type { ApplyContext } from "#connect/reintersect/types";
+import { resolveSummaryHandles } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
-import { summaryHandlesByParticipant } from "@reintersect/effect/calls";
-import { Array, Effect, HashMap, Match, Option, pipe } from "effect";
+import { isProbableResolution } from "@reintersect/voice";
+import { Array, Effect, HashMap, HashSet, Match, Option, pipe } from "effect";
 import { resolveExternalActor } from "#connect/actors";
-import { loadSpeakerIds, visibleSummary } from "#connect/calls/source";
+import { loadSpeakerIds, summaryHandleParticipant, visibleSummary } from "#connect/calls/source";
 import { contentHash } from "#connect/transform";
 
 type ActorRef = OriginActor & { readonly externalUserId?: string | null };
@@ -88,9 +89,17 @@ interface PersonOptions {
   readonly mapActor: (actor: ActorRef) => Option.Option<MappedActor>;
   readonly profiles: HashMap.HashMap<string, Profile>;
   readonly handles: ReadonlyMap<string, string>;
+  readonly seatedMemberIds: HashSet.HashSet<string>;
 }
 
-const personOf = ({ participant, mapActor, profiles, handles }: PersonOptions) => {
+const seatedMembers = (call: CallSource) =>
+  HashSet.fromIterable(
+    Array.filterMap(call.participants, ({ kind, memberId }) =>
+      Option.filter(Option.fromNullable(memberId), () => kind !== "voice"),
+    ),
+  );
+
+const personOf = ({ participant, mapActor, profiles, handles, seatedMemberIds }: PersonOptions) => {
   const base = {
     key: participant.id,
     identity: participant.identity,
@@ -99,7 +108,9 @@ const personOf = ({ participant, mapActor, profiles, handles }: PersonOptions) =
     invited: participant.invitedAt !== null,
     rsvp: participant.rsvp,
     handle: handles.get(participant.id) ?? null,
+    probable: false,
   };
+  const probable = isProbableResolution(participant.voiceResolution);
   const actorPerson = (actor: ActorRef) =>
     Option.map(mapActor(actor), ({ id, local }): ConnectCallMirrorPerson => {
       const profile = Option.getOrElse(HashMap.get(profiles, id), (): Profile => actor);
@@ -135,6 +146,33 @@ const personOf = ({ participant, mapActor, profiles, handles }: PersonOptions) =
       }).pipe(Option.filter(({ joined }) => joined)),
     ),
     Match.when("agent", () => Option.none()),
+    Match.when("voice", () =>
+      Option.match(Option.fromNullable(participant.memberId), {
+        onSome: (memberId) =>
+          HashSet.has(seatedMemberIds, memberId)
+            ? Option.none()
+            : Option.map(
+                Option.flatMap(Option.fromNullable(participant.member?.actor), actorPerson),
+                (person): ConnectCallMirrorPerson => ({ ...person, joined: true, probable }),
+              ),
+        onNone: () =>
+          Option.map(
+            Option.fromNullable(participant.person),
+            ({ name }): ConnectCallMirrorPerson => ({
+              ...base,
+              kind: "guest",
+              actorId: null,
+              name,
+              workspaceName: null,
+              avatarUrl: null,
+              joined: true,
+              invited: false,
+              rsvp: null,
+              probable,
+            }),
+          ),
+      }),
+    ),
     Match.exhaustive,
   );
 };
@@ -142,16 +180,12 @@ const personOf = ({ participant, mapActor, profiles, handles }: PersonOptions) =
 const summaryHandles = (call: CallSource) =>
   Option.match(visibleSummary(call), {
     onNone: () => Effect.succeed<ReadonlyMap<string, string>>(new Map()),
-    onSome: () =>
+    onSome: (summary) =>
       Effect.map(loadSpeakerIds(call), (speakerIds) =>
-        summaryHandlesByParticipant({
-          participants: Array.map(call.participants, ({ id, kind, firstJoinedAt, createdAt }) => ({
-            id,
-            kind: kind === "external" ? "guest" : kind,
-            firstJoinedAt,
-            createdAt,
-          })),
+        resolveSummaryHandles({
+          participants: Array.map(call.participants, summaryHandleParticipant),
           speakerIds,
+          stored: summary.handles,
         }),
       ),
   });
@@ -206,8 +240,9 @@ export const buildCallMirrorSnapshot = Effect.fn("connect.calls.buildMirrorSnaps
     );
   const profiles = yield* loadProfiles(Array.fromIterable(HashMap.values(resolved)));
   const handles = yield* summaryHandles(call);
+  const seatedMemberIds = seatedMembers(call);
   const people = Array.filterMap(call.participants, (participant) =>
-    personOf({ participant, mapActor, profiles, handles }),
+    personOf({ participant, mapActor, profiles, handles, seatedMemberIds }),
   );
   const events = Array.filterMap(call.postEvents, (event) =>
     Option.map(

@@ -1,51 +1,27 @@
-import type { JSONContent } from "@tiptap/core";
+import { StagedUploadsSchema } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { activitySubjectKey, Cuid2Schema } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { NotAllowedException } from "#effect/errors";
 import { hasName, isMemberFull } from "#helpers/index";
 import { clearActivityItemOnAct } from "#mutations/activityItem";
 import { clearDmActivityOnRead } from "#mutations/activityRead";
 import { lockConversationPair } from "#mutations/locking";
 import { validateMemberDocument } from "#mutations/memberDocument";
-import { outsidePairMentionIds, scopeDirectMessageMentions } from "#mutations/message.mentions";
+import { requireDirectQueueHead } from "#mutations/message.staged";
 import {
   afterLatestDirectMessage,
   assertMessageOwnership,
   decrementConversationCounts,
   decrementUnreadCount,
+  deliverDirectMessage,
   directMessagesBetween,
   latestDirectMessageAt,
-  touchRecipientConversation,
-  touchSenderConversation,
+  lockDirectMessagePair,
+  scopeDirectMessage,
 } from "#mutations/message.utils";
-
-interface MentionedOutsideMembersOptions {
-  readonly content: JSONContent;
-  readonly orgId: string;
-  readonly pairMemberIds: ReadonlyArray<string>;
-}
-
-const mentionedOutsideMembers = Effect.fn("message.mentionedOutsideMembers")(function* ({
-  content,
-  orgId,
-  pairMemberIds,
-}: MentionedOutsideMembersOptions) {
-  const tx = yield* TransactionService;
-
-  const mentionedIds = outsidePairMentionIds(content, pairMemberIds);
-  if (Array.isEmptyReadonlyArray(mentionedIds)) return [];
-
-  const members = yield* tx.run(
-    builder.member.where("organizationId", "=", orgId).where("id", "IN", [...mentionedIds]),
-  );
-
-  return Array.filter(mentionedIds, (mentionedId) =>
-    Array.some(members, (member) => member.id === mentionedId),
-  );
-});
+import { isBareStagedSend, rejectStagedMessage, stagedSend } from "#mutations/stagedMessages";
 
 export const messageCoreClientMutators = {
   create: defineEffectMutator(
@@ -57,6 +33,9 @@ export const messageCoreClientMutators = {
       conversationId: Cuid2Schema,
       reverseConversationId: Cuid2Schema,
       replyToMessageId: Schema.optional(Schema.String),
+      uploadStaged: Schema.optional(Schema.Boolean),
+      stagedUploads: Schema.optional(StagedUploadsSchema),
+      queuedBehind: Schema.optional(Cuid2Schema),
     }),
     Effect.fn("message.create.client")(function* ({
       args: {
@@ -67,61 +46,52 @@ export const messageCoreClientMutators = {
         conversationId,
         reverseConversationId,
         replyToMessageId,
+        uploadStaged,
+        stagedUploads,
+        queuedBehind,
       },
       ctx,
     }) {
       const tx = yield* TransactionService;
 
-      const assertParticipantsAllowed = Effect.gen(function* () {
-        yield* tx
-          .run(isMemberFull(ctx)(builder.member).one())
-          .pipe(Effect.andThen(Option.fromNullable));
+      const staged = yield* stagedSend({ uploadStaged, stagedUploads, queuedBehind, content });
 
-        const recipient = yield* tx
-          .run(
-            builder.member
-              .where("id", "=", toMemberId)
-              .where("organizationId", "=", ctx.orgId)
-              .whereExists("user", hasName)
-              .one(),
-          )
-          .pipe(Effect.andThen(Option.fromNullable));
-        if (recipient.deactivated) {
-          return yield* new NotAllowedException({
-            message: "You are not allowed to message this member",
-          });
-        }
-      });
-
-      yield* assertParticipantsAllowed;
-      yield* validateMemberDocument({ type: "messages", document: content });
-
-      yield* lockConversationPair({ fromMemberId: ctx.memberId, toMemberId });
-
-      yield* assertParticipantsAllowed;
+      yield* lockDirectMessagePair({ ctx, toMemberId });
+      yield* validateMemberDocument({ type: "messages", document: content }).pipe(
+        Effect.unless(() => isBareStagedSend({ staged, content })),
+      );
+      yield* Effect.transposeMapOption(Option.fromNullable(queuedBehind), (messageId) =>
+        requireDirectQueueHead({ messageId, toMemberId, ctx }),
+      );
 
       const pair = { memberId: ctx.memberId, partnerId: toMemberId };
-
-      yield* Effect.transposeMapOption(Option.fromNullable(replyToMessageId), (targetId) =>
-        tx
-          .run(directMessagesBetween(pair).where("id", "=", targetId).one())
-          .pipe(Effect.andThen(Option.fromNullable)),
+      const target = yield* Effect.transposeMapOption(
+        Option.fromNullable(replyToMessageId),
+        (targetId) =>
+          tx
+            .run(directMessagesBetween(pair).where("id", "=", targetId).one())
+            .pipe(Effect.andThen(Option.fromNullable)),
       );
 
-      const createdAt = afterLatestDirectMessage(
-        requestedCreatedAt,
-        yield* latestDirectMessageAt(pair),
-      );
-      const pairMemberIds = [ctx.memberId, toMemberId];
+      yield* Effect.transposeMapOption(target, rejectStagedMessage);
+
+      const createdAt = yield* Option.match(staged, {
+        onSome: () => Effect.succeed(requestedCreatedAt),
+        onNone: () =>
+          latestDirectMessageAt(pair).pipe(
+            Effect.map((latest) => afterLatestDirectMessage(requestedCreatedAt, latest)),
+          ),
+      });
+      const scoped = yield* scopeDirectMessage({
+        content,
+        orgId: ctx.orgId,
+        pairMemberIds: [ctx.memberId, toMemberId],
+      });
 
       yield* tx.mutate.memberChatMessage.insert({
         id,
-        content: scopeDirectMessageMentions(content, pairMemberIds),
-        mentionedOutsideMemberIds: yield* mentionedOutsideMembers({
-          content,
-          orgId: ctx.orgId,
-          pairMemberIds,
-        }),
+        content: scoped.content,
+        mentionedOutsideMemberIds: scoped.mentionedOutsideMemberIds,
         kind: "message",
         callId: null,
         systemData: null,
@@ -130,34 +100,17 @@ export const messageCoreClientMutators = {
         createdAt,
         updatedAt: createdAt,
         fromMemberId: ctx.memberId,
-      });
-      yield* clearActivityItemOnAct({
-        memberId: ctx.memberId,
-        subjectKey: activitySubjectKey("dm", toMemberId),
-        act: "reply",
+        uploadStaged: Option.isSome(staged),
+        stagedUploads: Option.getOrNull(staged),
       });
 
-      if (toMemberId === ctx.memberId) {
-        yield* touchSenderConversation({
-          fromMemberId: ctx.memberId,
-          toMemberId,
-          conversationId,
-          createdAt,
-        });
-        return;
-      }
+      if (Option.isSome(staged)) return;
 
-      yield* touchRecipientConversation({
-        fromMemberId: ctx.memberId,
+      yield* deliverDirectMessage({
+        ctx,
         toMemberId,
         conversationId,
-        createdAt,
-      });
-
-      yield* touchSenderConversation({
-        fromMemberId: toMemberId,
-        toMemberId: ctx.memberId,
-        conversationId: reverseConversationId,
+        reverseConversationId,
         createdAt,
       });
     }),
@@ -202,6 +155,7 @@ export const messageCoreClientMutators = {
           builder.memberChatMessage
             .where("fromMemberId", "=", fromMemberId)
             .where("toMemberId", "=", ctx.memberId)
+            .where("uploadStaged", "=", false)
             .orderBy("createdAt", "desc")
             .one(),
         )
@@ -239,18 +193,20 @@ export const messageCoreClientMutators = {
       const now = yield* Clock.currentTimeMillis;
 
       const message = yield* assertMessageOwnership(id, ctx);
-      const pairMemberIds = [message.fromMemberId, message.toMemberId];
 
+      yield* rejectStagedMessage(message);
       yield* validateMemberDocument({ type: "messages", document: content });
+
+      const scoped = yield* scopeDirectMessage({
+        content,
+        orgId: ctx.orgId,
+        pairMemberIds: [message.fromMemberId, message.toMemberId],
+      });
 
       yield* tx.mutate.memberChatMessage.update({
         id,
-        content: scopeDirectMessageMentions(content, pairMemberIds),
-        mentionedOutsideMemberIds: yield* mentionedOutsideMembers({
-          content,
-          orgId: ctx.orgId,
-          pairMemberIds,
-        }),
+        content: scoped.content,
+        mentionedOutsideMemberIds: scoped.mentionedOutsideMemberIds,
         editedAt: now,
         updatedAt: now,
       });
@@ -266,6 +222,7 @@ export const messageCoreClientMutators = {
       const tx = yield* TransactionService;
       const candidate = yield* assertMessageOwnership(id, ctx);
 
+      yield* rejectStagedMessage(candidate);
       yield* lockConversationPair({
         fromMemberId: candidate.fromMemberId,
         toMemberId: candidate.toMemberId,

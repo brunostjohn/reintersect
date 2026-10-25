@@ -8,10 +8,11 @@ import {
   DECISION_RESOURCE_PARTS_MAX,
   truncateText,
 } from "@reintersect/decisions";
-import { externalSpeakerName } from "@reintersect/effect/calls";
+import { displayNameForParticipant, externalSpeakerName } from "@reintersect/effect/calls";
 import { getCallRecapPermalink } from "@reintersect/effect/schema";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { ProvenanceCallMetadataSchema } from "@reintersect/tiptap/isomorphic";
+import { isProbableResolution } from "@reintersect/voice";
 import { Array, HashSet, Match, Option, Order, pipe, Schema } from "effect";
 
 const CALL_REFERENCE_METADATA_RESERVE = 128;
@@ -35,11 +36,18 @@ const authorForSegment = (segment: DecisionCallSegment) =>
       }),
     ),
     Match.when("agent", () => null),
+    Match.when("voice", () => displayNameForParticipant(segment.participant)),
     Match.exhaustive,
   );
 
 const provenanceSpeakerKind = ({ participant }: DecisionCallSegment) =>
-  participant.kind === "external" ? ("guest" as const) : participant.kind;
+  Match.value(participant.kind).pipe(
+    Match.withReturnType<"member" | "guest" | "agent">(),
+    Match.whenOr("member", "guest", "agent", (kind) => kind),
+    Match.when("external", () => "guest" as const),
+    Match.when("voice", () => (participant.memberId === null ? "guest" : "member")),
+    Match.exhaustive,
+  );
 
 const metadataForSegment = (source: DecisionCallPartsSource, segment: DecisionCallSegment) => ({
   callId: source.callId,
@@ -84,6 +92,7 @@ const partForSegment = (
     truncated: false,
     createdAt,
     call: metadataForSegment(source, segment),
+    probable: isProbableResolution(segment.participant.voiceResolution),
   };
 };
 

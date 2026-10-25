@@ -39,9 +39,9 @@ describe("inviteCard", () => {
   });
 
   it.each([
-    { wire: rsvpWire({ status: "live", closed: true }), headline: "This call has started" },
-    { wire: rsvpWire({ status: "ended", closed: true }), headline: "This call has ended" },
-    { wire: rsvpWire({ closed: true }), headline: "This call was cancelled" },
+    { wire: rsvpWire({ status: "live", closed: true }), headline: "This meeting has started" },
+    { wire: rsvpWire({ status: "ended", closed: true }), headline: "This meeting has ended" },
+    { wire: rsvpWire({ closed: true }), headline: "This meeting was cancelled" },
   ])("says so when the invite has closed: $headline", ({ wire, headline }) => {
     expect(inviteCard(wire, NO_IMAGES).headline).toBe(headline);
   });

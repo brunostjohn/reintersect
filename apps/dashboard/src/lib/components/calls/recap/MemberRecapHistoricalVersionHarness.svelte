@@ -36,13 +36,17 @@
   const post = {
     id: "post-1",
     teamId: "team-1",
-    team: { emoji: "🚀", name: m.calls_recap_call_title_fallback(), slug: "launch" },
+    team: {
+      emoji: "🚀",
+      name: m.calls_recap_call_title_fallback({ noun: "meeting" }),
+      slug: "launch",
+    },
     title: {
       type: "doc",
       content: [
         {
           type: "paragraph",
-          content: [{ type: "text", text: m.calls_recap_call_title_fallback() }],
+          content: [{ type: "text", text: m.calls_recap_call_title_fallback({ noun: "meeting" }) }],
         },
       ],
     },

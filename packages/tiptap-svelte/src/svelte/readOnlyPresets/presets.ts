@@ -23,6 +23,7 @@ import { Poll } from "#svelte/nodes/poll/extension.ts";
 import { Video } from "#svelte/nodes/video/videoNode.ts";
 import { VideoPlaceholder } from "#svelte/nodes/video/videoPlaceholderNode.ts";
 import { VideoMoment } from "#svelte/nodes/videoMoment/extension.ts";
+import { VoiceMemo } from "#svelte/nodes/voiceMemo/extension.ts";
 import {
   agentPromptStarterKit,
   readOnlyLink,
@@ -60,6 +61,7 @@ const postsSchema = ({ referenceBlocks, polls, integrationBlocks }: PostsSchemaO
   Image,
   VideoPlaceholder,
   Video,
+  VoiceMemo,
   Mention,
   VideoMoment,
   ExternalReference,
@@ -99,6 +101,7 @@ const readOnlyPresets = {
     Image,
     VideoPlaceholder,
     Video,
+    VoiceMemo,
     Mention,
     VideoMoment,
     ExternalReference,
@@ -115,7 +118,9 @@ const readOnlyPresets = {
     VideoMoment,
     AgentBlock,
     IntegrationBlock,
-    ...(allowUploads ? [FileNode, FilePlaceholder, ImagePlaceholder, VideoPlaceholder, Video] : []),
+    ...(allowUploads
+      ? [FileNode, FilePlaceholder, ImagePlaceholder, VideoPlaceholder, Video, VoiceMemo]
+      : []),
   ],
   resolutionNote: ({ mentions = true }) => noteSchema({ mentions, referenceBlocks: false }),
   title: () => [titleStarterKit(), ReadOnlyEmoji, CustomEmoji],

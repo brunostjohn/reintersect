@@ -19,6 +19,7 @@ import { scheduleChatMessageReferences } from "#circleChat/messageReferences";
 import { scheduleCommentSync } from "#meilisearchSync";
 import { validateQuotes } from "#mutations/server/quoteValidation";
 import { messagePublicLinks } from "#publicLinks/messageLinks";
+import { reconcileEditedVoiceMemos } from "#voiceMemos/write";
 import { deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
 interface DeletedReply {
@@ -114,6 +115,11 @@ export const editUnfiledChatMessage = Effect.fn("comment.edit.unfiled.server")(f
     storedContent: comment.content as JSONContent,
   });
 
+  yield* reconcileEditedVoiceMemos({
+    host: { kind: "comment", id, teamId },
+    previous: comment.content as JSONContent,
+    next: content,
+  });
   yield* commentClientMutators.edit.effect({
     args: { id, content, confirmedRemovedPollIds },
     ctx,

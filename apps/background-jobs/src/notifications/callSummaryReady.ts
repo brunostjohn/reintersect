@@ -47,7 +47,7 @@ export const CallSummaryReadyNotification = createNotification({
       readKeys: [NotificationKeys.post(call.postId)],
       subject: callTitle
         ? `The summary of “${callTitle}” is ready`
-        : `The summary of the call in ${conversationTitle} is ready`,
+        : `The summary of the meeting in ${conversationTitle} is ready`,
       body: callTitle ? `${conversationTitle}\n${headline}` : headline,
       data: { ...data, workflow: "call-summary-ready" },
       redirectUrl,

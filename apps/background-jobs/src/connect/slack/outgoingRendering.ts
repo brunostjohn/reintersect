@@ -15,6 +15,7 @@ import { outgoingViewUrl } from "#connect/messages/links";
 import { loadSlackRenderResources } from "#connect/slack/renderResources";
 import { loadSlackDocumentScope, slackCardUrl } from "#connect/slack/renderScope";
 import { contentHash } from "#connect/transform";
+import { documentVoiceMemoStandIns } from "#voiceMemos/headlines";
 
 const SLACK_GLYPH_BASE_URL = new URL("/slack", shareUrl).toString();
 
@@ -79,13 +80,19 @@ export const renderOutgoing = Effect.fn("connect.slack.renderOutgoing")(function
   const title = Option.map(repairedTitle, (document) =>
     sanitizeViewerDocument(scoped.scope, document),
   );
+  const body = sanitizeViewerDocument(scoped.scope, repaired);
+  const voiceMemos = yield* documentVoiceMemoStandIns({
+    teamId: scoped.scope.teamId,
+    documents: [body],
+  });
   const shown = standInDocument({
     document: withConversationLinks({
-      document: sanitizeViewerDocument(scoped.scope, repaired),
+      document: body,
       conversationUrl: scoped.scope.conversationUrl,
     }),
     viewUrl: standInUrl,
     provider: "slack",
+    voiceMemos,
     titled: Option.exists(title, hasVisibleContent),
   });
   const documents = [...Option.toArray(title), shown];

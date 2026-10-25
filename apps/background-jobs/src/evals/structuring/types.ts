@@ -37,7 +37,7 @@ export interface TuneScorerOptions extends CorpusSelection {
   readonly sweeps: number;
 }
 
-export type CardTask = "status" | "settled" | "cards";
+export type CardTask = "status" | "settled" | "cards" | "relay";
 
 export type CardTaskPipeline = "rules" | "frontier";
 

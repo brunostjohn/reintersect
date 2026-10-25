@@ -3,19 +3,21 @@
   import { FacehashAvatar } from "@reintersect/ui";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { wrapApollo } from "$lib/utils";
+  import { presenceFaces } from "./callPeople";
 
   const WIDE_LIMIT = 3;
 
   const OVERFLOW_CHIP_CLASS =
-    "relative -ml-2 size-[22px] shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold tabular-nums text-muted-foreground";
+    "relative -ml-2 size-[22px] shrink-0 items-center justify-center rounded-full bg-muted text-[10px] leading-none font-semibold tabular-nums text-muted-foreground";
 
   interface Props {
     people: readonly CallPerson[];
     label?: string;
   }
 
-  const { people, label }: Props = $props();
+  const { people: present, label }: Props = $props();
 
+  const people = $derived(presenceFaces(present));
   const visible = $derived(people.slice(0, WIDE_LIMIT));
   const wideOverflow = $derived(Math.max(0, people.length - WIDE_LIMIT));
   const narrowOverflow = $derived(Math.max(0, people.length - (WIDE_LIMIT - 1)));

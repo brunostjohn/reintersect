@@ -3,7 +3,8 @@ import { googleCalendarUrl } from "./rsvpCalendar";
 
 const STARTS_AT = Date.UTC(2026, 8, 30, 15, 0);
 
-const DETAILS = "Change your answer or join the call here: https://shared.reintersect.com/rsvp/inv";
+const DETAILS =
+  "Change your answer or join the meeting here: https://shared.reintersect.com/rsvp/inv";
 
 const paramsOf = (href: string) => {
   const url = new URL(href);

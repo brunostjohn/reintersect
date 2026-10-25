@@ -1,0 +1,85 @@
+{
+  "description": "a standup memo with a note addressed to a named member, a renewal date, a commitment by an unnamed voice and an agreement",
+  "slice": "unnamed-voice",
+  "circleName": "Platform",
+  "durationMs": 44000,
+  "sender": 0,
+  "speakers": [
+    {
+      "index": 0,
+      "name": "Ana Silva"
+    },
+    {
+      "index": 1,
+      "name": "Sam Patel"
+    },
+    {
+      "index": 2,
+      "name": null
+    }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": 0,
+      "text": "Okay, three things from the standup."
+    },
+    {
+      "seq": 1,
+      "speaker": 0,
+      "text": "First, Sam, heads up, the staging keys rotated this morning, so update your env."
+    },
+    {
+      "seq": 2,
+      "speaker": 1,
+      "text": "Thanks, will do."
+    },
+    {
+      "seq": 3,
+      "speaker": 0,
+      "text": "Second, the Acme renewal is on March first, so we need the usage report before then."
+    },
+    {
+      "seq": 4,
+      "speaker": 2,
+      "text": "I can pull the usage report on Monday."
+    },
+    {
+      "seq": 5,
+      "speaker": 0,
+      "text": "Third, we agreed to freeze the API on the twentieth."
+    }
+  ],
+  "expected": {
+    "items": [
+      {
+        "kind": ["note", "ask"],
+        "addressee": 1,
+        "keywords": ["staging keys", "env"]
+      },
+      {
+        "kind": "note",
+        "keywords": ["renewal", "March"]
+      },
+      {
+        "kind": "action",
+        "owner": 2,
+        "keywords": ["usage report"]
+      },
+      {
+        "kind": "agreement",
+        "keywords": ["freeze"]
+      },
+      {
+        "kind": "action",
+        "owner": 1,
+        "keywords": ["env"],
+        "optional": true
+      }
+    ],
+    "topics": {
+      "min": 2,
+      "max": 4
+    }
+  }
+}

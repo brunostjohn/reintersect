@@ -22,10 +22,12 @@ import {
   Fiber,
   Layer,
   Mailbox,
+  Option,
   Queue,
   Stream,
   TestClock,
 } from "effect";
+import { stampArrival } from "#calls/live/preconnect";
 import { runTrackTranscription } from "#calls/live/trackStream";
 
 const ORIGIN_MS = Date.parse("2026-09-24T10:00:00.000Z");
@@ -52,7 +54,12 @@ const closedError = new LiveTranscriptionError({
   message: "closed",
 });
 
-const makeFakeTranscription = (failConnects = false) => {
+interface FakeTranscriptionOptions {
+  readonly failConnects?: boolean;
+  readonly opened?: Deferred.Deferred<void>;
+}
+
+const makeFakeTranscription = ({ failConnects = false, opened }: FakeTranscriptionOptions = {}) => {
   const sockets: FakeSocket[] = [];
   const connects = { count: 0 };
 
@@ -62,6 +69,7 @@ const makeFakeTranscription = (failConnects = false) => {
         connects.count += 1;
 
         if (failConnects) return yield* closedError;
+        if (opened !== undefined) yield* Deferred.await(opened);
 
         const results = yield* Mailbox.make<LiveTranscriptionResult, LiveTranscriptionError>();
         const socket: FakeSocket = { sent: [], keepAlives: 0, finished: false, results };
@@ -112,7 +120,7 @@ const startTrack = Effect.gen(function* () {
 
   const fiber = yield* runTrackTranscription({
     track: TRACK,
-    audio: Stream.fromQueue(audio),
+    audio: stampArrival({ audio: Stream.fromQueue(audio), timelineOriginMs: ORIGIN_MS }),
     stop: Deferred.await(stop),
     keyterms: ["Bruno"],
     timelineOriginMs: ORIGIN_MS,
@@ -291,6 +299,53 @@ describe("runTrackTranscription", () => {
     }).pipe(Effect.provide(fake.layer));
   });
 
+  it.effect("holds audio that arrives before the socket opens and sends it first", () =>
+    Effect.gen(function* () {
+      const opened = yield* Deferred.make<void>();
+      const fake = makeFakeTranscription({ opened });
+
+      yield* TestClock.setTime(ORIGIN_MS + 10_000);
+
+      const track = yield* startTrack.pipe(Effect.provide(fake.layer));
+
+      yield* Queue.offerAll(track.audio, Array.makeBy(10, frame));
+      yield* settle;
+      yield* TestClock.adjust(Duration.seconds(2));
+      yield* Queue.offerAll(track.audio, Array.makeBy(10, frame));
+      yield* settle;
+
+      expect(fake.sockets).toHaveLength(0);
+
+      yield* Deferred.succeed(opened, undefined);
+      yield* settle;
+      yield* TestClock.adjust(Duration.millis(100));
+      yield* settle;
+
+      const sent = Array.map(fake.sockets[0]?.sent ?? [], (pcm) => pcm.byteLength);
+
+      expect(Array.head(sent)).toEqual(Option.some(10 * FRAME_SAMPLES * 2));
+      expect(Array.reduce(sent, 0, (total, bytes) => total + bytes)).toBe(20 * FRAME_SAMPLES * 2);
+
+      yield* Effect.fromNullable(fake.sockets[0]?.results).pipe(
+        Effect.flatMap((mailbox) =>
+          mailbox.offerAll([
+            transcript({ startSeconds: 0.02, endSeconds: 0.05, final: true }),
+            transcript({ startSeconds: 0.12, endSeconds: 0.15, final: true }),
+          ]),
+        ),
+      );
+      yield* settle;
+
+      const [first, second] = track.drafts;
+
+      expect([first?.startMs, first?.endMs]).toEqual([10_020, 10_050]);
+      expect(second?.startMs).toBeGreaterThanOrEqual(12_000);
+      expect(second?.startMs).toBeLessThan(12_100);
+
+      yield* Fiber.interrupt(track.fiber);
+    }),
+  );
+
   it.effect("reports a drop and reconnects when a steady socket closes", () => {
     const fake = makeFakeTranscription();
 
@@ -315,7 +370,7 @@ describe("runTrackTranscription", () => {
   });
 
   it.effect("stops reconnecting after six retries, goes down and re-arms a minute later", () => {
-    const fake = makeFakeTranscription(true);
+    const fake = makeFakeTranscription({ failConnects: true });
 
     return Effect.gen(function* () {
       yield* TestClock.setTime(ORIGIN_MS);
