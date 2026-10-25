@@ -2,7 +2,7 @@
   "claudeCode": {
     "source": "claude-code",
     "directory": "/reintersect/.ai-sdk-harness/.harness-bootstrap/claude-code",
-    "marker": ".bootstrap-18f8d5bb9f2be009.ok",
+    "marker": ".bootstrap-287a134d906d8562.ok",
     "commands": [
       "pnpm install --frozen-lockfile --store-dir .pnpm-store",
       "./node_modules/.bin/claude --version"

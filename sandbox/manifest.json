@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "e4e95f576f68",
+  "manifestHash": "2278d9230d33",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",
@@ -8,13 +8,13 @@
     "uv": "0.13",
     "python": "3.14.x",
     "rg": "15.1",
-    "gh": "2.102",
+    "gh": "2.103",
     "jq": "1.8",
     "tmux": "3.6",
     "git-lfs": "3.7",
     "imagemagick": "7.1",
     "ffmpeg": "8.0",
-    "pillow": "12.3",
+    "pillow": "13.0",
     "poppler": "26.01",
     "qpdf": "12.3",
     "ghostscript": "10.06",

@@ -26,9 +26,10 @@ import { streamErrorMessage } from "#ai/toolErrorText";
 import { claimSteersIncludedInContext } from "#exports/services/messageQueue";
 import { makeHarnessAccountSwap } from "./harnessAccountSwap";
 import { assertHarnessRepositoriesPublished, declareHarnessOutcome } from "./harnessExecute";
+import { makeHarnessLiveCompaction } from "./harnessLiveCompaction";
 import { recordHarnessPromptDelivery } from "./harnessPrompt";
 import { streamHarnessReply } from "./harnessReplyStream";
-import { recordHarnessCompaction, writeHarnessTodos } from "./harnessSideChannels";
+import { writeHarnessTodos } from "./harnessSideChannels";
 import { makeHarnessSteerState, releaseHarnessSteers, steerHarnessTurn } from "./harnessSteer";
 import { harnessUIStream } from "./harnessStream";
 import { capHarnessTurn } from "./harnessTurnCap";
@@ -113,6 +114,16 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
   const delivered = yield* Ref.make(false);
   const sandboxGone = yield* Ref.make(false);
 
+  const compaction = yield* makeHarnessLiveCompaction({
+    ...boundary,
+    conversationId: chatId,
+    kind: options.kind,
+    user,
+    replyMessageId: options.currentReplyMessageId,
+    commitInitiator: options.commitInitiator,
+  });
+
+  yield* Effect.addFinalizer(() => compaction.release);
   yield* claimSteersIncludedInContext(chatId, streamId, prompt.eventIds);
 
   const noteSandboxGone = (error: unknown) =>
@@ -126,19 +137,18 @@ export const streamHarnessTurn = Effect.fn("ai.harness.streamTurn")(function* (
             Match.value(part).pipe(
               Match.when({ type: "tool-call" }, recorder.onToolCall),
               Match.when({ type: Match.is("tool-result", "tool-error") }, recorder.onToolResult),
+              Match.when({ type: "finish-step" }, () => compaction.onStepFinished),
               Match.orElse(() => Effect.void),
             ),
           ),
         ),
         provider: turn.provider,
         secrets: turn.secrets,
-        onRaw: (raw) => swap.observe(raw).pipe(Effect.zipRight(recorder.onRaw(raw))),
-        onCompaction: recordHarnessCompaction({
-          conversationId: chatId,
-          kind: options.kind,
-          user,
-          replyMessageId: options.currentReplyMessageId,
-        }),
+        onRaw: (raw) =>
+          compaction
+            .onStatus(raw)
+            .pipe(Effect.zipRight(swap.observe(raw)), Effect.zipRight(recorder.onRaw(raw))),
+        onCompaction: compaction.onCompaction,
         onTodos: writeHarnessTodos({ conversationId: chatId, user, todoSemaphore }),
       }).pipe(Stream.provideContext(runtime.context)),
       sendReasoning: true,

@@ -3038,7 +3038,9 @@ under [Claude Code and Codex in the dashboard](/apps/dashboard#claude-code-and-c
    `HarnessNothingToSendError`. The cursor and the digest advance in a finalizer, and only once the
    prompt reached the harness.
 4. **The stream reuses our pipeline.** `harnessUIStream` (`harnessStream.ts`) passes harness parts
-   through inline media omission, secret redaction, compaction settling, the side channels (`raw`
+   through inline media omission, secret redaction, compaction settling, `raiseRawAboveStepStart`
+   (which holds a `start-step` behind the `raw` parts that follow it, so a side channel reacts to
+   a raw part before the step it opened reaches the splitter), the side channels (`raw`
    parts to the activity recorder, the `compaction` tool result to a compaction system event, and
    the input of Claude's `TodoWrite` or Codex's `update_plan` to the conversation's `todos`),
    question presentation, and `failOnHarnessErrors`, which turns an `error` part into an
@@ -3525,8 +3527,25 @@ question card gained multi-select for every agent: a `multiSelect` question answ
   completes the pending compaction event from the harness's `compaction` result. Claude ends that turn with a terminal
   "unclosed step content" error right after the compaction part, which `settleCompactionTurn`
   drops. A Codex request, which the dashboard never offers and the mutator rejects, is abandoned
-  with a warning. A compaction the CLI does on its own inside a normal turn arrives as the same part
-  and becomes a compaction system event plus `agent_conversation_compacted`.
+  with a warning. A compaction the CLI does on its own inside a normal turn is tracked by
+  `makeHarnessLiveCompaction` (`harnessLiveCompaction.ts`). Claude Code reports
+  `{ type: "system", subtype: "status", status: "compacting" }` when it starts (and again every
+  30 seconds on some paths) and `status: null` with `compact_result` `success` or `failed` when it
+  ends; the bridge patch forwards only those as `raw` parts. The first `compacting` begins a
+  `pending` compaction event and forks its [heartbeat](#compaction-heartbeat), so the dashboard
+  shows the "Compacting context…" divider and stops the turn's working line instead of an empty
+  step. After a finished step it arms the segment boundary with `reason: "compaction"` and places
+  the event after the current segment, as `maybeCompactContext` does, so the reply splits around
+  the divider at the next clean `start-step`; before any finished step it sits before the reply.
+  The harness opens that step for the `compacting` raw part itself, and `raiseRawAboveStepStart`
+  holds it until the next non-raw part (the `compaction` result), so the split lands after the
+  compaction rather than one step late, and no empty step is open while it runs.
+  The `compaction` part completes that event with its real duration and captures
+  `agent_conversation_compacted`. A `failed` result, a `finish-step` that arrives while the event
+  is still pending, or the end of the turn abandons it, clears a compaction-armed boundary, and
+  captures `outcome: "abandoned"` (`summarizer_failed`, or `interrupted` at turn end). A
+  `compaction` part with no pending event (a sandbox still on the previous bridge) is begun and
+  completed at once before the reply, as before.
 - **Execute declaration.** `TaskComplete` and `TaskFailed` are host tools and the turn ends
   naturally; a `stopWhen` would only suspend the CLI. When an execute turn ends undeclared and is not
   waiting on the member, `declareHarnessOutcome` sends one follow-up prompt with the same nudge

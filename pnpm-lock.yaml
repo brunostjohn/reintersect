@@ -1616,7 +1616,7 @@ overrides:
   '@tiptap/extensions': 3.23.1
 
 patchedDependencies:
-  '@ai-sdk/harness-claude-code@1.0.138': 01eb7a688b2aadd60bc48b1c1447bebc8bc9eff254ff694e50196f3f4ad0d8d6
+  '@ai-sdk/harness-claude-code@1.0.138': 270f55139f7135c74d76d5f0f6e0c8419875ca801d7ec19c32d8487a74e6faec
   '@ai-sdk/harness-codex@1.0.136': 4e442707db00dc3b734b8eba542b691ebf67332d5c003be1323cb6bc939fcc9c
   '@better-auth/api-key@1.6.11': a0e775490b6bbb1c946a290733e57db3bc91ddc58911e95cd59bd34ca4bd0726
   '@better-auth/stripe': a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128
@@ -2310,7 +2310,7 @@ importers:
         version: 1.0.134(ws@8.21.1)(zod@4.4.3)
       '@ai-sdk/harness-claude-code':
         specifier: catalog:ai
-        version: 1.0.138(patch_hash=01eb7a688b2aadd60bc48b1c1447bebc8bc9eff254ff694e50196f3f4ad0d8d6)(zod@4.4.3)
+        version: 1.0.138(patch_hash=270f55139f7135c74d76d5f0f6e0c8419875ca801d7ec19c32d8487a74e6faec)(zod@4.4.3)
       '@ai-sdk/harness-codex':
         specifier: catalog:ai
         version: 1.0.136(patch_hash=4e442707db00dc3b734b8eba542b691ebf67332d5c003be1323cb6bc939fcc9c)(zod@4.4.3)
@@ -2584,7 +2584,7 @@ importers:
         version: 1.0.134(ws@8.21.1)(zod@4.4.3)
       '@ai-sdk/harness-claude-code':
         specifier: catalog:ai
-        version: 1.0.138(patch_hash=01eb7a688b2aadd60bc48b1c1447bebc8bc9eff254ff694e50196f3f4ad0d8d6)(zod@4.4.3)
+        version: 1.0.138(patch_hash=270f55139f7135c74d76d5f0f6e0c8419875ca801d7ec19c32d8487a74e6faec)(zod@4.4.3)
       '@ai-sdk/harness-codex':
         specifier: catalog:ai
         version: 1.0.136(patch_hash=4e442707db00dc3b734b8eba542b691ebf67332d5c003be1323cb6bc939fcc9c)(zod@4.4.3)
@@ -5175,7 +5175,7 @@ importers:
         version: 1.0.134(ws@8.21.1)(zod@4.4.3)
       '@ai-sdk/harness-claude-code':
         specifier: catalog:ai
-        version: 1.0.138(patch_hash=01eb7a688b2aadd60bc48b1c1447bebc8bc9eff254ff694e50196f3f4ad0d8d6)(zod@4.4.3)
+        version: 1.0.138(patch_hash=270f55139f7135c74d76d5f0f6e0c8419875ca801d7ec19c32d8487a74e6faec)(zod@4.4.3)
       '@ai-sdk/harness-codex':
         specifier: catalog:ai
         version: 1.0.136(patch_hash=4e442707db00dc3b734b8eba542b691ebf67332d5c003be1323cb6bc939fcc9c)(zod@4.4.3)
@@ -34110,7 +34110,7 @@ snapshots:
       '@vercel/oidc': 3.2.0
       zod: 4.4.3
 
-  '@ai-sdk/harness-claude-code@1.0.138(patch_hash=01eb7a688b2aadd60bc48b1c1447bebc8bc9eff254ff694e50196f3f4ad0d8d6)(zod@4.4.3)':
+  '@ai-sdk/harness-claude-code@1.0.138(patch_hash=270f55139f7135c74d76d5f0f6e0c8419875ca801d7ec19c32d8487a74e6faec)(zod@4.4.3)':
     dependencies:
       '@ai-sdk/harness': 1.0.134(ws@8.21.1)(zod@4.4.3)
       '@ai-sdk/provider': 4.0.20

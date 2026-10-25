@@ -6,6 +6,7 @@ import { presentHarnessQuestions } from "./harnessQuestionStream";
 import { redactHarnessParts } from "./harnessRedaction";
 import {
   failOnHarnessErrors,
+  raiseRawAboveStepStart,
   routeHarnessSideChannels,
   settleCompactionTurn,
 } from "./harnessStream";
@@ -516,6 +517,40 @@ describe("settleCompactionTurn", () => {
       expect(yield* collect([compacted, other], settleCompactionTurn)).toStrictEqual([
         compacted,
         other,
+      ]);
+    }),
+  );
+});
+
+describe("raiseRawAboveStepStart", () => {
+  const stepStart: HarnessStreamPart = { type: "start-step", request: {}, warnings: [] };
+  const compacting: HarnessStreamPart = {
+    type: "raw",
+    rawValue: { type: "system", subtype: "status", status: "compacting" },
+  };
+  const rateLimit: HarnessStreamPart = { type: "raw", rawValue: { type: "rate_limit_event" } };
+  const textStart: HarnessStreamPart = { type: "text-start", id: "t1" };
+
+  it.effect("holds a step start behind the raw parts that follow it", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* collect(
+          [{ type: "start" }, stepStart, compacting, rateLimit, textStart],
+          raiseRawAboveStepStart,
+        ),
+      ).toStrictEqual([{ type: "start" }, compacting, rateLimit, stepStart, textStart]);
+    }),
+  );
+
+  it.effect("releases a held step start when the stream ends", () =>
+    Effect.gen(function* () {
+      expect(yield* collect([stepStart, rateLimit], raiseRawAboveStepStart)).toStrictEqual([
+        rateLimit,
+        stepStart,
+      ]);
+      expect(yield* collect([stepStart, textStart], raiseRawAboveStepStart)).toStrictEqual([
+        stepStart,
+        textStart,
       ]);
     }),
   );

@@ -45,6 +45,32 @@ const settlePart = (compacted: boolean, part: HarnessStreamPart): Settled =>
 export const settleCompactionTurn = <E, R>(stream: Stream.Stream<HarnessStreamPart, E, R>) =>
   stream.pipe(Stream.mapAccum(false, settlePart), Stream.flattenIterables);
 
+type HeldStepStart = Option.Option<HarnessStreamPart>;
+
+type Released = readonly [HeldStepStart, ReadonlyArray<HarnessStreamPart>];
+
+const releaseStepStart = (held: HeldStepStart, next: Option.Option<HarnessStreamPart>): Released =>
+  Option.match(next, {
+    onNone: (): Released => [Option.none(), Option.toArray(held)],
+    onSome: (part) =>
+      Match.value(part).pipe(
+        Match.when(
+          { type: "start-step" },
+          (): Released => [Option.some(part), Option.toArray(held)],
+        ),
+        Match.when({ type: "raw" }, (): Released => [held, [part]]),
+        Match.orElse((): Released => [Option.none(), [...Option.toArray(held), part]]),
+      ),
+  });
+
+export const raiseRawAboveStepStart = <E, R>(stream: Stream.Stream<HarnessStreamPart, E, R>) =>
+  stream.pipe(
+    Stream.map(Option.some),
+    Stream.concat(Stream.make(Option.none<HarnessStreamPart>())),
+    Stream.mapAccum(Option.none<HarnessStreamPart>(), releaseStepStart),
+    Stream.flattenIterables,
+  );
+
 export interface HarnessSideChannels<RRaw, RCompaction, RTodos> {
   readonly onRaw: (rawValue: unknown) => Effect.Effect<unknown, unknown, RRaw>;
   readonly onCompaction: (output: unknown) => Effect.Effect<unknown, unknown, RCompaction>;
@@ -115,6 +141,7 @@ export const harnessUIStream = <E, R, RRaw, RCompaction, RTodos>({
     omitHarnessInlineMedia,
     redactHarnessParts(secrets),
     settleCompactionTurn,
+    raiseRawAboveStepStart,
     routeHarnessSideChannels(sideChannels),
     observeHarnessBuiltinToolSpans,
     presentHarnessQuestions,

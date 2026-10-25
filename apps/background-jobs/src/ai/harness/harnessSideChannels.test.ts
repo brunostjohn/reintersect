@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { COMPACTION_SYSTEM_EVENT_KIND, ModelProvider, PrismaService } from "@reintersect/database";
+import { ModelProvider, PrismaService } from "@reintersect/database";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
 import {
   conversationTurnState,
@@ -7,10 +7,9 @@ import {
 } from "@reintersect/database/turnState";
 import { PosthogTest } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Ref } from "effect";
-import { prepareReplyMessage } from "#ai/replyMessage";
-import { recordHarnessCompaction, writeHarnessTodos } from "./harnessSideChannels";
-import { appendUserMessage, seedHarnessConversation } from "./harnessTestFixtures";
+import { Effect } from "effect";
+import { writeHarnessTodos } from "./harnessSideChannels";
+import { seedHarnessConversation } from "./harnessTestFixtures";
 
 const CONVERSATION_ID = "harness-side-channel-conversation";
 const USER = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
@@ -142,60 +141,6 @@ describe("writeHarnessTodos", () => {
       expect(unreadable._tag).toBe("Failure");
       expect(unknownStatus._tag).toBe("Failure");
       expect(yield* storedTodos).toBeNull();
-    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
-  );
-});
-
-describe("recordHarnessCompaction", () => {
-  it.live("places a finished compaction event before the reply and captures it", () =>
-    Effect.gen(function* () {
-      const db = yield* PrismaService;
-      const posthog = yield* PosthogTest;
-
-      yield* seed;
-
-      const asked = yield* appendUserMessage({ conversationId: CONVERSATION_ID, text: "Go on" });
-      const reply = yield* prepareReplyMessage({
-        chatId: CONVERSATION_ID,
-        memberId: BRUNO_MEMBER_ID,
-        uiMessages: [],
-        modelProvider: ModelProvider.AnthropicClaudeCode,
-        modelId: "claude-opus-5-5",
-      });
-
-      yield* recordHarnessCompaction({
-        conversationId: CONVERSATION_ID,
-        kind: "claudeCode",
-        user: USER,
-        replyMessageId: yield* Ref.make(reply.replyMessageId),
-      })({ trigger: "auto", summary: "The member is fixing the parser.", tokensBefore: 90_000 });
-
-      const events = yield* db.memberAgentConversationEvent.findMany({
-        where: { conversationId: CONVERSATION_ID, parentId: null },
-        orderBy: { sortPath: "asc" },
-        include: { systemEvent: true },
-      });
-      const captured = yield* posthog.getCapturedEvents;
-
-      expect(events.map(({ systemEvent }) => systemEvent?.kind ?? null)).toStrictEqual([
-        null,
-        COMPACTION_SYSTEM_EVENT_KIND,
-        null,
-      ]);
-      expect(events[0]?.sortPath).toBe(asked);
-      expect(events[1]?.systemEvent?.data).toMatchObject({
-        status: "done",
-        summary: "The member is fixing the parser.",
-        tokensBefore: 90_000,
-      });
-      expect(captured.find(({ event }) => event === "agent_conversation_compacted")).toMatchObject({
-        properties: {
-          agent_kind: "claudeCode",
-          outcome: "compacted",
-          trigger: "automatic",
-          tokens_before: 90_000,
-        },
-      });
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

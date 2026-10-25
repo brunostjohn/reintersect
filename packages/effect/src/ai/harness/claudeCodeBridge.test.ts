@@ -598,6 +598,25 @@ describe("Claude Code bridge", () => {
     expect(texts(events).join("")).toBe("Done.");
   }, 30_000);
 
+  it("forwards compaction status but not request status", async () => {
+    const compacting = system("status", { status: "compacting" });
+    const compacted = system("status", { status: null, compact_result: "success" });
+    const events = await runTurn([
+      { message: system("init", { model: "claude-test" }) },
+      { message: compacting },
+      { message: compacted },
+      { message: system("status", { status: "requesting" }) },
+      ...assistantText("Done."),
+      { message: result("only") },
+    ]);
+    const statuses = events.flatMap(({ type, rawValue }) =>
+      type === "raw" && rawValue?.subtype === "status" ? [rawValue] : [],
+    );
+
+    expect(statuses).toStrictEqual([compacting, compacted]);
+    expect(texts(events).join("")).toBe("Done.");
+  }, 30_000);
+
   it("ends on the first result when Claude Code reports no session state", async () => {
     const events = await runTurn([
       { message: system("init", { model: "claude-test" }) },

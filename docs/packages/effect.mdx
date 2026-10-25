@@ -3210,7 +3210,8 @@ The worker side of each change is under
 
 `patches/@ai-sdk__harness-claude-code@1.0.138.patch` changes the Claude Code adapter's bridge. It
 holds a turn open while a monitor, a background agent, or a workflow runs and reports the hold as
-`reintersect_harness_wait` raw parts, forwards `rate_limit_event` raw, passes the SDK an
+`reintersect_harness_wait` raw parts, forwards `rate_limit_event` and the compaction `status`
+messages (`status: "compacting"` or a `compact_result`) raw, passes the SDK an
 `abortController` so Stop kills the CLI, and treats a `401` API retry as recoverable. A failed
 background task becomes a warning. A failed result after the turn's first result fails the turn
 when it is about the account (a rejected `rate_limit_event`, HTTP 401 or 403, or login or

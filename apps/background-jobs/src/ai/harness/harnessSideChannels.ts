@@ -1,10 +1,8 @@
-import type { HarnessKind } from "@reintersect/effect/ai/harness";
 import type { TurnUser } from "#ai/agentTurnContext";
 import { createHash } from "node:crypto";
 import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Array, Effect, Option, Ref, Schema } from "effect";
-import { beginCompactionEvent, completeCompactionEvent } from "#ai/compaction/index";
+import { CurrentUser } from "@reintersect/effect/services";
+import { Array, Effect, Schema } from "effect";
 import { captureCompletedTodos, writeTodos } from "#ai/tools/todoState";
 
 const TODO_ID_LENGTH = 16;
@@ -32,12 +30,6 @@ const CodexPlanTodos = Schema.transform(CodexPlan, HarnessTodos, {
 const HarnessTodoList = Schema.Union(HarnessTodos, CodexPlanTodos);
 
 const HarnessTodoWrite = Schema.Union(HarnessTodoList, Schema.parseJson(HarnessTodoList));
-
-const HarnessCompaction = Schema.Struct({
-  summary: Schema.String,
-  trigger: Schema.optional(Schema.String),
-  tokensBefore: Schema.optionalWith(Schema.Number, { default: () => 0 }),
-});
 
 type HarnessTodo = (typeof HarnessTodos.Type)["todos"][number];
 
@@ -82,44 +74,3 @@ export const writeHarnessTodos = ({
     },
     Effect.provideService(CurrentUser, user),
   );
-
-export interface HarnessCompactionRecorderOptions {
-  readonly conversationId: string;
-  readonly kind: HarnessKind;
-  readonly user: TurnUser;
-  readonly replyMessageId: Ref.Ref<string>;
-}
-
-export const recordHarnessCompaction = ({
-  conversationId,
-  kind,
-  user,
-  replyMessageId,
-}: HarnessCompactionRecorderOptions) =>
-  Effect.fn("ai.harness.recordCompaction")(function* (output: unknown) {
-    const analytics = yield* AnalyticsService;
-
-    const { summary, trigger, tokensBefore } =
-      yield* Schema.decodeUnknown(HarnessCompaction)(output);
-    const assistantMessageId = yield* Ref.get(replyMessageId);
-    const begun = yield* beginCompactionEvent({ conversationId, assistantMessageId });
-
-    if (Option.isNone(begun)) return;
-
-    const { systemEventId, startedAtMs } = begun.value;
-
-    yield* completeCompactionEvent({ systemEventId, startedAtMs, summary, tokensBefore });
-    yield* analytics.forSubject(user).capture(
-      "agent_conversation_compacted",
-      {
-        conversation_id: conversationId,
-        agent_kind: kind,
-        system_event_id: systemEventId,
-        outcome: "compacted",
-        tokens_before: tokensBefore,
-        trigger: trigger === "manual" ? "manual" : "automatic",
-        $insert_id: `agent-compaction-${systemEventId}`,
-      },
-      { timestamp: new Date(startedAtMs) },
-    );
-  });

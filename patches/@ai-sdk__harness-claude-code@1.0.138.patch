@@ -1,5 +1,5 @@
 diff --git a/dist/bridge/index.mjs b/dist/bridge/index.mjs
-index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814dc3b01710 100644
+index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..61048b4649547a0e1049f255c9697f34ed396dc6 100644
 --- a/dist/bridge/index.mjs
 +++ b/dist/bridge/index.mjs
 @@ -638,11 +638,9 @@ function createClaudeStreamEventState() {
@@ -17,7 +17,17 @@ index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814d
  const HOST_TOOL_PREFIX = "mcp__harness-tools__";
  const RAW_TASK_MESSAGE_SUBTYPES = /* @__PURE__ */ new Set([
  	"background_tasks_changed",
-@@ -679,10 +677,7 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
+@@ -651,6 +649,9 @@ const RAW_TASK_MESSAGE_SUBTYPES = /* @__PURE__ */ new Set([
+ 	"task_updated",
+ 	"task_notification"
+ ]);
++function isCompactionStatus(msg) {
++	return msg.type === "system" && msg.subtype === "status" && (msg.status === "compacting" || msg.compact_result != null);
++}
+ function isExternalMcpTool(nativeName) {
+ 	return nativeName.startsWith("mcp__") && !nativeName.startsWith(HOST_TOOL_PREFIX);
+ }
+@@ -679,10 +680,7 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
  			emitTerminalError(msg.error);
  			return;
  		}
@@ -29,16 +39,16 @@ index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814d
  		if (type === "system" && msg.subtype === "compact_boundary") {
  			const meta = msg.compact_metadata;
  			if (meta) onCompactionBoundary({
-@@ -692,7 +687,7 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
+@@ -692,7 +690,7 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
  			});
  			return;
  		}
 -		if (type === "tool_progress" || type === "system" && msg.subtype != null && RAW_TASK_MESSAGE_SUBTYPES.has(msg.subtype)) {
-+		if (type === "tool_progress" || type === "rate_limit_event" || type === "system" && msg.subtype != null && RAW_TASK_MESSAGE_SUBTYPES.has(msg.subtype)) {
++		if (type === "tool_progress" || type === "rate_limit_event" || isCompactionStatus(msg) || type === "system" && msg.subtype != null && RAW_TASK_MESSAGE_SUBTYPES.has(msg.subtype)) {
  			emit({
  				type: "raw",
  				rawValue: msg
-@@ -1395,7 +1390,7 @@ async function runTurn(start, turn) {
+@@ -1395,7 +1393,7 @@ async function runTurn(start, turn) {
  	let gracefulAbort;
  	let hardAbortTimer;
  	const onHostAbort = () => {
@@ -47,7 +57,7 @@ index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814d
  		else abortCtl.abort();
  	};
  	if (turn.abortSignal.aborted) abortCtl.abort();
-@@ -1447,7 +1442,24 @@ async function runTurn(start, turn) {
+@@ -1447,7 +1445,24 @@ async function runTurn(start, turn) {
  	const queryInput = createQueryInput({
  		initialUserMessage: start.prompt,
  		userMessages: turn.experimental_userMessages,
@@ -73,7 +83,7 @@ index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814d
  	});
  	const skillsOption = toClaudeSkillsOption(start.skills);
  	const nativeTools = resolveNativeTools(start.builtinToolFiltering);
-@@ -1508,6 +1520,7 @@ async function runTurn(start, turn) {
+@@ -1508,6 +1523,7 @@ async function runTurn(start, turn) {
  			...permissionOptions,
  			mcpServers,
  			cwd: workdir,
@@ -81,7 +91,7 @@ index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814d
  			abortSignal: abortCtl.signal
  		}
  	});
-@@ -1540,22 +1553,35 @@ async function runTurn(start, turn) {
+@@ -1540,22 +1556,35 @@ async function runTurn(start, turn) {
  		onCompactionBoundary: (boundary) => compaction.onBoundary(boundary),
  		toCommonName
  	});
@@ -120,7 +130,7 @@ index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814d
  						continue;
  					}
  					const harnessUsage = mapUsage(msg.usage ?? msg.message?.usage);
-@@ -1584,25 +1610,33 @@ async function runTurn(start, turn) {
+@@ -1584,25 +1613,33 @@ async function runTurn(start, turn) {
  						usage: streamEventState.pendingStepUsage ?? harnessUsage
  					});
  					queryInput.observeResult();
@@ -162,7 +172,7 @@ index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814d
  		gracefulAbort = void 0;
  		if (hardAbortTimer != null) clearTimeout(hardAbortTimer);
  		turn.abortSignal.removeEventListener("abort", onHostAbort);
-@@ -1626,7 +1660,153 @@ async function runTurn(start, turn) {
+@@ -1626,7 +1663,153 @@ async function runTurn(start, turn) {
  		} } } : {}
  	});
  }
@@ -317,7 +327,7 @@ index ab30a384ce72eb4d67fa6d2f90944f5f54b0f34f..36ccd8e11309d00c945af3b8eb2b814d
  	let closed = false;
  	let observedResult = false;
  	const submittedMessages = /* @__PURE__ */ new Map();
-@@ -1695,6 +1875,7 @@ function createQueryInput({ initialUserMessage, userMessages, abortSignal }) {
+@@ -1695,6 +1878,7 @@ function createQueryInput({ initialUserMessage, userMessages, abortSignal }) {
  					done: true
  				};
  				submittedMessages.set(nextMessage.value.messageId, nextMessage.value);

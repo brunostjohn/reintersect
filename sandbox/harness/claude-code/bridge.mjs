@@ -649,6 +649,9 @@ const RAW_TASK_MESSAGE_SUBTYPES = /* @__PURE__ */ new Set([
 	"task_updated",
 	"task_notification"
 ]);
+function isCompactionStatus(msg) {
+	return msg.type === "system" && msg.subtype === "status" && (msg.status === "compacting" || msg.compact_result != null);
+}
 function isExternalMcpTool(nativeName) {
 	return nativeName.startsWith("mcp__") && !nativeName.startsWith(HOST_TOOL_PREFIX);
 }
@@ -687,7 +690,7 @@ function createEmitStreamEvent({ state, emit, emitWarning, emitTerminalError, on
 			});
 			return;
 		}
-		if (type === "tool_progress" || type === "rate_limit_event" || type === "system" && msg.subtype != null && RAW_TASK_MESSAGE_SUBTYPES.has(msg.subtype)) {
+		if (type === "tool_progress" || type === "rate_limit_event" || isCompactionStatus(msg) || type === "system" && msg.subtype != null && RAW_TASK_MESSAGE_SUBTYPES.has(msg.subtype)) {
 			emit({
 				type: "raw",
 				rawValue: msg
