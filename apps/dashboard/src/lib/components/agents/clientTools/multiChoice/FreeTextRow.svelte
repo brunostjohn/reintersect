@@ -26,6 +26,19 @@
     onCommit,
   }: Props = $props();
 
+  let inputElement = $state<HTMLInputElement>();
+
+  const isRowChrome = (target: EventTarget | null) =>
+    target instanceof Element && !target.closest("button, input");
+
+  const keepFocusOnRowChrome = (event: MouseEvent) => {
+    if (isRowChrome(event.target)) event.preventDefault();
+  };
+
+  const focusInputFromRowChrome = (event: MouseEvent) => {
+    if (isRowChrome(event.target)) inputElement?.focus();
+  };
+
   const blurWhenQuestionChanges = (element: HTMLInputElement) => {
     void questionIndex;
 
@@ -33,14 +46,18 @@
   };
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<!-- biome-ignore lint/a11y/useKeyWithClickEvents: the input inside is the keyboard path; the row only forwards pointer clicks to it -->
 <form
   class={cn(
-    "flex w-full items-center gap-3 rounded-2xl px-2 py-1.5",
+    "flex w-full cursor-text items-center gap-3 rounded-2xl px-2 py-1.5",
     EASE,
     isHighlighted
       ? "bg-muted/70 dark:bg-muted/50"
       : "focus-within:bg-muted/70 dark:focus-within:bg-muted/50 hover:bg-muted/70 dark:hover:bg-muted/50",
   )}
+  onmousedown={keepFocusOnRowChrome}
+  onclick={focusInputFromRowChrome}
   onsubmit={(event) => {
     event.preventDefault();
 
@@ -53,6 +70,7 @@
     <PencilLineIcon class="size-4" />
   </span>
   <input
+    bind:this={inputElement}
     {@attach blurWhenQuestionChanges}
     placeholder={m.agents_multi_choice_free_text_placeholder()}
     {disabled}
@@ -66,7 +84,7 @@
     size="sm"
     variant={pillLabel === m.agents_multi_choice_skip() ? "outline" : "default"}
     class={cn(
-      "h-8 shrink-0 rounded-full px-3.5 text-sm",
+      "h-8 shrink-0 cursor-default rounded-full px-3.5 text-sm",
       pillLabel === m.agents_multi_choice_skip() && "border-card-foreground/15 bg-muted/70 hover:bg-muted",
     )}
     {disabled}
