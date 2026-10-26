@@ -1,6 +1,7 @@
 import type { Effect } from "effect";
 import type { AgentAttachmentMediaCategory } from "$lib/analytics/types";
 import { ReintersectClientRuntime } from "$lib/effect";
+import { pathlessBlob } from "$lib/uploadBody";
 
 export type UploadFailureCategory = "cancelled" | "network" | "rejected" | "storage" | "unknown";
 
@@ -56,5 +57,5 @@ export const putFile = ({ url, file, signal, onProgress }: PutFileOptions) =>
       reject(new Error("cancelled"));
       return;
     }
-    request.send(file);
+    request.send(pathlessBlob(file));
   });

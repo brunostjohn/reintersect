@@ -23,6 +23,10 @@ Upload, download, and link routes enforce a `2GB/hour/member` rate limit (link r
 
 Every multipart payload declares `fieldMimeTypes: []` on `HttpApiSchema.Multipart`, so any part with a filename decodes as a file whatever its content type (the platform default would parse an `application/json` part, such as a browser's `.json` upload, as a field); the part's content type is still recorded as the upload's `mimeType`.
 
+Dashboard code that sends a user's file goes through `apps/dashboard/src/lib/uploadBody.ts`. Multipart bodies use `appendFormFile`, which appends `file.slice(0, size, type)` under an explicit name. Raw request bodies, such as the agent attachment `PUT`, send `pathlessBlob(file)`. Safari can send a disk-backed `File` as an empty body with `Content-Length: 0` ([WebKit bug 319985](https://bugs.webkit.org/show_bug.cgi?id=319985)). Disk-backed files include picker and Files-app files, and files read back from IndexedDB when a staged chat send resumes, as voice memos always do. A slice never had a path, so Safari sends its bytes. Blobs the dashboard builds itself, such as cropped avatars and banners, are already in memory and do not need it.
+
+The platform turns a multipart body it cannot parse into a defect, which would answer `500` before any handler runs. Staged chat sends retry a `500` as transient. `EmptyMultipartMiddleware` (`apps/backend/src/emptyMultipart.ts`) answers a multipart request with `Content-Length: 0` on the internal `Api` routes with a `400 BadRequestError` instead, so the client fails at once.
+
 Upload, download, and link creation are paid-gated; link resolution independently asserts a billable subscription on the file's workspace. Workspaces without an `active` or `past_due` subscription receive `UnpaidError`. In the upload handler, resolve the workspace and member from `CurrentPaid` rather than `CurrentOrgAndMember` so the request runs through the paid check.
 
 ## Pasted attachments

@@ -89,6 +89,7 @@ import { ConnectViewAuthApiLive } from "#connect/viewAuth/authApi";
 import { CorsMiddleware } from "#cors";
 import { drizzle } from "#db";
 import { DevCronsApi, DevPostsApi, DevQueuesApi } from "#devApi";
+import { EmptyMultipartMiddleware } from "#emptyMultipart";
 import { LoggerLayer } from "#log";
 import { McpRoutes } from "#mcp/routes";
 import { MCP_APP_CONNECT_START_PATH } from "#mcpConnectors/appConnect";
@@ -299,6 +300,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       PushTokenApiLive,
     ),
   ),
+  Layer.provide(EmptyMultipartMiddleware),
 );
 
 const DocsRoute = dev

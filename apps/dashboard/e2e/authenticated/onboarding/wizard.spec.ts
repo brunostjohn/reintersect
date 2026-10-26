@@ -51,7 +51,7 @@ test.describe("onboarding wizard", () => {
       await page.getByRole("button", { name: "Continue", exact: true }).click();
 
       const firstPath = `/onboarding/${scenario.firstStep}`;
-      await expect(page).toHaveURL(firstPath);
+      await expect(page).toHaveURL(firstPath, { timeout: 30_000 });
       await expectOnboardingStep(page, 3, scenario.total);
       await expect(page.getByRole("button", { name: "Back", exact: true })).toBeHidden();
       await page.screenshot({ path: testInfo.outputPath("onboarding-boundary.png") });

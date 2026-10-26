@@ -41,6 +41,7 @@
   import { useRichContentNavigationPrefetch } from "$lib/prefetches/useRichContentNavigationPrefetch.svelte";
   import { sanitizeFileName } from "$lib/sanitizeFileName";
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
+  import { appendFormFile } from "$lib/uploadBody";
   import { useImageLinkPaste } from "$lib/useImageLinkPaste";
   import { wrapApollo } from "$lib/utils";
   import { provideVideoAdapter } from "$lib/video/useVideoAdapter";
@@ -104,7 +105,7 @@
       const runtime = yield* Effect.runtime();
 
       const payload = new FormData();
-      payload.append("file", file, sanitizeFileName(file.name));
+      appendFormFile(payload, { field: "file", file, fileName: sanitizeFileName(file.name) });
       const fiber = yield* Effect.fork(client.Files.upload({ payload }));
 
       abortSignal?.addEventListener("abort", () => {

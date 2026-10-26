@@ -12,6 +12,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "@effect/platform
 import { PRODUCT_HEADER } from "@reintersect/effect/product";
 import { Context, Effect, Layer, Option, Ref, Runtime, Schema } from "effect";
 import { sanitizeFileName } from "$lib/sanitizeFileName";
+import { appendFormFile } from "$lib/uploadBody";
 import { countedBody, percentSent, requestStreamsSupported } from "./stagedTransfer";
 
 const GONE_STATUSES: ReadonlySet<number> = new Set([404]);
@@ -104,7 +105,7 @@ interface FileUploadOptions {
 const fileTransfer = ({ apiOrigin, product, blob, fileName, onProgress }: FileUploadOptions) => {
   const payload = new FormData();
 
-  payload.append("file", blob, sanitizeFileName(fileName));
+  appendFormFile(payload, { field: "file", file: blob, fileName: sanitizeFileName(fileName) });
 
   return { url: uploadUrlOf(apiOrigin), product, body: { payload, total: blob.size, onProgress } };
 };

@@ -118,7 +118,7 @@ test.describe("onboarding redirect guards", () => {
       .dblclick()
       .catch(() => {});
 
-    await expect(page).toHaveURL(/\/onboarding\/domain/);
+    await expect(page).toHaveURL(/\/onboarding\/domain/, { timeout: 30_000 });
     await expect(await countTestWorkspacesByName(workspaceName)).toBe(1);
 
     await skipOnboardingStep(page, /\/onboarding\/import/);

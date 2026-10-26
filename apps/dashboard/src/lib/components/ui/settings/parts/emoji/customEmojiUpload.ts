@@ -4,6 +4,7 @@ import { m } from "@reintersect/copy/messages";
 import { CUSTOM_EMOJI_MAX_BYTES } from "@reintersect/effect/imageVariants";
 import { Match, Option, Predicate } from "effect";
 import { sanitizeFileName } from "$lib/sanitizeFileName";
+import { appendFormFile } from "$lib/uploadBody";
 import { CUSTOM_EMOJI_NAME_ISSUE_COPY } from "./customEmojiName";
 
 type CustomEmojiUploadRpcFailure =
@@ -67,7 +68,11 @@ export const customEmojiUploadPayload = (options: CustomEmojiUploadPayloadOption
   payload.append("name", options.name);
   if (options.teamId !== null) payload.append("teamId", options.teamId);
   if (meaning.length > 0) payload.append("meaning", meaning);
-  payload.append("file", options.file, sanitizeFileName(options.file.name));
+  appendFormFile(payload, {
+    field: "file",
+    file: options.file,
+    fileName: sanitizeFileName(options.file.name),
+  });
 
   return payload;
 };
