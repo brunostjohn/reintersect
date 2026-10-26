@@ -86,20 +86,17 @@ export class HomeData {
   );
 
   readonly needsYou = $derived(this.#needsYou.current?.length ?? 0);
-  #heldRiver: HeldRiver | null = null;
+  #heldRiver = $state.raw<HeldRiver | null>(null);
 
-  readonly #riverRows = $derived.by(() => {
-    const { held, rows } = holdRiverRows({
+  readonly #riverHold = $derived(
+    holdRiverRows({
       held: this.#heldRiver,
       since: this.since,
       rows: this.#river.current ?? [],
       complete: this.#river.complete,
-    });
-
-    this.#heldRiver = held;
-
-    return rows;
-  });
+    }),
+  );
+  readonly #riverRows = $derived(this.#riverHold.rows);
 
   readonly riverGroups = $derived(
     riverGroupsOf(Array.map(this.#riverRows, activityEntryOf), this.now),
@@ -113,6 +110,11 @@ export class HomeData {
   });
 
   constructor() {
+    $effect.pre(() => {
+      const { held } = this.#riverHold;
+
+      if (held !== this.#heldRiver) this.#heldRiver = held;
+    });
     $effect(() => {
       if (this.#firstPaintSettled) this.#painted = true;
     });

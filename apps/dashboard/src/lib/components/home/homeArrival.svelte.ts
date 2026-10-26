@@ -1,4 +1,4 @@
-import type { HomeWindow, MemberActivityStateFields } from "@reintersect/effect/schema";
+import type { MemberActivityStateFields } from "@reintersect/effect/schema";
 import {
   homeArrivalChangesAt,
   homeOnArrival,
@@ -7,6 +7,7 @@ import {
 } from "@reintersect/effect/schema";
 import { queries } from "@reintersect/zero";
 import { Option } from "effect";
+import { untrack } from "svelte";
 import { useZeroQuery } from "$lib/components/zero";
 import { ExpiryClock } from "$lib/presence/customStatus.svelte";
 
@@ -42,16 +43,12 @@ export class HomeArrival {
   readonly #settled = $derived(
     this.#state.current !== undefined || this.#state.complete || this.#state.error !== undefined,
   );
-  #pinned: HomeWindow | null = null;
-
+  readonly #since = $derived(homeWindowFor(this.#arrival, this.#clock.now).since);
   readonly #window = $derived.by(() => {
-    const next = homeWindowFor(this.#arrival, this.#clock.now);
+    const since = this.#since;
 
-    if (this.#pinned?.since !== next.since) this.#pinned = next;
-
-    return this.#pinned;
+    return untrack(() => ({ since, until: homeWindowFor(this.#arrival, this.#clock.now).until }));
   });
-  readonly #since = $derived(this.#window.since);
   readonly #sinceArgs = $derived(this.#settled ? this.#window : undefined);
 
   readonly #awayWindow = $derived(Option.getOrNull(pendingAwayWindow(this.#arrival)));

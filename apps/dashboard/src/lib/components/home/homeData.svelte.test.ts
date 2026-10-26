@@ -97,6 +97,21 @@ const openHome = (views: Record<string, View>) => {
   return { cleanup, home: holder.home, views: state };
 };
 
+const riverRow = (id: string) => ({
+  id,
+  subjectKind: "conversation",
+  subjectId: `post-${id}`,
+  reason: "inConversation",
+  title: id,
+  titleByMachine: false,
+  unread: true,
+  hasOpenRequest: false,
+  lastEventAt: NOW - MINUTE,
+});
+
+const riverIds = (home: HomeData) =>
+  home.riverGroups.flatMap(({ entries }) => entries.map(({ id }) => id));
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
@@ -173,6 +188,26 @@ test("never returns to the skeleton once Home has painted", () => {
   views["home.riverItems"] = loading([]);
 
   expect(home.status).toBe("ready");
+  cleanup();
+});
+
+test("keeps the river to the rows the visit opened with", () => {
+  const { cleanup, home, views } = openHome({
+    ...settledViews(SINCE_STATE),
+    "home.riverItems": loading([riverRow("early")]),
+  });
+
+  expect(riverIds(home)).toEqual(["early"]);
+
+  views["home.riverItems"] = complete([riverRow("first")]);
+  flushSync();
+
+  expect(riverIds(home)).toEqual(["first"]);
+
+  views["home.riverItems"] = complete([riverRow("later"), riverRow("first")]);
+  flushSync();
+
+  expect(riverIds(home)).toEqual(["first"]);
   cleanup();
 });
 

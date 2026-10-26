@@ -62,7 +62,9 @@ test("names the window the look will settle on before the look lands", () => {
     homeSinceAt: lookedAt - 5 * HOUR,
   });
 
-  expect(arrival.sinceArgs).toStrictEqual({ since: lookedAt, until: NOW });
+  const opened = arrival.sinceArgs;
+
+  expect(opened).toStrictEqual({ since: lookedAt, until: NOW });
 
   view.current = {
     lastActiveAt: NOW + 300,
@@ -71,7 +73,7 @@ test("names the window the look will settle on before the look lands", () => {
     homeVisitStartedAt: NOW + 300,
   };
 
-  expect(arrival.sinceArgs).toStrictEqual({ since: lookedAt, until: NOW });
+  expect(arrival.sinceArgs).toBe(opened);
   cleanup();
 });
 
