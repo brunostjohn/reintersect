@@ -9,17 +9,6 @@ export const HERO_COPY = {
     "A team chat in Reintersect. As people talk, each message is sorted into a conversation, and the Board shows where every conversation stands.",
 } as const;
 
-export const PILE_COPY = {
-  heading: "In Slack, every “deal\u00a0👍” turns into all of this.",
-  line: [
-    "In Reintersect, the chat is the doc, the ticket, and the prompt. ",
-    { text: "See the same chat in Slack and Reintersect", target: "compare-side-by-side" },
-    ".",
-  ],
-  narration:
-    "What one decision turns into in Slack: Claude searching Slack three times and still unsure, Claude Code working from a pasted thread, the same fact edited by hand in three files, a stale Notion page, a sync booked to confirm the decision, a pull request built on the old plan, a Linear issue edited again and again, call notes only one person can see, a Slackbot reminder to update the doc, the ticket, and the prompt, a company-brain bot giving the old answer, a standup where all of it counts as yesterday's work, and a thread where someone explains it all again.",
-} as const;
-
 export const SCENE_LABELS: Record<SceneId, string> = {
   hero: "sorting",
   knows: "spreadsheet",

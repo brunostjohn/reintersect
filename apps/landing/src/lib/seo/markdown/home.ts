@@ -2,7 +2,6 @@ import {
   BENTO_COPY,
   FAQ_COPY,
   HERO_COPY,
-  PILE_COPY,
   SCENE_COPY,
   SCENE_LABELS,
   TESTIMONIAL_COPY,
@@ -39,12 +38,6 @@ const HERO_BLOCKS = [
   narration("hero", HERO_COPY.narration),
 ];
 
-const PILE_BLOCKS = [
-  `## ${PILE_COPY.heading}`,
-  segmentMarkdown(PILE_COPY.line, HOME_PAGE.path),
-  `Screen reader description of the pile: ${PILE_COPY.narration}`,
-];
-
 const STORY_BLOCKS = [
   ...sceneBlocks("knows"),
   SCENE_COPY.knows.slackLine,
@@ -78,7 +71,6 @@ export const renderHomepageMarkdown = () =>
     SITE_META.organizationDescription,
     SITE_META.markdownPreamble,
     ...HERO_BLOCKS,
-    ...PILE_BLOCKS,
     ...STORY_BLOCKS,
     ...TESTIMONIAL_BLOCKS,
     ...BENTO_BLOCKS,

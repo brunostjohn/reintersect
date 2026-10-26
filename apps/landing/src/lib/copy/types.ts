@@ -8,7 +8,6 @@ export type CopyLinkTarget =
   | "about-backers"
   | "integrations-built-in"
   | "compare"
-  | "compare-side-by-side"
   | "compare-moving";
 
 export interface CopyLink {

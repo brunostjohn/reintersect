@@ -4,7 +4,6 @@
   import BentoSection from "$lib/components/after/BentoSection.svelte";
   import CloseSection from "$lib/components/after/CloseSection.svelte";
   import FaqSection from "$lib/components/after/FaqSection.svelte";
-  import PileSection from "$lib/components/homepage/pile/PileSection.svelte";
   import Testimonial from "$lib/components/homepage/testimonial/Testimonial.svelte";
   import SkipLink from "$lib/components/SkipLink.svelte";
   import AgentSection from "$lib/components/scenes/agent/AgentSection.svelte";
@@ -39,7 +38,6 @@
   <HomeHeader surface="nav" />
   <main id="main" class="homepage-main">
     <HeroSection {coordinator} />
-    <PileSection />
     <KnowsSection {coordinator} />
     <WaitingSection {coordinator} />
     <DecisionSection {coordinator} />

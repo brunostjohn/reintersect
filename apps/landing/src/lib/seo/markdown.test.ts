@@ -19,7 +19,6 @@ import {
   CLOSE_COPY,
   FAQ_COPY,
   HERO_COPY,
-  PILE_COPY,
   SCENE_COPY,
   SCENE_LABELS,
   TESTIMONIAL_COPY,
@@ -121,9 +120,6 @@ describe("homepage markdown", () => {
     CTA_COPY.primary,
     CTA_COPY.talk,
     CTA_COPY.backers,
-    PILE_COPY.heading,
-    ...segmentStrings(PILE_COPY.line),
-    PILE_COPY.narration,
     ...Object.values(SCENE_COPY).flatMap((scene) => [scene.heading, scene.line, scene.narration]),
     SCENE_COPY.knows.slackLine,
     SCENE_COPY.knows.slackFootnote,
@@ -139,7 +135,6 @@ describe("homepage markdown", () => {
 
   const sectionHeadings = [
     HERO_COPY.headline,
-    PILE_COPY.heading,
     SCENE_COPY.knows.heading,
     SCENE_COPY.waiting.heading,
     SCENE_COPY.decision.heading,
@@ -198,7 +193,6 @@ describe("homepage markdown", () => {
   });
 
   it.each([
-    ["See the same chat in Slack and Reintersect", `${COMPARE_SLACK_PAGE.url}#side-by-side`],
     ["import from Slack", COMPARE_SLACK_PAGE.url],
     ["bring your Slack history with you", `${COMPARE_SLACK_PAGE.url}#moving-over`],
     ["sync Linear, GitHub, and Granola", `${INTEGRATIONS_PAGE.url}#built-in`],

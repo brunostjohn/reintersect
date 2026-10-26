@@ -4,7 +4,6 @@ import { capture } from "./index";
 export type CtaSurface =
   | "nav"
   | "hero"
-  | "pile"
   | "bento"
   | "faq"
   | "first_steps"

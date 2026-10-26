@@ -11,7 +11,6 @@ const COPY_LINK_HREFS: Record<CopyLinkTarget, string> = {
   "about-backers": "/about#backers",
   "integrations-built-in": "/integrations#built-in",
   compare: "/compare/slack",
-  "compare-side-by-side": "/compare/slack#side-by-side",
   "compare-moving": "/compare/slack#moving-over",
 };
 
