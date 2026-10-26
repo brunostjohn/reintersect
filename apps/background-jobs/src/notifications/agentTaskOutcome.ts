@@ -1,6 +1,7 @@
 import type { TaskOutcomeKind } from "#ai/taskOutcome";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option, Schema } from "effect";
+import { taskOutcomeSignals } from "#activity/signals/agents";
 import { createNotification } from "#lib/notifications/index";
 import {
   AGENT_ATTENTION_BODY_LENGTH_LIMIT,
@@ -24,8 +25,11 @@ const outcomeSubject = (kind: TaskOutcomeKind, title: string | null) =>
 
 export const AgentTaskOutcomeNotification = createNotification({
   id: "agent-task-outcome",
+  activity: taskOutcomeSignals,
   payload: Schema.Struct({
     conversationId: Schema.String,
+    streamId: Schema.optional(Schema.String),
+    runEventId: Schema.optional(Schema.String),
   }),
   membersToNotify: Effect.fn("AgentTaskOutcomeNotification.membersToNotify")(function* ({
     conversationId,

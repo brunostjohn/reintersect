@@ -3,6 +3,7 @@ import { integrationProviderFromSlug } from "@reintersect/effect/schema";
 import { Composio, composioWorkspaceUserId } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option, Schema } from "effect";
+import { needsAttentionSharedSignals } from "#activity/signals/agents";
 import { createNotification } from "#lib/notifications/index";
 import {
   AGENT_ATTENTION_BODY_LENGTH_LIMIT,
@@ -92,8 +93,11 @@ const credentialedCandidates = Effect.fn(
 
 export const AgentNeedsAttentionSharedNotification = createNotification({
   id: "agent-needs-attention-shared",
+  activity: needsAttentionSharedSignals,
   payload: Schema.Struct({
     conversationId: Schema.String,
+    streamId: Schema.optional(Schema.String),
+    runEventId: Schema.optional(Schema.String),
   }),
   membersToNotify: Effect.fn("AgentNeedsAttentionSharedNotification.membersToNotify")(function* ({
     conversationId,

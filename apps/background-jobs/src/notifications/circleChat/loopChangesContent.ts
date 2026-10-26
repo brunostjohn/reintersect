@@ -154,6 +154,8 @@ export const loadLoopChanges = Effect.fn("circleChat.notifications.loadLoopChang
           (phase) => phase !== "agreed" || announcesAgreement(row, nowMs),
         ),
         (phase): LoopChangeEntry => ({
+          changeId: row.id,
+          changedAt: row.createdAt.getTime(),
           postId: row.postId,
           title: row.card.titleText,
           phase,

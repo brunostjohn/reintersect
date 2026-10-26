@@ -2,6 +2,7 @@ import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
+import { toolApprovalSignals } from "#activity/signals/agents";
 import { createNotification } from "#lib/notifications/index";
 import {
   AGENT_ATTENTION_TAGS,
@@ -63,7 +64,12 @@ export const loadPendingApproval = Effect.fn("AgentToolApproval.loadPending")(fu
 
 export const AgentToolApprovalNotification = createNotification({
   id: AGENT_TOOL_APPROVAL_NOTIFICATION,
-  payload: Schema.Struct({ conversationId: Schema.String }),
+  activity: toolApprovalSignals,
+  payload: Schema.Struct({
+    conversationId: Schema.String,
+    streamId: Schema.optional(Schema.String),
+    runEventId: Schema.optional(Schema.String),
+  }),
   membersToNotify: Effect.fn("AgentToolApprovalNotification.membersToNotify")(function* ({
     conversationId,
   }) {

@@ -33,6 +33,8 @@ export interface LoopDigestRange {
 }
 
 export interface LoopChangeEntry {
+  readonly changeId: string;
+  readonly changedAt: number;
   readonly postId: string;
   readonly title: string;
   readonly phase: ConversationPhase;

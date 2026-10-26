@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
+import { conversationSharedSignals } from "#activity/signals/agentNotices";
 import { createNotification } from "#lib/notifications/index";
 import { readMutedMemberIds } from "#notifications/agentAttention";
 import { notificationAvatarKey } from "#notifications/avatarKey";
@@ -9,6 +10,7 @@ import { NotificationKeys } from "#notifications/utils";
 
 export const AgentConversationSharedNotification = createNotification({
   id: "agent-conversation-shared",
+  activity: conversationSharedSignals,
   payload: Schema.Struct({
     conversationId: Schema.String,
     memberId: Schema.String,

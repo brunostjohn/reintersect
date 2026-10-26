@@ -2,6 +2,7 @@ import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option, Schema } from "effect";
+import { changesReadySignals } from "#activity/signals/agents";
 import { createNotification } from "#lib/notifications/index";
 import {
   AGENT_ATTENTION_TAGS,
@@ -48,7 +49,12 @@ export const loadTurnChanges = Effect.fn("AgentChangesReady.loadTurnChanges")(fu
 
 export const AgentChangesReadyNotification = createNotification({
   id: AGENT_CHANGES_READY_NOTIFICATION,
-  payload: Schema.Struct({ conversationId: Schema.String }),
+  activity: changesReadySignals,
+  payload: Schema.Struct({
+    conversationId: Schema.String,
+    streamId: Schema.optional(Schema.String),
+    runEventId: Schema.optional(Schema.String),
+  }),
   membersToNotify: Effect.fn("AgentChangesReadyNotification.membersToNotify")(function* ({
     conversationId,
   }) {

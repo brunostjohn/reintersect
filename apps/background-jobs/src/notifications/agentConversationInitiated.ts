@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Match, Option, Schema } from "effect";
+import { conversationInitiatedSignals } from "#activity/signals/agentNotices";
 import { createNotification } from "#lib/notifications/index";
 import { filterAlreadyNotified, readMutedMemberIds } from "#notifications/agentAttention";
 import { scheduleNotificationRelevance } from "#notifications/relevance";
@@ -162,6 +163,7 @@ export const agentConversationInitiatedRelevance = Effect.fn(
 
 export const AgentConversationInitiatedNotification = createNotification({
   id: AGENT_CONVERSATION_INITIATED_TYPE,
+  activity: conversationInitiatedSignals,
   payload: AgentConversationInitiatedPayloadSchema,
   membersToNotify: agentConversationInitiatedRecipients,
   create: agentConversationInitiatedContent,

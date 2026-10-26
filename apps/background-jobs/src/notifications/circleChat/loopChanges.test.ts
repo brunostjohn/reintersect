@@ -2,11 +2,12 @@ import type { LoopChangeEntry, LoopDigestFlushRequest } from "#notifications/cir
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { AGREEMENT_HOLD, STRONG_PROPOSAL_MIN } from "@reintersect/chat-structuring/status";
-import { FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { circleChatSystemMutators } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, runMutator } from "@reintersect/zero/test";
 import { Array, Duration, Effect, Layer, Option, Ref, TestClock } from "effect";
+import { loopChangesSignals } from "#activity/signals/loopChanges";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 import {
   isLoopChange,
@@ -35,6 +36,8 @@ const CIRCLE = {
 const PAST_AGREEMENT_HOLD = Duration.sum(AGREEMENT_HOLD, Duration.minutes(1));
 
 const entry = (postId: string, phase: LoopChangeEntry["phase"]): LoopChangeEntry => ({
+  changeId: `change-${postId}`,
+  changedAt: 0,
   postId,
   title: `Conversation ${postId}`,
   phase,
@@ -148,6 +151,52 @@ describe("conversation loop digest", () => {
         expect(Array.map(entries, ({ postId, phase }) => ({ postId, phase }))).toEqual([
           { postId: decided, phase: "done" },
         ]);
+      }).pipe(
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(ChatNotificationsTestLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "records a covered change as a notice on its own conversation keyed by the status change",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.now());
+
+        const done = yield* conversation;
+
+        const db = yield* PrismaService;
+
+        const through = yield* activityOf(yield* changePhase({ postId: done, phase: "done" }));
+        const build = loopChangesSignals({
+          payload: {
+            teamId: CHAT_TEAM_ID,
+            afterActivityId: null,
+            throughActivityId: through.activityId,
+          },
+          context: {},
+          memberIds: [FABIA_MEMBER_ID],
+        });
+        const signals = yield* build;
+
+        yield* db.conversationStatusChange.update({
+          where: { id: through.change.id },
+          data: { source: "person", actorMemberId: BRUNO_MEMBER_ID },
+        });
+
+        expect(signals).toMatchObject([
+          {
+            kind: "conversation-loop-changes",
+            subject: { kind: "conversation", id: done },
+            occurrenceKey: `status:${through.change.id}`,
+            actorId: null,
+            audience: [
+              { memberId: FABIA_MEMBER_ID, reason: "followingCircle", tier: "worthKnowing" },
+            ],
+          },
+        ]);
+        expect(yield* build).toMatchObject([{ actorId: BRUNO_MEMBER_ID }]);
       }).pipe(
         Effect.locally(MemoryFeatureGateOverride, true),
         Effect.provide(ChatNotificationsTestLayer),

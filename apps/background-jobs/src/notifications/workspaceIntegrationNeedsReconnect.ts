@@ -4,6 +4,7 @@ import { integrationProviderLabel, integrationToolkitSlug } from "@reintersect/e
 import { RECONNECT_ONLY_PROVIDERS } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option, Schema } from "effect";
+import { integrationReconnectSignals } from "#activity/signals/integrations";
 import { createNotification } from "#lib/notifications/index";
 
 const WORKFLOW = "workspace-integration-needs-reconnect";
@@ -41,6 +42,7 @@ const loadLostAccess = Effect.fn("WorkspaceIntegrationNeedsReconnectNotification
 
 export const WorkspaceIntegrationNeedsReconnectNotification = createNotification({
   id: WORKFLOW,
+  activity: integrationReconnectSignals,
   payload: WorkspaceIntegrationNeedsReconnectPayload,
   membersToNotify: Effect.fn("WorkspaceIntegrationNeedsReconnectNotification.membersToNotify")(
     function* (payload: WorkspaceIntegrationNeedsReconnectPayload) {

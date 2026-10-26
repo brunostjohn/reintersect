@@ -41,19 +41,20 @@ export const settleActivityRequests = Effect.fn("activity.settleRequests")(funct
 
 interface MarkActivityUnavailableOptions {
   readonly memberId: string;
-  readonly circleId: string;
+  readonly circleId?: string;
+  readonly subjectKeys?: ReadonlyArray<string>;
   readonly at: number;
 }
 
 export const markActivityUnavailable = Effect.fn("activity.markUnavailable")(function* ({
   memberId,
-  circleId,
   at,
+  ...where
 }: MarkActivityUnavailableOptions) {
   if (!(yield* activityInstalled)) return;
 
   yield* updateActivityRowsWhere({
-    select: selectActivityRowsWhere({ memberIds: [memberId], circleId }),
+    select: selectActivityRowsWhere({ memberIds: [memberId], ...where }),
     update: (row) =>
       Option.getOrElse(
         applyActivityDomainAct({

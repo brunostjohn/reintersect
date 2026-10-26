@@ -670,27 +670,36 @@ export const RunGeneration = implementJob(RunGenerationDefinition, {
         if (cancelled) return;
 
         const attentionDelay = yield* AGENT_ATTENTION_NOTIFICATION_DELAY;
+        const runEvent = yield* db.memberAgentConversationEvent.findFirst({
+          where: { conversationId: chatId, parentId: null, assistantMessageId: { not: null } },
+          orderBy: { sortPath: "desc" },
+          select: { id: true },
+        });
+        const run = {
+          streamId,
+          ...(runEvent === null ? {} : { runEventId: runEvent.id }),
+        };
         yield* notify("agent-needs-attention", {
-          payload: { conversationId: chatId },
+          payload: { conversationId: chatId, ...run },
           idempotencyKey: streamId,
           delay: Duration.toMillis(attentionDelay),
         });
         yield* notify("agent-needs-attention-shared", {
-          payload: { conversationId: chatId },
+          payload: { conversationId: chatId, ...run },
           idempotencyKey: streamId,
           delay: Duration.toMillis(attentionDelay),
         });
         yield* notify("agent-task-outcome", {
-          payload: { conversationId: chatId },
+          payload: { conversationId: chatId, ...run },
           idempotencyKey: streamId,
         });
         yield* notify("agent-tool-approval", {
-          payload: { conversationId: chatId },
+          payload: { conversationId: chatId, ...run },
           idempotencyKey: streamId,
           delay: Duration.toMillis(attentionDelay),
         });
         yield* notify("agent-changes-ready", {
-          payload: { conversationId: chatId },
+          payload: { conversationId: chatId, ...run },
           idempotencyKey: streamId,
         });
 

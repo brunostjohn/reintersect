@@ -1,5 +1,6 @@
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
+import { needsAttentionSignals } from "#activity/signals/agentRequests";
 import { createNotification } from "#lib/notifications/index";
 import {
   AGENT_ATTENTION_BODY_LENGTH_LIMIT,
@@ -17,6 +18,8 @@ const PendingAttentionPayload = Schema.Struct({
   conversationId: Schema.String,
   approvalId: Schema.optional(Schema.String),
   inputRequestId: Schema.optional(Schema.String),
+  streamId: Schema.optional(Schema.String),
+  runEventId: Schema.optional(Schema.String),
 });
 
 const loadAttention = (payload: typeof PendingAttentionPayload.Type) =>
@@ -26,6 +29,7 @@ const loadAttention = (payload: typeof PendingAttentionPayload.Type) =>
 
 export const AgentNeedsAttentionNotification = createNotification({
   id: "agent-needs-attention",
+  activity: needsAttentionSignals,
   payload: PendingAttentionPayload,
   membersToNotify: Effect.fn("AgentNeedsAttentionNotification.membersToNotify")(
     function* (payload) {

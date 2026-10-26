@@ -2,6 +2,7 @@ import type { LoopDigestRange } from "#notifications/circleChat/types";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { UlidSchema } from "@reintersect/effect/schema";
 import { Array, Duration, Effect, Option, Schema } from "effect";
+import { loopChangesSignals } from "#activity/signals/loopChanges";
 import { createNotificationEpisode } from "#lib/notifications/index";
 import { loadChatNotificationCircle } from "#notifications/circleChat/circle";
 import {
@@ -52,6 +53,7 @@ const renderLoopDigest = Effect.fn("ConversationLoopChangesNotification.render")
 
 export const ConversationLoopChangesNotification = createNotificationEpisode({
   id: LOOP_DIGEST_NOTIFICATION,
+  activity: loopChangesSignals,
   payload: Schema.Struct({
     teamId: Schema.String,
     afterActivityId: Schema.NullOr(UlidSchema),
