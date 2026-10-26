@@ -16,13 +16,7 @@ import {
   shortId,
   waitForGenerationSettled,
 } from "$e2e/fixtures";
-import {
-  activityLive,
-  activityRow,
-  createActivityItem,
-  findActivityItem,
-  openActivity,
-} from "$e2e/fixtures/activity";
+import { activityLive, activityRow, findActivityItem, openActivity } from "$e2e/fixtures/activity";
 
 const SUPPRESSION_WINDOW_MS = 10_000;
 
@@ -54,7 +48,7 @@ const askFixtureQuestion = async (page: Page, conversationId: string) => {
 };
 
 test.describe("attention fan-out", () => {
-  test("question fans out to participant grantees and reject settles everyone", async ({
+  test("a question asks only the turn starter and leaves participant grantees alone", async ({
     adminPage,
     userPage,
     workspaceActors,
@@ -85,95 +79,37 @@ test.describe("attention fan-out", () => {
 
     await askFixtureQuestion(adminPage, conversationId);
 
-    const [adminFirstName] = workspaceActors.admin.name.split(" ");
-    const subject = `${adminFirstName}'s agent has a question for you.`;
-    await expect
-      .poll(
-        async () =>
-          (
-            await attentionRowsFor(
-              workspaceActors.user.memberId,
-              "agent-needs-attention-shared",
-              conversationId,
-            )
-          ).length,
-        { timeout: 30_000 },
-      )
-      .toBe(1);
-
-    expect(
-      await attentionRowsFor(
-        workspaceActors.admin.memberId,
-        "agent-needs-attention-shared",
-        conversationId,
-      ),
-    ).toHaveLength(0);
-
-    const [attention] = await attentionRowsFor(
-      workspaceActors.user.memberId,
-      "agent-needs-attention-shared",
-      conversationId,
-    );
-    expect(attention?.subject).toBe(subject);
-
-    const userActivityItem = () =>
-      findActivityItem({
-        memberId: workspaceActors.user.memberId,
-        subjectKind: "agentChat",
-        subjectId: conversationId,
-      });
-    await expect
-      .poll(userActivityItem, { timeout: 30_000 })
-      .toMatchObject({ tier: "needsYou", reason: "agentNeedsInput" });
-    const item = await userActivityItem();
-    if (item === null) throw new Error("The question left no Activity item");
-
-    await openActivity({ page: userPage });
-    const row = activityRow(userPage, item.id);
-    await expect(row).toBeVisible({ timeout: 15_000 });
-    await row.click();
-
-    await expect(userPage).toHaveURL((url) => url.searchParams.get("item") === item.id);
-    const conversation = activityLive(userPage, "agent");
-    await expect(conversation).toBeVisible({ timeout: 15_000 });
-
-    await expect
-      .poll(
-        async () =>
-          (
-            await attentionRowsFor(
-              workspaceActors.user.memberId,
-              "agent-needs-attention-shared",
-              conversationId,
-            )
-          ).length,
-        { timeout: 30_000 },
-      )
-      .toBe(0);
-    expect(await userActivityItem()).toMatchObject({
-      state: "seen",
-      tier: "needsYou",
-      reason: "agentNeedsInput",
-    });
-
     const ownerActivityItem = () =>
       findActivityItem({
         memberId: workspaceActors.admin.memberId,
         subjectKind: "agentChat",
         subjectId: conversationId,
       });
-    const ownerQuestion =
-      (await ownerActivityItem()) ??
-      (await createActivityItem({
-        memberId: workspaceActors.admin.memberId,
-        reason: "agentQuestion",
-        subjectId: conversationId,
-        subjectKind: "agentChat",
-        verb: "answer",
-      }));
+    await expect.poll(ownerActivityItem, { timeout: 30_000 }).toMatchObject({ tier: "needsYou" });
+
+    for (const notificationType of ["agent-needs-attention", "agent-needs-attention-shared"]) {
+      expect(
+        await attentionRowsFor(workspaceActors.user.memberId, notificationType, conversationId),
+      ).toHaveLength(0);
+    }
+    const granteeItem = await findActivityItem({
+      memberId: workspaceActors.user.memberId,
+      subjectKind: "agentChat",
+      subjectId: conversationId,
+    });
+    expect(granteeItem?.tier).not.toBe("needsYou");
+
+    const ownerQuestion = await ownerActivityItem();
+    if (ownerQuestion === null) throw new Error("The question left no Activity item");
 
     await openActivity({ page: adminPage });
-    await expect(activityRow(adminPage, ownerQuestion.id)).toBeVisible({ timeout: 15_000 });
+    const row = activityRow(adminPage, ownerQuestion.id);
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.click();
+
+    await expect(adminPage).toHaveURL((url) => url.searchParams.get("item") === ownerQuestion.id);
+    const conversation = activityLive(adminPage, "agent");
+    await expect(conversation).toBeVisible({ timeout: 15_000 });
 
     const resolver = conversation.locator("svelte=ClientToolResolver").first();
     await expect(resolver).toBeVisible({ timeout: 15_000 });
@@ -187,13 +123,6 @@ test.describe("attention fan-out", () => {
       })
       .toBe("output-available");
     await expect
-      .poll(userActivityItem, { timeout: 30_000 })
-      .toMatchObject({ tier: "worthKnowing" });
-    await expect(activityRow(userPage, item.id)).toBeVisible();
-    await expect(activityRow(userPage, item.id).locator("[data-row-title]")).toHaveClass(
-      /text-muted-foreground/,
-    );
-    await expect
       .poll(ownerActivityItem, { timeout: 30_000 })
       .toMatchObject({ tier: "worthKnowing" });
     await expect(activityRow(adminPage, ownerQuestion.id)).toBeVisible();
@@ -201,15 +130,13 @@ test.describe("attention fan-out", () => {
       /text-muted-foreground/,
     );
 
-    await openSharedConversation(adminPage, conversationId);
+    await openSharedConversation(userPage, conversationId);
 
     await expect(sendMessageButton(userPage)).toBeVisible({ timeout: 30_000 });
-    await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 30_000 });
   });
 
-  test("viewing participants are suppressed for shared and personal attention", async ({
+  test("a turn starter watching the conversation gets no attention row", async ({
     adminPage,
-    userPage,
     workspaceActors,
   }) => {
     test.setTimeout(180_000);
@@ -221,31 +148,14 @@ test.describe("attention fan-out", () => {
       title,
     });
 
-    await openSharedConversation(userPage, conversationId);
-
-    const reply = `Suppression participant ${shortId()}`;
-    await sendAgentPrompt(userPage, reply);
-    await expect(userPage.locator("blockquote").getByText(reply)).toBeVisible({
-      timeout: 30_000,
-    });
-    await waitForGenerationSettled(conversationId);
     await expect
       .poll(() => getLiveAgentViewingMemberIds(conversationId), { timeout: 15_000 })
-      .toEqual(
-        expect.arrayContaining([workspaceActors.admin.memberId, workspaceActors.user.memberId]),
-      );
+      .toContain(workspaceActors.admin.memberId);
 
     await askFixtureQuestion(adminPage, conversationId);
 
-    await userPage.waitForTimeout(SUPPRESSION_WINDOW_MS);
+    await adminPage.waitForTimeout(SUPPRESSION_WINDOW_MS);
 
-    expect(
-      await attentionRowsFor(
-        workspaceActors.user.memberId,
-        "agent-needs-attention-shared",
-        conversationId,
-      ),
-    ).toHaveLength(0);
     expect(
       await attentionRowsFor(
         workspaceActors.admin.memberId,

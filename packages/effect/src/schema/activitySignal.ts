@@ -53,7 +53,6 @@ export const ACTIVITY_SIGNAL_KINDS = [
   "agent-conversation-initiated",
   "agent-conversation-shared",
   "agent-needs-attention",
-  "agent-needs-attention-shared",
   "agent-tool-approval",
   "agent-task-outcome",
   "agent-changes-ready",
@@ -304,7 +303,6 @@ export const AgentRequestSignalSchema = Schema.Struct({
   ...signalFields,
   kind: Schema.Literal(
     "agent-needs-attention",
-    "agent-needs-attention-shared",
     "agent-tool-approval",
     "agent-task-outcome",
     "agent-changes-ready",

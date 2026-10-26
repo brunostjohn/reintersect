@@ -686,11 +686,6 @@ export const RunGeneration = implementJob(RunGenerationDefinition, {
           idempotencyKey: streamId,
           delay: Duration.toMillis(attentionDelay),
         });
-        yield* notify("agent-needs-attention-shared", {
-          payload: { conversationId: chatId, ...run },
-          idempotencyKey: streamId,
-          delay: Duration.toMillis(attentionDelay),
-        });
         yield* notify("agent-task-outcome", {
           payload: { conversationId: chatId, ...run },
           idempotencyKey: streamId,

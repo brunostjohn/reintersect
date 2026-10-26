@@ -18,7 +18,6 @@ const CARRIED_NOTIFICATION_TYPES: ReadonlyArray<NotificationIds> = [
   "post-decided",
   "poll-closed",
   "agent-needs-attention",
-  "agent-needs-attention-shared",
   "agent-task-outcome",
   "agent-conversation-shared",
   "agent-conversation-initiated",

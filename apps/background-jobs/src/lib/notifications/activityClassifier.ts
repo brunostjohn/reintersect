@@ -301,11 +301,6 @@ export const ACTIVITY_KINDS: Readonly<Record<NotificationIds, ActivityKind>> = {
     verb: "openChat",
   }),
   "agent-needs-attention": agentChatKind(agentNeedsAttention),
-  "agent-needs-attention-shared": agentPlacementKind({
-    reason: "agentNeedsInput",
-    tier: "needsYou",
-    verb: "answer",
-  }),
   "agent-task-outcome": agentChatKind(agentTaskOutcome),
   "agent-tool-approval": agentPlacementKind({
     reason: "agentApproval",

@@ -150,17 +150,14 @@ Keep a test with a non-matching identity next to the widened filter.
   gets an explicit "Continue with your {toolkit}" button so opening a shared chat never spends
   their quota implicitly. The `WatchConnection` RPC gates on the writable predicate, not
   ownership, so a grantee responder can start a connection watch.
-- **Attention notifications.** Two undigested definitions fire from the run finalizer with the
-  same 30s delay and self-suppression: `agent-needs-attention` for the turn-starter ("Your
-  agent…") and `agent-needs-attention-shared` for everyone else who has actually participated
-  ("{Name}'s agent…"). Shared recipients are participant rows re-intersected with current
-  access (revoked grantees keep stale participant rows), minus deactivated members, minus every
-  member currently viewing the conversation (one presence read), minus muted members. For
-  access requests the shared fan-out narrows further to members who can already reach the
-  toolkit, first-party via `IntegrationConnection` rows, Composio via per-member account
-  lookups with a workspace-account short-circuit; Composio failure over-notifies rather than
-  silently dropping. Both share the `agentConversation::{id}` delete key, so run start,
-  opening the conversation, rejection, and `watchConnection` resume all clear them.
+- **Attention notifications.** Only the person whose turn raised the question, approval or
+  input request hears about it. `agent-needs-attention` fires from the run finalizer after a 30s
+  delay to the turn-starter ("Your agent…"), minus a member viewing the conversation and minus a
+  muted one, and records their Needs you request. Other participants and grantees get no row, no
+  push and no Activity request, even when they could answer or already hold the toolkit an access
+  request names; they see the pending prompt when they open the chat, and any member with write
+  access may still answer or reject it. The row uses the `agentConversation::{id}` delete key, so
+  run start, opening the conversation, rejection, and `watchConnection` resume all clear it.
 - **Execute runs.** `ai.executePost` creates the conversation already shared `readWrite` with
   the post's circle, so every circle member can follow along and reply on their own credentials.
   The hidden brief is rendered with the owner's access on every turn; a copy keeps `purpose` and

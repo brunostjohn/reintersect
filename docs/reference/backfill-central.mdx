@@ -566,10 +566,11 @@ reads the member's unarchived notifications created in the 14 days up to the cut
 types:
 `conversation-waiting-on-you`, `person-mentioned-in-post`, `person-mentioned-in-comment`,
 `chat-inline-reply`, `new-post-activity`, `new-circle-post`, `post-decided`, `poll-closed`,
-`agent-needs-attention`, `agent-needs-attention-shared`, `agent-task-outcome`,
-`agent-conversation-shared`, `agent-conversation-initiated`, `call-summary-ready`,
-`call-recap-send`, `app-stream-activity` and `workspace-integration-needs-reconnect`. Kinds whose
-subject has gone stale, such as call reminders and live calls, are left out.
+`agent-needs-attention`, `agent-task-outcome`, `agent-conversation-shared`,
+`agent-conversation-initiated`, `call-summary-ready`, `call-recap-send`, `app-stream-activity` and
+`workspace-integration-needs-reconnect`. Kinds whose subject has gone stale, such as call reminders
+and live calls, are left out, and so are stored `agent-needs-attention-shared` rows, since only the
+turn starter is asked an agent's question now.
 
 Each notification goes through the notification-era Activity classifier and facts loader
 (`activityKindOf`, `loadActivityFacts`), so its subject, reason, tier, action, title, circle, card

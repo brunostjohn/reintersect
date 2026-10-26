@@ -303,7 +303,7 @@ describe("activity classifier", () => {
   it("names whose turn an agent item is about, unless it was the member's own", () => {
     const actorFor = (memberId: string) =>
       Option.map(
-        activityKindOf("agent-needs-attention-shared").classify({
+        activityKindOf("agent-tool-approval").classify({
           fields: decodeActivityDataFields({ conversationId: "chat-1" }),
           memberId,
           facts: { ...EMPTY_ACTIVITY_FACTS, turnStarterId: Option.some(ADA) },

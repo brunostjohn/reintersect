@@ -84,15 +84,7 @@ const PENDING_PLACEMENTS: Readonly<
   "tool-multiChoice": { reason: "agentQuestion", verb: "answer" },
 };
 
-interface PendingToolSignalsOptions {
-  readonly input: RunInput;
-  readonly kind: "agent-needs-attention" | "agent-needs-attention-shared";
-  readonly placementOf: (
-    pending: TranscriptPendingClientTool,
-  ) => Pick<AgentPlacement, "reason" | "verb">;
-}
-
-const pendingToolSignals = ({ input, kind, placementOf }: PendingToolSignalsOptions) =>
+export const runAttentionSignals = (input: RunInput) =>
   withRun(input, ({ chat, run, starterId }) =>
     Effect.succeed(
       Option.match(Array.head(run.summary?.pendingClientTools ?? []), {
@@ -101,14 +93,14 @@ const pendingToolSignals = ({ input, kind, placementOf }: PendingToolSignalsOpti
           const identity = `toolCall:${run.messageId}:${pending.toolCallId}`;
 
           return agentRequestSignals({
-            kind,
+            kind: "agent-needs-attention",
             chat,
             occurrenceKey: identity,
             occurredAt: run.endedAt,
             starterId,
-            memberIds: input.memberIds,
+            memberIds: Array.filter(input.memberIds, (memberId) => memberId === starterId),
             placementOf: () => ({
-              ...placementOf(pending),
+              ...PENDING_PLACEMENTS[pending.type],
               tier: "needsYou",
               target: null,
               request: identity,
@@ -118,20 +110,6 @@ const pendingToolSignals = ({ input, kind, placementOf }: PendingToolSignalsOpti
       }),
     ),
   );
-
-export const runAttentionSignals = (input: RunInput) =>
-  pendingToolSignals({
-    input,
-    kind: "agent-needs-attention",
-    placementOf: (pending) => PENDING_PLACEMENTS[pending.type],
-  });
-
-export const needsAttentionSharedSignals = (input: RunInput) =>
-  pendingToolSignals({
-    input,
-    kind: "agent-needs-attention-shared",
-    placementOf: () => ({ reason: "agentNeedsInput", verb: "answer" }),
-  });
 
 const APPROVAL_REQUESTED_STATE = "approval-requested";
 

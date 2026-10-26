@@ -136,6 +136,34 @@ describe("agent signal builders", () => {
   );
 
   it.effect(
+    "asks only the turn starter a pending question, never the chat's other members",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const eventId = "01JAGENTRUNSTARTERONLY0000";
+          const { conversationId } = yield* seedRun({
+            parts: pendingChoiceMessage().parts,
+            eventId,
+          });
+          const signals = yield* runAttentionSignals({
+            payload: { conversationId, runEventId: eventId },
+            context: {},
+            memberIds: [FABIA_MEMBER_ID, BRUNO_MEMBER_ID],
+          });
+
+          expect(signals).toMatchObject([
+            {
+              actorId: null,
+              audience: [{ memberId: FABIA_MEMBER_ID, tier: "needsYou", reason: "agentQuestion" }],
+            },
+          ]);
+          expect(signals.flatMap(({ audience }) => audience)).toHaveLength(1);
+        }),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "settles an agent question when the person replies in the chat",
     () =>
       withDbs(
