@@ -249,7 +249,7 @@ visit, or a day back from the start of the hour on a member's first visit, held 
 pending `MemberBrief` and queues `generate-home-brief`. Web `HomeArrival` and mobile
 `useHomeArrival` pass the window as `{ since, until }` to the since and river queries and keep it
 until `since` changes: before the look lands, `until` is the arrival's clock, and the recorded
-`homeVisitStartedAt` that follows would otherwise re-key every Home query once. The job loads what the member can read in
+`homeVisitStartedAt` that follows would otherwise re-key every Home query once. `home.riverItems` ignores `until`, so `HomeData` keeps the river rows from its first complete read of a window (`holdRiverRows`): a row that gains activity stays, a row that is read or deleted drops out, and new rows wait for the next visit. The job loads what the member can read in
 the window (status changes in their circles, their agent runs, call recaps), leaves out anything in
 Needs you, and asks `openai/gpt-6-luna` at low reasoning for 5 to 12 cited sentences. The prompt
 names events by handle (`e1`, `e2`, in list order, from `homeBriefEventHandles`) and

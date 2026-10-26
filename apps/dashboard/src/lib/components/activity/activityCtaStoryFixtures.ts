@@ -172,7 +172,7 @@ const circleItem = (id: string, subjectId: string, hoursAgo: number): ActivityIt
   subjectKind: "circle",
   subjectId,
   hasOpenRequest: false,
-  reason: "followingCircle",
+  reason: "addedToCircle",
   postId: null,
   title: circleRow.name,
   titleByMachine: false,

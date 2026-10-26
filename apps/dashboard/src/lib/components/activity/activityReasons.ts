@@ -24,12 +24,14 @@ import MessageCircleQuestion from "@lucide/svelte/icons/message-circle-question"
 import MessageSquare from "@lucide/svelte/icons/message-square";
 import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
 import MessagesSquare from "@lucide/svelte/icons/messages-square";
+import PackageCheck from "@lucide/svelte/icons/package-check";
 import Phone from "@lucide/svelte/icons/phone";
 import PhoneMissed from "@lucide/svelte/icons/phone-missed";
 import Send from "@lucide/svelte/icons/send";
 import Share2 from "@lucide/svelte/icons/share-2";
 import ShieldQuestion from "@lucide/svelte/icons/shield-question";
 import Unplug from "@lucide/svelte/icons/unplug";
+import UserPlus from "@lucide/svelte/icons/user-plus";
 import UsersRound from "@lucide/svelte/icons/users-round";
 import { m } from "@reintersect/copy/messages";
 import { agentKindName } from "$lib/components/agents/composer/agentKind";
@@ -50,7 +52,7 @@ export const REASON_GLYPHS: Readonly<Record<ActivityReason, { icon: ReasonIcon; 
   decisionReview: { icon: Gavel, tone: WAITING_TONE },
   inConversation: { icon: MessagesSquare, tone: QUIET_TONE },
   followingCircle: { icon: Bell, tone: QUIET_TONE },
-  addedToCircle: { icon: Bell, tone: QUIET_TONE },
+  addedToCircle: { icon: UserPlus, tone: QUIET_TONE },
   agentNeedsInput: { icon: Bot, tone: WAITING_TONE },
   agentFinished: { icon: Bot, tone: QUIET_TONE },
   agentApproval: { icon: ShieldQuestion, tone: WAITING_TONE },
@@ -71,7 +73,7 @@ export const REASON_GLYPHS: Readonly<Record<ActivityReason, { icon: ReasonIcon; 
   callMissed: { icon: PhoneMissed, tone: WAITING_TONE },
   direct: { icon: MessageSquare, tone: QUIET_TONE },
   appActivity: { icon: Blocks, tone: QUIET_TONE },
-  appPublishRequested: { icon: Blocks, tone: QUIET_TONE },
+  appPublishRequested: { icon: PackageCheck, tone: WAITING_TONE },
   appAssigned: { icon: Blocks, tone: QUIET_TONE },
   integrationLost: { icon: Unplug, tone: WAITING_TONE },
   modelAccountLapsed: { icon: KeyRound, tone: WAITING_TONE },
@@ -124,6 +126,14 @@ const NAMED: Readonly<Partial<Record<ActivityReason, NamedReason>>> = {
     named: m.activity_reason_promise_theirs,
     unnamed: m.activity_reason_promise_theirs_unattributed,
   },
+  addedToCircle: {
+    named: m.activity_reason_added_to_circle,
+    unnamed: m.activity_reason_added_to_circle_unattributed,
+  },
+  appPublishRequested: {
+    named: m.activity_reason_app_publish_requested,
+    unnamed: m.activity_reason_app_publish_requested_unattributed,
+  },
   moveRequested: {
     named: m.activity_reason_move_requested,
     unnamed: m.activity_reason_move_requested_unattributed,
@@ -147,7 +157,7 @@ const PLAIN: Readonly<Record<ActivityReason, () => string>> = {
   decisionReview: m.activity_reason_decision_review,
   inConversation: m.activity_reason_in_conversation,
   followingCircle: m.activity_reason_following_circle,
-  addedToCircle: m.activity_reason_following_circle,
+  addedToCircle: m.activity_reason_added_to_circle_unattributed,
   agentNeedsInput: () => m.activity_reason_agent_needs_input({ agent: m.activity_agent_yours() }),
   agentFinished: () => m.activity_reason_agent_finished({ agent: m.activity_agent_yours() }),
   agentApproval: () => m.activity_reason_agent_approval({ agent: m.activity_agent_yours() }),
@@ -168,7 +178,7 @@ const PLAIN: Readonly<Record<ActivityReason, () => string>> = {
   callMissed: m.activity_reason_call_missed_unattributed,
   direct: m.activity_reason_direct_unattributed,
   appActivity: m.activity_reason_app_activity,
-  appPublishRequested: m.activity_reason_app_activity,
+  appPublishRequested: m.activity_reason_app_publish_requested_unattributed,
   appAssigned: m.activity_reason_app_assigned,
   integrationLost: m.activity_reason_integration_lost,
   modelAccountLapsed: m.activity_reason_model_account_lapsed,

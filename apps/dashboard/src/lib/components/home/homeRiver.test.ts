@@ -5,6 +5,7 @@ import {
   aroundCirclesOf,
   aroundView,
   awayHoursOf,
+  holdRiverRows,
   homeTimeLabel,
   riverGroupsOf,
 } from "./homeRiver";
@@ -115,5 +116,39 @@ describe("homeTimeLabel", () => {
   it("names the weekday within the week and the date after that", () => {
     expect(homeTimeLabel(NOW - Duration.toMillis(Duration.days(2)), NOW)).toMatch(/day/);
     expect(homeTimeLabel(NOW - Duration.toMillis(Duration.days(20)), NOW)).toMatch(/Sep/);
+  });
+});
+
+describe("holdRiverRows", () => {
+  const row = (id: string) => ({ id });
+
+  it("keeps the rows the visit opened with and leaves new ones for the next visit", () => {
+    const first = holdRiverRows({
+      held: null,
+      since: 1,
+      rows: [row("a"), row("b")],
+      complete: true,
+    });
+    const later = holdRiverRows({
+      held: first.held,
+      since: 1,
+      rows: [row("c"), row("a")],
+      complete: true,
+    });
+
+    expect(later.rows).toEqual([row("a")]);
+  });
+
+  it("waits for the first complete read and starts over on the next visit", () => {
+    const partial = holdRiverRows({ held: null, since: 1, rows: [row("a")], complete: false });
+
+    expect(partial.held).toBeNull();
+    expect(partial.rows).toEqual([row("a")]);
+
+    const { held } = holdRiverRows({ held: null, since: 1, rows: [row("a")], complete: true });
+    const next = holdRiverRows({ held, since: 2, rows: [row("b")], complete: true });
+
+    expect(next.rows).toEqual([row("b")]);
+    expect(next.held?.ids.has("b")).toBe(true);
   });
 });

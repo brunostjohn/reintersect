@@ -2,7 +2,7 @@ import type { ActivityEntry } from "./types";
 import type { ActivityActions } from "./useActivityActions";
 import { m } from "@reintersect/copy/messages";
 import { Button, Text } from "@reintersect/ui-react-native";
-import { useRouter } from "expo-router";
+import { type Href, useRouter } from "expo-router";
 import { AlarmClock, Trash2 } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -12,6 +12,7 @@ import { Icon } from "@/components/native/Icon";
 import { SheetHeader } from "@/components/native/SheetHeader";
 import { Timestamp } from "@/components/Timestamp";
 import { ActivityPromiseBody } from "./ActivityPromiseBody";
+import { ActivityPublishRequestBody } from "./ActivityPublishRequestBody";
 import { ActivityReasonLine } from "./ActivityReasonLine";
 import { activitySnoozeItems } from "./activityMenu";
 import { untitledLabel } from "./activityReasons";
@@ -22,6 +23,38 @@ export interface ActivitySheetRequest {
   readonly kind: "promise" | "preview";
   readonly entry: ActivityEntry;
 }
+
+interface ActivitySheetBodyProps {
+  readonly request: ActivitySheetRequest;
+  readonly entry: ActivityEntry;
+  readonly promise: ReturnType<typeof useActivityItem>["promise"];
+  readonly onOpen: (href: Href) => void;
+}
+
+const ActivitySheetBody = ({ request, entry, promise, onOpen }: ActivitySheetBodyProps) => {
+  if (request.kind === "promise")
+    return <ActivityPromiseBody promise={promise} onOpenSource={onOpen} />;
+  if (entry.subjectKind === "appPublishRequest" && !entry.unavailable) {
+    return (
+      <ActivityPublishRequestBody
+        requestId={entry.subjectId}
+        onReview={(path) => onOpen({ pathname: "/web", params: { path } })}
+      />
+    );
+  }
+
+  return (
+    <View className="gap-1.5">
+      <Timestamp timestamp={entry.lastEventAt} size="xs" />
+      {entry.summary === null ? null : (
+        <Text className="text-[13px] text-foreground/85">{entry.summary}</Text>
+      )}
+      {entry.unavailable ? (
+        <Text className="text-[13px] text-muted-foreground">{m.activity_unavailable()}</Text>
+      ) : null}
+    </View>
+  );
+};
 
 interface ActivityItemSheetBodyProps {
   readonly request: ActivitySheetRequest;
@@ -87,22 +120,12 @@ const ActivityItemSheetBody = ({
       />
       <View className="gap-4 px-4 pt-1">
         <ActivityReasonLine entry={entry} />
-        {request.kind === "promise" ? (
-          <ActivityPromiseBody
-            promise={promise}
-            onOpenSource={(href) => closeThen(() => router.push(href))}
-          />
-        ) : (
-          <View className="gap-1.5">
-            <Timestamp timestamp={entry.lastEventAt} size="xs" />
-            {entry.summary === null ? null : (
-              <Text className="text-[13px] text-foreground/85">{entry.summary}</Text>
-            )}
-            {entry.unavailable ? (
-              <Text className="text-[13px] text-muted-foreground">{m.activity_unavailable()}</Text>
-            ) : null}
-          </View>
-        )}
+        <ActivitySheetBody
+          request={request}
+          entry={entry}
+          promise={promise}
+          onOpen={(href) => closeThen(() => router.push(href))}
+        />
         <View testID="activitySheetActions" className="flex-row items-center gap-2">
           {openPromise === null ? null : (
             <Button

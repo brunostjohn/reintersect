@@ -4,7 +4,7 @@ import { activityEntryOf } from "$lib/components/activity/activityEntry";
 import { useZeroQuery } from "$lib/components/zero";
 import { HomeArrival } from "./homeArrival.svelte";
 import { briefGroupsOf, briefSentencesOf, homeCirclesOf, sinceLineOf } from "./homeLines";
-import { aroundCirclesOf, riverGroupsOf } from "./homeRiver";
+import { aroundCirclesOf, type HeldRiver, holdRiverRows, riverGroupsOf } from "./homeRiver";
 
 export type HomeStatus = "loading" | "ready" | "error";
 
@@ -86,8 +86,23 @@ export class HomeData {
   );
 
   readonly needsYou = $derived(this.#needsYou.current?.length ?? 0);
+  #heldRiver: HeldRiver | null = null;
+
+  readonly #riverRows = $derived.by(() => {
+    const { held, rows } = holdRiverRows({
+      held: this.#heldRiver,
+      since: this.since,
+      rows: this.#river.current ?? [],
+      complete: this.#river.complete,
+    });
+
+    this.#heldRiver = held;
+
+    return rows;
+  });
+
   readonly riverGroups = $derived(
-    riverGroupsOf(Array.map(this.#river.current ?? [], activityEntryOf), this.now),
+    riverGroupsOf(Array.map(this.#riverRows, activityEntryOf), this.now),
   );
   readonly around = $derived(aroundCirclesOf(this.#around.current ?? []));
 

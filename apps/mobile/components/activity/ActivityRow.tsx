@@ -140,10 +140,10 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
               >
                 {title}
               </Text>
+              {entry.needsYou ? <NeedsYouIcon label={needsYouLabel(entry)} /> : null}
               <Text className="text-muted-foreground text-xs tabular-nums">
                 {clockTime(entry.lastEventAt)}
               </Text>
-              {entry.needsYou ? <NeedsYouIcon label={needsYouLabel(entry)} /> : null}
             </View>
             <ActivityRowDetails
               entry={entry}

@@ -98,3 +98,29 @@ export const homeTimeLabel = (at: number, now: number) => {
 
   return DATE.format(at);
 };
+
+export interface HeldRiver {
+  readonly since: number;
+  readonly ids: ReadonlySet<string>;
+}
+
+export interface HoldRiverOptions<TRow extends { readonly id: string }> {
+  readonly held: HeldRiver | null;
+  readonly since: number;
+  readonly rows: ReadonlyArray<TRow>;
+  readonly complete: boolean;
+}
+
+export const holdRiverRows = <TRow extends { readonly id: string }>({
+  held,
+  since,
+  rows,
+  complete,
+}: HoldRiverOptions<TRow>) => {
+  if (held?.since === since) {
+    return { held, rows: rows.filter(({ id }) => held.ids.has(id)) };
+  }
+  if (!complete) return { held, rows };
+
+  return { held: { since, ids: new Set(rows.map(({ id }) => id)) }, rows };
+};

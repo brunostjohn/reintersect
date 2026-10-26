@@ -101,7 +101,7 @@ const publishItem = (id: string, subjectId: string): ActivityItemSource => ({
   subjectKind: "appPublishRequest",
   subjectId,
   hasOpenRequest: subjectId !== "publish-decided",
-  reason: "appActivity",
+  reason: "appPublishRequested",
   postId: null,
   title: PUBLISH_APP_NAME,
   titleByMachine: false,

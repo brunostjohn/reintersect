@@ -119,6 +119,13 @@ describe("hasLiveHost", () => {
     expect(hasLiveHost({ ...CHAT_MESSAGE, circle: null })).toBe(false);
   });
 
+  it("opens a decision in its conversation", () => {
+    const decision = { ...CHAT_MESSAGE, subjectKind: "decision" as const, postId: "post-7" };
+
+    expect(hasLiveHost(decision)).toBe(true);
+    expect(hasLiveHost({ ...decision, postId: null })).toBe(false);
+  });
+
   it("never opens a chat pane in a circle where chat can't be sent", () => {
     const postsOnly = { ...CIRCLE, chat: false };
 

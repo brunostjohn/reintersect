@@ -73,13 +73,6 @@
     {#if unread}
       <span class="sr-only">{m.activity_unread()}</span>
     {/if}
-    <Timestamp
-      size="xs"
-      time={entry.lastEventAt}
-      live={false}
-      variant="timeOfDay"
-      class="tabular-nums text-muted-foreground"
-    />
     {#if needsYou}
       <Tooltip.Root>
         <Tooltip.Trigger tabindex={-1}>
@@ -98,6 +91,13 @@
         <Tooltip.Content>{needsYou}</Tooltip.Content>
       </Tooltip.Root>
     {/if}
+    <Timestamp
+      size="xs"
+      time={entry.lastEventAt}
+      live={false}
+      variant="timeOfDay"
+      class="tabular-nums text-muted-foreground"
+    />
   </span>
 
   <span

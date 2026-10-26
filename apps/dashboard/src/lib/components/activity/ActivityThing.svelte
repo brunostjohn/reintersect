@@ -30,7 +30,9 @@
 
   const openedUnfiled = untrack(() => entry.subjectKind === "chatMessage" && entry.postId === null);
   const inConversation = $derived(
-    entry.subjectKind === "conversation" || (entry.subjectKind === "chatMessage" && !openedUnfiled),
+    entry.subjectKind === "conversation" ||
+      entry.subjectKind === "decision" ||
+      (entry.subjectKind === "chatMessage" && !openedUnfiled),
   );
 </script>
 

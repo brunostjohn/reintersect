@@ -111,7 +111,9 @@ export const hasDetailPaneAction = ({ subjectKind }: Pick<ActivityEntry, "subjec
   subjectKind !== "agentChat" && subjectKind !== "dm" && DETAIL_PANE_KINDS.has(subjectKind);
 
 export const hasLiveHost = (entry: ActivityEntry) =>
-  (entry.subjectKind === "conversation" && inChatCircle(entry) && entry.postId !== null) ||
+  ((entry.subjectKind === "conversation" || entry.subjectKind === "decision") &&
+    inChatCircle(entry) &&
+    entry.postId !== null) ||
   (entry.subjectKind === "chatMessage" && inChatCircle(entry)) ||
   isOwnPromiseItem(entry) ||
   DETAIL_PANE_KINDS.has(entry.subjectKind);

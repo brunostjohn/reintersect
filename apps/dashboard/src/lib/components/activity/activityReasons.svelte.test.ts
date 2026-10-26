@@ -76,3 +76,17 @@ describe("needsYouLabel", () => {
     expect(needsYouLabel({ requestVerbs: [] })).toBe("Needs you");
   });
 });
+
+describe("circle and publish request reasons", () => {
+  it("names who added you and who asked to publish", () => {
+    expect(reasonText({ reason: "addedToCircle", actor: MAYA, agentKind: null })).toBe(
+      "Maya added you to this circle",
+    );
+    expect(reasonText({ reason: "addedToCircle", actor: null, agentKind: null })).toBe(
+      "You were added to this circle",
+    );
+    expect(reasonText({ reason: "appPublishRequested", actor: MAYA, agentKind: null })).toBe(
+      "Maya asked to publish an app",
+    );
+  });
+});

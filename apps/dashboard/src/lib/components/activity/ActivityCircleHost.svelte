@@ -40,7 +40,7 @@
   {slots}
   {status}
   missing={m.activity_circle_missing()}
-  context={adder ? m.activity_circle_added_context() : null}
+  context={entry.reason === "addedToCircle" ? m.activity_circle_added_context() : null}
   onretry={circleQuery.refetch}
 >
   {#snippet facts()}

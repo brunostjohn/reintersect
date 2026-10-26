@@ -34,6 +34,7 @@ import {
   Share2,
   ShieldQuestion,
   Unplug,
+  UserPlus,
   UsersRound,
 } from "lucide-react-native";
 import { agentKindName } from "@/lib/agents/agentKind";
@@ -54,7 +55,7 @@ export const REASON_GLYPHS: Readonly<Record<ActivityReason, ReasonGlyph>> = {
   decisionReview: { icon: Gavel, tone: "waiting" },
   inConversation: { icon: MessagesSquare, tone: "quiet" },
   followingCircle: { icon: Bell, tone: "quiet" },
-  addedToCircle: { icon: Bell, tone: "quiet" },
+  addedToCircle: { icon: UserPlus, tone: "quiet" },
   agentNeedsInput: { icon: Bot, tone: "waiting" },
   agentFinished: { icon: Bot, tone: "quiet" },
   agentApproval: { icon: ShieldQuestion, tone: "waiting" },
@@ -75,7 +76,7 @@ export const REASON_GLYPHS: Readonly<Record<ActivityReason, ReasonGlyph>> = {
   callMissed: { icon: PhoneMissed, tone: "waiting" },
   direct: { icon: MessageSquare, tone: "quiet" },
   appActivity: { icon: Blocks, tone: "quiet" },
-  appPublishRequested: { icon: Blocks, tone: "quiet" },
+  appPublishRequested: { icon: PackageCheck, tone: "waiting" },
   appAssigned: { icon: Blocks, tone: "quiet" },
   integrationLost: { icon: Unplug, tone: "waiting" },
   modelAccountLapsed: { icon: KeyRound, tone: "waiting" },
@@ -144,6 +145,14 @@ const NAMED: Readonly<Partial<Record<ActivityReason, NamedReason>>> = {
     named: m.activity_reason_promise_theirs,
     unnamed: m.activity_reason_promise_theirs_unattributed,
   },
+  addedToCircle: {
+    named: m.activity_reason_added_to_circle,
+    unnamed: m.activity_reason_added_to_circle_unattributed,
+  },
+  appPublishRequested: {
+    named: m.activity_reason_app_publish_requested,
+    unnamed: m.activity_reason_app_publish_requested_unattributed,
+  },
   moveRequested: {
     named: m.activity_reason_move_requested,
     unnamed: m.activity_reason_move_requested_unattributed,
@@ -167,7 +176,7 @@ const PLAIN: Readonly<Record<ActivityReason, () => string>> = {
   decisionReview: m.activity_reason_decision_review,
   inConversation: m.activity_reason_in_conversation,
   followingCircle: m.activity_reason_following_circle,
-  addedToCircle: m.activity_reason_following_circle,
+  addedToCircle: m.activity_reason_added_to_circle_unattributed,
   agentNeedsInput: () => m.activity_reason_agent_needs_input({ agent: m.activity_agent_yours() }),
   agentFinished: () => m.activity_reason_agent_finished({ agent: m.activity_agent_yours() }),
   agentApproval: () => m.activity_reason_agent_approval({ agent: m.activity_agent_yours() }),
@@ -188,7 +197,7 @@ const PLAIN: Readonly<Record<ActivityReason, () => string>> = {
   callMissed: m.activity_reason_call_missed_unattributed,
   direct: m.activity_reason_direct_unattributed,
   appActivity: m.activity_reason_app_activity,
-  appPublishRequested: m.activity_reason_app_activity,
+  appPublishRequested: m.activity_reason_app_publish_requested_unattributed,
   appAssigned: m.activity_reason_app_assigned,
   integrationLost: m.activity_reason_integration_lost,
   modelAccountLapsed: m.activity_reason_model_account_lapsed,

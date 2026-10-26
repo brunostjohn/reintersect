@@ -4,6 +4,7 @@ import {
   AgentApprovalsRPC,
   AgentEnvironmentVariablesRPC,
   AgentsRPC,
+  AppPublishRequestsRPC,
   ConnectionsRPC,
   ConnectRPC,
   DomainJoinRPC,
@@ -126,6 +127,14 @@ export class ConnectRPCClient extends Effect.Service<ConnectRPCClient>()(
   {
     dependencies: [httpProtocol("connect")],
     scoped: RpcClient.make(ConnectRPC),
+  },
+) {}
+
+export class AppPublishRequestsRPCClient extends Effect.Service<AppPublishRequestsRPCClient>()(
+  "@reintersect/backend/client/AppPublishRequestsRPCClient",
+  {
+    dependencies: [httpProtocol("app-publish-requests")],
+    scoped: RpcClient.make(AppPublishRequestsRPC),
   },
 ) {}
 
