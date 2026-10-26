@@ -1,8 +1,15 @@
-import type { ActivityReason, ActivityReasonEntry } from "@reintersect/effect/schema";
+import type {
+  ActivityDomainAct,
+  ActivityOpenRequest,
+  ActivityReason,
+  ActivitySubjectRef,
+} from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
-import { ActivityReasonEntriesSchema } from "@reintersect/effect/schema";
-import { Array, Clock, Duration, Effect, HashSet, Option, pipe, Record, Schema } from "effect";
-import { removeActivityBySourceKeys } from "#lib/notifications/activityWriter";
+import { ActivityOpenRequestsSchema } from "@reintersect/effect/schema";
+import { Array, Clock, Duration, Effect, HashSet, Option, pipe, Schema } from "effect";
+import { applyActivityActs } from "#activity/applyActs";
+import { selectActivityRowsForUpdate } from "#activity/rows";
+import { updateActivityRowsWhere } from "#activity/updateRows";
 
 export const CALL_SOON_STALE_AFTER = Duration.minutes(45);
 
@@ -10,102 +17,105 @@ export const CALL_LIVE_STALE_AFTER = Duration.hours(4);
 
 export const URGENT_SWEEP_LIMIT = 500;
 
-const VISIBLE_OR_SNOOZED = ["new", "seen", "snoozed"] as const;
-
 export const wakeDueSnoozes = Effect.gen(function* () {
   const db = yield* PrismaService;
 
-  const now = new Date(yield* Clock.currentTimeMillis);
-  const { count } = yield* db.activityItem.updateMany({
-    where: { state: "snoozed", snoozedUntil: { lte: now } },
-    data: { state: "new", snoozedUntil: null, snoozeUntilReply: false, snoozedReason: null },
+  const now = yield* Clock.currentTimeMillis;
+  const due = yield* db.activityItem.findMany({
+    where: { snoozedUntil: { lte: new Date(now) } },
+    select: { memberId: true, subjectKey: true },
+    take: URGENT_SWEEP_LIMIT,
   });
 
-  yield* Effect.annotateCurrentSpan({ wokenCount: count });
+  const woken = yield* updateActivityRowsWhere({
+    lock: due,
+    select: selectActivityRowsForUpdate(due),
+    update: (row) =>
+      row.snoozedUntil !== null && row.snoozedUntil <= now ? { ...row, snoozedUntil: null } : row,
+  });
+  yield* Effect.annotateCurrentSpan({ wokenCount: woken });
 
-  return count;
+  return woken;
 }).pipe(Effect.withSpan("activity.sweep.wakeDueSnoozes"));
-
-interface StaleCallEntryOptions {
-  readonly entry: ActivityReasonEntry;
-  readonly endedCallIds: HashSet.HashSet<string>;
-  readonly now: number;
-}
 
 const STALE_AFTER: Readonly<Partial<Record<ActivityReason, Duration.Duration>>> = {
   callSoon: CALL_SOON_STALE_AFTER,
   callLive: CALL_LIVE_STALE_AFTER,
 };
 
-export const isStaleCallEntry = ({ entry, endedCallIds, now }: StaleCallEntryOptions) =>
-  Option.match(Option.fromNullable(STALE_AFTER[entry.reason]), {
+const CALL_JOIN_IDENTITY = /^call:([^:]+):join$/u;
+
+export interface StaleCallRequestOptions {
+  readonly request: Pick<ActivityOpenRequest, "reason" | "occurredAt">;
+  readonly callId: Option.Option<string>;
+  readonly endedCallIds: HashSet.HashSet<string>;
+  readonly now: number;
+}
+
+export const isStaleCallRequest = ({
+  request,
+  callId,
+  endedCallIds,
+  now,
+}: StaleCallRequestOptions) =>
+  Option.match(Option.fromNullable(STALE_AFTER[request.reason]), {
     onNone: () => false,
     onSome: (staleAfter) =>
-      now - entry.at >= Duration.toMillis(staleAfter) ||
-      Option.exists(Option.fromNullable(entry.target), (callId) =>
-        HashSet.has(endedCallIds, callId),
-      ),
+      now - request.occurredAt >= Duration.toMillis(staleAfter) ||
+      Option.exists(callId, (id) => HashSet.has(endedCallIds, id)),
   });
 
-const callIdOf = (subjectKind: string, subjectId: string, entry: ActivityReasonEntry) =>
-  subjectKind === "call" ? Option.some(subjectId) : Option.fromNullable(entry.target);
+const callIdOf = (subject: ActivitySubjectRef, request: ActivityOpenRequest) =>
+  pipe(
+    Option.fromNullable(CALL_JOIN_IDENTITY.exec(request.identity)),
+    Option.flatMapNullable(([, callId]) => callId),
+    Option.orElse(() =>
+      subject.kind === "call" ? Option.some(subject.id) : Option.fromNullable(request.target),
+    ),
+  );
 
-export const expireStaleCallUrgency = Effect.gen(function* () {
+export const expireStaleCallRequests = Effect.gen(function* () {
   const db = yield* PrismaService;
 
   const now = yield* Clock.currentTimeMillis;
   const items = yield* db.activityItem.findMany({
-    where: { urgency: { gt: 0 }, state: { in: [...VISIBLE_OR_SNOOZED] } },
-    select: { memberId: true, subjectKind: true, subjectId: true, reasons: true },
+    where: { urgency: { gt: 0 }, hasOpenRequest: true, deletedAt: null },
+    select: { memberId: true, subjectKind: true, subjectId: true, openRequests: true },
     take: URGENT_SWEEP_LIMIT,
   });
-  const decoded = Array.map(items, (item) => ({
-    ...item,
-    entries: Option.getOrElse(
-      Schema.decodeUnknownOption(ActivityReasonEntriesSchema)(item.reasons),
-      () => Array.empty<ActivityReasonEntry>(),
+  const open = Array.flatMap(items, ({ memberId, subjectKind, subjectId, openRequests }) =>
+    Array.map(
+      Option.getOrElse(Schema.decodeUnknownOption(ActivityOpenRequestsSchema)(openRequests), () =>
+        Array.empty<ActivityOpenRequest>(),
+      ),
+      (request) => {
+        const subject: ActivitySubjectRef = { kind: subjectKind, id: subjectId };
+
+        return { memberId, subject, request, callId: callIdOf(subject, request) };
+      },
     ),
-  }));
-  const callIds = pipe(
-    decoded,
-    Array.flatMap(({ subjectKind, subjectId, entries }) =>
-      Array.filterMap(entries, (entry) => callIdOf(subjectKind, subjectId, entry)),
-    ),
-    Array.dedupe,
   );
   const ended = yield* db.call.findMany({
     where: {
-      id: { in: callIds },
+      id: { in: Array.dedupe(Array.getSomes(Array.map(open, ({ callId }) => callId))) },
       OR: [{ endedAt: { not: null } }, { status: { in: ["ended", "cancelled"] } }],
     },
     select: { id: true },
   });
   const endedCallIds = HashSet.fromIterable(Array.map(ended, ({ id }) => id));
-  const staleByMember = pipe(
-    decoded,
-    Array.flatMap(({ memberId, subjectKind, subjectId, entries }) =>
-      Array.filterMap(entries, (entry) =>
-        isStaleCallEntry({
-          entry: { ...entry, target: Option.getOrNull(callIdOf(subjectKind, subjectId, entry)) },
-          endedCallIds,
-          now,
+  const acts = Array.filterMap(open, ({ memberId, subject, request, callId }) =>
+    isStaleCallRequest({ request, callId, endedCallIds, now })
+      ? Option.some<ActivityDomainAct>({
+          _tag: "requestCancelled",
+          memberId,
+          subject,
+          requestIdentity: request.identity,
+          at: now,
         })
-          ? Option.some({ memberId, sourceKey: entry.sourceKey })
-          : Option.none(),
-      ),
-    ),
-    Array.groupBy(({ memberId }) => memberId),
+      : Option.none(),
   );
 
-  yield* Effect.forEach(
-    Record.toEntries(staleByMember),
-    ([memberId, stale]) =>
-      removeActivityBySourceKeys({
-        memberIds: [memberId],
-        sourceKeys: Array.map(stale, ({ sourceKey }) => sourceKey),
-      }),
-    { concurrency: 4, discard: true },
-  );
+  yield* applyActivityActs(acts);
 
-  return Record.size(staleByMember);
-}).pipe(Effect.withSpan("activity.sweep.expireStaleCallUrgency"));
+  return acts.length;
+}).pipe(Effect.withSpan("activity.sweep.expireStaleCallRequests"));

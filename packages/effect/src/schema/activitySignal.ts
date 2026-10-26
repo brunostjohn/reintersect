@@ -199,7 +199,7 @@ export const ConversationNoticeSignalSchema = Schema.Struct({
 export const ConversationAskSignalSchema = Schema.Struct({
   ...signalFields,
   kind: Schema.Literal("person-mentioned-in-post", "conversation-waiting-on-you"),
-  subject: subjectOf("conversation"),
+  subject: subjectOf("conversation", "dm"),
   audience: Schema.Array(discreteRequestAudience("conversational")),
 });
 

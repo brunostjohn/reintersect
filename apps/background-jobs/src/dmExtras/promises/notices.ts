@@ -3,8 +3,6 @@ import { PrismaService } from "@reintersect/database";
 import { activitySubjectKey, settlesLegacyRequest } from "@reintersect/effect/schema";
 import { Array, Effect, Record } from "effect";
 import { settleActivityRequests } from "#activity/settleRows";
-import { activityInstalled } from "#lib/notifications/activityGate";
-import { removeActivityBySourceKeys } from "#lib/notifications/activityWriter";
 import { queuePushNotificationDismissals } from "#lib/notifications/pushDismissals";
 import { PROMISE_DUE_NOTIFICATION } from "#notifications/promiseDue";
 
@@ -28,18 +26,12 @@ export const clearPromiseNotices = Effect.fn("dmExtras.promises.clearNotices")(f
   const noticeIds = Array.map(notices, ({ id }) => id);
 
   yield* db.notification.deleteMany({ where: { id: { in: noticeIds } } });
-  yield* Effect.gen(function* () {
-    yield* removeActivityBySourceKeys({
-      memberIds: Array.dedupe(Array.map(notices, ({ memberId }) => memberId)),
-      sourceKeys: noticeIds,
-    }).pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(noticeIds)));
-    yield* settleActivityRequests({
-      subjectKeys: Array.map(promises, ({ id }) => activitySubjectKey("promise", id)),
-      settles: (request, row) =>
-        request.identity === `promise:${row.subject.id}` ||
-        settlesLegacyRequest(`promise:${row.subject.id}`, request),
-    });
-  }).pipe(Effect.whenEffect(activityInstalled));
+  yield* settleActivityRequests({
+    subjectKeys: Array.map(promises, ({ id }) => activitySubjectKey("promise", id)),
+    settles: (request, row) =>
+      request.identity === `promise:${row.subject.id}` ||
+      settlesLegacyRequest(`promise:${row.subject.id}`, request),
+  });
   yield* Effect.forEach(
     Record.toEntries(Array.groupBy(notices, ({ member }) => member.userId)),
     ([userId, userNotices]) =>

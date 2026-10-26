@@ -5,6 +5,8 @@ import { AnalyticsTestLayer, S3TestLayer, WebPushTestLayer } from "@reintersect/
 import { CircleChatFlag, circleChatClientMutators } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, FABIA_CTX, runMutator } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
+import { recordNotificationSignals } from "#activity/notificationSignals";
+import { commentMentionSignals } from "#activity/signals/messageKinds";
 import { createNotifications } from "#lib/notifications/util";
 import { settleSeenChatMessageNotifications } from "#notifications/circleChat/seen";
 import {
@@ -29,6 +31,14 @@ const SeenTestLayer = Layer.mergeAll(
 );
 
 const mentionBruno = Effect.fn("test.mentionBruno")(function* (messageId: string) {
+  const signals = yield* commentMentionSignals({
+    payload: { commentId: messageId },
+    context: {},
+    memberIds: [BRUNO_MEMBER_ID],
+  });
+
+  yield* recordNotificationSignals(signals).pipe(Effect.provide(FlagOn));
+
   return yield* createNotifications([BRUNO_MEMBER_ID], {
     notificationType: MENTION,
     tags: ["circles", "chat", "mentions"],
@@ -43,7 +53,7 @@ const mentionBruno = Effect.fn("test.mentionBruno")(function* (messageId: string
       replyId: messageId,
       actor: { id: FABIA_MEMBER_ID },
     },
-  }).pipe(Effect.provide(FlagOn));
+  });
 });
 
 const brunosMention = (messageId: string) =>
@@ -69,7 +79,7 @@ const brunosMention = (messageId: string) =>
 
 describe("chat notifications that land after the reader saw the message", () => {
   it.effect(
-    "reads the row and clears the item when the read marker passed the message first",
+    "keeps the row read and marks the notification read when the read marker passed the message first",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -89,7 +99,7 @@ describe("chat notifications that land after the reader saw the message", () => 
 
         expect(yield* brunosMention(messageId)).toStrictEqual({
           isRead: false,
-          state: "new",
+          state: "seen",
           reason: "mentioned",
         });
 

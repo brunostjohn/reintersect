@@ -189,35 +189,6 @@ export const selectActivityRowsForUpdate = Effect.fn("activity.rows.selectForUpd
   );
 });
 
-interface SelectBySourceKeysOptions {
-  readonly memberIds: ReadonlyArray<string>;
-  readonly sourceKeys: ReadonlyArray<string>;
-}
-
-export const selectActivityRowsBySourceKeys = Effect.fn("activity.rows.selectBySourceKeys")(
-  function* ({ memberIds, sourceKeys }: SelectBySourceKeysOptions) {
-    const db = yield* PrismaService;
-
-    if (Array.isEmptyReadonlyArray(memberIds) || Array.isEmptyReadonlyArray(sourceKeys)) {
-      return [];
-    }
-
-    const rows = yield* db.$queryRaw(Prisma.sql`
-      SELECT ${COLUMNS}
-      FROM "ActivityItem"
-      WHERE "memberId" = ANY(${[...memberIds]}::text[])
-        AND "sourceKeys" && ${[...sourceKeys]}::text[]
-      ORDER BY "id"
-      FOR UPDATE
-    `);
-
-    return Array.map(
-      yield* Schema.decodeUnknown(Schema.Array(StoredActivityRowSchema))(rows).pipe(Effect.orDie),
-      storedActivityOf,
-    );
-  },
-);
-
 interface SelectRowsWhereOptions {
   readonly memberIds?: ReadonlyArray<string>;
   readonly subjectKeys?: ReadonlyArray<string>;

@@ -282,7 +282,7 @@ describe("applyPromiseChanges for a re-date", () => {
   );
 
   it.effect(
-    "removes the notice already sent for the old date and clears the owner's Activity item",
+    "removes the notice already sent for the old date and leaves the owner's Activity row",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -350,7 +350,7 @@ describe("applyPromiseChanges for a re-date", () => {
             where: { memberId: FABIA_MEMBER_ID, subjectKind: "promise" },
             select: { state: true, sourceKeys: true },
           }),
-        ).toStrictEqual([{ state: "seen", sourceKeys: [] }]);
+        ).toStrictEqual([{ state: "new", sourceKeys: [due.sourceKey] }]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

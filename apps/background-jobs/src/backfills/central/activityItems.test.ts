@@ -4,7 +4,6 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { createAllDbsLayer, PgliteTestService } from "@reintersect/zero/test";
 import { Array, Effect, Order } from "effect";
-import { removeActivityBySourceKeys } from "#lib/notifications/activityWriter";
 import { ActivityItemsBackfill } from "./activityItems";
 
 const CUTOFF = new Date("2026-10-01T12:00:00.000Z");
@@ -616,49 +615,6 @@ describe("ActivityItemsBackfill", () => {
         expect(elsewhere).toEqual({ status: "succeeded", metrics: { items: 1, notifications: 1 } });
         expect(Array.map(beforeRetry, ({ id }) => id)).toEqual(["act_elsewhere", "handled"]);
         expect(accepted).toEqual({ status: "succeeded", metrics: { items: 3, notifications: 7 } });
-      }).pipe(Effect.provide(testLayer())),
-    { timeout: 120_000 },
-  );
-
-  it.effect(
-    "merges every notification on a subject, so withdrawing one source keeps the others",
-    () =>
-      Effect.gen(function* () {
-        const db = yield* PrismaService;
-
-        yield* seedFixture;
-        yield* ActivityItemsBackfill.process(processRequest("ana"));
-
-        const conversationItem = db.activityItem.findUniqueOrThrow({
-          where: { id: "act_mention" },
-          select: { state: true, reason: true, sourceKeys: true, deleteKeys: true },
-        });
-        const carried = yield* conversationItem;
-
-        yield* removeActivityBySourceKeys({ memberIds: ["ana"], sourceKeys: ["mention"] });
-        const withoutMention = yield* conversationItem;
-
-        yield* removeActivityBySourceKeys({ memberIds: ["ana"], sourceKeys: ["activity"] });
-        const withoutActivity = yield* conversationItem;
-
-        expect(carried).toEqual({
-          state: "new",
-          reason: "mentioned",
-          sourceKeys: ["mention", "decided", "activity"],
-          deleteKeys: ["post::plan", "comment::reply-1"],
-        });
-        expect(withoutMention).toEqual({
-          state: "new",
-          reason: "inConversation",
-          sourceKeys: ["decided", "activity"],
-          deleteKeys: ["post::plan", "comment::reply-1"],
-        });
-        expect(withoutActivity).toEqual({
-          state: "new",
-          reason: "decided",
-          sourceKeys: ["decided"],
-          deleteKeys: ["post::plan", "comment::reply-1"],
-        });
       }).pipe(Effect.provide(testLayer())),
     { timeout: 120_000 },
   );

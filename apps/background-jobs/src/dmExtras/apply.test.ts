@@ -12,7 +12,6 @@ import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Duration, Effect, Layer, Option, TestClock } from "effect";
-import { dmWaitingSourceKey } from "#notifications/dmActivity";
 import { answerNoReplyFollowUps, applyWaitingSeams, writePairState } from "./apply.ts";
 import { loadPairState, pairFromMembers } from "./pair.ts";
 
@@ -377,7 +376,7 @@ describe("answerNoReplyFollowUps", () => {
 
 describe("applyWaitingSeams", () => {
   it.effect(
-    "promotes the waiting member's DM in Activity and drops it once nothing waits",
+    "promotes the waiting member's DM in Activity and settles its request once nothing waits",
     () =>
       Effect.gen(function* () {
         yield* TestClock.setTime(FIRST_AT);
@@ -403,7 +402,7 @@ describe("applyWaitingSeams", () => {
             primaryVerb: "reply",
             target: "dm-question",
             state: "new",
-            sourceKeys: [dmWaitingSourceKey(BRUNO_MEMBER_ID)],
+            sourceKeys: [`waiting:dm:${BRUNO_MEMBER_ID}:dm-question`],
           },
         ]);
         expect(yield* dmItemsFor(BRUNO_MEMBER_ID)).toStrictEqual([]);
@@ -423,9 +422,8 @@ describe("applyWaitingSeams", () => {
         expect(yield* dmItemsFor(FABIA_MEMBER_ID)).toMatchObject([
           {
             subjectKey: `dm:${BRUNO_MEMBER_ID}`,
-            state: "seen",
-            sourceKeys: [],
             tier: "worthKnowing",
+            hasOpenRequest: false,
           },
         ]);
       }).pipe(Effect.provide(Layer.merge(testLayer, FlagOn))),

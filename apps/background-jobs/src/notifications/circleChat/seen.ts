@@ -1,8 +1,6 @@
 import type { CreatedNotificationRow } from "#lib/notifications/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, HashSet, Option, pipe, Record } from "effect";
-import { activityInstalled } from "#lib/notifications/activityGate";
-import { removeActivityBySourceKeys } from "#lib/notifications/activityWriter";
 import { queuePushNotificationDismissals } from "#lib/notifications/pushDismissals";
 import { holdTeamMembers, teamMembersReadPastEntry } from "#notifications/circleChat/readWatermark";
 import { chatMessageViewScope, conversationPaneViewerIds } from "#notifications/circleChat/viewers";
@@ -71,10 +69,6 @@ const markSeen = Effect.fn("circleChat.notifications.markSeen")(function* (
     where: { id: { in: Array.map(unread, ({ id }) => id) }, isRead: false },
     data: { isRead: true, readAt: new Date(now), activeEpisodeGroupId: null },
   });
-  yield* removeActivityBySourceKeys({
-    memberIds: Array.dedupe(Array.map(rows, ({ memberId }) => memberId)),
-    sourceKeys: ids,
-  }).pipe(Effect.whenEffect(activityInstalled));
   yield* Effect.forEach(
     pipe(
       unread,

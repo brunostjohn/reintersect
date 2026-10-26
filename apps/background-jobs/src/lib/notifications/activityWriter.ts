@@ -6,13 +6,12 @@ import { PrismaService } from "@reintersect/database";
 import {
   ActivitySignalKindSchema,
   activitySubjectKey,
-  settleActivitySources,
   settleLegacyActivityAct,
 } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { bridgeSignal } from "#activity/bridge";
 import { recordActivityMemberSignals } from "#activity/recordSignals";
-import { selectActivityRowsBySourceKeys, selectActivityRowsForUpdate } from "#activity/rows";
+import { selectActivityRowsForUpdate } from "#activity/rows";
 import { updateActivityRowsWhere } from "#activity/updateRows";
 import { activityKindOf } from "./activityClassifier";
 import { loadActivityFacts } from "./activityFacts";
@@ -153,23 +152,6 @@ export const recordActivity = Effect.fn("activity.record")(function* (
       yield* clearActivityForActs({ refs: plan.actorRefs, acts: ACTOR_ACTS });
     }),
   );
-});
-
-interface RemoveActivityBySourceKeysOptions {
-  readonly memberIds: ReadonlyArray<string>;
-  readonly sourceKeys: ReadonlyArray<string>;
-}
-
-export const removeActivityBySourceKeys = Effect.fn("activity.removeBySourceKeys")(function* ({
-  memberIds,
-  sourceKeys,
-}: RemoveActivityBySourceKeysOptions) {
-  const now = yield* Clock.currentTimeMillis;
-
-  yield* updateActivityRowsWhere({
-    select: selectActivityRowsBySourceKeys({ memberIds, sourceKeys }),
-    update: (row) => settleActivitySources({ row, sourceKeys, now }),
-  });
 });
 
 interface ClearActivityForActsOptions {

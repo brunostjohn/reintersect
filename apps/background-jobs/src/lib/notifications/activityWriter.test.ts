@@ -154,7 +154,7 @@ describe("activity writer", () => {
   );
 
   it.effect(
-    "drops the request but keeps the row once the notification behind it is deleted",
+    "keeps the row and its request when the notification behind it is deleted",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -168,11 +168,10 @@ describe("activity writer", () => {
           const [item] = yield* itemsFor(BRUNO_MEMBER_ID);
 
           expect(item).toMatchObject({
-            state: "seen",
-            tier: "worthKnowing",
-            hasOpenRequest: false,
+            state: "new",
+            tier: "needsYou",
+            hasOpenRequest: true,
           });
-          expect(item?.sourceKeys).toStrictEqual([]);
         }),
       ),
     { timeout: 60_000 },

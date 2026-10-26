@@ -8,7 +8,6 @@ import {
   isLegacyRequestEntry,
   legacyOpenRequest,
   legacyRequestIdentity,
-  settleActivitySources,
   settleLegacyActivityAct,
   undoLegacyActivityDone,
 } from "./activityRowLegacy";
@@ -124,25 +123,6 @@ describe("settleLegacyActivityAct", () => {
     expect(settled).toMatchObject({ unread: false, readAt: T0 + 10 });
     expect(replied).toMatchObject({ hasOpenRequest: false, unread: false });
     expect(replied.reasons).toHaveLength(2);
-  });
-});
-
-describe("settleActivitySources", () => {
-  it("drops the removed sources and reads the row only once nothing is left", () => {
-    const partial = settleActivitySources({
-      row: rowOf([MENTION, CHATTER]),
-      sourceKeys: ["n-mention"],
-      now: T0 + 5,
-    });
-    const emptied = settleActivitySources({
-      row: rowOf([MENTION]),
-      sourceKeys: ["n-mention"],
-      now: T0 + 5,
-    });
-
-    expect(partial).toMatchObject({ unread: true, hasOpenRequest: false });
-    expect(partial.reasons.map(({ sourceKey }) => sourceKey)).toEqual(["n-chatter"]);
-    expect(emptied).toMatchObject({ unread: false, readAt: T0 + 5, reasons: [] });
   });
 });
 

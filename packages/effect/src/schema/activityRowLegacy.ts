@@ -67,20 +67,6 @@ const requestOfEntry = (subject: ActivitySubjectRef, entry: ActivityReasonEntry)
     : Option.none();
 };
 
-export interface SettleActivitySourcesOptions {
-  readonly row: ActivityRow;
-  readonly sourceKeys: ReadonlyArray<string>;
-  readonly now: number;
-}
-
-export const settleActivitySources = ({ row, sourceKeys, now }: SettleActivitySourcesOptions) => {
-  const settled = withoutActivitySources(row, sourceKeys);
-  const empty =
-    Array.isEmptyReadonlyArray(settled.reasons) && Array.isEmptyReadonlyArray(settled.openRequests);
-
-  return empty ? readActivityRow(settled, now) : settled;
-};
-
 export interface UndoLegacyActivityDoneOptions {
   readonly row: ActivityRow;
   readonly records: ReadonlyArray<ActivityRequestRecord>;
