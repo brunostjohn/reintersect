@@ -4,6 +4,7 @@
   import { usePrefetch } from "@reintersect/zero-svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { feedImagePreloads } from "$lib/prefetches/feedImagePreloads";
+  import { useImageWarmup } from "$lib/prefetches/useImageWarmup.svelte";
   import { INTENT_PREFETCH_TTL } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { useCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
 
@@ -31,10 +32,5 @@
       isPhone.current,
     ),
   );
+  useImageWarmup(() => images);
 </script>
-
-<svelte:head>
-  {#each images as preload (preload.imagesrcset ?? preload.href)}
-    <link rel="preload" as="image" {...preload} fetchpriority="low">
-  {/each}
-</svelte:head>

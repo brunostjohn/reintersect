@@ -422,7 +422,7 @@ attempt, not a terminal failure. Storage and analytics failures cannot prevent n
 
 The service worker precaches only the application shell and static assets. It does not runtime-cache
 backend, Zero, or Meilisearch responses; user data remains owned by those clients and their own
-storage semantics. Images are the exception, with three runtime caches that store only real `200`
+storage semantics. Images are the exception. Uploaded-image and CDN caches store only real `200`
 responses so an error response can never be pinned. Apollo CDN images are refetched in CORS mode
 under StaleWhileRevalidate, capped at 400 entries. Backend `/asset/image/*` and `/asset/banner/*`
 images (circle banners, document images, and their `?w=&f=` variant rungs) are CacheFirst with a
@@ -841,6 +841,29 @@ gutters above, and the 1216 px `max-w-screen-xl` content width from 1568 px. Onl
 tells chat circles the banner shows once the circle is set to conversations only. That page is three
 cards: the emoji (`CircleEmojiRow`, `team.updateEmoji`, hidden for external circles), the banner and
 the description.
+
+`AppPrefetches` warms every circle banner, and `CircleFeedPrefetch` warms images in the first six
+renderable post previews per non-chat circle. These use detached native pictures, not persistent
+`link rel="preload"` elements: speculative future images do not produce unused-preload warnings.
+The browser selects AVIF/WebP and the responsive rung using the same picture descriptors as the
+renderers. Banner warming uses `BANNER_SIZES`; compact or resized rendered slots may select another
+rung after their width is measured.
+
+`imageWarmup` shares four download permits and a 1,000-entry, three-day success cache across
+component updates and remounts. Keys include the picture descriptor. Responsive pictures also include
+viewport width and device pixel ratio after resize updates settle for 250 ms; fixed URLs retain their
+identity across resizes. Failed requests have a five-second backoff, and a 30-second timeout releases
+a stalled slot. Warming continues through component teardown; visible images load normally regardless of
+warmup success. Uploaded assets still use their existing service-worker caches and cache keys.
+
+Generated `avatar.vercel.sh` banners have a separate 300-entry, one-day CacheFirst cache. Their
+cross-origin responses are opaque, so image load errors in the warmer, `CircleBanner`, and the Settings
+preview evict the matching entry. The worker waits for its cache write before returning the response so
+error-triggered eviction cannot race that write. Browser eviction, expiry, a new image URL, or a
+new responsive rung can still require a download. Persistent caching starts after the updated
+service worker activates; warmup completion is not a new product analytics outcome. The `e2e:pwa` and
+`e2e:pwa:ci` scripts select the update-flow, cache, and image-warming regressions. The separate
+`offline.pwa.ts` smoke test requires the local Portless preview and is not part of that CI command.
 
 Agent chat tiles (64 px), queue rows, and MDX gallery tiles (160 × 112 px) request the 320 rung
 directly; MDX images and gallery strips use the attachment helpers from `@reintersect/tiptap-svelte`;

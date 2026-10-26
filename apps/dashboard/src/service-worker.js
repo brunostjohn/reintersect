@@ -31,6 +31,7 @@ import {
 import { markPushNotificationRead } from "$lib/pushNotifications/markPushNotificationRead";
 import { registerAppShell } from "$lib/pwa/appShell";
 import { setBadge } from "$lib/pwa/badge";
+import { registerGeneratedBannerCache } from "$lib/pwa/generatedBannerStrategy";
 import {
   APOLLO_IMAGE_CACHE_NAME,
   BACKEND_ASSET_CACHE_NAME,
@@ -275,6 +276,8 @@ if (!import.meta.env.DEV) {
   const cacheableImageResponsePlugin = new CacheableResponsePlugin({
     statuses: [200],
   });
+
+  registerGeneratedBannerCache();
 
   // Apollo images are refetched in cors mode (the apollo R2 buckets send
   // Access-Control-Allow-Origin: *), so real statuses are visible and only

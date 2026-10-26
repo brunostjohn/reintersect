@@ -14,6 +14,7 @@
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
   import HomePrefetch from "$lib/prefetches/HomePrefetch.svelte";
   import PendingInvitationsPrefetch from "$lib/prefetches/PendingInvitationsPrefetch.svelte";
+  import { useImageWarmup } from "$lib/prefetches/useImageWarmup.svelte";
 
   const orgPermissions = useOrgPermissions();
   const circles = useZeroQuery(() => queries.circles.myCircles());
@@ -42,25 +43,18 @@
 
     return Array.filter([...pinned, ...active], ({ team }) => isChatCircle(team));
   });
-</script>
+  useImageWarmup(() =>
+    (circles.current ?? []).flatMap(({ team }) => {
+      if (!team) return [];
 
-<svelte:head>
-  {#each circles.current ?? [] as { id, team } (id)}
-    {#if team}
-      {@const picture = buildBannerPictureSources({ image: team.image })}
-      {@const source = picture?.sources[0]}
-      <link
-        rel="preload"
-        as="image"
-        href={source ? undefined : `https://avatar.vercel.sh/${team.slug}`}
-        type={source?.type}
-        imagesrcset={source?.srcset}
-        imagesizes={picture?.sizes}
-        fetchpriority="low"
-      >
-    {/if}
-  {/each}
-</svelte:head>
+      return [
+        buildBannerPictureSources({ image: team.image }) ?? {
+          src: team.image || `https://avatar.vercel.sh/${team.slug}`,
+        },
+      ];
+    }),
+  );
+</script>
 
 {#if startupIdle.current && chatFlag.resolved && circles.complete && !circles.stale}
   {#each circles.current ?? [] as { id, team } (id)}

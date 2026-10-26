@@ -27,7 +27,8 @@
     "PERF_ITERATIONS",
     "PERF_TRACE",
     "PWA_BASE_URL",
-    "PWA_CHANNEL"
+    "PWA_CHANNEL",
+    "STACK_E2E_DASHBOARD_PORT"
   ],
   "tasks": {
     "transit": {

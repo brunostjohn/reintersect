@@ -18,7 +18,7 @@ describe("circle feed image preloads", () => {
     const preloads = feedImagePreloads(posts, false);
 
     expect(preloads).toHaveLength(6);
-    expect(preloads.at(-1)?.imagesrcset).toContain("/upload5/");
+    expect(preloads.at(-1)?.sources?.[0]?.srcset).toContain("/upload5/");
     expect(
       feedImagePreloads([post(image("duplicate")), post(image("duplicate"))], false),
     ).toHaveLength(1);
@@ -43,12 +43,12 @@ describe("circle feed image preloads", () => {
       false,
     );
 
-    expect(upload?.type).toBe("image/avif");
-    expect(upload?.href).toBeUndefined();
-    expect(upload?.imagesrcset).toContain("f=avif");
-    expect(upload?.imagesrcset).not.toContain("f=webp");
-    expect(upload?.imagesizes).toBe("(max-width: 265px) calc(100vw - 66px), 200px");
-    expect(external?.href).toBe("https://example.com/photo.png");
-    expect(external?.imagesrcset).toBeUndefined();
+    expect(upload?.sources?.[0]?.type).toBe("image/avif");
+    expect(upload?.src).toContain("f=webp");
+    expect(upload?.sources?.[0]?.srcset).toContain("f=avif");
+    expect(upload?.sources?.[0]?.srcset).not.toContain("f=webp");
+    expect(upload?.sizes).toBe("(max-width: 265px) calc(100vw - 66px), 200px");
+    expect(external?.src).toBe("https://example.com/photo.png");
+    expect(external?.sources?.[0]?.srcset).toBeUndefined();
   });
 });

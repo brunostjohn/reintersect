@@ -118,3 +118,14 @@ test("retries variants when the stored banner changes", async () => {
   expect(container.querySelector("picture")).not.toBeNull();
   expect(screen.getByRole("img").getAttribute("srcset")).toContain("replacement.png?w=2048");
 });
+
+test("evicts a failed generated banner and preserves the fallback callback", async () => {
+  const remove = vi.fn().mockResolvedValue(true);
+  vi.stubGlobal("caches", { open: vi.fn().mockResolvedValue({ delete: remove }) });
+  const onFallbackError = vi.fn();
+  render(CircleBanner, { props: { image: null, slug: "design", onFallbackError } });
+  await fireEvent.error(screen.getByRole("img", { name: "design's banner" }));
+  await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("https://avatar.vercel.sh/design"));
+  expect(onFallbackError).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
+});

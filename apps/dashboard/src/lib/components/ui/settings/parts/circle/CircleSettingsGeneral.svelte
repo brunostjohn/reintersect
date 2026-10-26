@@ -18,6 +18,7 @@
   import { APIClient, eq } from "$lib/effect";
   import { useCirclePermissions, useFeatureFlag } from "$lib/hooks";
   import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
+  import { evictFailedGeneratedBanner } from "$lib/pwa/generatedBannerCache";
   import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import { dev, getRedirectUrl } from "$lib/utils";
   import CircleDescriptionForm from "./CircleDescriptionForm.svelte";
@@ -158,6 +159,9 @@
                 <ImageCropper.Preview>
                   {#snippet child({ src })}
                     <Avatar.Root
+                      onLoadingStatusChange={(status) => {
+                        if (status === "error" && src) Effect.runFork(evictFailedGeneratedBanner(src));
+                      }}
                       class="aspect-[3_/_1] h-auto w-full rounded-none bg-gradient-to-br from-primary/10 via-primary/20 to-primary/40 @sm:aspect-[44_/_9]"
                     >
                       {#if bannerImage && src === bannerUrl}

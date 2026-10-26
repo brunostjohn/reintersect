@@ -6,6 +6,7 @@ import {
   isBackendAssetImageRequest,
   isCacheablePresign,
   isCacheableRuntimeImageResponse,
+  isGeneratedBannerRequest,
   isToolkitLogoRequest,
   resolveServiceWorkerApiOrigin,
   runtimeImageResponsePlugin,
@@ -358,4 +359,16 @@ describe("runtime image response cacheability", () => {
 
     await expect(runtimeImageResponsePlugin.cacheWillUpdate({ response })).resolves.toBe(response);
   });
+});
+
+it("caches generated banners only for image requests to the exact public origin", () => {
+  const url = new URL("https://avatar.vercel.sh/circle");
+  expect(isGeneratedBannerRequest({ request: imageRequest, url })).toBe(true);
+  expect(isGeneratedBannerRequest({ request: fetchRequest, url })).toBe(false);
+  expect(
+    isGeneratedBannerRequest({
+      request: imageRequest,
+      url: new URL("https://other.example/circle"),
+    }),
+  ).toBe(false);
 });

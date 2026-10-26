@@ -14,6 +14,11 @@ interface ResolveServiceWorkerApiOriginOptions {
 export const APOLLO_IMAGE_CACHE_NAME = "reintersect-apollo-images";
 export const BACKEND_ASSET_CACHE_NAME = "reintersect-backend-assets";
 export const BACKEND_PREVIEW_CACHE_NAME = "reintersect-backend-previews";
+export const GENERATED_BANNER_CACHE_NAME = "reintersect-generated-banners";
+
+export const isGeneratedBannerRequest = ({ request, url }: RuntimeImageRouteMatchOptions) =>
+  request.destination === "image" && url.origin === "https://avatar.vercel.sh";
+
 export const TOOLKIT_LOGO_CACHE_NAME = "reintersect-toolkit-logos";
 
 const apolloDeploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV as string;

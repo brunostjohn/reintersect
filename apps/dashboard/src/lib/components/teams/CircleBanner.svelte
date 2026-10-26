@@ -1,7 +1,9 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui/utils";
+  import { Effect } from "effect";
   import { BANNER_SIZES, buildBannerPictureSources } from "$lib/attachments/imageSources";
+  import { evictFailedGeneratedBanner } from "$lib/pwa/generatedBannerCache";
   import { getRedirectUrl } from "$lib/utils";
 
   interface Props {
@@ -66,6 +68,9 @@
     class={imageClass}
     draggable="false"
     loading="eager"
-    onerror={onFallbackError}
+    onerror={() => {
+      if (fallbackUrl) Effect.runFork(evictFailedGeneratedBanner(fallbackUrl));
+      onFallbackError?.();
+    }}
   >
 {/if}

@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { CirclePost } from "$lib/components/teams/types";
+import type { WarmImage } from "./types";
 import {
   getMatchingNodes,
   getPreferredImageDimensions,
@@ -25,7 +26,7 @@ export const feedImagePreloads = (
         ? []
         : getMatchingNodes(postPreviewContent(post.content as JSONContent, isPhone), "image"),
     );
-  const preloads = images.flatMap(({ attrs }) => {
+  const preloads = images.flatMap<WarmImage>(({ attrs }) => {
     const { src, title, width, height } = attrs ?? {};
     if (!src) return [];
 
@@ -43,19 +44,8 @@ export const feedImagePreloads = (
           sizes: attachmentImageSizes({ column: FEED_CARD_IMAGE_COLUMN, slotWidth }),
         })
       : undefined;
-    const source = picture?.sources[0];
-
-    return [
-      {
-        href: source ? undefined : (src as string),
-        type: source?.type,
-        imagesrcset: source?.srcset,
-        imagesizes: picture?.sizes,
-      },
-    ];
+    return [picture ?? { src: src as string }];
   });
 
-  return [
-    ...new Map(preloads.map((preload) => [preload.imagesrcset ?? preload.href, preload])).values(),
-  ];
+  return [...new Map(preloads.map((preload) => [preload.src, preload])).values()];
 };

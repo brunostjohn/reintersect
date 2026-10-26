@@ -14,6 +14,7 @@ import AppPrefetches from "./AppPrefetches.svelte";
 import CircleFeedPrefetch from "./CircleFeedPrefetch.svelte";
 
 const {
+  warmMock,
   queryMock,
   startupMock,
   pageSizeMock,
@@ -24,6 +25,7 @@ const {
   homeStateMock,
   adminMock,
 } = vi.hoisted(() => ({
+  warmMock: vi.fn(),
   queryMock: vi.fn(),
   adminMock: vi.fn(() => false),
   homeStateMock: vi.fn((): { current: unknown; complete: boolean } => ({
@@ -45,6 +47,11 @@ const {
     () => ({ current: [] }),
   ),
 }));
+
+vi.mock("$lib/prefetches/imageWarmup", async () => {
+  const { Effect } = await import("effect");
+  return { warmImages: (options: unknown) => Effect.sync(() => warmMock(options)) };
+});
 
 vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: prefetchMock }));
 
@@ -102,32 +109,35 @@ test("preloads circle banners without sidebar context and follows circle changes
   });
   queryMock.mockReturnValue(query);
   const view = render(AppPrefetches);
-  const links = document.head.querySelectorAll('link[as="image"]');
-  const picture = buildBannerPictureSources({ image: "banners/product.png" });
-
-  expect(links).toHaveLength(2);
-  expect(links[0]?.getAttribute("rel")).toBe("preload");
-  expect(links[0]?.getAttribute("type")).toBe("image/avif");
-  expect(links[0]?.getAttribute("imagesrcset")).toBe(picture?.sources[0]?.srcset);
-  expect(links[0]?.getAttribute("imagesizes")).toBe(picture?.sizes);
-  expect(links[0]?.getAttribute("fetchpriority")).toBe("low");
-  expect(links[1]?.getAttribute("href")).toBe("https://avatar.vercel.sh/design");
+  expect(warmMock).toHaveBeenCalledWith(
+    expect.objectContaining({
+      images: [
+        buildBannerPictureSources({ image: "banners/product.png" }),
+        {
+          src: "https://avatar.vercel.sh/design",
+        },
+      ],
+    }),
+  );
+  expect(document.head.querySelector('link[as="image"]')).toBeNull();
   expect(view.container.querySelector("img")).toBeNull();
 
   query.current = [
     { id: "membership-1", team: { image: "banners/replacement.png", slug: "product" } },
   ];
   await tick();
-  expect(document.head.querySelectorAll('link[as="image"]')).toHaveLength(1);
-  expect(document.head.querySelector('link[as="image"]')?.getAttribute("imagesrcset")).toBe(
-    buildBannerPictureSources({ image: "banners/replacement.png" })?.sources[0]?.srcset,
+  expect(warmMock).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      images: [buildBannerPictureSources({ image: "banners/replacement.png" })],
+    }),
   );
 
   query.current = [{ id: "membership-2", team: { image: null, slug: "renamed" } }];
   await tick();
-  expect(document.head.querySelectorAll('link[as="image"]')).toHaveLength(1);
-  expect(document.head.querySelector('link[as="image"]')?.getAttribute("href")).toBe(
-    "https://avatar.vercel.sh/renamed",
+  expect(warmMock).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      images: [{ src: "https://avatar.vercel.sh/renamed" }],
+    }),
   );
 
   view.unmount();
@@ -230,11 +240,11 @@ test("preloads preview images when background feed data arrives, without opening
     },
   }));
   await tick();
-  const links = document.head.querySelectorAll('link[as="image"]');
-  expect(links).toHaveLength(6);
-  expect(links[0]?.getAttribute("fetchpriority")).toBe("low");
-  expect(links[0]?.getAttribute("type")).toBe("image/avif");
-  expect(links[0]?.getAttribute("imagesrcset")).toContain("/upload0");
+  const warmed = warmMock.mock.lastCall?.[0].images;
+  expect(warmed).toHaveLength(6);
+  expect(warmed[0].sources[0].type).toBe("image/avif");
+  expect(warmed[0].sources[0].srcset).toContain("/upload0");
+  expect(document.head.querySelector('link[as="image"]')).toBeNull();
   expect(view.container.querySelector("img")).toBeNull();
 
   feed.current = [];
