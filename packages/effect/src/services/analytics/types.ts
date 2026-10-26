@@ -11,6 +11,7 @@ import type {
   ActivitySnoozePreset,
   ActivitySubjectKind,
 } from "#schema/activity";
+import type { ActivityBulkActionKind } from "#schema/activityBulkAction";
 import type { CallLiveItemKind } from "#schema/callLive";
 import type { ProactiveLane } from "#schema/circleAgent";
 import type { CircleAgentLevel } from "#schema/circleAgentLevel";
@@ -2241,6 +2242,17 @@ export interface BackendAnalyticsEventProperties {
     subject_kind: ActivitySubjectKind;
     reason: ActivityReason;
     had_open_request: boolean;
+  };
+  activity_bulk_marked_read: {
+    affected: number;
+  };
+  activity_bulk_deleted_read: {
+    affected: number;
+    kept: number;
+  };
+  activity_bulk_undone: {
+    kind: ActivityBulkActionKind;
+    restored: number;
   };
   home_brief_feedback: {
     useful: boolean;

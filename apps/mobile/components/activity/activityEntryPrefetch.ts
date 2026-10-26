@@ -111,7 +111,7 @@ export const activityEntryPrefetchJob = (
     key: `activity:${id}`,
     priority,
     run: (zero) => [
-      zero.preload(queries.activity.byId({ id }), { ttl: PREFETCH_TTL[priority] }),
+      zero.preload(queries.activity.row({ id }), { ttl: PREFETCH_TTL[priority] }),
       ...destination.run(zero),
     ],
   };

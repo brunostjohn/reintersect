@@ -39,7 +39,7 @@ export const useActivityEntryPrefetch = (getOptions: () => ActivityEntryPrefetch
   const dmPersonId = $derived(entry?.subjectKind === "dm" ? entry.subjectId : undefined);
 
   usePrefetch(() => ({
-    queries: entry === undefined ? undefined : queries.activity.byId({ id: entry.id }),
+    queries: entry === undefined ? undefined : queries.activity.row({ id: entry.id }),
     ttl,
   }));
   usePrefetch(() => ({

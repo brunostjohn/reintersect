@@ -28,6 +28,7 @@
   import { ACTIVITY_LIST_WIDTH_DEFAULT_PX } from "./activityListWidth";
   import { activityListWidthStorageKey } from "./activityListWidth.svelte";
   import {
+    type ActivityStoryBulk,
     type ActivityStoryEdit,
     activityViewFor,
     applyActivityMutation,
@@ -59,9 +60,10 @@
     cards: storyCards([WAITING_ON_YOU, DISCUSSING, DECIDED, STARTED_AS_POST, LONG_HISTORY]),
   });
   const edits = new SvelteMap<string, ActivityStoryEdit>();
+  const store = { edits, bulks: new SvelteMap<string, ActivityStoryBulk>() };
   const activityViews = activityViewFor(
     untrack(() => state),
-    edits,
+    store,
   );
 
   const arrival = untrack(() => arrivalAfterMs);
@@ -73,7 +75,7 @@
   }
 
   const mutate = async (mutation: { mutatorName: string; args: unknown }) =>
-    applyActivityMutation(edits, mutation);
+    applyActivityMutation(store, mutation);
 
   const viewFor = (queryName: string | undefined, args: unknown) =>
     activityViews(queryName, args) ?? paneViews(queryName, args);

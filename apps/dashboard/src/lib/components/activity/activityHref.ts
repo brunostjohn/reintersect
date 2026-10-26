@@ -3,6 +3,7 @@ import {
   callPath,
   callRecapPath,
   chatMessagePath,
+  circlePath,
   conversationPath,
   formatChatMessagePermalinkHash,
   formatMessagePermalinkHash,
@@ -69,6 +70,14 @@ export const activityFullHref = (entry: ActivityEntry): string | null =>
       ),
     ),
     Match.when("integration", () => "/integrations"),
+    Match.when("circle", () =>
+      pipe(
+        Option.fromNullable(entry.circle),
+        Option.map(({ slug }) => circlePath({ teamSlug: slug })),
+        Option.getOrNull,
+      ),
+    ),
+    Match.when("appPublishRequest", () => `/apps/install?publish=${entry.subjectId}`),
     Match.orElse(() => null),
   );
 

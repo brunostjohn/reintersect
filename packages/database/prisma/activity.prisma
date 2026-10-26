@@ -92,6 +92,11 @@ enum ActivityRequestRecordKind {
   dismissed
 }
 
+enum ActivityBulkActionKind {
+  markAllRead
+  deleteAllRead
+}
+
 enum MemberBriefStatus {
   pending
   ready
@@ -175,6 +180,20 @@ model ActivityRequestRecord {
   updatedAt       DateTime                  @updatedAt
 
   @@id([memberId, requestIdentity])
+}
+
+model ActivityBulkAction {
+  memberId  String                 @id
+  id        String                 @unique
+  member    Member                 @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  kind      ActivityBulkActionKind
+  at        DateTime
+  affected  Int
+  skipped   Int
+  undo      Json                   @default("[]")
+  undoneAt  DateTime?
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
 }
 
 model MemberActivityState {

@@ -48,6 +48,16 @@ const ADA = { id: "member-ada", name: "Ada Byrne", firstName: "Ada", image: null
 const routeOf = (entry: ActivityEntry) => Option.getOrNull(activityRoute(entry));
 
 describe("activityRoute", () => {
+  it("opens the circle a member was added to and previews a publish request", () => {
+    expect(routeOf({ ...CHAT_MESSAGE, subjectKind: "circle", subjectId: "circle-2" })).toEqual({
+      pathname: "/circle/[slug]",
+      params: { slug: "launch", activity: "item-2" },
+    });
+    expect(
+      activityTarget({ ...CHAT_MESSAGE, subjectKind: "appPublishRequest", subjectId: "r-1" }),
+    ).toEqual({ kind: "preview" });
+  });
+
   it("opens the circle chat at a message that isn't filed", () => {
     expect(routeOf(CHAT_MESSAGE)).toEqual({
       pathname: "/circle/[slug]",

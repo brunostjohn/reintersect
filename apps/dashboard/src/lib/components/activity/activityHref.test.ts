@@ -115,3 +115,19 @@ describe("activityFullHref", () => {
     expect(activityFullHref({ ...CHAT_MESSAGE, circle: null })).toBeNull();
   });
 });
+
+describe("activityFullHref for circle and publish request subjects", () => {
+  it("opens the circle the member was added to and the publish review", () => {
+    expect(activityFullHref({ ...CHAT_MESSAGE, subjectKind: "circle", subjectId: CIRCLE.id })).toBe(
+      "/circles/launch",
+    );
+    expect(
+      activityFullHref({
+        ...CHAT_MESSAGE,
+        subjectKind: "appPublishRequest",
+        subjectId: "request-1",
+        circle: null,
+      }),
+    ).toBe("/apps/install?publish=request-1");
+  });
+});

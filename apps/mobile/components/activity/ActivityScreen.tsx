@@ -1,11 +1,13 @@
 import type { ActivitySheetRequest } from "./ActivityItemSheet";
 import type { ActivityEntry, ActivityFilter } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { Stack, useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PRESENCE_FAST_MS } from "@/components/native/presenceTiming";
 import { useTabBarInset } from "@/components/tabBar/TabBarProvider";
 import { useCircleChatEnabled } from "@/hooks/useCircleChatFlag";
 import { useMyMemberId } from "@/lib/member";
+import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 import { usePrefetchIntent } from "@/lib/prefetch/usePrefetch";
 import { ActivityHeader } from "./ActivityHeader";
 import { ActivityItemSheet } from "./ActivityItemSheet";
@@ -23,6 +25,7 @@ import { rememberActivitySeeds } from "./activitySeeds";
 import { useLastActivityAction } from "./activityUndo";
 import { useActivityActions } from "./useActivityActions";
 import { useActivityLanding } from "./useActivityLanding";
+import { useUnreadCount } from "./useUnreadCount";
 
 const UNDO_LINE_CLEARANCE = ACTIVITY_UNDO_LINE_HEIGHT + ACTIVITY_UNDO_LINE_GAP;
 
@@ -54,6 +57,7 @@ export const ActivityScreen = () => {
   const last = useLastActivityAction(memberId);
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const [held, setHeld] = useState(NOTHING_HELD);
+  const unreadCount = useUnreadCount();
   const [sheet, setSheet] = useState<ActivitySheetRequest | null>(null);
   const [snoozing, setSnoozing] = useState<ActivityEntry | null>(null);
   const [blurredAt, setBlurredAt] = useState(0);
@@ -114,6 +118,29 @@ export const ActivityScreen = () => {
         <Stack.Toolbar.View hidesSharedBackground>
           <ActivityHeader filter={filter} onFilter={showFilter} />
         </Stack.Toolbar.View>
+      </Stack.Toolbar>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu
+          icon={NATIVE_ICONS.ellipsis}
+          iconRenderingMode="template"
+          accessibilityLabel={m.activity_more_actions()}
+        >
+          <Stack.Toolbar.MenuAction
+            icon={NATIVE_ICONS["check-check"]}
+            iconRenderingMode="template"
+            disabled={unreadCount === 0}
+            onPress={actions.markAllRead}
+          >
+            {m.activity_mark_all_read()}
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction
+            icon={NATIVE_ICONS["trash-2"]}
+            iconRenderingMode="template"
+            onPress={actions.deleteAllRead}
+          >
+            {m.activity_delete_all_read()}
+          </Stack.Toolbar.MenuAction>
+        </Stack.Toolbar.Menu>
       </Stack.Toolbar>
       <ActivityList
         filter={filter}

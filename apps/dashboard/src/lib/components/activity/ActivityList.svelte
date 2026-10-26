@@ -127,7 +127,7 @@
       bind:controller
       listContextParams={{ unread }}
       getSingleQuery={({ id }) => ({
-        query: queries.activity.byId({ id }),
+        query: queries.activity.row({ id }),
         options: { ttl: ACTIVITY_LIST_TTL },
       })}
       getPageQuery={({ limit, start, dir }) => ({

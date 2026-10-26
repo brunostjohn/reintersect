@@ -1,4 +1,5 @@
 import type { ActivityEntry, ActivityLastActionKind, ActivitySnoozeChoice } from "./types";
+import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { useZero } from "@reintersect/database/zero/react";
 import { mutators } from "@reintersect/zero";
@@ -28,9 +29,38 @@ export const useActivityActions = () => {
         title: entry.title ?? untitledLabel(entry.subjectKind),
         kind,
         promiseId,
+        bulkId: null,
         memberId,
         at: Date.now(),
       });
+
+    const bulk = (kind: "markedAllRead" | "deletedAllRead") => {
+      const id = createId();
+      const mutate =
+        kind === "markedAllRead"
+          ? () => zero.mutate(mutators.activity.markAllRead({ id }))
+          : () => zero.mutate(mutators.activity.deleteAllRead({ id }));
+
+      runReportedMutation(
+        mutate,
+        kind === "markedAllRead"
+          ? m.activity_mark_all_read_failed()
+          : m.activity_delete_all_read_failed(),
+      );
+      rememberActivityAction({
+        id,
+        title: "",
+        kind,
+        promiseId: null,
+        bulkId: id,
+        memberId,
+        at: Date.now(),
+      });
+    };
+
+    const markAllRead = () => bulk("markedAllRead");
+
+    const deleteAllRead = () => bulk("deletedAllRead");
 
     const open = (entry: Pick<ActivityEntry, "id" | "unread" | "deleted">) => {
       if (!entry.unread || entry.deleted) return;
@@ -93,7 +123,15 @@ export const useActivityActions = () => {
 
       if (last === null) return;
 
-      const { promiseId } = last;
+      const { promiseId, bulkId } = last;
+
+      if (bulkId !== null) {
+        runReportedMutation(
+          () => zero.mutate(mutators.activity.undoBulk({ id: bulkId })),
+          m.activity_undo_failed(),
+        );
+        return;
+      }
 
       if (promiseId !== null) {
         runReportedMutation(
@@ -115,7 +153,17 @@ export const useActivityActions = () => {
       }
     };
 
-    return { open, markUnread, remove, promiseDone, promiseDrop, snooze, undo };
+    return {
+      open,
+      markUnread,
+      remove,
+      markAllRead,
+      deleteAllRead,
+      promiseDone,
+      promiseDrop,
+      snooze,
+      undo,
+    };
   }, [zero, memberId]);
 };
 

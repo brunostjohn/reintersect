@@ -11,6 +11,8 @@
     snoozed: m.activity_snoozed,
     done: m.common_actions_done,
     dropped: m.dm_extras_promise_dropped,
+    markedAllRead: m.activity_marked_all_read,
+    deletedAllRead: m.activity_deleted_all_read,
   };
 </script>
 
@@ -28,6 +30,7 @@
   import { activationModality } from "$lib/composerAutofocus";
   import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import ActivityAllDone from "./ActivityAllDone.svelte";
+  import ActivityBulkMenu from "./ActivityBulkMenu.svelte";
   import ActivityDetail from "./ActivityDetail.svelte";
   import ActivityList from "./ActivityList.svelte";
   import ActivityListSkeleton from "./ActivityListSkeleton.svelte";
@@ -74,11 +77,34 @@
   const autoSelectedId = $derived(wide && subjectKey === null ? (rows[0]?.id ?? null) : null);
   const selectedId = $derived(chosenId ?? autoSelectedId);
 
+  const unreadQuery = useZeroQuery(() => queries.activity.unreadCount());
+  const bulkQuery = useZeroQuery(() => {
+    const bulkId = actions.last?.bulkId ?? null;
+
+    return bulkId === null ? undefined : queries.activity.bulkAction({ id: bulkId });
+  });
+  const lastTitle = $derived.by(() => {
+    const { last } = actions;
+    const bulk = bulkQuery.current;
+
+    if (last === null || last.bulkId === null) return last?.title ?? "";
+    if (bulk === undefined || bulk.id !== last.bulkId) return "";
+
+    return bulk.skipped > 0
+      ? m.activity_bulk_count_kept({ count: bulk.affected, kept: bulk.skipped })
+      : m.activity_bulk_count({ count: bulk.affected });
+  });
+
+  let bulkRemoved: { ids: readonly string[]; kept: ReadonlyMap<string, number> } = $state.raw({
+    ids: [],
+    kept: new Map(),
+  });
+
   const subjectQuery = useZeroQuery(() =>
-    subjectKey === null ? undefined : queries.activity.bySubject({ subjectKey }),
+    subjectKey === null ? undefined : queries.activity.rowBySubject({ subjectKey }),
   );
   const selectedQuery = useZeroQuery(() =>
-    selectedId === null ? undefined : queries.activity.byId({ id: selectedId }),
+    selectedId === null ? undefined : queries.activity.row({ id: selectedId }),
   );
   const selected = $derived(
     selectedQuery.current?.id === selectedId && selectedQuery.current !== undefined
@@ -225,12 +251,31 @@
   const undo = () => {
     const last = actions.undo();
 
+    if (last?.kind === "deletedAllRead") {
+      visit.restoreAll(bulkRemoved.kept);
+      for (const id of bulkRemoved.ids) controller?.refresh(id, { allowInsert: true });
+      bulkRemoved = { ids: [], kept: new Map() };
+    }
     if (last === null || !last.leaves) return;
 
     visit.restore(last.id);
     controller?.refresh(last.id, { allowInsert: true });
     chosenId = last.id;
     land({ id: last.id });
+  };
+
+  const markAllRead = () => actions.markAllRead();
+
+  const deleteAllRead = () => {
+    const removed = rows.filter((row) => !(row.unread || row.hasOpenRequest)).map(({ id }) => id);
+
+    actions.deleteAllRead();
+    bulkRemoved = { ids: removed, kept: visit.dismissAll(removed) };
+    controller?.remove(removed);
+    if (selectedId !== null && removed.includes(selectedId)) {
+      chosenId = null;
+      land({ id: null });
+    }
   };
 
   const showNew = () => {
@@ -346,6 +391,14 @@
   <div class={cn("flex", wide && "hidden")}>{@render allDone()}</div>
 {/snippet}
 
+{#snippet bulkMenu()}
+  <ActivityBulkMenu
+    canMarkAllRead={(unreadQuery.current?.length ?? 0) > 0}
+    onmarkallread={markAllRead}
+    ondeleteallread={deleteAllRead}
+  />
+{/snippet}
+
 {#snippet listColumn()}
   <ActivityList
     bind:this={list}
@@ -362,6 +415,7 @@
     errorState={listFailed}
     loadingState={listLoading}
     onfilter={showFilter}
+    headerActions={bulkMenu}
     onpick={pick}
     {onkeydown}
   />
@@ -369,7 +423,7 @@
     {#key actions.last.id}
       <ActivityUndoLine
         label={LAST_ACTION_LABELS[actions.last.kind]()}
-        title={actions.last.title}
+        title={lastTitle}
         onundo={undo}
       />
     {/key}

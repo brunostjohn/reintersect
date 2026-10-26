@@ -119,9 +119,12 @@ the subscription) to reconnect on a `modelAccount` subject; `clearReconnectedMod
 `external-promise-overdue` puts a Nudge request for an outside person's overdue promise on the call
 it came from (or its conversation), settled when the promise is resolved by hand, automatically, or
 by reattribution (`settlePersonPromiseNudges`). `meeting-voices-unlabeled` is a worth knowing notice
-on the call. Until the clients have icons and labels for the `circle`, `appPublishRequest` and
-`modelAccount` subject kinds, the Activity and Home queries leave them out
-(`UNRENDERED_ACTIVITY_SUBJECT_KINDS`). Producers outside notifications record signals directly (`recordActivitySignals`,
+on the call. The current dashboard and mobile builds render `circle`, `appPublishRequest` and
+`modelAccount` rows through `activity.list`,
+`activity.unreadCount`, `activity.retained`, `activity.row` and `activity.rowBySubject`; the queries
+deployed mobile builds still call (`needsYou`, `worthKnowing`, `needsYouCount`, `snoozed`, `byId`,
+`bySubject`) and Home leave them out (`UNRENDERED_ACTIVITY_SUBJECT_KINDS`), because those builds
+have no icon or label for them. Producers outside notifications record signals directly (`recordActivitySignals`,
 for example DM structuring's waiting on you in `notifications/dmActivity.ts`).
 
 **Requests.** A row holds `openRequests`; `hasOpenRequest` drives the Needs you chip, and the
@@ -186,7 +189,18 @@ undo line. While the list is scrolled down, a row that gets new activity keeps i
 rows wait above; a New activity pill applies the new order and returns to the top
 (`ActivityVisit` holds them as tail rows and hides the run's copy through `hiddenRowKeys`). At the
 top, rows move straight away. Under the Unread filter, a row opened during the visit stays where it
-was until the filter changes.
+was until the filter changes. The list header's menu holds Mark all read and Delete all read:
+`activity.markAllRead` and `activity.deleteAllRead` take a client id, open every visible unread row
+or delete every visible read row without an open request (on the client, only the rows Zero has
+loaded; on the server, all of them), and record the reducer's undo entries in the member's single
+`ActivityBulkAction` row. On the server they lock the candidate rows in `id` order (the
+order `recordActivitySignals` locks rows in, after its subject advisory locks) and read them again
+under the lock, so a signal committed in between is kept rather than overwritten.
+`activity.undoBulk` locks the rows it restores the same way and applies exactly those entries once. The undo line
+shows the server's counts from `activity.bulkAction`, including how many read rows were kept
+because they still need the member. The backend captures `activity_bulk_marked_read`
+(`affected`), `activity_bulk_deleted_read` (`affected`, `kept`) and `activity_bulk_undone`
+(`kind`, `restored`).
 
 **Push.** Web Push and Expo fire only for members whose recorded signal placed them in a needs-you
 subject (`interruptibleMembers`), every time, viewing suppression intact; the browser tag and the

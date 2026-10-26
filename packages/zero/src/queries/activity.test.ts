@@ -83,7 +83,7 @@ const withDbs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 describe("activity.needsYou", () => {
   it.effect(
-    "leaves out subject kinds the deployed clients can't render yet",
+    "leaves subject kinds deployed builds can't render out of their queries, not the new list",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -91,9 +91,11 @@ describe("activity.needsYou", () => {
 
           const shown = yield* seedItem({ subjectId: "shown", tier: "needsYou", minutes: 1 });
 
-          yield* db.activityItem.create({
+          const request = yield* db.activityItem.create({
+            select: { id: true },
             data: {
               memberId: BRUNO_MEMBER_ID,
+              unread: true,
               subjectKey: "appPublishRequest:request-1",
               subjectKind: "appPublishRequest",
               subjectId: "request-1",
@@ -105,7 +107,21 @@ describe("activity.needsYou", () => {
             },
           });
 
+          const subjectKey = "appPublishRequest:request-1";
+          const byId = activityQueries.byId.fn({ args: { id: request.id }, ctx: BRUNO_CTX });
+          const bySubject = activityQueries.bySubject.fn({ args: { subjectKey }, ctx: BRUNO_CTX });
+          const row = activityQueries.row.fn({ args: { id: request.id }, ctx: BRUNO_CTX });
+          const rowBySubject = activityQueries.rowBySubject.fn({
+            args: { subjectKey },
+            ctx: BRUNO_CTX,
+          });
+
           expect((yield* needsYou).map(({ id }) => id)).toStrictEqual([shown]);
+          expect(yield* runZQL(byId)).toBeUndefined();
+          expect(yield* runZQL(bySubject)).toBeUndefined();
+          expect(yield* listIds()).toStrictEqual([request.id, shown]);
+          expect((yield* runZQL(row))?.id).toBe(request.id);
+          expect((yield* runZQL(rowBySubject))?.id).toBe(request.id);
         }),
       ),
     { timeout: 30_000 },

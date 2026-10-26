@@ -27,6 +27,7 @@ import {
   MessageSquare,
   MessageSquarePlus,
   MessagesSquare,
+  PackageCheck,
   Phone,
   PhoneMissed,
   Send,
@@ -96,8 +97,8 @@ export const SUBJECT_ICONS: Readonly<Record<ActivitySubjectKind, LucideIcon>> = 
   integration: Unplug,
   appStream: Blocks,
   moveRequest: FolderInput,
-  circle: MessagesSquare,
-  appPublishRequest: Blocks,
+  circle: UsersRound,
+  appPublishRequest: PackageCheck,
   modelAccount: KeyRound,
 };
 

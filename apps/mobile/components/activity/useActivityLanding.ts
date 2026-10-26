@@ -24,10 +24,10 @@ export const useActivityLanding = ({ onFilter, onLand }: ActivityLandingOptions)
   const focused = useIsFocused();
   const location = readActivityLocation(useLocalSearchParams());
   const [itemRow, itemDetails] = useQuery(
-    location.item !== null && queries.activity.byId({ id: location.item }),
+    location.item !== null && queries.activity.row({ id: location.item }),
   );
   const [subjectRow, subjectDetails] = useQuery(
-    location.subject !== null && queries.activity.bySubject({ subjectKey: location.subject }),
+    location.subject !== null && queries.activity.rowBySubject({ subjectKey: location.subject }),
   );
   const item = itemRow !== undefined && itemRow.id === location.item ? itemRow : undefined;
   const subject =

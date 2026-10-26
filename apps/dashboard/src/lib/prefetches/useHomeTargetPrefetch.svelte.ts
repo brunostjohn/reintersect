@@ -22,7 +22,7 @@ export const useHomeTargetPrefetch = (getOptions: () => HomeTargetPrefetchOption
   const chatMessage = $derived(target.kind === "chatMessage" ? target : undefined);
   const subjectKey = $derived(target.kind === "activity" ? target.subjectKey : undefined);
   const subject = useZeroQuery(
-    () => (subjectKey === undefined ? undefined : queries.activity.bySubject({ subjectKey })),
+    () => (subjectKey === undefined ? undefined : queries.activity.rowBySubject({ subjectKey })),
     () => ({ ttl }),
   );
   const subjectRow = $derived(

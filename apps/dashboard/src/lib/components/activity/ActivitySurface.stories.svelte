@@ -60,6 +60,7 @@
   const TABLET = { viewport: { value: "tablet", isRotated: false } };
   const DESKTOP = { viewport: { value: "desktop1280", isRotated: false } };
   const SETTLE = { timeout: 6000 };
+  const AFTER_MENU = userEvent.setup({ pointerEventsCheck: 0 });
   const WIDTH_TOLERANCE_PX = 2;
   const SAVED_LIST_WIDTH_PX = 440;
 
@@ -177,7 +178,11 @@
     list.scrollTo({ top: list.scrollHeight });
     list.dispatchEvent(new Event("scroll"));
 
-    const pill = await canvas.findByRole("button", { name: m.common_labels_new_activity() }, SETTLE);
+    const pill = await canvas.findByRole(
+      "button",
+      { name: m.common_labels_new_activity() },
+      { timeout: 12_000 },
+    );
     const staged = rowOrder(canvasElement);
 
     expect(staged.at(0)).not.toBe(arrived);
@@ -199,6 +204,44 @@
     await waitFor(() => expect(rowOrder(canvasElement).at(0)).toBe(STAGED_ARRIVAL.id), SETTLE);
     expect(list.scrollTop).toBe(0);
     expect(canvasElement.querySelector("[data-activity-new]")).toBeNull();
+  };
+
+  const runBulk = async (canvasElement: HTMLElement, item: string) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+
+    await rowOf(canvasElement, "activity-agent-failed");
+    await userEvent.click(await canvas.findByRole("button", { name: m.activity_more_actions() }));
+    await userEvent.click(await body.findByText(item, {}, SETTLE));
+  };
+
+  const deleteAllReadThenUndo = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+
+    await rowOf(canvasElement, "activity-decided");
+    await runBulk(canvasElement, m.activity_delete_all_read());
+    await waitFor(
+      () =>
+        expect(canvasElement.querySelector('[data-activity-row="activity-decided"]')).toBeNull(),
+      SETTLE,
+    );
+    await rowOf(canvasElement, "activity-agent-failed");
+    await canvas.findByText(m.activity_deleted_all_read(), { exact: false }, SETTLE);
+    await AFTER_MENU.click(await canvas.findByRole("button", { name: m.common_actions_undo() }));
+    await rowOf(canvasElement, "activity-decided");
+  };
+
+  const markAllReadThenUndo = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+    const unreadTitle = () =>
+      canvasElement
+        .querySelector('[data-activity-row="activity-rate-limits"] [data-row-title]')
+        ?.hasAttribute("data-unread");
+
+    await runBulk(canvasElement, m.activity_mark_all_read());
+    await waitFor(() => expect(unreadTitle()).toBe(false), SETTLE);
+    await AFTER_MENU.click(await canvas.findByRole("button", { name: m.common_actions_undo() }));
+    await waitFor(() => expect(unreadTitle()).toBe(true), SETTLE);
   };
 
   const liveHostOf = (canvasElement: HTMLElement, kind: string) =>
@@ -588,9 +631,10 @@
 
 <Story
   name="Staged arrival while scrolled down"
-  args={{ theme: "dark", arrivalAfterMs: 2500 }}
+  args={{ theme: "dark", arrivalAfterMs: 6000 }}
   parameters={atUrl("")}
   play={stagedArrivalWaitsForNewActivity}
+  globals={DESKTOP}
 />
 
 <Story
@@ -598,6 +642,23 @@
   args={{ theme: "dark", arrivalAfterMs: 1500 }}
   parameters={atUrl("")}
   play={arrivalAtTheTopMovesAtOnce}
+  globals={DESKTOP}
+/>
+
+<Story
+  name="Delete all read, then undo"
+  args={{ theme: "dark" }}
+  parameters={atUrl("")}
+  play={deleteAllReadThenUndo}
+  globals={DESKTOP}
+/>
+
+<Story
+  name="Mark all read, then undo"
+  args={{ theme: "light" }}
+  parameters={atUrl("")}
+  play={markAllReadThenUndo}
+  globals={DESKTOP}
 />
 
 <Story

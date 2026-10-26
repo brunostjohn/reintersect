@@ -38,7 +38,7 @@ const preloadSubjectLanding = ({
   chatEnabled,
   priority,
 }: SubjectLandingOptions) => {
-  const view = zero.materialize(queries.activity.bySubject({ subjectKey }), {
+  const view = zero.materialize(queries.activity.rowBySubject({ subjectKey }), {
     ttl: PREFETCH_TTL[priority],
   });
   const hold: LandingHold = { id: null, handles: [] };

@@ -28,10 +28,10 @@ const pageArgs = <A, I>(cursor: Schema.Schema<A, I>) =>
     excludeIds: Schema.optional(Schema.Array(Schema.String)),
   });
 
-const myItems = (ctx: SessionCtx) =>
-  builder.activityItem
-    .where("memberId", "=", ctx.memberId)
-    .where("subjectKind", "NOT IN", [...UNRENDERED_ACTIVITY_SUBJECT_KINDS]);
+const myItems = (ctx: SessionCtx) => builder.activityItem.where("memberId", "=", ctx.memberId);
+
+const deployedItems = (ctx: SessionCtx) =>
+  myItems(ctx).where("subjectKind", "NOT IN", [...UNRENDERED_ACTIVITY_SUBJECT_KINDS]);
 
 const myListedItems = (ctx: SessionCtx) =>
   myItems(ctx)
@@ -68,7 +68,7 @@ export const activityQueries = {
     ({ args: { limit, dir, start, excludeIds }, ctx }) => {
       const order = dir === "forward" ? "asc" : "desc";
       const ordered = withActivityItemContext(ctx)(
-        myItems(ctx)
+        deployedItems(ctx)
           .where("tier", "=", "needsYou")
           .where("state", "IN", [...VISIBLE_STATES])
           .orderBy("urgency", order)
@@ -87,7 +87,7 @@ export const activityQueries = {
     ({ args: { limit, dir, start, keepSeenSince, excludeIds }, ctx }) => {
       const order = dir === "forward" ? "asc" : "desc";
       const ordered = withActivityItemContext(ctx)(
-        myItems(ctx)
+        deployedItems(ctx)
           .where("tier", "=", "worthKnowing")
           .where(({ and, cmp, or }) =>
             or(
@@ -108,14 +108,25 @@ export const activityQueries = {
   retained: defineQuery(Schema.Struct({ ids: Schema.Array(Schema.String) }), ({ args, ctx }) =>
     withActivityItemContext(ctx)(myItems(ctx).where("id", "IN", args.ids)),
   ),
-  byId: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+  bulkAction: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    builder.activityBulkAction.where("id", "=", id).where("memberId", "=", ctx.memberId).one(),
+  ),
+  row: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     withActivityItemContext(ctx)(myItems(ctx).where("id", "=", id)).one(),
   ),
-  bySubject: defineQuery(Schema.Struct({ subjectKey: Schema.String }), ({ args, ctx }) =>
+  rowBySubject: defineQuery(Schema.Struct({ subjectKey: Schema.String }), ({ args, ctx }) =>
     withActivityItemContext(ctx)(myItems(ctx).where("subjectKey", "=", args.subjectKey)).one(),
   ),
+  byId: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    withActivityItemContext(ctx)(deployedItems(ctx).where("id", "=", id)).one(),
+  ),
+  bySubject: defineQuery(Schema.Struct({ subjectKey: Schema.String }), ({ args, ctx }) =>
+    withActivityItemContext(ctx)(
+      deployedItems(ctx).where("subjectKey", "=", args.subjectKey),
+    ).one(),
+  ),
   needsYouCount: defineQuery(Schema.Undefined, ({ ctx }) =>
-    myItems(ctx)
+    deployedItems(ctx)
       .where("tier", "=", "needsYou")
       .where("state", "IN", [...VISIBLE_STATES])
       .orderBy("reasonAt", "desc")
@@ -123,13 +134,13 @@ export const activityQueries = {
   ),
   snoozed: defineQuery(Schema.Undefined, ({ ctx }) =>
     withActivityItemContext(ctx)(
-      myItems(ctx).where("state", "=", "snoozed").orderBy("snoozedUntil", "asc"),
+      deployedItems(ctx).where("state", "=", "snoozed").orderBy("snoozedUntil", "asc"),
     ).limit(NEEDS_YOU_COUNT_CAP),
   ),
 };
 
 export type ActivityItemRow = QueryResultType<typeof activityQueries.list>[number];
-export type ActivityItemByIdRow = NonNullable<QueryResultType<typeof activityQueries.byId>>;
+export type ActivityItemByIdRow = NonNullable<QueryResultType<typeof activityQueries.row>>;
 export type ActivityNeedsYouCountRow = QueryResultType<
   typeof activityQueries.needsYouCount
 >[number];

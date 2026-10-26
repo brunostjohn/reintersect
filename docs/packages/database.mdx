@@ -1397,6 +1397,13 @@ and three single-statement concurrent index folders
 list, `(memberId, unread, deletedAt)` for the Unread filter and badge, and `(memberId, circleId)` for
 the circle-stream read translation.
 
+`ActivityBulkAction` (migration `20261222120800_activity_bulk_action`) holds the member's latest
+Mark all read or Delete all read so it can be undone: one row per member (keyed by `memberId`; each
+bulk action that changes something upserts it, and a no-op leaves the previous one), the client-generated `id` the undo toast reads,
+the server-clock `at`, the `affected` and `skipped` counts, and `undo`, the reducer's `ActivityUndo`
+entries for exactly the rows the server changed (decoded with the reducer's `ActivityUndoSchema`). `undoneAt`
+makes undo idempotent. It is excluded from backend snapshots like the other Activity tables.
+
 The backfill sets `unread` for `new` rows and for snoozed rows never seen, `readAt` from `seenAt`,
 and `openRequests` from each row's live `needsYou` reasons (rows not done, entries after `doneAt`),
 with `hasOpenRequest` true exactly when that list is non-empty. Each request takes its catalogue

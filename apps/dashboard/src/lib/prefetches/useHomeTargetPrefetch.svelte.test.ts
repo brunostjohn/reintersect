@@ -122,7 +122,7 @@ test("warms Activity's first page and its subject lookup for a brief line", () =
   prefetch({ kind: "activity", subjectKey: "conversation:post-1" });
 
   expect(queried()).toEqual([
-    identity(queries.activity.bySubject({ subjectKey: "conversation:post-1" })),
+    identity(queries.activity.rowBySubject({ subjectKey: "conversation:post-1" })),
   ]);
   expect(warmed()).toEqual([identity(getInitialActivityListQuery())]);
   expect(routed().entry).toEqual({ entry: undefined, ttl: "2m" });

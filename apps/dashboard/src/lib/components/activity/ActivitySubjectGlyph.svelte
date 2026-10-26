@@ -8,8 +8,10 @@
   import KeyRound from "@lucide/svelte/icons/key-round";
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
+  import PackageCheck from "@lucide/svelte/icons/package-check";
   import Phone from "@lucide/svelte/icons/phone";
   import Unplug from "@lucide/svelte/icons/unplug";
+  import UsersRound from "@lucide/svelte/icons/users-round";
 
   const SUBJECT_ICONS: Readonly<Record<ActivitySubjectKind, typeof Bot>> = {
     conversation: MessagesSquare,
@@ -22,8 +24,8 @@
     integration: Unplug,
     appStream: Blocks,
     moveRequest: FolderInput,
-    circle: MessagesSquare,
-    appPublishRequest: Blocks,
+    circle: UsersRound,
+    appPublishRequest: PackageCheck,
     modelAccount: KeyRound,
   };
 

@@ -332,6 +332,7 @@ model Member {
   activityItems                                    ActivityItem[]                            @relation("ActivityItemMember")
   activityReasonItems                              ActivityItem[]                            @relation("ActivityItemReasonActor")
   activityState                                    MemberActivityState?
+  activityBulkAction                               ActivityBulkAction?
   homeBriefs                                       MemberBrief[]
   ownedApps                                        App[]                                     @relation("AppOwner")
   createdAppVersions                               AppVersion[]                              @relation("AppVersionCreatedBy")

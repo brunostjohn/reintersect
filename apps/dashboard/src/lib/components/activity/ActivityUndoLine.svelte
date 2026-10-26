@@ -21,8 +21,10 @@
   <Check class="size-3.5 shrink-0" aria-hidden="true" />
   <span class="min-w-0 flex-1 truncate">
     {label}
-    <span aria-hidden="true">·</span>
-    <span class="text-foreground/80">{title}</span>
+    {#if title}
+      <span aria-hidden="true">·</span>
+      <span class="text-foreground/80">{title}</span>
+    {/if}
   </span>
   <Button variant="ghost" size="sm" class="h-7 rounded-full px-2.5 text-[13px]" onclick={onundo}>
     {m.common_actions_undo()}

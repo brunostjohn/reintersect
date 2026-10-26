@@ -103,7 +103,7 @@ test("opens a filed chat message in its conversation pane at that message", () =
     agent: { id: undefined, ttl: "2m" },
   });
   expect(warmed()).toEqual([
-    identity(queries.activity.byId({ id: "item-1" })),
+    identity(queries.activity.row({ id: "item-1" })),
     identity(queries.circles.meMember({ teamSlug: "product" })),
     identity(queries.circles.thisCircle({ circleSlug: "product" })),
     identity(queries.connect.forCircle({ teamId: "team-1" })),
@@ -140,7 +140,7 @@ test("warms nothing hosted for a conversation in a circle without chat", () => {
   }));
 
   expect(routed().pane).toEqual({ target: undefined, ttl: "2m" });
-  expect(warmed()).toEqual([identity(queries.activity.byId({ id: "item-1" }))]);
+  expect(warmed()).toEqual([identity(queries.activity.row({ id: "item-1" }))]);
 });
 
 test("routes a DM at its message, an own promise and an agent chat", () => {

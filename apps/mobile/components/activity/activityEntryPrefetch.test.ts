@@ -8,7 +8,7 @@ import { activityEntryPrefetchJob } from "./activityEntryPrefetch";
 
 jest.mock("@reintersect/database/circleChat", () => ({ isChatCapableCircle: () => true }));
 jest.mock("@reintersect/zero", () => ({
-  queries: { activity: { byId: (args: unknown) => ({ name: "activity.byId", args }) } },
+  queries: { activity: { row: (args: unknown) => ({ name: "activity.row", args }) } },
 }));
 
 function mockJob(name: string) {
@@ -89,7 +89,7 @@ describe("activityEntryPrefetchJob", () => {
     activityEntryPrefetchJob({ entry: ENTRY, chatEnabled: true })?.run(zero);
 
     expect(zero.preload).toHaveBeenCalledWith(
-      { name: "activity.byId", args: { id: "item-2" } },
+      { name: "activity.row", args: { id: "item-2" } },
       { ttl: "2m" },
     );
   });

@@ -116,6 +116,12 @@ export const activityRoute = (entry: ActivityEntry) =>
     Match.when("appStream", () =>
       Option.map(Option.fromNullable(entry.circle), ({ slug }) => appStreamHref(entry, slug)),
     ),
+    Match.when("circle", () =>
+      Option.map(Option.fromNullable(entry.circle), ({ slug }) => ({
+        pathname: "/circle/[slug]" as const,
+        params: { slug, activity: entry.id },
+      })),
+    ),
     Match.when("moveRequest", () =>
       Option.map(Option.fromNullable(entry.actor), ({ id }) =>
         personHref({ entry, personId: id, message: null }),

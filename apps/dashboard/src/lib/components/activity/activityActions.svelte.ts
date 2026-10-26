@@ -1,4 +1,5 @@
 import type { ActivityEntry, ActivitySnoozeChoice } from "./types";
+import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { snoozeUntil } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
@@ -10,8 +11,9 @@ import { untitledLabel } from "./activityReasons";
 export interface ActivityLastAction {
   readonly id: string;
   readonly title: string;
-  readonly kind: "deleted" | "snoozed" | "done" | "dropped";
+  readonly kind: "deleted" | "snoozed" | "done" | "dropped" | "markedAllRead" | "deletedAllRead";
   readonly promiseId: string | null;
+  readonly bulkId: string | null;
   readonly leaves: boolean;
 }
 
@@ -30,6 +32,9 @@ class ActivityActions {
   readonly #promiseDone;
   readonly #promiseDrop;
   readonly #promiseReopen;
+  readonly #markAllRead;
+  readonly #deleteAllRead;
+  readonly #undoBulk;
 
   #last = $state<ActivityLastAction | null>(null);
 
@@ -63,6 +68,18 @@ class ActivityActions {
       mutator: mutators.promise.drop,
       errorMessage: m.dm_extras_promise_drop_failed(),
     }));
+    this.#markAllRead = useZeroMutation(() => ({
+      mutator: mutators.activity.markAllRead,
+      errorMessage: m.activity_mark_all_read_failed(),
+    }));
+    this.#deleteAllRead = useZeroMutation(() => ({
+      mutator: mutators.activity.deleteAllRead,
+      errorMessage: m.activity_delete_all_read_failed(),
+    }));
+    this.#undoBulk = useZeroMutation(() => ({
+      mutator: mutators.activity.undoBulk,
+      errorMessage: m.activity_undo_failed(),
+    }));
     this.#promiseReopen = useZeroMutation(() => ({
       mutator: mutators.promise.reopen,
       errorMessage: m.dm_extras_promise_reopen_failed(),
@@ -83,17 +100,44 @@ class ActivityActions {
 
   remove(entry: ActivityEntry) {
     if (!entry.deleted) void this.#remove.mutate({ id: entry.id });
-    this.#last = { ...lastOf(entry), kind: "deleted", promiseId: null, leaves: true };
+    this.#last = { ...lastOf(entry), kind: "deleted", promiseId: null, bulkId: null, leaves: true };
   }
 
   promiseDone(entry: ActivityEntry) {
     void this.#promiseDone.mutate({ id: entry.subjectId, via: "activity" });
-    this.#last = { ...lastOf(entry), kind: "done", promiseId: entry.subjectId, leaves: false };
+    this.#last = {
+      ...lastOf(entry),
+      kind: "done",
+      promiseId: entry.subjectId,
+      bulkId: null,
+      leaves: false,
+    };
   }
 
   promiseDrop(entry: ActivityEntry) {
     void this.#promiseDrop.mutate({ id: entry.subjectId });
-    this.#last = { ...lastOf(entry), kind: "dropped", promiseId: entry.subjectId, leaves: false };
+    this.#last = {
+      ...lastOf(entry),
+      kind: "dropped",
+      promiseId: entry.subjectId,
+      bulkId: null,
+      leaves: false,
+    };
+  }
+
+  markAllRead() {
+    this.#bulk("markedAllRead", (id) => void this.#markAllRead.mutate({ id }));
+  }
+
+  deleteAllRead() {
+    this.#bulk("deletedAllRead", (id) => void this.#deleteAllRead.mutate({ id }));
+  }
+
+  #bulk(kind: "markedAllRead" | "deletedAllRead", run: (id: string) => void) {
+    const id = createId();
+
+    run(id);
+    this.#last = { id, title: "", kind, promiseId: null, bulkId: id, leaves: false };
   }
 
   snooze(entry: ActivityEntry, choice: ActivitySnoozeChoice) {
@@ -111,7 +155,7 @@ class ActivityActions {
     );
 
     if (!entry.deleted) void this.#snooze.mutate(args);
-    this.#last = { ...lastOf(entry), kind: "snoozed", promiseId: null, leaves: true };
+    this.#last = { ...lastOf(entry), kind: "snoozed", promiseId: null, bulkId: null, leaves: true };
   }
 
   undo() {
@@ -122,6 +166,11 @@ class ActivityActions {
     this.#last = null;
 
     Match.value(last.kind).pipe(
+      Match.whenOr(
+        "markedAllRead",
+        "deletedAllRead",
+        () => void this.#undoBulk.mutate({ id: last.id }),
+      ),
       Match.when("deleted", () => void this.#undone.mutate({ id: last.id })),
       Match.when("snoozed", () => void this.#unsnooze.mutate({ id: last.id })),
       Match.orElse(() => {

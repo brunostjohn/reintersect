@@ -71,6 +71,18 @@ describe("Activity actions", () => {
     expect(mutate).toHaveBeenCalledWith(mutators.promise.reopen, { id: "promise-1" });
   });
 
+  it("runs a bulk action under a fresh id and undoes that same action", () => {
+    const actions = useActivityActions();
+    actions.deleteAllRead();
+
+    const [[mutator, args]] = mutate.mock.calls as [[unknown, { id: string }]];
+    expect(mutator).toBe(mutators.activity.deleteAllRead);
+    expect(actions.last).toMatchObject({ kind: "deletedAllRead", bulkId: args.id, leaves: false });
+
+    actions.undo();
+    expect(mutate).toHaveBeenLastCalledWith(mutators.activity.undoBulk, { id: args.id });
+  });
+
   it("does not delete or mark unread a row that is already deleted", () => {
     const actions = useActivityActions();
     actions.remove({ ...entry, deleted: true });

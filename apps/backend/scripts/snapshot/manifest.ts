@@ -202,6 +202,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "DmAgentReaction",
   "ActivityItem",
   "ActivityRequestRecord",
+  "ActivityBulkAction",
   "MemberActivityState",
   "MemberBrief",
   "AppSecret",

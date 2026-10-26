@@ -1,4 +1,5 @@
 import type { ActivityItemSource } from "./activityEntry";
+import { Array, Option } from "effect";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 interface Staged<TRow> {
@@ -69,6 +70,21 @@ export class ActivityVisit<TRow extends ActivityItemSource = ActivityItemSource>
     this.#staged.delete(id);
   }
 
+  dismissAll(ids: readonly string[]) {
+    const kept = new Map(Array.filterMap(ids, (id) => placementOf(this.#kept, id)));
+
+    for (const id of ids) {
+      this.#kept.delete(id);
+      this.#staged.delete(id);
+    }
+
+    return kept;
+  }
+
+  restoreAll(kept: ReadonlyMap<string, number>) {
+    for (const [id, lastEventAt] of kept) this.#kept.set(id, lastEventAt);
+  }
+
   restore(id: string) {
     if (this.#dismissed?.id !== id) return;
 
@@ -119,3 +135,6 @@ const isHidden = (row: ActivityItemSource) =>
   (row.deletedAt ?? null) !== null ||
   (row.snoozedUntil ?? null) !== null ||
   row.snoozeUntilReply === true;
+
+const placementOf = (kept: ReadonlyMap<string, number>, id: string) =>
+  Option.map(Option.fromNullable(kept.get(id)), (lastEventAt) => [id, lastEventAt] as const);

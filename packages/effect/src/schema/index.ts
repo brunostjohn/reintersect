@@ -1,6 +1,7 @@
 export * from "./activity";
 export * from "./activityBrief";
 export * from "./activityBriefSources";
+export * from "./activityBulkAction";
 export * from "./activityDomainAct";
 export * from "./activityHome";
 export * from "./activityItem";

@@ -52,13 +52,20 @@ export interface ActivityEntry {
   readonly lastEventAt: number;
 }
 
-export type ActivityLastActionKind = "deleted" | "snoozed" | "done" | "dropped";
+export type ActivityLastActionKind =
+  | "deleted"
+  | "snoozed"
+  | "done"
+  | "dropped"
+  | "markedAllRead"
+  | "deletedAllRead";
 
 export interface ActivityLastAction {
   readonly id: string;
   readonly title: string;
   readonly kind: ActivityLastActionKind;
   readonly promiseId: string | null;
+  readonly bulkId: string | null;
   readonly memberId: string;
   readonly at: number;
 }

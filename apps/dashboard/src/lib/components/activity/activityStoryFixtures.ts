@@ -371,6 +371,19 @@ export type ActivityStoryEdit = Partial<
 
 export type ActivityStoryEdits = ReadonlyMap<string, ActivityStoryEdit>;
 
+export interface ActivityStoryBulk {
+  readonly id: string;
+  readonly kind: "markAllRead" | "deleteAllRead";
+  readonly affected: number;
+  readonly skipped: number;
+  readonly before: ReadonlyMap<string, ActivityStoryEdit | undefined>;
+}
+
+export interface ActivityStoryStore {
+  readonly edits: Map<string, ActivityStoryEdit>;
+  readonly bulks: Map<string, ActivityStoryBulk>;
+}
+
 const edited = (row: ActivityItemSource, edits: ActivityStoryEdits) => ({
   ...row,
   ...edits.get(row.id),
@@ -396,16 +409,37 @@ const findRow = (edits: ActivityStoryEdits, matches: (row: ActivityItemSource) =
     Option.getOrUndefined(Option.map(Array.findFirst(ALL, matches), (row) => edited(row, edits))),
   );
 
-const rowViews = (
-  edits: ActivityStoryEdits,
-): Readonly<Record<string, (args: unknown) => StoryZeroView>> => ({
+const retainedView = (edits: ActivityStoryEdits, args: unknown) =>
+  view(
+    Option.match(
+      Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.String) }))(args),
+      {
+        onNone: () => [],
+        onSome: ({ ids }) =>
+          ALL.filter((row) => ids.includes(row.id)).map((row) => edited(row, edits)),
+      },
+    ),
+  );
+
+const bulkView = (bulks: ActivityStoryStore["bulks"], args: unknown) => {
+  const bulk = bulks.get(argOf(args, "id") ?? "");
+
+  return view(bulk === undefined ? undefined : { ...bulk, before: undefined });
+};
+
+const rowViews = ({
+  edits,
+  bulks,
+}: ActivityStoryStore): Readonly<Record<string, (args: unknown) => StoryZeroView>> => ({
   ...SUBJECT_VIEWS,
+  "activity.retained": (args) => retainedView(edits, args),
+  "activity.bulkAction": (args) => bulkView(bulks, args),
   "people.person": (args) =>
     view(argOf(args, "memberId") === STORY_DM_PARTNER.id ? STORY_DM_PARTNER : undefined),
-  "activity.byId": (args) => findRow(edits, (row) => row.id === argOf(args, "id")),
+  "activity.row": (args) => findRow(edits, (row) => row.id === argOf(args, "id")),
   "circleChat.relatedCard": (args) =>
     view(argOf(args, "postId") === FILED_CHAT_REPLY_POST_ID ? FILED_CHAT_REPLY_CARD : undefined),
-  "activity.bySubject": (args) =>
+  "activity.rowBySubject": (args) =>
     findRow(edits, (row) => `${row.subjectKind}:${row.subjectId}` === argOf(args, "subjectKey")),
 });
 
@@ -433,30 +467,18 @@ const listView = ({ state, rows, args }: ListViewOptions) => {
 };
 
 export const activityViewFor =
-  (state: ActivityStoryState, edits: ActivityStoryEdits) =>
+  (state: ActivityStoryState, { edits, bulks }: ActivityStoryStore) =>
   (queryName: string | undefined, args: unknown): StoryZeroView | undefined => {
     const name = queryName ?? "";
     const listed = state === "subjects" ? "subjects" : "ready";
     const rows = byLatest(LISTS[listed].map((row) => edited(row, edits)));
 
     if (name === "activity.list") return listView({ state, rows, args });
-    if (name === "activity.retained") {
-      const decoded = Schema.decodeUnknownOption(
-        Schema.Struct({ ids: Schema.Array(Schema.String) }),
-      )(args);
-      return view(
-        Option.match(decoded, {
-          onNone: () => [],
-          onSome: ({ ids }) =>
-            ALL.filter((row) => ids.includes(row.id)).map((row) => edited(row, edits)),
-        }),
-      );
-    }
     if (name === "activity.unreadCount") {
       return view(state === "empty" ? [] : rows.filter((row) => isListed(row) && row.unread));
     }
 
-    return rowViews(edits)[name]?.(args);
+    return rowViews({ edits, bulks })[name]?.(args);
   };
 
 const EDITS: Readonly<Record<string, ActivityStoryEdit>> = {
@@ -484,14 +506,58 @@ export interface ActivityStoryMutation {
   readonly args: unknown;
 }
 
+const BULK_KINDS: Readonly<Record<string, ActivityStoryBulk["kind"]>> = {
+  "activity.markAllRead": "markAllRead",
+  "activity.deleteAllRead": "deleteAllRead",
+};
+
+const applyBulk = (
+  { edits, bulks }: ActivityStoryStore,
+  id: string,
+  kind: ActivityStoryBulk["kind"],
+) => {
+  const visible = ALL.map((row) => edited(row, edits)).filter(isListed);
+  const chosen = visible.filter((row) => (kind === "markAllRead" ? row.unread : !row.unread));
+  const [affected, kept] = Array.partition(chosen, (row) =>
+    kind === "deleteAllRead" ? row.hasOpenRequest : false,
+  );
+  const edit: ActivityStoryEdit =
+    kind === "markAllRead" ? { unread: false } : { deletedAt: STORY_NOW };
+
+  bulks.clear();
+  bulks.set(id, {
+    id,
+    kind,
+    affected: affected.length,
+    skipped: kept.length,
+    before: new Map(affected.map((row) => [row.id, edits.get(row.id)])),
+  });
+  for (const row of affected) edits.set(row.id, { ...edits.get(row.id), ...edit });
+};
+
+const undoBulk = ({ edits, bulks }: ActivityStoryStore, id: string) => {
+  const bulk = bulks.get(id);
+
+  if (bulk === undefined) return;
+  for (const [rowId, before] of bulk.before) {
+    if (before === undefined) edits.delete(rowId);
+    else edits.set(rowId, before);
+  }
+  bulks.delete(id);
+};
+
 export const applyActivityMutation = (
-  edits: Map<string, ActivityStoryEdit>,
+  store: ActivityStoryStore,
   { mutatorName, args }: ActivityStoryMutation,
 ) => {
+  const { edits } = store;
   const id = argOf(args, "id");
   const edit = EDITS[mutatorName];
+  const bulkKind = BULK_KINDS[mutatorName];
 
   if (id === undefined) return;
+  if (bulkKind !== undefined) applyBulk(store, id, bulkKind);
+  if (mutatorName === "activity.undoBulk") undoBulk(store, id);
   if (edit !== undefined) edits.set(id, { ...edits.get(id), ...edit });
   if (PROMISE_CLOSES.has(mutatorName)) {
     for (const row of ALL) {

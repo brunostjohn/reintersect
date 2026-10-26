@@ -197,7 +197,11 @@ boolean, not a changing wall-clock query argument.
 both null and `snoozeUntilReply` false, ordered by `lastEventAt` then `id` in the list direction with a `{ id, lastEventAt }`
 cursor, so it pages both ways (index `(memberId, deletedAt, lastEventAt desc, id)`). `unread: true`
 narrows it to the stored `unread` column, the Unread filter. `activity.unreadCount` returns at most
-`NEEDS_YOU_COUNT_CAP` unread, visible rows for the Activity badge. The snooze sweep clears
+`NEEDS_YOU_COUNT_CAP` unread, visible rows for the Activity badge. `activity.row({ id })` and
+`activity.rowBySubject({ subjectKey })` read one row for selection and deep links. `activity.bulkAction({ id })`
+reads the member's own latest bulk action for the undo toast's counts. These, and
+`activity.retained`, include every subject kind; the older queries below and `byId`/`bySubject`
+leave out `UNRENDERED_ACTIVITY_SUBJECT_KINDS` for deployed builds. The snooze sweep clears
 `snoozedUntil` at expiry, so neither query takes a clock argument. Every page and the sidebar
 intent go through `getActivityListPageQuery` / `getInitialActivityListQuery`.
 

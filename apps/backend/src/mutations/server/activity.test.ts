@@ -158,6 +158,38 @@ describe("[zero.server] activity read and delete outcomes", () => {
   );
 });
 
+describe("[zero.server] activity bulk actions", () => {
+  it.effect(
+    "captures each committed bulk action and its undo once, and nothing for a no-op",
+    Effect.fn(
+      function* () {
+        const posthog = yield* PosthogTest;
+
+        yield* seedRow;
+        const marked = createId();
+        const deleted = createId();
+        yield* runMutator(activityServerMutators.markAllRead, { args: { id: marked }, ctx });
+        yield* runMutator(activityServerMutators.markAllRead, { args: { id: createId() }, ctx });
+        yield* runMutator(activityServerMutators.deleteAllRead, { args: { id: deleted }, ctx });
+        yield* Effect.repeatN(
+          runMutator(activityServerMutators.undoBulk, { args: { id: deleted }, ctx }),
+          1,
+        );
+
+        const captures = yield* posthog.getCapturedEvents;
+
+        expect(captures.map(({ event, properties }) => [event, properties])).toMatchObject([
+          ["activity_bulk_marked_read", { affected: 1 }],
+          ["activity_bulk_deleted_read", { affected: 1, kept: 0 }],
+          ["activity_bulk_undone", { kind: "deleteAllRead", restored: 1 }],
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
 describe("[zero.server] home.lookedAt", () => {
   it.effect(
     "opens one pending brief per away window and queues its job once",

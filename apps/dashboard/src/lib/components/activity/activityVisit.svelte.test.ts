@@ -107,6 +107,22 @@ describe("ActivityVisit", () => {
     expect(visit.waitingIn(visit.rows([top], visit.retained([snoozed])))).toBe(0);
   });
 
+  it("puts back the placements a bulk delete dismissed when it is undone", () => {
+    const visit = new ActivityVisit();
+    const kept = row("kept", 20);
+    visit.remember(kept);
+
+    const dismissed = visit.dismissAll([kept.id, "never-kept"]);
+    expect(visit.ids).toEqual([]);
+
+    visit.restoreAll(dismissed);
+    expect(visit.ids).toEqual([kept.id]);
+    expect(visit.rows([row("other", 30)], visit.retained([{ ...kept, lastEventAt: 50 }]))).toEqual([
+      row("other", 30),
+      { ...kept, lastEventAt: 50 },
+    ]);
+  });
+
   it("forgets every placement when the visit restarts", () => {
     const visit = new ActivityVisit();
     visit.remember(row("one", 10));

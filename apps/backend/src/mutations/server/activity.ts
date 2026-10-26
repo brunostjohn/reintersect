@@ -6,9 +6,11 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
+  ActivityBulkArgsSchema,
   ActivityDoneArgsSchema,
   ActivityItemArgsSchema,
   ActivitySnoozeArgsSchema,
+  activityBulkClientMutators,
   activityItemClientMutators,
   BriefFeedbackArgsSchema,
   briefClientMutators,
@@ -68,6 +70,49 @@ const queueAwayBrief = Effect.fn("home.queueAwayBrief.server")(function* (ctx: S
 });
 
 export const activityServerMutators = {
+  markAllRead: defineServerEffectMutator(
+    ActivityBulkArgsSchema,
+    Effect.fn("activity.markAllRead.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { affected, changed } = yield* activityBulkClientMutators.markAllRead.effect({
+        args,
+        ctx,
+      });
+
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("activity_bulk_marked_read", { affected }),
+      ).pipe(Effect.when(() => changed));
+    }),
+  ),
+  deleteAllRead: defineServerEffectMutator(
+    ActivityBulkArgsSchema,
+    Effect.fn("activity.deleteAllRead.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { affected, skipped, changed } = yield* activityBulkClientMutators.deleteAllRead.effect(
+        { args, ctx },
+      );
+
+      yield* defer(
+        analytics
+          .sessionFromCtx(ctx)
+          .capture("activity_bulk_deleted_read", { affected, kept: skipped }),
+      ).pipe(Effect.when(() => changed));
+    }),
+  ),
+  undoBulk: defineServerEffectMutator(
+    ActivityBulkArgsSchema,
+    Effect.fn("activity.undoBulk.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const undone = yield* activityBulkClientMutators.undoBulk.effect({ args, ctx });
+
+      yield* Effect.transposeMapOption(undone, ({ kind, restored }) =>
+        defer(analytics.sessionFromCtx(ctx).capture("activity_bulk_undone", { kind, restored })),
+      );
+    }),
+  ),
   open: defineServerEffectMutator(
     ActivityItemArgsSchema,
     Effect.fn("activity.open.server")(function* ({ args, ctx }) {

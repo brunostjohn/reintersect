@@ -5,7 +5,7 @@ import { seededActivityRow } from "./activityRowSeeds";
 import { useChatMessageCard, useNamedActivityEntry } from "./useActivitySubject";
 
 export const useActivityItem = (id: string | null) => {
-  const [row, details] = useQuery(id !== null && queries.activity.byId({ id }));
+  const [row, details] = useQuery(id !== null && queries.activity.row({ id }));
   const live = row !== undefined && row.id === id ? row : undefined;
   const seeded = id === null || details.type !== "unknown" ? undefined : seededActivityRow(id);
   const current = live ?? seeded;
