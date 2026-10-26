@@ -49,6 +49,48 @@ export const resolveCallConversationRecipients = Effect.fn(
   );
 });
 
+const CALL_ATTENDEE_WHERE = {
+  memberId: { not: null },
+  OR: [{ firstJoinedAt: { not: null } }, { kind: "voice" }],
+} satisfies Prisma.CallParticipantWhereInput;
+
+interface ResolveCallAttendeeRecipientsOptions {
+  readonly callId: string;
+  readonly excludedMemberIds: ReadonlyArray<string>;
+}
+
+export const resolveCallAttendeeRecipients = Effect.fn(
+  "CallNotification.resolveAttendeeRecipients",
+)(function* ({ callId, excludedMemberIds }: ResolveCallAttendeeRecipientsOptions) {
+  const db = yield* PrismaService;
+  const now = yield* Clock.currentTimeMillis;
+
+  const postForCall = { calls: { some: { id: callId } } };
+  const members = yield* db.teamMember.findMany({
+    where: {
+      ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
+      team: { calls: { some: { id: callId } } },
+      AND: [
+        { member: { callParticipants: { some: { callId, ...CALL_ATTENDEE_WHERE } } } },
+        {
+          NOT: {
+            postSubscriptions: { some: { post: postForCall, notificationPreference: "muted" } },
+          },
+        },
+      ],
+    },
+    select: { memberId: true },
+  });
+  const excluded = HashSet.fromIterable(excludedMemberIds);
+
+  return pipe(
+    members,
+    Array.map(({ memberId }) => memberId),
+    Array.filter((memberId) => !HashSet.has(excluded, memberId)),
+    Array.dedupe,
+  );
+});
+
 interface ResolvePlannedPairPartnerOptions {
   actorId: string | undefined;
   callId: string;

@@ -144,6 +144,9 @@ const agentFacts = Effect.fn("activity.facts.agent")(function* (conversationId: 
   });
 });
 
+const nonBlank = (text: string | null | undefined) =>
+  Option.filter(Option.fromNullable(text), (value) => value.trim().length > 0);
+
 const callFacts = Effect.fn("activity.facts.call")(function* (callId: string) {
   const db = yield* PrismaService;
 
@@ -154,6 +157,8 @@ const callFacts = Effect.fn("activity.facts.call")(function* (callId: string) {
       teamId: true,
       dmMemberAId: true,
       dmMemberBId: true,
+      summary: true,
+      post: { select: { card: { select: { titleText: true, titleSource: true } } } },
       participants: {
         where: { invitedAt: { not: null }, memberId: { not: null } },
         select: { memberId: true },
@@ -163,15 +168,33 @@ const callFacts = Effect.fn("activity.facts.call")(function* (callId: string) {
 
   return Option.map(
     Option.fromNullable(call),
-    ({ title, teamId, dmMemberAId, dmMemberBId, participants }): ActivityFacts => ({
-      ...EMPTY_ACTIVITY_FACTS,
-      circleId: Option.fromNullable(teamId),
-      title: Option.fromNullable(title),
-      participantIds: Array.filterMap(
-        [dmMemberAId, dmMemberBId, ...Array.map(participants, ({ memberId }) => memberId)],
-        Option.fromNullable,
-      ),
-    }),
+    ({ title, teamId, dmMemberAId, dmMemberBId, summary, post, participants }): ActivityFacts => {
+      const shown = pipe(
+        Option.map(nonBlank(title), (text) => ({ text, byMachine: false })),
+        Option.orElse(() =>
+          Option.flatMap(Option.fromNullable(post?.card), ({ titleText, titleSource }) =>
+            Option.map(nonBlank(titleText), (text) => ({
+              text,
+              byMachine: titleSource === "machine",
+            })),
+          ),
+        ),
+        Option.orElse(() =>
+          Option.map(nonBlank(summary?.headline), (text) => ({ text, byMachine: true })),
+        ),
+      );
+
+      return {
+        ...EMPTY_ACTIVITY_FACTS,
+        circleId: Option.fromNullable(teamId),
+        title: Option.map(shown, ({ text }) => text),
+        titleByMachine: Option.exists(shown, ({ byMachine }) => byMachine),
+        participantIds: Array.filterMap(
+          [dmMemberAId, dmMemberBId, ...Array.map(participants, ({ memberId }) => memberId)],
+          Option.fromNullable,
+        ),
+      };
+    },
   );
 });
 

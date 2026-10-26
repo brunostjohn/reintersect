@@ -375,7 +375,8 @@ and summarizes. The steps and their gates are on
    summary prompt through OpenRouter (`AI_CALL_SUMMARY_MODEL`, falling back to the memory summary
    model), in one pass up to about 80k tokens or in 25k-token chunks with a reduce step that merges
    the part topics, validates it, repairs once, and stores it with `processingStatus: "ready"`.
-5. **Memory and search.** A stored summary queues `call-summary-ready`, schedules
+5. **Memory and search.** A stored summary queues `call-summary-ready` for the members who were
+   in the call (see [Notifications](/architecture/notifications)), schedules
    `mirror-call-memory` for that transcript version when agent memory is on for the organizer
    (the mirror then schedules `extract-call-memories`), and schedules
    `sync-call-transcript-to-meilisearch`. See [Calls in the memory loop](#calls-in-the-memory-loop).

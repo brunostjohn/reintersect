@@ -35,7 +35,7 @@ const notification = CallSummaryReadyNotification as unknown as RunnableCallNoti
 }>;
 
 describe("CallSummaryReadyNotification", () => {
-  it.effect("notifies every conversation follower, including whoever ended the call", () =>
+  it.effect("notifies the members who were in the call, including whoever ended it", () =>
     Effect.gen(function* () {
       const members = yield* notification.membersToNotify(
         { callId: CALL_ID },

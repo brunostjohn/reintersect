@@ -138,3 +138,39 @@ export const resolveCallMirrorRecipients = Effect.fn("ConnectCallNotification.re
     );
   },
 );
+
+export const resolveCallMirrorAttendeeRecipients = Effect.fn(
+  "ConnectCallNotification.resolveAttendeeRecipients",
+)(function* (mirrorId: string) {
+  const db = yield* PrismaService;
+  const now = yield* Clock.currentTimeMillis;
+
+  const mirror = yield* db.connectCallMirror.findUnique({
+    where: { id: mirrorId },
+    select: { people: true },
+  });
+  const attendeeActorIds = Array.filterMap(mirror?.people ?? [], ({ kind, joined, actorId }) =>
+    Option.filter(Option.fromNullable(actorId), () => kind === "local" && joined),
+  );
+
+  if (Array.isEmptyReadonlyArray(attendeeActorIds)) return [];
+
+  const postForMirror = { callMirrors: { some: { id: mirrorId } } };
+  const members = yield* db.teamMember.findMany({
+    where: {
+      ...activeUnmutedNotificationTeamMemberWhere(new Date(now)),
+      team: { callMirrors: { some: { id: mirrorId } } },
+      AND: [
+        { member: { actor: { id: { in: attendeeActorIds } } } },
+        {
+          NOT: {
+            postSubscriptions: { some: { post: postForMirror, notificationPreference: "muted" } },
+          },
+        },
+      ],
+    },
+    select: { memberId: true },
+  });
+
+  return Array.dedupe(Array.map(members, ({ memberId }) => memberId));
+});

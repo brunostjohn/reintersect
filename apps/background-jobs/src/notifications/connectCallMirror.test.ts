@@ -134,28 +134,56 @@ describe("connect-call-started", () => {
   );
 });
 
-describe("connect-call-summary-ready", () => {
-  it.effect("names the call and carries the headline", () =>
-    Effect.gen(function* () {
-      const db = yield* PrismaService;
+const SUMMARY = {
+  schemaVersion: 2,
+  headline: "Pricing ships on Thursday",
+  overview: { text: "Both teams agreed.", cites: ["s1"] },
+  purposes: ["decide"],
+  counterpart: null,
+  nextSteps: [],
+  topics: [],
+} as const;
 
-      yield* mirroredCall({});
-      yield* db.connectCallMirror.update({
-        where: { id: MIRROR_ID },
-        data: {
-          status: "ended",
-          summaryAt: minutesAgo(0),
-          summary: {
-            schemaVersion: 2,
-            headline: "Pricing ships on Thursday",
-            overview: { text: "Both teams agreed.", cites: ["s1"] },
-            purposes: ["decide"],
-            counterpart: null,
-            nextSteps: [],
-            topics: [],
+const endWithSummary = (joined: boolean) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const guest = yield* db.actor.findFirstOrThrow({
+      where: { memberId: GUEST_MEMBER_ID },
+      select: { id: true },
+    });
+
+    yield* db.connectCallMirror.update({
+      where: { id: MIRROR_ID },
+      data: {
+        status: "ended",
+        summaryAt: minutesAgo(0),
+        summary: SUMMARY,
+        people: [
+          {
+            key: "guest",
+            identity: null,
+            kind: "local",
+            actorId: guest.id,
+            name: "Aaron Boodman",
+            workspaceName: null,
+            avatarUrl: null,
+            present: false,
+            joined,
+            invited: true,
+            rsvp: null,
+            handle: null,
           },
-        },
-      });
+        ],
+      },
+    });
+  });
+
+describe("connect-call-summary-ready", () => {
+  it.effect("names the call and carries the headline for a member who was in it", () =>
+    Effect.gen(function* () {
+      yield* mirroredCall({});
+      yield* endWithSummary(true);
       yield* ConnectCallSummaryReadyNotification.run(PAYLOAD, DEFERRED);
 
       expect(yield* notificationRows("connect-call-summary-ready")).toMatchObject([
@@ -166,6 +194,16 @@ describe("connect-call-summary-ready", () => {
           data: { callMirrorId: MIRROR_ID, workflow: "connect-call-summary-ready" },
         },
       ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("tells nobody in the circle who was only invited", () =>
+    Effect.gen(function* () {
+      yield* mirroredCall({});
+      yield* endWithSummary(false);
+      yield* ConnectCallSummaryReadyNotification.run(PAYLOAD, DEFERRED);
+
+      expect(yield* notificationRows("connect-call-summary-ready")).toStrictEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 });

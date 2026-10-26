@@ -4,7 +4,7 @@ import { connectCallSummaryReadySignals } from "#activity/signals/callMirrors";
 import { createNotification } from "#lib/notifications/index";
 import {
   loadCallMirrorNotificationContent,
-  resolveCallMirrorRecipients,
+  resolveCallMirrorAttendeeRecipients,
 } from "#notifications/connectCallContent";
 
 const WORKFLOW = "connect-call-summary-ready";
@@ -18,7 +18,7 @@ export const ConnectCallSummaryReadyNotification = createNotification({
   activity: connectCallSummaryReadySignals,
   payload: ConnectCallSummaryReadyPayload,
   membersToNotify: ({ mirrorId }: ConnectCallSummaryReadyPayload) =>
-    resolveCallMirrorRecipients({ mirrorId, excludedMemberIds: [] }),
+    resolveCallMirrorAttendeeRecipients(mirrorId),
   create: Effect.fn("ConnectCallSummaryReadyNotification.create")(function* ({
     mirrorId,
   }: ConnectCallSummaryReadyPayload) {

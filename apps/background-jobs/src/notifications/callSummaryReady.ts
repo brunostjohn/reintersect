@@ -7,7 +7,7 @@ import {
   CALL_NOTIFICATION_TAGS,
   loadCallNotificationContent,
 } from "#notifications/callNotificationContent";
-import { resolveCallConversationRecipients } from "#notifications/callRecipients";
+import { resolveCallAttendeeRecipients } from "#notifications/callRecipients";
 import { scheduleNotificationRelevance } from "#notifications/relevance";
 import { NotificationKeys } from "#notifications/utils";
 
@@ -24,8 +24,7 @@ export const CallSummaryReadyNotification = createNotification({
   }) {
     const askedToSend = yield* recapSendPromptTarget(callId);
 
-    return yield* resolveCallConversationRecipients({
-      actorId: undefined,
+    return yield* resolveCallAttendeeRecipients({
       callId,
       excludedMemberIds: Option.toArray(askedToSend),
     });
