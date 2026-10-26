@@ -411,7 +411,6 @@ const rowViews = (
 
 const ListArgs = Schema.Struct({
   unread: Schema.optional(Schema.Boolean),
-  excludeIds: Schema.optional(Schema.Array(Schema.String)),
 });
 
 interface ListViewOptions {
@@ -424,13 +423,11 @@ const listView = ({ state, rows, args }: ListViewOptions) => {
   if (state === "loading") return LOADING_MANY;
   if (state === "error") return FAILED;
 
-  const { unread = false, excludeIds = [] } = Option.getOrElse(
+  const { unread = false } = Option.getOrElse(
     Schema.decodeUnknownOption(ListArgs)(args),
     (): typeof ListArgs.Type => ({}),
   );
-  const visible = rows.filter(
-    (row) => isListed(row) && (!unread || row.unread) && !excludeIds.includes(row.id),
-  );
+  const visible = rows.filter((row) => isListed(row) && (!unread || row.unread));
 
   return view(pageOf(state === "empty" ? [] : visible, args));
 };
@@ -470,6 +467,15 @@ const EDITS: Readonly<Record<string, ActivityStoryEdit>> = {
   "activity.undone": { deletedAt: null },
   "activity.unsnooze": { snoozedUntil: null },
 };
+
+export const STAGED_ARRIVAL = {
+  id: "activity-importer-recap",
+  edit: {
+    unread: true,
+    lastEventAt: STORY_NOW + MINUTE,
+    summary: "Juno added the rollout dates to the recap and asked who owns the Slack import.",
+  },
+} as const;
 
 const PROMISE_CLOSES: ReadonlySet<string> = new Set(["promise.markDone", "promise.drop"]);
 

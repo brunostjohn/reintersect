@@ -16,6 +16,7 @@
     FILED_CHAT_REPLY_MESSAGE_ID,
     FILED_CHAT_REPLY_TITLE,
     RATE_LIMITS_ID,
+    STAGED_ARRIVAL,
     STORY_CIRCLE_NAME,
     UNAVAILABLE_ID,
   } from "./activityStoryFixtures";
@@ -154,6 +155,50 @@
       SETTLE,
     );
     expect(row.getAttribute("aria-current")).toBe("true");
+  };
+
+  const rowOrder = (canvasElement: HTMLElement) =>
+    [...canvasElement.querySelectorAll<HTMLElement>("[data-activity-row]")]
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+      .map((row) => row.getAttribute("data-activity-row"));
+
+  const stagedArrivalWaitsForNewActivity = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+    const arrived = STAGED_ARRIVAL.id;
+    const list = await waitFor(() => {
+      const scroller = canvasElement.querySelector<HTMLElement>("[data-activity-list]");
+
+      expect(scroller).not.toBeNull();
+
+      return scroller as HTMLElement;
+    }, SETTLE);
+
+    await rowOf(canvasElement, arrived);
+    list.scrollTo({ top: list.scrollHeight });
+    list.dispatchEvent(new Event("scroll"));
+
+    const pill = await canvas.findByRole("button", { name: m.common_labels_new_activity() }, SETTLE);
+    const staged = rowOrder(canvasElement);
+
+    expect(staged.at(0)).not.toBe(arrived);
+    expect(staged).toContain(arrived);
+    await userEvent.click(pill);
+    await waitFor(() => expect(rowOrder(canvasElement).at(0)).toBe(arrived), SETTLE);
+    await waitFor(() => expect(list.scrollTop).toBe(0), SETTLE);
+  };
+
+  const arrivalAtTheTopMovesAtOnce = async ({ canvasElement }: PlayContext) => {
+    const list = await waitFor(() => {
+      const scroller = canvasElement.querySelector<HTMLElement>("[data-activity-list]");
+
+      expect(scroller).not.toBeNull();
+
+      return scroller as HTMLElement;
+    }, SETTLE);
+
+    await waitFor(() => expect(rowOrder(canvasElement).at(0)).toBe(STAGED_ARRIVAL.id), SETTLE);
+    expect(list.scrollTop).toBe(0);
+    expect(canvasElement.querySelector("[data-activity-new]")).toBeNull();
   };
 
   const liveHostOf = (canvasElement: HTMLElement, kind: string) =>
@@ -539,6 +584,20 @@
   args={{ theme: "dark" }}
   parameters={atUrl("?filter=unread")}
   globals={PHONE}
+/>
+
+<Story
+  name="Staged arrival while scrolled down"
+  args={{ theme: "dark", arrivalAfterMs: 2500 }}
+  parameters={atUrl("")}
+  play={stagedArrivalWaitsForNewActivity}
+/>
+
+<Story
+  name="Arrival at the top moves at once"
+  args={{ theme: "dark", arrivalAfterMs: 1500 }}
+  parameters={atUrl("")}
+  play={arrivalAtTheTopMovesAtOnce}
 />
 
 <Story

@@ -47,7 +47,7 @@
 
   const location = useActivityLocation();
   const actions = useActivityActions();
-  const visit = new ActivityVisit();
+  const visit = new ActivityVisit<ActivityItemRow>();
   const isPhone = new IsPhone();
   const initial = untrack(() => readActivityLocation(page.url));
 
@@ -63,6 +63,7 @@
   let width = $state(0);
   let list = $state<ReturnType<typeof ActivityList>>();
   let controller = $state.raw<ZeroVirtualListController<ActivityItemRow>>();
+  let atTop = $state(true);
 
   const wide = $derived(width === 0 ? !isPhone.current : width >= WIDE_MIN_PX);
   const retainedQuery = useZeroQuery(() =>
@@ -232,6 +233,11 @@
     land({ id: last.id });
   };
 
+  const showNew = () => {
+    visit.release();
+    void list?.scrollToTop();
+  };
+
   const back = () => {
     if (location.pushedItem !== undefined) history.back();
     pushed = false;
@@ -293,7 +299,14 @@
   $effect(() => {
     const row = selectedQuery.current;
 
-    if (row?.id === selectedId) untrack(() => visit.remember(row));
+    if (row?.id === selectedId && filter === "unread") untrack(() => visit.remember(row));
+  });
+
+  $effect(() => {
+    const live = (controller?.loadedRows ?? []).map((row) => ({ ...row }));
+    const top = atTop;
+
+    untrack(() => visit.observe(live, top));
   });
 
   $effect(() => {
@@ -337,6 +350,9 @@
   <ActivityList
     bind:this={list}
     bind:controller
+    bind:atTop
+    waiting={visit.waitingIn(rows)}
+    onshownew={showNew}
     {filter}
     {selectedId}
     {retained}

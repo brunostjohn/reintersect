@@ -1,59 +1,121 @@
 import type { ActivityItemSource } from "./activityEntry";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-export class ActivityVisit {
-  readonly #placements = new SvelteMap<string, number>();
+interface Staged<TRow> {
+  readonly row: TRow;
+  readonly lastEventAt: number;
+}
+
+export class ActivityVisit<TRow extends ActivityItemSource = ActivityItemSource> {
+  readonly #kept = new SvelteMap<string, number>();
+  readonly #staged = new SvelteMap<string, Staged<TRow>>();
+  readonly #shown = new Map<string, number>();
+  readonly #above = new SvelteSet<string>();
+
+  #newest = Number.NEGATIVE_INFINITY;
 
   #dismissed: { id: string; lastEventAt: number } | undefined;
 
   get ids() {
-    return [...this.#placements.keys()];
+    return [...new Set([...this.#kept.keys(), ...this.#staged.keys()])];
   }
 
-  remember(row: ActivityItemSource) {
-    if (this.#placements.has(row.id) || isHidden(row)) return;
+  get waiting() {
+    return this.#staged.size + this.#above.size;
+  }
 
-    this.#placements.set(row.id, row.lastEventAt);
+  waitingIn(rows: readonly TRow[]) {
+    const ids = new Set(rows.map(({ id }) => id));
+
+    return [...this.#staged.keys(), ...this.#above].filter((id) => ids.has(id)).length;
+  }
+
+  remember(row: TRow) {
+    if (this.#kept.has(row.id) || isHidden(row)) return;
+
+    this.#kept.set(row.id, this.#placementOf(row));
+  }
+
+  observe(live: readonly TRow[], atTop: boolean) {
+    const started = this.#shown.size > 0;
+
+    for (const row of live) {
+      const shown = this.#shown.get(row.id);
+
+      if (shown === undefined && started && !atTop && row.lastEventAt > this.#newest) {
+        this.#above.add(row.id);
+      }
+      if (shown !== undefined && !atTop && row.lastEventAt > shown && !this.#staged.has(row.id)) {
+        this.#staged.set(row.id, { row, lastEventAt: shown });
+      }
+      if (atTop || shown === undefined) this.#shown.set(row.id, row.lastEventAt);
+    }
+
+    this.#newest = Math.max(this.#newest, ...this.#shown.values());
+    if (atTop) this.release();
+  }
+
+  release() {
+    for (const [id, { row }] of this.#staged) this.#shown.set(id, row.lastEventAt);
+    this.#staged.clear();
+    this.#above.clear();
   }
 
   dismiss(id: string) {
-    const lastEventAt = this.#placements.get(id);
+    const lastEventAt = this.#kept.get(id) ?? this.#staged.get(id)?.lastEventAt;
 
     this.#dismissed = lastEventAt === undefined ? undefined : { id, lastEventAt };
-    this.#placements.delete(id);
+    this.#kept.delete(id);
+    this.#staged.delete(id);
   }
 
   restore(id: string) {
     if (this.#dismissed?.id !== id) return;
 
-    this.#placements.set(id, this.#dismissed.lastEventAt);
+    this.#kept.set(id, this.#dismissed.lastEventAt);
     this.#dismissed = undefined;
   }
 
   forget() {
-    this.#placements.clear();
+    this.#kept.clear();
+    this.#staged.clear();
+    this.#above.clear();
+    this.#shown.clear();
+    this.#newest = Number.NEGATIVE_INFINITY;
     this.#dismissed = undefined;
   }
 
-  retained<TRow extends ActivityItemSource>(rows: readonly TRow[]) {
-    return rows.filter((row) => !isHidden(row) && this.#placements.has(row.id));
+  retained(rows: readonly TRow[]) {
+    const fresh = new Map(rows.map((row) => [row.id, row]));
+
+    return this.ids.flatMap((id) => {
+      const row = fresh.get(id) ?? this.#staged.get(id)?.row;
+
+      return row === undefined || isHidden(row) ? [] : [row];
+    });
   }
 
   compare(a: ActivityItemSource, b: ActivityItemSource) {
-    const left = this.#placements.get(a.id) ?? a.lastEventAt;
-    const right = this.#placements.get(b.id) ?? b.lastEventAt;
+    const left = this.#placementOf(a);
+    const right = this.#placementOf(b);
 
     return right - left || b.id.localeCompare(a.id);
   }
 
-  rows<TRow extends ActivityItemSource>(live: readonly TRow[], retained: readonly TRow[]) {
-    const ids = new Set(live.map(({ id }) => id));
+  rows(live: readonly TRow[], retained: readonly TRow[]) {
+    const held = new Set(retained.map(({ id }) => id));
 
-    return [...live, ...retained.filter(({ id }) => !ids.has(id))].sort((a, b) =>
+    return [...live.filter(({ id }) => !held.has(id)), ...retained].sort((a, b) =>
       this.compare(a, b),
     );
+  }
+
+  #placementOf(row: ActivityItemSource) {
+    return this.#staged.get(row.id)?.lastEventAt ?? this.#kept.get(row.id) ?? row.lastEventAt;
   }
 }
 
 const isHidden = (row: ActivityItemSource) =>
-  (row.deletedAt ?? null) !== null || (row.snoozedUntil ?? null) !== null;
+  (row.deletedAt ?? null) !== null ||
+  (row.snoozedUntil ?? null) !== null ||
+  row.snoozeUntilReply === true;

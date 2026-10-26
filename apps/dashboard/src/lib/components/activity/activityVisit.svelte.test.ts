@@ -36,6 +36,7 @@ describe("ActivityVisit", () => {
     visit.remember(item);
     expect(visit.retained([])).toEqual([]);
     expect(visit.retained([{ ...item, snoozedUntil: 99 }])).toEqual([]);
+    expect(visit.retained([{ ...item, snoozeUntilReply: true }])).toEqual([]);
     visit.dismiss(item.id);
     expect(visit.retained([item])).toEqual([]);
   });
@@ -50,6 +51,60 @@ describe("ActivityVisit", () => {
 
     const other = row("other", 20);
     expect(visit.rows([other], visit.retained([item]))).toEqual([item, other]);
+  });
+
+  it("moves a bumped row at once at the top and stages it while scrolled down", () => {
+    const visit = new ActivityVisit();
+    const top = row("top", 30);
+    const bumped = row("bumped", 10);
+    visit.observe([top, bumped], true);
+
+    const moved = { ...bumped, lastEventAt: 40 };
+    visit.observe([moved, top], true);
+    expect(visit.waiting).toBe(0);
+    expect(visit.rows([moved, top], visit.retained([]))).toEqual([moved, top]);
+
+    const again = { ...moved, lastEventAt: 50 };
+    visit.observe([again, top], false);
+    expect(visit.waiting).toBe(1);
+    expect(visit.rows([top], visit.retained([again]))).toEqual([again, top]);
+
+    const later = { ...top, lastEventAt: 60 };
+    visit.observe([later, again], false);
+    expect(visit.rows([again], visit.retained([later, again]))).toEqual([again, later]);
+
+    visit.release();
+    expect(visit.waiting).toBe(0);
+    expect(visit.rows([later, again], visit.retained([]))).toEqual([later, again]);
+  });
+
+  it("counts new rows above a scrolled list but not older pages paged in below", () => {
+    const visit = new ActivityVisit();
+    visit.observe([row("first", 30), row("second", 20)], true);
+
+    visit.observe([row("older", 5)], false);
+    expect(visit.waiting).toBe(0);
+
+    visit.observe([row("newer", 40)], false);
+    expect(visit.waiting).toBe(1);
+
+    visit.observe([row("newer", 40)], true);
+    expect(visit.waiting).toBe(0);
+  });
+
+  it("stops counting staged and new rows that were removed elsewhere", () => {
+    const visit = new ActivityVisit();
+    const top = row("top", 30);
+    const bumped = row("bumped", 10);
+    visit.observe([top, bumped], true);
+
+    const again = { ...bumped, lastEventAt: 50 };
+    const newer = row("newer", 40);
+    visit.observe([again, newer, top], false);
+    expect(visit.waitingIn(visit.rows([newer, top], visit.retained([again])))).toBe(2);
+
+    const snoozed = { ...again, snoozedUntil: 99 };
+    expect(visit.waitingIn(visit.rows([top], visit.retained([snoozed])))).toBe(0);
   });
 
   it("forgets every placement when the visit restarts", () => {

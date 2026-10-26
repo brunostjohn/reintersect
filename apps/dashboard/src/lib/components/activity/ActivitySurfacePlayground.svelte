@@ -31,6 +31,7 @@
     type ActivityStoryEdit,
     activityViewFor,
     applyActivityMutation,
+    STAGED_ARRIVAL,
     STORY_AGENT_CHAT_ID,
   } from "./activityStoryFixtures";
 
@@ -38,9 +39,15 @@
     state?: ActivityStoryState;
     theme?: StoryTheme;
     listWidth?: number;
+    arrivalAfterMs?: number;
   }
 
-  const { state = "ready", theme, listWidth = ACTIVITY_LIST_WIDTH_DEFAULT_PX }: Props = $props();
+  const {
+    state = "ready",
+    theme,
+    listWidth = ACTIVITY_LIST_WIDTH_DEFAULT_PX,
+    arrivalAfterMs,
+  }: Props = $props();
 
   localStorage.setItem(
     activityListWidthStorageKey(`user-${STORY_VIEWER}`),
@@ -56,6 +63,14 @@
     untrack(() => state),
     edits,
   );
+
+  const arrival = untrack(() => arrivalAfterMs);
+
+  if (arrival !== undefined) {
+    const timer = setTimeout(() => edits.set(STAGED_ARRIVAL.id, STAGED_ARRIVAL.edit), arrival);
+
+    onDestroy(() => clearTimeout(timer));
+  }
 
   const mutate = async (mutation: { mutatorName: string; args: unknown }) =>
     applyActivityMutation(edits, mutation);

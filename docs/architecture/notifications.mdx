@@ -174,6 +174,20 @@ records are still dismissed, removes their records and restores the boundary, ev
 signal brought the row back. Deleting a row that is already deleted changes nothing. `sweep-activity` (every minute) wakes due snoozes through the row writer and
 cancels join requests on calls that ended or went stale.
 
+**The list.** The dashboard Activity route (`components/activity/ActivitySurface.svelte`) is one
+list from `activity.list`, newest activity first, with an Unread filter (`?filter=unread`) and a
+source pane. A row shows its title (unread rows in the foreground tone at semibold, read rows in
+the muted tone at regular weight, with no dot), the leading reason, the summary (two lines at
+most) and a Needs you chip while it has an open request; a conversation's leading glyph is its
+live status, read from the card rather than the summary. Selecting a row runs `activity.open` once the pane actually shows the
+source; on a phone the list alone opens nothing. The selected row gets Mark unread (it stays
+unread until it is opened again), Snooze conversation and Delete, each delete or snooze with an
+undo line. While the list is scrolled down, a row that gets new activity keeps its place and new
+rows wait above; a New activity pill applies the new order and returns to the top
+(`ActivityVisit` holds them as tail rows and hides the run's copy through `hiddenRowKeys`). At the
+top, rows move straight away. Under the Unread filter, a row opened during the visit stays where it
+was until the filter changes.
+
 **Push.** Web Push and Expo fire only for members whose recorded signal placed them in a needs-you
 subject (`interruptibleMembers`), every time, viewing suppression intact; the browser tag and the
 Expo `threadKey` are the subject key, so pushes stack per subject. Realtime publication is

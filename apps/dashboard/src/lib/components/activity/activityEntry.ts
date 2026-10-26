@@ -61,6 +61,7 @@ export interface ActivityItemSource {
   readonly unavailableAt?: number | null;
   readonly deletedAt?: number | null;
   readonly snoozedUntil?: number | null;
+  readonly snoozeUntilReply?: boolean;
   readonly lastEventAt: number;
   readonly agentKind?: ConversationType | null;
   readonly reasonActor?: ActivityActorRow | null;
