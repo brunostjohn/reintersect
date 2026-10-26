@@ -5,10 +5,12 @@
   import { Button, cn, Timestamp } from "@reintersect/ui";
   import ChatListSkeleton from "$lib/components/chatSurface/ChatListSkeleton.svelte";
   import ActivityCtaSkeleton from "./ActivityCtaSkeleton.svelte";
+  import ActivityFace from "./ActivityFace.svelte";
   import ActivityPaneState from "./ActivityPaneState.svelte";
   import { isOwnPromiseItem } from "./activityEntry";
   import { hasLiveHost } from "./activityHref";
   import { untitledLabel } from "./activityReasons";
+  import { useDmPartner } from "./dmPartner.svelte";
 
   interface Props {
     entry: ActivityEntry;
@@ -34,23 +36,44 @@
 
     return entry.subjectKind === "chatMessage" && entry.postId === null ? "circle" : "pane";
   });
+  const partner = useDmPartner(() => entry);
+  const chatCircle = $derived(skeleton === "circle" ? entry.circle : null);
+  const chatHeader = $derived(skeleton === "dm" || skeleton === "circle");
+  const muted = $derived(skeleton === null && entry.titleByMachine);
 </script>
 
 <header
-  class="flex min-w-0 shrink-0 items-center gap-1 border-b border-border/70 py-2 pe-2 ps-3 [@container_activity_(min-width:48rem)]:ps-4"
+  class={cn(
+    "flex min-w-0 shrink-0 items-center gap-1 border-b border-border/70 py-2 pe-2 ps-3",
+    chatHeader ? "min-h-12" : "[@container_activity_(min-width:48rem)]:ps-4",
+  )}
   data-activity-preview-header=""
 >
   {@render slots.leading()}
-  <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-    <h2
-      class={cn(
-        "truncate text-sm font-semibold leading-5",
-        entry.titleByMachine ? "text-muted-foreground" : "text-foreground",
-      )}
-    >
-      {entry.title ?? untitledLabel(entry.subjectKind)}
-    </h2>
-    {@render slots.reason()}
+  <div class="flex min-w-0 flex-1 items-center gap-2.5">
+    {#if partner.current}
+      <ActivityFace person={partner.current} class="size-7" />
+    {/if}
+    <div class={cn("flex min-w-0 flex-1 flex-col", !chatHeader && "gap-0.5")}>
+      {#if chatCircle}
+        <h2
+          class="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-5 text-foreground"
+        >
+          <span class="shrink-0" aria-hidden="true">{chatCircle.emoji}</span>
+          <span class="min-w-0 truncate">{chatCircle.name}</span>
+        </h2>
+      {:else}
+        <h2
+          class={cn(
+            "truncate text-sm font-semibold leading-5",
+            muted ? "text-muted-foreground" : "text-foreground",
+          )}
+        >
+          {partner.current?.name ?? entry.title ?? untitledLabel(entry.subjectKind)}
+        </h2>
+      {/if}
+      {@render slots.reason()}
+    </div>
   </div>
   {@render slots.actions()}
 </header>

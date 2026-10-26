@@ -6,7 +6,7 @@
     WorkspaceIntegrationMetadataSchema,
     workspaceIntegrationRateLimitedUntil,
   } from "@reintersect/effect/schema";
-  import { Button, Timestamp } from "@reintersect/ui";
+  import { Button } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Option, Schema } from "effect";
   import {
@@ -23,6 +23,7 @@
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivitySource from "./ActivitySource.svelte";
+  import ActivityTime from "./ActivityTime.svelte";
   import { ACTIVITY_CTA_PRIMARY } from "./activityCta";
   import { untitledLabel } from "./activityReasons";
 
@@ -103,23 +104,13 @@
           {#if rateLimitedUntil}
             <li>
               {m.activity_integration_rate_limited()}
-              <Timestamp
-                size="xs"
-                time={Date.parse(rateLimitedUntil)}
-                live={false}
-                class="inline"
-              />
+              <ActivityTime at={Date.parse(rateLimitedUntil)} format="fact" />
             </li>
           {/if}
           {#if granola?.lastDeliveryAt}
             <li>
               {m.activity_integration_last_delivery()}
-              <Timestamp
-                size="xs"
-                time={Date.parse(granola.lastDeliveryAt)}
-                live={false}
-                class="inline"
-              />
+              <ActivityTime at={Date.parse(granola.lastDeliveryAt)} format="fact" />
             </li>
           {/if}
           {#if granola?.webhookReason === "plan"}

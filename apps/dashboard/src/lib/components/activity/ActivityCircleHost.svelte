@@ -9,7 +9,6 @@
   import UsersRound from "@lucide/svelte/icons/users-round";
   import { m } from "@reintersect/copy/messages";
   import { conversationPath } from "@reintersect/effect/schema";
-  import { relativeAge } from "@reintersect/ui";
   import { getCircleMembersCountQuery, queries } from "@reintersect/zero";
   import CircleBannerStrip from "$lib/components/circleAbout/CircleBannerStrip.svelte";
   import StatusIcon from "$lib/components/circleChat/settings/StatusIcon.svelte";
@@ -20,6 +19,7 @@
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivityFace from "./ActivityFace.svelte";
   import ActivitySource from "./ActivitySource.svelte";
+  import ActivityTime from "./ActivityTime.svelte";
   import { circleDecidedQuery, circleRecentQuery } from "./activityPaneQueries";
 
   interface Props {
@@ -53,7 +53,6 @@
   );
   const name = $derived(circle?.name ?? entry.circle?.name ?? entry.title ?? "");
   const emoji = $derived(circle?.emoji ?? entry.circle?.emoji ?? "");
-  const now = Date.now();
 
   const recentQuery = useZeroQuery(() => circleRecentQuery(entry.subjectId));
   const decidedQuery = useZeroQuery(() => circleDecidedQuery(entry.subjectId));
@@ -92,7 +91,7 @@
       <StatusIcon phase={card.phase} icon={null} class="size-3.5" />
     {/snippet}
     {#snippet trailing()}
-      {relativeAge(card.lastMessageAt, now, "narrow")}
+      <ActivityTime at={card.lastMessageAt} format="list" />
     {/snippet}
   </ContextRow>
 {/snippet}

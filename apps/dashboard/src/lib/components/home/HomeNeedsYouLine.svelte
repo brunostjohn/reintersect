@@ -22,7 +22,7 @@
 {#if count > 0}
   <a
     {href}
-    class="group flex h-9 w-fit max-w-full items-center gap-2.5 rounded-lg px-2 text-[13px] transition-colors duration-150 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    class="group flex h-9 w-fit max-w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     data-home-needs-you={count}
     {@attach intent.attach}
   >
@@ -38,7 +38,7 @@
     />
   </a>
 {:else}
-  <p class="flex h-9 items-center px-2 text-[13px] text-muted-foreground" data-home-needs-you="0">
+  <p class="flex h-9 items-center px-2.5 text-[13px] text-muted-foreground" data-home-needs-you="0">
     {m.activity_nothing_needs_you()}
   </p>
 {/if}

@@ -31,7 +31,7 @@
 </script>
 
 <section
-  class="flex flex-col gap-4 rounded-xl border border-border/70 px-4 py-3.5"
+  class="flex flex-col gap-4 rounded-xl border border-border/70 px-2.5 py-3.5"
   aria-label={m.home_brief_title()}
   aria-busy={!ready}
   data-home-brief={ready ? "ready" : "pending"}

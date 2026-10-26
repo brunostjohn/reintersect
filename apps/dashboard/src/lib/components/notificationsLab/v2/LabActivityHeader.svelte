@@ -31,8 +31,8 @@
     pending > NEEDS_YOU_BADGE_CAP ? m.activity_badge_cap() : String(pending),
   );
   const tabs = $derived([
-    { id: "needsYou" as const, label: m.activity_tab_needs_you(), count: pending },
-    { id: "worthKnowing" as const, label: m.activity_tab_worth_knowing(), count: 0 },
+    { id: "needsYou" as const, label: m.notifications_lab_section_needs_you(), count: pending },
+    { id: "worthKnowing" as const, label: m.notifications_lab_section_worth_knowing(), count: 0 },
   ]);
 
   const onkeydown = (event: KeyboardEvent & { currentTarget: HTMLButtonElement }) => {

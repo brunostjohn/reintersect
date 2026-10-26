@@ -35,7 +35,7 @@
           slug={around.circle.slug}
           teamId={around.circle.id}
           view={aroundView(around)}
-          class="group grid w-full min-w-0 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg px-2 py-1.5 text-[13px] transition-colors hover:bg-muted/40"
+          class="group grid w-full min-w-0 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors hover:bg-muted/40"
         >
           <span class="text-center text-[15px] leading-none" aria-hidden="true">
             {around.circle.emoji}

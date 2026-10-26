@@ -1,5 +1,7 @@
 <script lang="ts">
+  import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { setContext } from "svelte";
+  import PrimitiveStoryFrame from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import TypersWrapper from "./TypersWrapper.svelte";
 
@@ -16,9 +18,16 @@
     profiles?: Profile[];
     state?: "loading" | "complete" | "error";
     onMembersQuery?: (typers: readonly string[]) => void;
+    theme?: StoryTheme;
   }
 
-  const { typers, profiles = [], state = "complete", onMembersQuery }: Props = $props();
+  const {
+    typers,
+    profiles = [],
+    state = "complete",
+    onMembersQuery,
+    theme = "dark",
+  }: Props = $props();
 
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "typing-story",
@@ -56,4 +65,6 @@
   });
 </script>
 
-<TypersWrapper {typers} />
+<PrimitiveStoryFrame {theme}>
+  <TypersWrapper {typers} />
+</PrimitiveStoryFrame>

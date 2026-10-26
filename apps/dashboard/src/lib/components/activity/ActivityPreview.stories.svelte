@@ -3,11 +3,11 @@
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, within } from "storybook/test";
-  import ActivityPreview from "./ActivityPreview.svelte";
+  import ActivityPreviewPlayground from "./ActivityPreviewPlayground.svelte";
 
   const { Story } = defineMeta({
     title: "Dashboard/Activity/Preview",
-    component: ActivityPreview,
+    component: ActivityPreviewPlayground,
     parameters: { layout: "fullscreen" },
   });
 
@@ -49,8 +49,9 @@
     subjectKind: "dm",
     subjectId: "member-2",
     reason: "direct",
+    actor: { id: "member-2", name: "Fabia Becaus", firstName: "Fabia", image: null },
     circle: null,
-    title: "Fabia Becaus",
+    title: null,
   });
   const CONVERSATION = previewEntry({
     subjectKind: "conversation",
@@ -81,41 +82,32 @@
     await expect(within(canvasElement).getByText(m.activity_preview_hint())).toBeTruthy();
   };
 
+  const showsPartner = async ({ canvasElement }: PlayContext) => {
+    await expect(
+      canvasElement.querySelector('[data-activity-preview-skeleton="dm"]'),
+    ).not.toBeNull();
+    await expect(within(canvasElement).getByRole("heading", { name: "Fabia Becaus" })).toBeTruthy();
+  };
+
   const showsUnavailable = async ({ canvasElement }: PlayContext) => {
     await expect(canvasElement.querySelector("[data-activity-unavailable]")).not.toBeNull();
   };
 </script>
 
-{#snippet none()}
-  <span hidden></span>
-{/snippet}
+<Story
+  name="Action pane loading"
+  args={{ entry: CALL, theme: "dark" }}
+  play={showsSkeleton("[data-cta-skeleton]")}
+/>
 
-{#snippet frame(entry: ActivityEntry)}
-  <div class="@container/activity flex h-[640px] w-full max-w-[56rem] flex-col bg-background">
-    <ActivityPreview
-      {entry}
-      slots={{ reason: none, agentReason: none, actions: none, leading: none }}
-      ondelete={() => undefined}
-    />
-  </div>
-{/snippet}
-
-<Story asChild name="Action pane loading" play={showsSkeleton("[data-cta-skeleton]")}>
-  {@render frame(CALL)}
-</Story>
-
-<Story asChild name="DM loading" play={showsSkeleton('[data-activity-preview-skeleton="dm"]')}>
-  {@render frame(DM)}
-</Story>
+<Story name="DM loading" args={{ entry: DM, theme: "dark" }} play={showsPartner} />
 
 <Story
-  asChild
   name="Conversation loading"
+  args={{ entry: CONVERSATION, theme: "dark" }}
   play={showsSkeleton('[data-activity-preview-skeleton="pane"]')}
->
-  {@render frame(CONVERSATION)}
-</Story>
+/>
 
-<Story asChild name="Opens elsewhere" play={showsHint}> {@render frame(LEGACY)} </Story>
+<Story name="Opens elsewhere" args={{ entry: LEGACY, theme: "light" }} play={showsHint} />
 
-<Story asChild name="Unavailable" play={showsUnavailable}> {@render frame(UNAVAILABLE)} </Story>
+<Story name="Unavailable" args={{ entry: UNAVAILABLE, theme: "dark" }} play={showsUnavailable} />

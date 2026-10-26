@@ -1,6 +1,7 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, userEvent, waitFor } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import HomeV2Playground from "./HomeV2Playground.svelte";
 
   const { Story } = defineMeta({
@@ -109,6 +110,22 @@
     );
   };
 
+  const caughtUpShows =
+    (withRiver: boolean) =>
+    async ({ canvasElement }: PlayContext) => {
+      const sticker = await waitFor(() => {
+        const found = canvasElement.querySelector("[data-home-caught-up]");
+
+        expect(found).not.toBeNull();
+
+        return found as HTMLElement;
+      }, SETTLE);
+
+      expect(within(sticker).getByRole("link", { name: m.home_needs_you_open() })).toBeTruthy();
+      expect(canvasElement.querySelector("[data-home-needs-you]")).toBeNull();
+      expect(canvasElement.querySelector('[data-home-river="earlier"]') !== null).toBe(withRiver);
+    };
+
   const sinceShows =
     (kind: "lines" | "empty") =>
     async ({ canvasElement }: PlayContext) => {
@@ -167,7 +184,13 @@
   play={sinceShows("lines")}
 />
 
-<Story name="Nothing new" args={{ state: "empty", theme: "dark" }} play={sinceShows("empty")} />
+<Story name="Nothing new" args={{ state: "empty", theme: "dark" }} play={caughtUpShows(false)} />
+
+<Story
+  name="Nothing new, earlier items stay"
+  args={{ state: "caughtUp", theme: "dark" }}
+  play={caughtUpShows(true)}
+/>
 
 <Story name="Loading" args={{ state: "loading", theme: "dark" }} />
 

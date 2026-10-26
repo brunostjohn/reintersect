@@ -3,7 +3,6 @@
   import Blocks from "@lucide/svelte/icons/blocks";
   import { m } from "@reintersect/copy/messages";
   import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
-  import { Timestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { appLogEvent } from "$lib/components/circleChat/apps/appLogRows";
   import { useZeroQuery } from "$lib/components/zero";
@@ -11,6 +10,7 @@
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivitySource from "./ActivitySource.svelte";
   import ActivitySourceMessages from "./ActivitySourceMessages.svelte";
+  import ActivityTime from "./ActivityTime.svelte";
   import { appStreamLatestQuery } from "./activityPaneQueries";
   import { untitledLabel } from "./activityReasons";
   import { sourceMessageOfAppEvent } from "./activitySource";
@@ -108,12 +108,10 @@
                 {conversationTitleLabel(conversation, m.activity_untitled())}
               </span>
               {#if conversation.lastAppActivityAt}
-                <Timestamp
-                  size="xs"
-                  time={conversation.lastAppActivityAt}
-                  live={false}
-                  variant="timeOfDay"
-                  class="shrink-0 tabular-nums text-muted-foreground"
+                <ActivityTime
+                  at={conversation.lastAppActivityAt}
+                  format="list"
+                  class="shrink-0 text-xs text-muted-foreground"
                 />
               {/if}
             </li>

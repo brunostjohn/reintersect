@@ -10,6 +10,13 @@ const DATE = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric"
 
 const FULL = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+const FACT = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
 export const activityRowTime = (at: number, now: number) =>
   Match.value(activityTimeBucket(at, now)).pipe(
     Match.when("today", () => TIME.format(at)),
@@ -20,3 +27,5 @@ export const activityRowTime = (at: number, now: number) =>
   );
 
 export const activityFullTime = (at: number) => FULL.format(at);
+
+export const activityFactTime = (at: number) => FACT.format(at);

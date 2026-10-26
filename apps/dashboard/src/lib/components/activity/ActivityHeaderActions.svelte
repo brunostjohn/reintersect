@@ -28,8 +28,12 @@
     readonly label: string;
     readonly icon: typeof Mail;
     readonly disabled?: boolean;
+    readonly shortcut?: string;
     readonly onclick: () => void;
   }
+
+  const SHORTCUT_MARK_UNREAD = "U";
+  const SHORTCUT_DELETE = "E";
 
   const phone = new IsPhone();
 
@@ -49,7 +53,9 @@
   const ICON_BASE = "shrink-0 rounded-full text-muted-foreground hover:text-foreground";
   const VERB = "h-7 shrink-0 rounded-md px-2.5 text-[13px] font-medium";
 
-  const iconClass = $derived(`${compact ? "size-7" : "size-8"} ${ICON_BASE}`);
+  const COMPACT_HIT = "relative size-10 after:absolute after:-inset-0.5 after:content-['']";
+
+  const iconClass = $derived(`${compact ? COMPACT_HIT : "size-8"} ${ICON_BASE}`);
   const fullHref = $derived(activityFullHref(entry));
   const verb = $derived(
     entry.verb !== null &&
@@ -61,11 +67,21 @@
   );
 </script>
 
-{#snippet iconTip(label: string)}
-  <Tooltip.Content>{label}</Tooltip.Content>
+{#snippet iconTip(label: string, shortcut?: string)}
+  <Tooltip.Content class="flex items-center gap-2">
+    {label}
+    {#if shortcut}
+      <kbd
+        class="rounded border border-border px-1 py-0.5 font-sans text-xs leading-none text-muted-foreground"
+        data-activity-shortcut={shortcut}
+      >
+        {shortcut}
+      </kbd>
+    {/if}
+  </Tooltip.Content>
 {/snippet}
 
-{#snippet iconButton({ label, icon: Icon, disabled = false, onclick }: IconAction)}
+{#snippet iconButton({ label, icon: Icon, disabled = false, shortcut, onclick }: IconAction)}
   <Tooltip.Root disabled={phone.current}>
     <Tooltip.Trigger>
       {#snippet child({ props })}
@@ -82,11 +98,11 @@
         </Button>
       {/snippet}
     </Tooltip.Trigger>
-    {@render iconTip(label)}
+    {@render iconTip(label, shortcut)}
   </Tooltip.Root>
 {/snippet}
 
-<div class="flex shrink-0 items-center gap-0.5" data-activity-actions="">
+<div class="flex shrink-0 items-center {compact ? 'gap-1' : 'gap-0.5'}" data-activity-actions="">
   {#if verb && fullHref}
     <Button size="sm" class="{VERB} me-0.5" href={fullHref}>{VERB_LABELS[verb]()}</Button>
   {/if}
@@ -121,6 +137,7 @@
     label: m.activity_mark_unread(),
     icon: Mail,
     disabled: entry.unread || entry.deleted,
+    shortcut: SHORTCUT_MARK_UNREAD,
     onclick: onmarkunread,
   })}
 
@@ -185,6 +202,7 @@
     label: m.activity_delete(),
     icon: Trash2,
     disabled: entry.deleted,
+    shortcut: SHORTCUT_DELETE,
     onclick: ondelete,
   })}
 </div>

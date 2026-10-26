@@ -25,6 +25,7 @@ export type HomeStoryState =
   | "loading"
   | "error"
   | "empty"
+  | "caughtUp"
   | "since"
   | "away"
   | "fallback"
@@ -235,10 +236,18 @@ const EMPTY: Views = {
   "activity.needsYouCount": complete([]),
 };
 
+const CAUGHT_UP: Views = {
+  ...ready(SINCE_STATE, undefined),
+  "home.sinceStatusChanges": complete([]),
+  "home.sinceAgentRuns": complete([]),
+  "activity.needsYouCount": complete([]),
+};
+
 const STATES: Readonly<Record<HomeStoryState, Views>> = {
   loading: {},
   error: { ...EMPTY, "home.state": FAILED },
   empty: EMPTY,
+  caughtUp: CAUGHT_UP,
   since: ready(SINCE_STATE, undefined),
   away: ready(AWAY_STATE, homeStoryBrief("ready")),
   fallback: ready(AWAY_STATE, homeStoryBrief("fallback")),
