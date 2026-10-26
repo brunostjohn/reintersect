@@ -118,6 +118,37 @@ export const ActivityDoneViaSchema = Schema.Literal("button", "keyboard");
 
 export type ActivityDoneVia = typeof ActivityDoneViaSchema.Type;
 
+export const ActivitySubjectRefSchema = Schema.Struct({
+  kind: ActivitySubjectKindSchema,
+  id: Schema.String,
+});
+
+export type ActivitySubjectRef = typeof ActivitySubjectRefSchema.Type;
+
+export const ActivityStreamKindSchema = Schema.Literal(
+  "conversation",
+  "circleChat",
+  "dm",
+  "appStream",
+);
+
+export type ActivityStreamKind = typeof ActivityStreamKindSchema.Type;
+
+export const ActivityRequestModeSchema = Schema.Literal("conversational", "exact");
+
+export type ActivityRequestMode = typeof ActivityRequestModeSchema.Type;
+
+export const ActivityRequestRecordKindSchema = Schema.Literal("settled", "dismissed");
+
+export type ActivityRequestRecordKind = typeof ActivityRequestRecordKindSchema.Type;
+
+export const ActivityReasonRequestSchema = Schema.Struct({
+  identity: Schema.String,
+  mode: ActivityRequestModeSchema,
+});
+
+export type ActivityReasonRequest = typeof ActivityReasonRequestSchema.Type;
+
 export const ActivityReasonEntrySchema = Schema.Struct({
   reason: ActivityReasonSchema,
   tier: ActivityTierSchema,
@@ -126,11 +157,37 @@ export const ActivityReasonEntrySchema = Schema.Struct({
   sourceKey: Schema.String,
   target: Schema.NullOr(Schema.String),
   verb: Schema.NullOr(ActivityVerbSchema),
+  request: Schema.optional(ActivityReasonRequestSchema),
 });
 
 export type ActivityReasonEntry = typeof ActivityReasonEntrySchema.Type;
 
 export const ActivityReasonEntriesSchema = Schema.Array(ActivityReasonEntrySchema);
+
+export const ActivityOpenRequestSchema = Schema.Struct({
+  identity: Schema.String,
+  mode: ActivityRequestModeSchema,
+  reason: ActivityReasonSchema,
+  tier: ActivityTierSchema,
+  verb: Schema.NullOr(ActivityVerbSchema),
+  target: Schema.NullOr(Schema.String),
+  actorId: Schema.NullOr(Schema.String),
+  occurrenceKey: Schema.String,
+  key: Schema.NullOr(Schema.String),
+  occurredAt: Schema.Number,
+});
+
+export type ActivityOpenRequest = typeof ActivityOpenRequestSchema.Type;
+
+export const ActivityOpenRequestsSchema = Schema.Array(ActivityOpenRequestSchema);
+
+export const ActivityDeleteUndoSchema = Schema.Struct({
+  deletedAt: Schema.NullOr(Schema.Number),
+  deletedThroughKey: Schema.NullOr(Schema.String),
+  openRequests: ActivityOpenRequestsSchema,
+});
+
+export type ActivityDeleteUndo = typeof ActivityDeleteUndoSchema.Type;
 
 export const ACTIVITY_ITEM_MAX_REASONS = 8;
 

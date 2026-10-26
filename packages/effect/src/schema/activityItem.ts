@@ -77,6 +77,9 @@ const isActiveEntry = (doneAt: number | null) => (entry: ActivityReasonEntry) =>
 export const activeEntries = (fields: Pick<ActivityItemFields, "reasons" | "doneAt">) =>
   Array.filter(fields.reasons, isActiveEntry(fields.doneAt));
 
+export const strongestActivityEntry = (entries: ReadonlyArray<ActivityReasonEntry>) =>
+  Array.head(Array.sort(entries, byStrength));
+
 export const placementOf = (entries: ReadonlyArray<ActivityReasonEntry>) =>
   pipe(
     Array.sort(entries, byStrength),
