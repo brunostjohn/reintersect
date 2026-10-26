@@ -1372,6 +1372,45 @@ that holds the row) when it exports a row and nulls the row's heavy JSON 30 days
 Zero and from the workspace snapshot), the export's per-workspace, per-feed cursor. See
 [Exports](/architecture/circle-chat#exports).
 
+## Activity row models
+
+`ActivityItem` is Activity's single row per member and subject. The redesign's fields are added
+beside the current ones; nothing writes them yet, and the pure rules are in
+`@reintersect/effect/schema` (`admitActivitySignal`).
+
+| Fields | Hold |
+| --- | --- |
+| `unread`, `hasOpenRequest` | Stored booleans the reducer maintains, so the Unread filter, the badge and a later Needs you filter compare a column with a literal. |
+| `lastStreamKey`, `readThroughKey`, `lastRepliedKey`, `deletedThroughKey` | Stream keys (post event ULIDs, circle stream ULIDs, `dmStreamKey`). The migration declares them `COLLATE "C"` so SQL compares them byte by byte; Prisma does not model column collation, so databases built with `db push` or PGlite use the default collation. |
+| `readAt`, `manualUnread`, `deletedAt`, `unavailableAt` | Read, override, delete and access-loss state. |
+| `openRequests` | Outstanding requests (`ActivityOpenRequestSchema`), separate from the capped `reasons`. |
+| `summary`, `summaryRevision`, `summaryGenerationCount`, `lastSummaryAt` | The summary and its refresh budget, reset on open. |
+
+`state` and `tier` stay while deployed mobile builds read them; writers keep them derived from the
+new fields. `ActivityRequestRecord` holds one row per `(memberId, requestIdentity)` with kind
+`settled` or `dismissed` and `at`; it is the one row an act may create, so a settlement or a
+delete's dismissal holds for occurrences that arrive later.
+
+Migrations `20261222120000_activity_rows` (columns, enum, table), `20261222120100_activity_rows_backfill`
+and three single-statement concurrent index folders
+(`20261222120200`–`20261222120400`) add them: `(memberId, deletedAt, lastEventAt DESC, id)` for the
+list, `(memberId, unread, deletedAt)` for the Unread filter and badge, and `(memberId, circleId)` for
+the circle-stream read translation.
+
+The backfill sets `unread` for `new` rows and for snoozed rows never seen, `readAt` from `seenAt`,
+and `openRequests` from each row's live `needsYou` reasons (rows not done, entries after `doneAt`),
+with `hasOpenRequest` true exactly when that list is non-empty. Each request takes its catalogue
+identity where the stored reason allows: `call:{callId}:join` for `callLive`/`callSoon` (the
+target on a DM row, the subject on a call row), `promise:{id}`, `move:{id}`, `mention:{target}`
+and `mention:post:{postId}`. Every other reason gets the per-occurrence legacy identity
+`legacy:{sourceKey}` (the notification row the reason came from, or
+`{subjectKey}:{reason}:{at}` when an entry has no source key), which no new producer emits, so a
+dismissal or settlement of one legacy request never settles a later one. Reasons today's reply clears
+(`waitingOnYou`, `mentioned`, `repliedToYou`, `direct`, `agentQuestion`, `agentNeedsInput`,
+`callMissed`, `followUp`, `agentAnswered`, `movedFromDm`) are `conversational`, so a reply still
+settles them; the rest are `exact`, and a legacy one is settled by its reason category on the
+subject rather than by identity.
+
 ## Chat import models
 
 `prisma/chatImport.prisma` holds the chat import, one pipeline with two providers (see

@@ -258,6 +258,22 @@ const UNSET = {
   snoozeUntilReply: false,
   snoozedReason: null,
   doneAt: null,
+  unread: false,
+  hasOpenRequest: false,
+  lastStreamKey: null,
+  readThroughKey: null,
+  readAt: null,
+  manualUnread: false,
+  lastRepliedKey: null,
+  openRequests: [],
+  deletedAt: null,
+  deletedThroughKey: null,
+  deleteUndo: null,
+  unavailableAt: null,
+  summary: null,
+  summaryRevision: 0,
+  summaryGenerationCount: 0,
+  lastSummaryAt: null,
 };
 
 const EXPECTED_ITEMS = [

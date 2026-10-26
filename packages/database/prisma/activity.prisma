@@ -81,48 +81,74 @@ enum ActivityVerb {
   openApp
 }
 
+enum ActivityRequestRecordKind {
+  settled
+  dismissed
+}
+
 enum MemberBriefStatus {
   pending
   ready
 }
 
 model ActivityItem {
-  id               String              @id @default(cuid())
-  memberId         String
-  member           Member              @relation("ActivityItemMember", fields: [memberId], references: [id], onDelete: Cascade)
-  subjectKey       String
-  subjectKind      ActivitySubjectKind
-  subjectId        String
-  circleId         String?
-  circle           Team?               @relation(fields: [circleId], references: [id], onDelete: Cascade)
-  postId           String?
-  card             ConversationCard?   @relation(fields: [postId], references: [id], onDelete: Cascade)
-  title            String?
-  titleByMachine   Boolean             @default(false)
-  agentKind        ConversationType?
-  tier             ActivityTier
-  reason           ActivityReason
-  reasonActorId    String?
-  reasonActor      Member?             @relation("ActivityItemReasonActor", fields: [reasonActorId], references: [id], onDelete: SetNull)
-  reasonAt         DateTime
-  reasons          Json                @default("[]")
-  sourceKeys       String[]            @default([])
-  deleteKeys       String[]            @default([])
-  primaryVerb      ActivityVerb?
-  target           String?
-  urgency          Int                 @default(0)
-  state            ActivityState       @default(new)
-  snoozedUntil     DateTime?
-  snoozeUntilReply Boolean             @default(false)
-  snoozedReason    ActivityReason?
-  seenAt           DateTime?
-  doneAt           DateTime?
-  lastEventAt      DateTime
-  newCount         Int                 @default(1)
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  id                     String              @id @default(cuid())
+  memberId               String
+  member                 Member              @relation("ActivityItemMember", fields: [memberId], references: [id], onDelete: Cascade)
+  subjectKey             String
+  subjectKind            ActivitySubjectKind
+  subjectId              String
+  circleId               String?
+  circle                 Team?               @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  postId                 String?
+  card                   ConversationCard?   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  title                  String?
+  titleByMachine         Boolean             @default(false)
+  agentKind              ConversationType?
+  tier                   ActivityTier
+  reason                 ActivityReason
+  reasonActorId          String?
+  reasonActor            Member?             @relation("ActivityItemReasonActor", fields: [reasonActorId], references: [id], onDelete: SetNull)
+  reasonAt               DateTime
+  reasons                Json                @default("[]")
+  sourceKeys             String[]            @default([])
+  deleteKeys             String[]            @default([])
+  primaryVerb            ActivityVerb?
+  target                 String?
+  urgency                Int                 @default(0)
+  state                  ActivityState       @default(new)
+  snoozedUntil           DateTime?
+  snoozeUntilReply       Boolean             @default(false)
+  snoozedReason          ActivityReason?
+  seenAt                 DateTime?
+  doneAt                 DateTime?
+  lastEventAt            DateTime
+  newCount               Int                 @default(1)
+  unread                 Boolean             @default(false)
+  hasOpenRequest         Boolean             @default(false)
+  lastStreamKey          String?
+  readThroughKey         String?
+  readAt                 DateTime?
+  manualUnread           Boolean             @default(false)
+  lastRepliedKey         String?
+  openRequests           Json                @default("[]")
+  deletedAt              DateTime?
+  deletedThroughKey      String?
+  deleteUndo             Json?
+  unavailableAt          DateTime?
+  summary                String?
+  summaryRevision        Int                 @default(0)
+  summaryGenerationCount Int                 @default(0)
+  lastSummaryAt          DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
 
   @@unique([memberId, subjectKey])
+  @@index([memberId, deletedAt, lastEventAt(sort: Desc), id])
+  @@index([memberId, unread, deletedAt])
+  @@index([memberId, circleId])
+  @@index([subjectKey])
+  @@index([snoozedUntil])
   @@index([memberId, tier, state, urgency(sort: Desc), reasonAt(sort: Desc)])
   @@index([memberId, state, lastEventAt(sort: Desc)])
   @@index([state, snoozedUntil])
@@ -132,6 +158,17 @@ model ActivityItem {
   @@index([circleId])
   @@index([postId])
   @@index([reasonActorId])
+}
+
+model ActivityRequestRecord {
+  memberId        String
+  requestIdentity String
+  kind            ActivityRequestRecordKind
+  at              DateTime
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@id([memberId, requestIdentity])
 }
 
 model MemberActivityState {

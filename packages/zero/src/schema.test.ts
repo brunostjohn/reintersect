@@ -97,6 +97,15 @@ describe("dashboard Zero schema", () => {
     expect(schema.tables.mcpConnection.columns).not.toHaveProperty("credentialEnvelope");
   });
 
+  it("synchronizes Activity rows with their read, request and delete state", () => {
+    const { columns } = schema.tables.activityItem;
+
+    expect(schema.tables).toHaveProperty("activityRequestRecord");
+    for (const column of ["unread", "hasOpenRequest", "openRequests", "deletedThroughKey"]) {
+      expect(columns).toHaveProperty(column);
+    }
+  });
+
   it("synchronizes the Better Auth API-key table directly", () => {
     expect(schema.tables).toHaveProperty("apikey");
     expect(schema.tables.apikey.columns).toHaveProperty("metadata");
