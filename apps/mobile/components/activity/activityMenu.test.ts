@@ -48,7 +48,6 @@ const menuOf = (entry: ActivityEntry, actions = actionsMock()) =>
     entry,
     actions,
     promise: { current: null, settled: true } as never,
-    onCustomSnooze: jest.fn(),
   });
 
 describe("activityRowMenu", () => {
@@ -57,7 +56,13 @@ describe("activityRowMenu", () => {
     const [read, snooze, remove] = menuOf(ENTRY, actions);
 
     expect(read?.label).toBe(m.activity_mark_read());
-    expect(snooze?.label).toBe(m.activity_snooze_conversation());
+    expect(snooze?.label).toBe(m.activity_snooze());
+    expect(snooze?.inline).toBe(true);
+    expect(snooze?.submenu?.map(({ label }) => label)).toEqual([
+      m.activity_snooze_later_today(),
+      m.activity_snooze_tomorrow(),
+      m.activity_snooze_next_week(),
+    ]);
     expect(remove?.label).toBe(m.activity_delete());
 
     read?.onPress?.();

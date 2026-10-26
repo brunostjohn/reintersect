@@ -76,8 +76,6 @@
   "activity_call_read_summary": "Read the recap",
   "activity_call_send_recap": "Send the recap",
   "activity_move_context": "Approving starts a conversation in the circle with these messages. They stay in your DM too.",
-  "activity_publish_version": "{app}, version {version}",
-  "activity_publish_asked_by": "{name} asked to publish it",
   "activity_publish_context": "Publishing makes version {version} live for everyone in the workspace.",
   "activity_publish_review_context": "This version needs settings or new access, so review it before you publish.",
   "activity_publish_review": "Review the request",
@@ -91,9 +89,7 @@
   "activity_open_app": "Open app",
   "activity_app_stream_missing": "This app isn't available anymore.",
   "activity_app_stream_revoked": "This app was disconnected from the circle.",
-  "activity_source_heading": "Where this came from",
   "activity_source_deleted": "The original message was deleted.",
-  "activity_source_unlinked": "This doesn't link back to where it started.",
   "activity_open_conversation": "Open conversation",
   "activity_circle_recent": "Recent conversations",
   "activity_circle_decisions": "Recent decisions",
@@ -241,5 +237,7 @@
   "activity_call_live_statement": "Happening now",
   "activity_publish_asks_label": "What it asks for",
   "activity_publish_new_label": "New in version {version}",
-  "activity_publish_about": "About {app}"
+  "activity_publish_about": "About {app}",
+  "activity_source_circle_chat": "From circle chat",
+  "activity_time_yesterday": "Yesterday"
 }

@@ -42,14 +42,24 @@ export interface ActivityRowMenuOptions {
   readonly entry: ActivityEntry;
   readonly promise: ActivityPromiseState;
   readonly actions: ActivityActions;
-  readonly onCustomSnooze: (entry: ActivityEntry) => void;
 }
+
+export const activitySnoozeSection = (
+  entry: ActivityEntry,
+  actions: ActivityActions,
+): NativeMenuItem => ({
+  inline: true,
+  label: m.activity_snooze(),
+  submenu: Array.map(SNOOZE_PRESETS, ({ preset, label }) => ({
+    label: label(),
+    onPress: () => actions.snooze(entry, { source: "preset", preset }),
+  })),
+});
 
 export const activityRowMenu = ({
   entry,
   promise,
   actions,
-  onCustomSnooze,
 }: ActivityRowMenuOptions): ReadonlyArray<NativeMenuItem> => [
   ...(closesPromise(entry, promise)
     ? [
@@ -67,11 +77,7 @@ export const activityRowMenu = ({
         icon: "circle-dot",
         onPress: () => actions.markUnread(entry),
       },
-  {
-    label: m.activity_snooze_conversation(),
-    icon: "alarm-clock",
-    submenu: activitySnoozeItems({ entry, actions, onCustomSnooze }),
-  },
+  activitySnoozeSection(entry, actions),
   {
     label: m.activity_delete(),
     icon: "trash-2",

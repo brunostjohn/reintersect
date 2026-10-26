@@ -296,3 +296,8 @@ export const SNOOZE_PRESETS: ReadonlyArray<{
   { preset: "tomorrow", label: m.activity_snooze_tomorrow },
   { preset: "nextWeek", label: m.activity_snooze_next_week },
 ];
+
+export const snoozeLabel = ({ subjectKind }: Pick<ActivityEntry, "subjectKind">) =>
+  subjectKind === "conversation" || subjectKind === "dm"
+    ? m.activity_snooze_conversation()
+    : m.activity_snooze();

@@ -12,6 +12,7 @@ export * from "./activityRow";
 export * from "./activityRowActs";
 export * from "./activityRowLegacy";
 export * from "./activitySignal";
+export * from "./activityTime";
 export * from "./agentClientTools";
 export * from "./agentConversation";
 export * from "./agentEnvironmentVariables";

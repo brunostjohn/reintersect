@@ -3,9 +3,8 @@
   import type { HomeBriefGroup } from "./homeLines";
   import ThumbsDown from "@lucide/svelte/icons/thumbs-down";
   import ThumbsUp from "@lucide/svelte/icons/thumbs-up";
-  import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { Button, cn, Skeleton, Tooltip } from "@reintersect/ui";
+  import { Button, cn, Skeleton } from "@reintersect/ui";
   import { fade } from "svelte/transition";
   import HomeLineItem from "./HomeLineItem.svelte";
   import { settle } from "./homeMotion";
@@ -15,13 +14,11 @@
     ready: boolean;
     groups: ReadonlyArray<HomeBriefGroup>;
     useful: boolean | null;
-    oncaughtup: () => void;
     onfeedback: (useful: boolean) => void;
   }
 
-  const { sinceLabel, ready, groups, useful, oncaughtup, onfeedback }: Props = $props();
+  const { sinceLabel, ready, groups, useful, onfeedback }: Props = $props();
 
-  const TOOLTIP_DELAY_MS = 750;
   const SKELETON_WIDTHS = ["w-11/12", "w-3/4", "w-5/6", "w-2/3"];
   const THUMB = "size-7 rounded-full";
 
@@ -41,26 +38,9 @@
 >
   <header class="flex items-start gap-3">
     <div class="min-w-0 flex-1">
-      <h2 class="text-[15px] font-semibold leading-6 text-foreground">{m.home_brief_title()}</h2>
+      <h2 class="text-base font-semibold leading-6 text-foreground">{m.home_brief_title()}</h2>
       <p class="text-[13px] text-muted-foreground">{sinceLabel}</p>
     </div>
-    <Tooltip.Root delayDuration={TOOLTIP_DELAY_MS}>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            variant="ghost"
-            size="icon"
-            class="-me-1.5 -mt-0.5 size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-            aria-label={m.home_brief_caught_up()}
-            onclick={oncaughtup}
-          >
-            <X class="size-4" />
-          </Button>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content>{m.home_brief_caught_up()}</Tooltip.Content>
-    </Tooltip.Root>
   </header>
 
   <div class="grid">

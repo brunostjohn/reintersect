@@ -37,7 +37,7 @@
     waiting: number;
     headerActions?: Snippet;
     emptyState: Snippet;
-    errorState: Snippet;
+    errorState: Snippet<[() => void]>;
     loadingState: Snippet;
     onfilter: (filter: ActivityFilter) => void;
     onshownew: () => void;
@@ -171,8 +171,8 @@
       {#snippet empty()}
         {@render emptyState()}
       {/snippet}
-      {#snippet error()}
-        {@render errorState()}
+      {#snippet error(details)}
+        {@render errorState(details.retry)}
       {/snippet}
     </ZeroVirtualListTailed>
   </div>

@@ -1,27 +1,26 @@
 import type { ActivityItemRow } from "@reintersect/zero";
+import type { AccessibilityActionEvent } from "react-native";
 import type { ActivityEntry } from "./types";
 import type { ActivityActions } from "./useActivityActions";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Hand } from "lucide-react-native";
 import { Pressable, View } from "react-native";
-import { RowMenuButton } from "@/components/circlesAll/AllListRowParts";
 import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
 import { useTheme } from "@/hooks/useTheme";
-import { clockTime } from "@/lib/calendarTime";
 import { ActivityFace, ActivitySubjectGlyph } from "./ActivityGlyphs";
 import { activityEntryOf, namesCircleBesideTitle } from "./activityEntry";
 import { activityRowMenu } from "./activityMenu";
-import { needsYouLabel, reasonText, untitledLabel } from "./activityReasons";
+import { needsYouLabel, reasonText, SNOOZE_PRESETS, untitledLabel } from "./activityReasons";
 import { rememberActivityRow } from "./activityRowSeeds";
+import { activityRowTime } from "./activityTime";
 import { useChatMessageCard, useDmPartner, useNamedActivityEntry } from "./useActivitySubject";
 
 export interface ActivityRowContext {
   readonly actions: ActivityActions;
   readonly onOpen: (entry: ActivityEntry) => void;
   readonly onPreload: (entry: ActivityEntry) => void;
-  readonly onCustomSnooze: (entry: ActivityEntry) => void;
 }
 
 export interface ActivityRowProps {
@@ -96,15 +95,26 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
   const title = entry.title ?? partner?.name ?? untitledLabel(entry.subjectKind);
   const reason = reasonText(entry);
   const circle = entry.circle !== null && namesCircleBesideTitle(entry) ? entry.circle : null;
-  const items = activityRowMenu({
-    entry,
-    promise: named.promise,
-    actions: context.actions,
-    onCustomSnooze: context.onCustomSnooze,
-  });
+  const items = activityRowMenu({ entry, promise: named.promise, actions: context.actions });
+  const accessibilityActions = [
+    { name: "read", label: entry.unread ? m.activity_mark_read() : m.activity_mark_unread() },
+    ...SNOOZE_PRESETS.map(({ preset, label }) => ({
+      name: preset,
+      label: m.mobile_activity_snooze_action({ when: label() }),
+    })),
+    { name: "delete", label: m.activity_delete() },
+  ];
+  const act = ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
+    const preset = SNOOZE_PRESETS.find((option) => option.preset === actionName);
+
+    if (preset) context.actions.snooze(entry, { source: "preset", preset: preset.preset });
+    else if (actionName === "delete") context.actions.remove(entry);
+    else if (actionName === "read" && entry.unread) context.actions.open(entry);
+    else if (actionName === "read") context.actions.markUnread(entry);
+  };
 
   return (
-    <NativeContextMenu items={items} title={title}>
+    <NativeContextMenu items={items}>
       <Pressable
         testID="activityRow"
         accessibilityRole="button"
@@ -117,6 +127,9 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
         ]
           .filter(Boolean)
           .join(", ")}
+        accessibilityHint={m.mobile_activity_row_hint()}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={act}
         onPress={() => {
           rememberActivityRow(row);
           context.actions.open(entry);
@@ -142,7 +155,7 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
               </Text>
               {entry.needsYou ? <NeedsYouIcon label={needsYouLabel(entry)} /> : null}
               <Text className="text-muted-foreground text-xs tabular-nums">
-                {clockTime(entry.lastEventAt)}
+                {activityRowTime(entry.lastEventAt, Date.now())}
               </Text>
             </View>
             <ActivityRowDetails
@@ -153,11 +166,6 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
             />
           </View>
         </View>
-        <RowMenuButton
-          items={items}
-          title={title}
-          accessibilityLabel={m.common_a11y_actions_for({ name: title })}
-        />
       </Pressable>
     </NativeContextMenu>
   );

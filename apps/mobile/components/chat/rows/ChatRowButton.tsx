@@ -1,17 +1,19 @@
 import { cn, Text } from "@reintersect/ui-react-native";
 import { Pressable } from "react-native";
 
-export type ChatRowButtonVariant = "outline" | "primary" | "ghost";
+export type ChatRowButtonVariant = "outline" | "primary" | "brand" | "ghost";
 
 const SURFACE_CLASS: Record<ChatRowButtonVariant, string> = {
   outline: "border border-border bg-background active:bg-muted",
   primary: "bg-primary active:opacity-80",
+  brand: "bg-brand-600 active:bg-brand-700",
   ghost: "active:bg-muted",
 };
 
 const LABEL_CLASS: Record<ChatRowButtonVariant, string> = {
   outline: "text-foreground",
   primary: "text-primary-foreground",
+  brand: "text-white",
   ghost: "text-muted-foreground",
 };
 

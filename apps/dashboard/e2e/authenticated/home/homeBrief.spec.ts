@@ -1,32 +1,10 @@
 import { expect } from "@playwright/test";
-import { PrismaService } from "@reintersect/database";
-import { Effect } from "effect";
 import { shortId } from "$e2e/fixtures";
 import { activityLive, activityRow, createActivityItem } from "$e2e/fixtures/activity";
 import { createChatConversation } from "$e2e/fixtures/circleChatSeed";
 import { conversationPane } from "$e2e/fixtures/circleSurface";
-import { TestRuntime } from "$e2e/fixtures/db";
-import {
-  createMemberBrief,
-  homeBrief,
-  homeLine,
-  homeLineText,
-  homeSince,
-  openHome,
-} from "$e2e/fixtures/home";
+import { createMemberBrief, homeBrief, homeLine, homeLineText, openHome } from "$e2e/fixtures/home";
 import { testUserCircleTest } from "$e2e/fixtures/identity";
-
-const caughtUpAtOf = (memberId: string) =>
-  Effect.gen(function* () {
-    const db = yield* PrismaService;
-
-    const state = yield* db.memberActivityState.findUniqueOrThrow({
-      where: { memberId },
-      select: { caughtUpAt: true },
-    });
-
-    return state.caughtUpAt?.getTime() ?? null;
-  }).pipe(TestRuntime.runPromise);
 
 interface SeededBrief {
   pricingTitle: string;
@@ -122,28 +100,5 @@ test.describe("Home away brief", () => {
     ).toBeVisible();
 
     await item.deleteItem();
-  });
-
-  test("Mark as caught up clears the brief and it stays cleared after a reload", async ({
-    brief,
-    testUser,
-    testUserPage,
-  }) => {
-    await openHome(testUserPage);
-    await expect(homeBrief(testUserPage)).toHaveAttribute("data-home-brief", "ready");
-
-    await testUserPage.getByRole("button", { name: "Mark as caught up", exact: true }).click();
-
-    await expect(homeBrief(testUserPage)).toHaveCount(0);
-    await expect(homeSince(testUserPage)).toBeVisible();
-    await expect
-      .poll(() => caughtUpAtOf(testUser.memberId), {
-        message: "Mark as caught up stores the time on the member's Home state",
-      })
-      .toBeGreaterThanOrEqual(brief.windowEndedAt);
-
-    await openHome(testUserPage);
-    await expect(homeSince(testUserPage)).toBeVisible();
-    await expect(homeBrief(testUserPage)).toHaveCount(0);
   });
 });

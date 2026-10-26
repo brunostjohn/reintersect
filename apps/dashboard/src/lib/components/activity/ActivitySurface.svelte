@@ -26,8 +26,9 @@
     ActivityRowActions,
     ActivitySnoozeChoice,
   } from "./types";
+  import CloudOff from "@lucide/svelte/icons/cloud-off";
   import Ghost from "@lucide/svelte/icons/ghost";
-  import { cn, IsPhone } from "@reintersect/ui";
+  import { Button, cn, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { untrack } from "svelte";
@@ -425,10 +426,14 @@
   <ActivityAllDone {filter} onshowall={() => showFilter("all")} />
 {/snippet}
 
-{#snippet listFailed()}
-  <p class="px-2.5 py-6 text-[13px] text-muted-foreground" role="alert">
-    {m.activity_load_failed()}
-  </p>
+{#snippet listFailed(retry: () => void)}
+  <ActivityPaneState icon={CloudOff} title={m.activity_load_failed()} role="alert">
+    {#snippet action()}
+      <Button variant="outline" size="sm" class="h-8 px-3 text-[13px]" onclick={retry}>
+        {m.common_actions_try_again()}
+      </Button>
+    {/snippet}
+  </ActivityPaneState>
 {/snippet}
 
 {#snippet listLoading()}

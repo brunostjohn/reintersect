@@ -66,21 +66,21 @@
         {m.activity_mark_unread()}
       </DropdownContextMenu.Item>
     {/if}
-    <DropdownContextMenu.Sub>
-      <DropdownContextMenu.SubTrigger class={ITEM}>
-        <AlarmClock class="size-4 shrink-0" aria-hidden="true" />
-        <span class="min-w-0 flex-1 truncate text-start">{m.activity_snooze_conversation()}</span>
-      </DropdownContextMenu.SubTrigger>
-      <DropdownContextMenu.SubContent>
-        {#each ACTIVITY_SNOOZE_PRESETS as option (option.preset)}
-          <DropdownContextMenu.Item
-            onSelect={() => onsnooze(entry, { source: "preset", preset: option.preset })}
-          >
-            {option.label()}
-          </DropdownContextMenu.Item>
-        {/each}
-      </DropdownContextMenu.SubContent>
-    </DropdownContextMenu.Sub>
+    <DropdownContextMenu.Separator />
+    <DropdownContextMenu.Group>
+      <DropdownContextMenu.GroupHeading class="flex items-center gap-2 text-xs">
+        <AlarmClock class="size-3.5 shrink-0" aria-hidden="true" />
+        {m.activity_snooze()}
+      </DropdownContextMenu.GroupHeading>
+      {#each ACTIVITY_SNOOZE_PRESETS as option (option.preset)}
+        <DropdownContextMenu.Item
+          class={ITEM}
+          onSelect={() => onsnooze(entry, { source: "preset", preset: option.preset })}
+        >
+          {option.label()}
+        </DropdownContextMenu.Item>
+      {/each}
+    </DropdownContextMenu.Group>
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item class={ITEM} onSelect={() => ondelete(entry)}>
       <Trash2 class="size-4 shrink-0" aria-hidden="true" />

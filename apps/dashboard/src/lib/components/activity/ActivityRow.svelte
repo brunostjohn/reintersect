@@ -2,7 +2,7 @@
   import type { ActivityEntry } from "./types";
   import Hand from "@lucide/svelte/icons/hand";
   import { m } from "@reintersect/copy/messages";
-  import { cn, mergeProps, Timestamp, Tooltip } from "@reintersect/ui";
+  import { cn, mergeProps, Tooltip } from "@reintersect/ui";
   import CircleHoverCard from "$lib/components/circleAbout/CircleHoverCard.svelte";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import { useRowInteractive } from "$lib/hooks";
@@ -13,6 +13,7 @@
   import { namesCircleBesideTitle } from "./activityEntry";
   import { needsYouLabel, reasonText, untitledLabel } from "./activityReasons";
   import { useNamedActivityEntry } from "./activitySubject.svelte";
+  import { activityFullTime, activityRowTime } from "./activityTime";
   import { useDmPartner } from "./dmPartner.svelte";
 
   interface Props {
@@ -102,13 +103,14 @@
         <Tooltip.Content>{needsYou}</Tooltip.Content>
       </Tooltip.Root>
     {/if}
-    <Timestamp
-      size="xs"
-      time={entry.lastEventAt}
-      live={false}
-      variant="timeOfDay"
-      class="tabular-nums text-muted-foreground"
-    />
+    <time
+      datetime={new Date(entry.lastEventAt).toISOString()}
+      title={activityFullTime(entry.lastEventAt)}
+      class="whitespace-nowrap text-xs tabular-nums text-muted-foreground"
+      data-row-time=""
+    >
+      {activityRowTime(entry.lastEventAt, Date.now())}
+    </time>
   </span>
 
   <span

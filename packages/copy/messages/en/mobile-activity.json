@@ -1,3 +1,5 @@
 {
-  "mobile_activity_snooze_custom": "Custom…"
+  "mobile_activity_snooze_custom": "Custom…",
+  "mobile_activity_snooze_action": "Snooze: {when}",
+  "mobile_activity_row_hint": "Opens it. Long press for more actions."
 }

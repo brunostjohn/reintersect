@@ -93,7 +93,7 @@ interface PromiseSourceProps {
   readonly view: ActivityPromiseView;
 }
 
-const CITED_FACE = 24;
+const CITED_FACE = 32;
 
 const PromiseSource = ({ view }: PromiseSourceProps) => {
   const { cited } = view;
@@ -108,31 +108,36 @@ const PromiseSource = ({ view }: PromiseSourceProps) => {
     circle !== null && queries.citations.citedMessage({ ref: circle.messageId }),
   );
   const settled = (direct ? directDetails : circleDetails).type === "complete";
-  const note = (() => {
-    if (line !== null) return null;
-    if (cited === null) return view.source === "call" ? null : m.activity_source_unlinked();
+  const note = line === null && settled ? m.activity_source_deleted() : null;
+  const label = (() => {
+    if (cited?.source === "circleChat") return m.activity_source_circle_chat();
 
-    return settled ? m.activity_source_deleted() : null;
+    const partner = view.mine ? view.to[0] : view.owner;
+
+    return m.activity_source_dm_with({ name: partner?.firstName ?? m.common_labels_member() });
   })();
 
-  if (cited === null && note === null) return null;
+  if (cited === null) return null;
 
   return (
-    <ActivitySourceSection note={note}>
+    <ActivitySourceSection label={label} note={note}>
       {line === null ? null : (
         <View
           testID="activitySourceMessage"
-          className="flex-row gap-2.5 rounded-lg border border-primary/25 bg-primary/5 px-2 py-1.5"
+          className="-mx-2 flex-row gap-3 rounded-md bg-primary/5 px-2 pt-2 pb-1"
         >
           <ChatActorAvatar identity={line.author.identity} size={CITED_FACE} />
-          <View className="min-w-0 flex-1 gap-0.5">
-            <View className="flex-row items-baseline gap-2">
-              <Text numberOfLines={1} className="shrink font-medium text-[13px] text-foreground">
+          <View className="min-w-0 flex-1">
+            <View className="flex-row items-center gap-2">
+              <Text
+                numberOfLines={1}
+                className="shrink font-semibold text-foreground text-sm leading-5"
+              >
                 {line.author.name}
               </Text>
               <Timestamp timestamp={line.at} size="xs" />
             </View>
-            <Text className="text-[13px] text-foreground/90 leading-5">{line.snippet}</Text>
+            <Text className="text-base text-foreground leading-[22px]">{line.snippet}</Text>
           </View>
         </View>
       )}
@@ -156,7 +161,7 @@ const PromiseClosed = ({ view }: { view: ActivityPromiseView }) => {
   }
 
   return (
-    <View className="gap-1 rounded-lg border border-border/60 px-3 py-2.5">
+    <View className="gap-1">
       <Text className="font-medium text-[13px] text-foreground">{promiseClosedLabel(closed)}</Text>
       {closed.kind === "removed" ? (
         <Text className="text-muted-foreground text-xs">{promiseRemovalReason(closed.reason)}</Text>

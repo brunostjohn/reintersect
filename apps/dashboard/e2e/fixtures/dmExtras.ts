@@ -93,6 +93,14 @@ export const dmMoveRequestRow = (page: Page, moveRequestId: string) =>
   dmThread(page).locator(`[data-chat-call="${moveRequestId}"]`);
 
 export const expectDmMoveRequestState = async (row: Locator, state: DmMoveRequestState) => {
+  if (state === "moved" || state === "declined") {
+    await expect(row.locator("[data-move-request-resolved]")).toHaveAttribute(
+      "data-move-request-resolved",
+      state,
+    );
+    return;
+  }
+
   await expect(row.locator("[data-move-request-state]")).toHaveAttribute(
     "data-move-request-state",
     state,

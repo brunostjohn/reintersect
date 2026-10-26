@@ -282,3 +282,8 @@ export const SNOOZE_PRESETS: ReadonlyArray<{
 export const ACTIVITY_SNOOZE_PRESETS = SNOOZE_PRESETS.filter(
   ({ preset }) => preset !== "untilReply",
 );
+
+export const snoozeLabel = ({ subjectKind }: Pick<ActivityEntry, "subjectKind">) =>
+  subjectKind === "conversation" || subjectKind === "dm"
+    ? m.activity_snooze_conversation()
+    : m.activity_snooze();

@@ -117,7 +117,7 @@ export const ActivityScreen = () => {
   );
 
   const rowContext = useMemo(
-    () => ({ actions, onOpen: open, onPreload: preload, onCustomSnooze: setSnoozing }),
+    () => ({ actions, onOpen: open, onPreload: preload }),
     [actions, open, preload],
   );
 

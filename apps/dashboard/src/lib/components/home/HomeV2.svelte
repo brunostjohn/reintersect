@@ -23,10 +23,6 @@
   const home = new HomeData();
 
   const lookedAt = useZeroMutation(() => ({ mutator: mutators.home.lookedAt }));
-  const caughtUp = useZeroMutation(() => ({
-    mutator: mutators.home.markCaughtUp,
-    errorMessage: m.home_caught_up_failed(),
-  }));
   const feedback = useZeroMutation(() => ({
     mutator: mutators.brief.feedback,
     errorMessage: m.home_brief_feedback_failed(),
@@ -92,6 +88,7 @@
           </div>
         {:else}
           <div class="flex flex-col gap-3">
+            <HomeNeedsYouLine count={home.needsYou} href="/activity?from=home_needs_line" />
             {#if home.showsBrief && home.awayWindow}
               <HomeAwayBrief
                 sinceLabel={m.home_brief_since({
@@ -100,7 +97,6 @@
                 ready={home.briefReady}
                 groups={home.briefGroups}
                 useful={home.brief?.useful ?? null}
-                oncaughtup={() => void caughtUp.mutate({})}
                 onfeedback={sendFeedback}
               />
             {:else}
@@ -109,7 +105,6 @@
                 lookedAtLabel={homeTimeLabel(home.since, home.now)}
               />
             {/if}
-            <HomeNeedsYouLine count={home.needsYou} href="/activity?from=home_needs_line" />
           </div>
 
           <HomeRiver groups={home.riverGroups} />

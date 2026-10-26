@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react-native";
 import type { HomeBriefGroup } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { cn, Skeleton, Text } from "@reintersect/ui-react-native";
-import { ThumbsDown, ThumbsUp, X } from "lucide-react-native";
+import { ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { Icon } from "@/components/native/Icon";
@@ -90,7 +90,6 @@ export interface HomeAwayBriefProps {
   ready: boolean;
   groups: ReadonlyArray<HomeBriefGroup>;
   useful: boolean | null;
-  onCaughtUp: () => void;
   onFeedback: (useful: boolean) => void;
 }
 
@@ -99,7 +98,6 @@ export const HomeAwayBrief = ({
   ready,
   groups,
   useful,
-  onCaughtUp,
   onFeedback,
 }: HomeAwayBriefProps) => {
   const reduceMotion = useReducedMotion();
@@ -118,25 +116,12 @@ export const HomeAwayBrief = ({
         <View className="min-w-0 flex-1">
           <Text
             accessibilityRole="header"
-            className="font-semibold text-[15px] text-foreground leading-6"
+            className="font-semibold text-base text-foreground leading-6"
           >
             {m.home_brief_title()}
           </Text>
           <Text className="text-[13px] text-muted-foreground">{sinceLabel}</Text>
         </View>
-        <Pressable
-          testID="homeBriefCaughtUp"
-          accessibilityRole="button"
-          accessibilityLabel={m.home_brief_caught_up()}
-          hitSlop={6}
-          onPress={() => {
-            haptics.select();
-            onCaughtUp();
-          }}
-          className="-mt-0.5 -mr-1.5 size-8 items-center justify-center rounded-full active:bg-muted"
-        >
-          <Icon icon={X} size={16} tone="secondary" />
-        </Pressable>
       </View>
       {ready ? (
         <Animated.View entering={settles ? homeSettle(reduceMotion) : undefined} className="gap-4">

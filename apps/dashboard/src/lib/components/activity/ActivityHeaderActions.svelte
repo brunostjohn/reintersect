@@ -11,7 +11,7 @@
   import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import WhenField from "$lib/components/time/WhenField.svelte";
   import { activityFullHref, hasDetailPaneAction } from "./activityHref";
-  import { ACTIVITY_SNOOZE_PRESETS, VERB_LABELS } from "./activityReasons";
+  import { ACTIVITY_SNOOZE_PRESETS, snoozeLabel, VERB_LABELS } from "./activityReasons";
 
   interface Props {
     entry: ActivityEntry;
@@ -136,19 +136,19 @@
                   variant="ghost"
                   size="icon"
                   class={iconClass}
-                  aria-label={m.activity_snooze_conversation()}
+                  aria-label={snoozeLabel(entry)}
                 >
                   <AlarmClock class="size-4" />
                 </Button>
               {/snippet}
             </Tooltip.Trigger>
-            {@render iconTip(m.activity_snooze_conversation())}
+            {@render iconTip(snoozeLabel(entry))}
           </Tooltip.Root>
         {/snippet}
       </DropdownContextMenu.Button>
     </DropdownContextMenu.Area>
     <DropdownContextMenu.Content
-      mobileAccessibleLabel={m.activity_snooze_conversation()}
+      mobileAccessibleLabel={snoozeLabel(entry)}
       dropdownAlign="end"
       onCloseAutoFocus={(event) => {
         if (!phone.current) event.preventDefault();

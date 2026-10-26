@@ -58,9 +58,6 @@ export const HomeCatchUp = () => {
     );
   }
 
-  const caughtUp = () =>
-    runReportedMutation(() => z.mutate(mutators.home.markCaughtUp({})), m.home_caught_up_failed());
-
   const sendFeedback = (useful: boolean) => {
     if (brief.brief === null) return;
 
@@ -75,20 +72,19 @@ export const HomeCatchUp = () => {
   return (
     <View testID="homeCatchUp" className="gap-3 px-4 pt-5">
       {catchUp.settled ? null : <CatchUpSkeleton />}
+      {catchUp.settled ? <HomeNeedsYouLine count={catchUp.needsYou} /> : null}
       {catchUp.settled && brief.shows && awayWindow !== null ? (
         <HomeAwayBrief
           sinceLabel={m.home_brief_since({ when: homeTimeLabel(awayWindow.startedAt, now) })}
           ready={brief.ready}
           groups={brief.groups}
           useful={brief.brief?.useful ?? null}
-          onCaughtUp={caughtUp}
           onFeedback={sendFeedback}
         />
       ) : null}
       {catchUp.settled && !briefShown ? (
         <HomeSince lines={catchUp.sinceLines} lookedAtLabel={homeTimeLabel(catchUp.since, now)} />
       ) : null}
-      {catchUp.settled ? <HomeNeedsYouLine count={catchUp.needsYou} /> : null}
     </View>
   );
 };

@@ -133,7 +133,9 @@
     const selectedBefore = canvasElement.querySelector('[data-activity-row][aria-current="true"]');
 
     rightClick(row);
-    await AFTER_MENU.click(await rowMenuItem(m.activity_snooze_conversation()));
+    expect(
+      within(document.body).queryByRole("menuitem", { name: m.activity_snooze_conversation() }),
+    ).toBeNull();
     await AFTER_MENU.click(await rowMenuItem(ACTIVITY_SNOOZE_PRESETS[0]?.label() ?? ""));
     await waitFor(
       () =>
@@ -182,6 +184,19 @@
     expect(summary && reason && Math.abs(summary.top - reason.top)).toBeLessThan(4);
     expect(summary && reason && summary.left - reason.right).toBeLessThan(16);
     expect(summary && open && summary.right).toBeLessThan(open?.left ?? 0);
+  };
+
+  const olderRowsShowTheirDay = async ({ canvasElement }: PlayContext) => {
+    const time = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>("[data-activity-row] [data-row-time]");
+
+      expect(found).not.toBeNull();
+
+      return found as HTMLElement;
+    }, SETTLE);
+
+    expect(time.textContent?.trim()).not.toMatch(/\d:\d\d/);
+    expect(time.getAttribute("title")).toMatch(/\d:\d\d/);
   };
 
   const keyboardMoves = async ({ canvasElement }: PlayContext) => {
@@ -713,6 +728,14 @@
   parameters={atUrl(`?item=${RATE_LIMITS_ID}`)}
   globals={PHONE}
   play={barKeepsResourcesBesideTheReason}
+/>
+
+<Story
+  name="Rows from earlier days show the date"
+  args={{ theme: "dark" }}
+  parameters={atUrl("")}
+  globals={DESKTOP}
+  play={olderRowsShowTheirDay}
 />
 
 <Story

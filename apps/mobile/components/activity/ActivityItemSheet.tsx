@@ -1,22 +1,20 @@
-import type { NativeSheetAction } from "@/components/native/types";
 import type { ActivityEntry } from "./types";
 import type { ActivityActions } from "./useActivityActions";
 import { m } from "@reintersect/copy/messages";
-import { Button, Text } from "@reintersect/ui-react-native";
+import { Button, cn, Text } from "@reintersect/ui-react-native";
 import { type Href, useRouter } from "expo-router";
-import { AlarmClock, Trash2 } from "lucide-react-native";
+import { AlarmClock, ArrowUpRight, Mail, Trash2 } from "lucide-react-native";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
 import { GlassSheet } from "@/components/native/GlassSheet";
 import { Icon } from "@/components/native/Icon";
-import { SheetHeader } from "@/components/native/SheetHeader";
 import { Timestamp } from "@/components/Timestamp";
 import { ActivityPromiseBody } from "./ActivityPromiseBody";
 import { ActivityPublishRequestBody } from "./ActivityPublishRequestBody";
 import { ActivityReasonLine } from "./ActivityReasonLine";
 import { activitySnoozeItems } from "./activityMenu";
-import { untitledLabel } from "./activityReasons";
+import { snoozeLabel, untitledLabel } from "./activityReasons";
 import { useActivityItem } from "./useActivityItem";
 import { useOpenWhenShown } from "./useOpenWhenShown";
 
@@ -52,11 +50,46 @@ const ActivitySheetBody = ({ request, entry, promise, onOpen }: ActivitySheetBod
         <Text className="text-[13px] text-foreground/85">{entry.summary}</Text>
       )}
       {entry.unavailable ? (
-        <Text className="text-[13px] text-muted-foreground">{m.activity_unavailable()}</Text>
+        <View testID="activityUnavailable" className="gap-1">
+          <Text className="font-medium text-[15px] text-foreground">
+            {m.activity_unavailable_title()}
+          </Text>
+          <Text className="text-[13px] text-muted-foreground">
+            {entry.circle === null
+              ? m.activity_unavailable_body()
+              : m.activity_unavailable_body_circle({ circle: entry.circle.name })}
+          </Text>
+        </View>
       ) : null}
     </View>
   );
 };
+
+interface SheetIconButtonProps {
+  readonly icon: typeof Trash2;
+  readonly label: string;
+  readonly testID: string;
+  readonly disabled?: boolean;
+  readonly onPress?: () => void;
+}
+
+const SheetIconButton = ({ icon, label, testID, disabled, onPress }: SheetIconButtonProps) => (
+  <Pressable
+    testID={testID}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    accessibilityState={{ disabled: disabled === true }}
+    disabled={disabled}
+    hitSlop={2}
+    onPress={onPress}
+    className={cn(
+      "size-11 items-center justify-center rounded-full active:bg-muted",
+      disabled && "opacity-40",
+    )}
+  >
+    <Icon icon={icon} size={18} tone="secondary" />
+  </Pressable>
+);
 
 interface ActivityItemSheetBodyProps {
   readonly request: ActivitySheetRequest;
@@ -88,7 +121,7 @@ const ActivityItemSheetBody = ({
 
   const snooze = (
     <NativeDropdown
-      label={m.activity_snooze_conversation()}
+      label={snoozeLabel(entry)}
       items={activitySnoozeItems({
         entry,
         actions,
@@ -99,13 +132,18 @@ const ActivityItemSheetBody = ({
       <View
         testID="activitySheetSnooze"
         accessibilityRole="button"
-        accessibilityLabel={m.activity_snooze_conversation()}
-        className="size-9 items-center justify-center rounded-full"
+        accessibilityLabel={snoozeLabel(entry)}
+        className="size-11 items-center justify-center rounded-full"
       >
-        <Icon icon={AlarmClock} size={16} tone="secondary" />
+        <Icon icon={AlarmClock} size={18} tone="secondary" />
       </View>
     </NativeDropdown>
   );
+
+  const markUnread = () => {
+    actions.markUnread(entry);
+    onClose();
+  };
 
   const openPromise =
     request.kind === "promise" && promise.current?.state === "open" ? promise.current : null;
@@ -129,29 +167,44 @@ const ActivityItemSheetBody = ({
     return null;
   })();
 
-  const openAction: NativeSheetAction | undefined =
-    openTarget === null
-      ? undefined
-      : {
-          label: openTarget.label,
-          accessibilityLabel: openTarget.label,
-          icon: "arrow-up-right",
-          variant: "plain",
-          testID: "activitySheetOpen",
-          onPress: () => closeThen(() => router.push(openTarget.href)),
-        };
-
   return (
-    <View className="pb-6">
-      <SheetHeader
-        title={
-          request.kind === "promise"
-            ? untitledLabel("promise")
-            : (entry.title ?? untitledLabel(entry.subjectKind))
-        }
-        cancel={{ label: m.common_actions_close(), onPress: onClose, testID: "activitySheetClose" }}
-        confirm={openAction}
-      />
+    <View className="pb-6" accessibilityViewIsModal onAccessibilityEscape={onClose}>
+      <View className="flex-row items-center gap-0.5 pt-3 pr-2 pb-1 pl-4">
+        <Text
+          accessibilityRole="header"
+          numberOfLines={2}
+          className="min-w-0 flex-1 pr-2 font-semibold text-[17px] leading-[22px]"
+        >
+          {request.kind === "promise"
+            ? (promise.current?.text ?? untitledLabel("promise"))
+            : (entry.title ?? untitledLabel(entry.subjectKind))}
+        </Text>
+        {openTarget === null ? null : (
+          <>
+            <SheetIconButton
+              icon={ArrowUpRight}
+              label={openTarget.label}
+              testID="activitySheetOpen"
+              onPress={() => closeThen(() => router.push(openTarget.href))}
+            />
+            <View className="mx-1 h-4 w-px bg-border" />
+          </>
+        )}
+        <SheetIconButton
+          icon={Mail}
+          label={m.activity_mark_unread()}
+          testID="activitySheetMarkUnread"
+          disabled={entry.unread || entry.deleted}
+          onPress={markUnread}
+        />
+        {snooze}
+        <SheetIconButton
+          icon={Trash2}
+          label={m.activity_delete()}
+          testID="activitySheetDelete"
+          onPress={remove}
+        />
+      </View>
       <View className="gap-4 px-4 pt-1">
         <ActivityReasonLine entry={entry} />
         <ActivitySheetBody
@@ -160,8 +213,8 @@ const ActivityItemSheetBody = ({
           promise={promise}
           onOpen={(href) => closeThen(() => router.push(href))}
         />
-        <View testID="activitySheetActions" className="flex-row items-center gap-2">
-          {openPromise === null ? null : (
+        {openPromise === null ? null : (
+          <View testID="activitySheetActions" className="flex-row items-center gap-2">
             <Button
               testID="activitySheetDone"
               variant="brand"
@@ -173,32 +226,21 @@ const ActivityItemSheetBody = ({
             >
               <Text className="text-[13px]">{m.dm_extras_promise_action_done()}</Text>
             </Button>
-          )}
-          {openPromise?.mine ? (
-            <Button
-              testID="activitySheetDrop"
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                actions.promiseDrop(entry);
-                onClose();
-              }}
-            >
-              <Text className="text-[13px]">{m.dm_extras_promise_action_drop()}</Text>
-            </Button>
-          ) : null}
-          <View className="flex-1" />
-          {snooze}
-          <Button
-            testID="activitySheetDelete"
-            variant="ghost"
-            size="icon"
-            accessibilityLabel={m.activity_delete()}
-            onPress={remove}
-          >
-            <Icon icon={Trash2} size={16} tone="secondary" />
-          </Button>
-        </View>
+            {openPromise.mine ? (
+              <Button
+                testID="activitySheetDrop"
+                variant="ghost"
+                size="sm"
+                onPress={() => {
+                  actions.promiseDrop(entry);
+                  onClose();
+                }}
+              >
+                <Text className="text-[13px]">{m.dm_extras_promise_action_drop()}</Text>
+              </Button>
+            ) : null}
+          </View>
+        )}
       </View>
     </View>
   );
