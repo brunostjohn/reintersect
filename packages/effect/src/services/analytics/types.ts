@@ -1982,6 +1982,9 @@ export interface BackendAnalyticsEventProperties {
   external_promise_overdue_notified: {
     person_promise_id: string;
   };
+  counterpart_promise_nudged: {
+    call_id: string;
+  };
   call_agenda_built: {
     call_id: string;
     questions: number;

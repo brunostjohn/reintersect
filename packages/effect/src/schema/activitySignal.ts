@@ -36,11 +36,13 @@ export const ACTIVITY_SIGNAL_KINDS = [
   "follow-up-due",
   "promise-due",
   "counterpart-promise-overdue",
+  "external-promise-overdue",
   "move-requested",
   "call-scheduled",
   "call-moved",
   "call-summary-ready",
   "connect-call-summary-ready",
+  "meeting-voices-unlabeled",
   "call-missed",
   "call-ringing",
   "call-started",
@@ -56,6 +58,10 @@ export const ACTIVITY_SIGNAL_KINDS = [
   "agent-task-outcome",
   "agent-changes-ready",
   "workspace-integration-needs-reconnect",
+  "added-to-circle",
+  "connect-conversion-reminder",
+  "app-publish-requested",
+  "workspace-model-account-lapsed",
 ] as const;
 
 export const ActivitySignalKindSchema = Schema.Literal(...ACTIVITY_SIGNAL_KINDS);
@@ -170,8 +176,16 @@ export const AppStreamProgressSignalSchema = Schema.Struct({
 export const ConversationReplySignalSchema = Schema.Struct({
   ...signalFields,
   kind: Schema.Literal("chat-inline-reply", "person-mentioned-in-comment"),
-  subject: subjectOf("conversation", "chatMessage"),
-  position: positionOf("conversation", "circleChat"),
+  subject: subjectOf("conversation"),
+  position: positionOf("conversation"),
+  audience: Schema.Array(streamRequestAudience),
+});
+
+export const ChatMessageReplySignalSchema = Schema.Struct({
+  ...signalFields,
+  kind: Schema.Literal("chat-inline-reply", "person-mentioned-in-comment"),
+  subject: subjectOf("chatMessage"),
+  position: positionOf("circleChat"),
   audience: Schema.Array(streamRequestAudience),
 });
 
@@ -231,6 +245,13 @@ export const PromiseSignalSchema = Schema.Struct({
   audience: Schema.Array(discreteRequestAudience("exact")),
 });
 
+export const ExternalPromiseSignalSchema = Schema.Struct({
+  ...signalFields,
+  kind: Schema.Literal("external-promise-overdue"),
+  subject: subjectOf("call", "conversation"),
+  audience: Schema.Array(discreteRequestAudience("exact")),
+});
+
 export const MoveRequestSignalSchema = Schema.Struct({
   ...signalFields,
   kind: Schema.Literal("move-requested"),
@@ -245,6 +266,7 @@ export const CallNoticeSignalSchema = Schema.Struct({
     "call-moved",
     "call-summary-ready",
     "connect-call-summary-ready",
+    "meeting-voices-unlabeled",
   ),
   subject: subjectOf("call", "dm"),
   audience: Schema.Array(discreteAudience),
@@ -298,10 +320,32 @@ export const IntegrationReconnectSignalSchema = Schema.Struct({
   audience: Schema.Array(discreteRequestAudience("exact")),
 });
 
+export const CircleNoticeSignalSchema = Schema.Struct({
+  ...signalFields,
+  kind: Schema.Literal("added-to-circle", "connect-conversion-reminder"),
+  subject: subjectOf("circle"),
+  audience: Schema.Array(discreteAudience),
+});
+
+export const AppPublishSignalSchema = Schema.Struct({
+  ...signalFields,
+  kind: Schema.Literal("app-publish-requested"),
+  subject: subjectOf("appPublishRequest"),
+  audience: Schema.Array(discreteRequestAudience("exact")),
+});
+
+export const ModelAccountLapsedSignalSchema = Schema.Struct({
+  ...signalFields,
+  kind: Schema.Literal("workspace-model-account-lapsed"),
+  subject: subjectOf("modelAccount"),
+  audience: Schema.Array(discreteRequestAudience("exact")),
+});
+
 export const ActivitySignalSchema = Schema.Union(
   ConversationProgressSignalSchema,
   AppStreamProgressSignalSchema,
   ConversationReplySignalSchema,
+  ChatMessageReplySignalSchema,
   DirectMessageSignalSchema,
   ConversationNoticeSignalSchema,
   ConversationAskSignalSchema,
@@ -309,6 +353,7 @@ export const ActivitySignalSchema = Schema.Union(
   IntegrationBlockSignalSchema,
   FollowUpSignalSchema,
   PromiseSignalSchema,
+  ExternalPromiseSignalSchema,
   MoveRequestSignalSchema,
   CallNoticeSignalSchema,
   CallMissedSignalSchema,
@@ -316,6 +361,9 @@ export const ActivitySignalSchema = Schema.Union(
   AgentNoticeSignalSchema,
   AgentRequestSignalSchema,
   IntegrationReconnectSignalSchema,
+  CircleNoticeSignalSchema,
+  AppPublishSignalSchema,
+  ModelAccountLapsedSignalSchema,
 );
 
 export type ActivitySignal = typeof ActivitySignalSchema.Type;

@@ -176,7 +176,7 @@ const CASES: ReadonlyArray<Case> = [
   {
     kind: "external-promise-overdue",
     data: { personPromiseId: "person-promise-1" },
-    expected: placed("promise:person-promise-1", "worthKnowing", "promiseTheirs", "nudge"),
+    expected: Option.none(),
   },
   {
     kind: "call-missed",

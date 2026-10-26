@@ -66,6 +66,14 @@ export const cancelSubjectRequests = Effect.fn("activity.cancelSubjectRequests")
   );
 });
 
+export const endPromiseRequests = Effect.fn("activity.endPromiseRequests")(function* (
+  memoryIds: ReadonlyArray<string>,
+) {
+  yield* Effect.forEach(memoryIds, (id) => cancelSubjectRequests({ kind: "promise", id }), {
+    discard: true,
+  });
+});
+
 interface AgentChatAccessOptions {
   readonly conversationId: string;
   readonly memberId: string;
@@ -107,3 +115,28 @@ export const loseAgentChatAccess = Effect.fn("activity.loseAgentChatAccess")(fun
     },
   ]);
 });
+
+interface CircleAgentChatAccessOptions {
+  readonly conversationId: string;
+  readonly teamId: string;
+}
+
+export const loseCircleAgentChatAccess = Effect.fn("activity.loseCircleAgentChatAccess")(
+  function* ({ conversationId, teamId }: CircleAgentChatAccessOptions) {
+    const db = yield* PrismaService;
+
+    const holders = yield* db.activityItem.findMany({
+      where: {
+        subjectKey: activitySubjectKey("agentChat", conversationId),
+        member: { teamMember: { some: { teamId } } },
+      },
+      select: { memberId: true },
+    });
+
+    yield* Effect.forEach(
+      holders,
+      ({ memberId }) => loseAgentChatAccess({ conversationId, memberId }),
+      { discard: true },
+    );
+  },
+);

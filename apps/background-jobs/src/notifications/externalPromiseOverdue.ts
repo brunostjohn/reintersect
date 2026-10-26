@@ -4,6 +4,7 @@ import { getConversationPermalink } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import { externalPromiseOverdueSignals } from "#activity/signals/dmExtras";
 import { daysOverdue } from "#calls/counterparts/overdue";
 import { counterpartPromiseOverdueSubject } from "#calls/counterparts/overdueCopy";
 import { createNotification } from "#lib/notifications/index";
@@ -98,6 +99,7 @@ const notificationTarget = Effect.fn("ExternalPromiseOverdueNotification.target"
 
 export const ExternalPromiseOverdueNotification = createNotification({
   id: EXTERNAL_PROMISE_OVERDUE_NOTIFICATION,
+  activity: externalPromiseOverdueSignals,
   payload: ExternalPromiseOverduePayload,
   membersToNotify: Effect.fn("ExternalPromiseOverdueNotification.membersToNotify")(function* (
     payload: ExternalPromiseOverduePayload,

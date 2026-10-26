@@ -11,9 +11,18 @@ export const ACTIVITY_SUBJECT_KINDS = [
   "integration",
   "appStream",
   "moveRequest",
+  "circle",
+  "appPublishRequest",
+  "modelAccount",
 ] as const;
 
 export const ActivitySubjectKindSchema = Schema.Literal(...ACTIVITY_SUBJECT_KINDS);
+
+export const UNRENDERED_ACTIVITY_SUBJECT_KINDS = [
+  "circle",
+  "appPublishRequest",
+  "modelAccount",
+] as const;
 
 export type ActivitySubjectKind = typeof ActivitySubjectKindSchema.Type;
 
@@ -61,6 +70,9 @@ export const ACTIVITY_REASONS = [
   "followUp",
   "agentAnswered",
   "movedFromDm",
+  "addedToCircle",
+  "appPublishRequested",
+  "modelAccountLapsed",
 ] as const;
 
 export const ActivityReasonSchema = Schema.Literal(...ACTIVITY_REASONS);
@@ -222,7 +234,7 @@ export const ACTIVITY_ACT_CLEARS: Readonly<Record<ActivityAct, ReadonlyArray<Act
   join: ["callSoon", "callLive", "callMissed"],
   review: ["agentChanges"],
   retry: ["agentFailed"],
-  reconnect: ["integrationLost"],
+  reconnect: ["integrationLost", "modelAccountLapsed"],
   markDone: ["promiseDue", "promiseOverdue", "followUp"],
   respond: ["moveRequested"],
   sendRecap: ["callRecapToSend"],

@@ -1,5 +1,8 @@
 import type { Paid } from "#middleware/index";
-import { resolveMemberActivityRequest } from "@reintersect/background-jobs";
+import {
+  ACTIVITY_SETTLE_RETRY_SCHEDULE,
+  resolveMemberActivityRequest,
+} from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
   CallSideEffects,
@@ -14,7 +17,7 @@ import {
 } from "@reintersect/effect/calls";
 import { CallAccessDeniedError, CallNotJoinableError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { userDisplayName } from "@reintersect/effect/utils";
+import { logAndIgnoreFailure, userDisplayName } from "@reintersect/effect/utils";
 import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Clock, Effect, Option } from "effect";
 
@@ -100,7 +103,14 @@ export const joinCallAsMember = Effect.fn("calls.joinCallAsMember")(function* ({
       ...Option.toArray(Option.map(dmPartner, (id) => ({ kind: "dm" as const, id }))),
     ],
     requestIdentity: `call:${callId}:join`,
-  });
+    readsSubject: ({ kind }) => kind === "call",
+  }).pipe(
+    Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
+    logAndIgnoreFailure({
+      label: "Failed to settle the join request in Activity",
+      context: { callId },
+    }),
+  );
   yield* analytics
     .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })
     .capture("call_joined", { call_id: callId, participant_kind: "member" });

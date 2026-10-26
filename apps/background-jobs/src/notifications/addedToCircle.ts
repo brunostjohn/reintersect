@@ -2,12 +2,14 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
+import { addedToCircleSignals } from "#activity/signals/circleKinds";
 import { createNotification } from "#lib/notifications/index";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
 
 export const AddedToCircleNotification = createNotification({
   id: "added-to-circle",
+  activity: addedToCircleSignals,
   payload: Schema.Struct({
     teamId: Schema.String,
     memberId: Schema.String,

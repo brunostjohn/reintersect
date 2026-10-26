@@ -14,6 +14,7 @@ import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect, Either, Layer, TestClock } from "effect";
 import { CallRoutesTestLayer, CallsConfigProvider, FABIA_AUTH, seedCall } from "./callTestFixtures";
 import { markCallPromiseKept } from "./promiseKept";
+import { markCallPromiseNudged } from "./promiseNudged";
 
 const TAPPED_AT_MS = Date.parse("2026-10-06T09:15:00.000Z");
 
@@ -143,6 +144,122 @@ describe("markCallPromiseKept", () => {
           ),
         ).toStrictEqual(["CallPromiseNotFoundError", "CallPromiseNotFoundError"]);
         expect(yield* keptEvents).toStrictEqual([]);
+      },
+      Effect.withConfigProvider(CallsConfigProvider),
+      Effect.provide(testLayer),
+    ),
+    { timeout: 60_000 },
+  );
+});
+
+const nudgedEvents = PosthogTest.pipe(
+  Effect.flatMap((posthog) => posthog.getCapturedEvents),
+  Effect.map((events) => events.filter(({ event }) => event === "counterpart_promise_nudged")),
+);
+
+const seedNudgeRequest = Effect.fn("test.seedNudgeRequest")(function* (memoryId: string) {
+  const db = yield* PrismaService;
+
+  const overdueAt = Date.parse("2026-10-03T00:00:00.000Z");
+  const identity = `memory:${memoryId}:nudge:${overdueAt}`;
+
+  yield* db.activityItem.create({
+    data: {
+      memberId: FABIA_MEMBER_ID,
+      subjectKey: `promise:${memoryId}`,
+      subjectKind: "promise",
+      subjectId: memoryId,
+      tier: "needsYou",
+      reason: "promiseTheirs",
+      reasonAt: new Date(0),
+      lastEventAt: new Date(0),
+      unread: true,
+      hasOpenRequest: true,
+      openRequests: [
+        {
+          identity,
+          mode: "exact",
+          reason: "promiseTheirs",
+          tier: "needsYou",
+          verb: "nudge",
+          target: null,
+          actorId: null,
+          occurrenceKey: `memory:${memoryId}:overdue:${overdueAt}`,
+          key: null,
+          occurredAt: overdueAt,
+        },
+      ],
+    },
+  });
+
+  return identity;
+});
+
+describe("markCallPromiseNudged", () => {
+  it.effect(
+    "settles the member's Nudge request with a record and captures the nudge once",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const callId = createId();
+
+        yield* seedCall({ callId, status: "ended", startedAt: new Date(0) });
+
+        const memoryId = yield* seedPromise({ callId });
+        const identity = yield* seedNudgeRequest(memoryId);
+
+        yield* TestClock.setTime(TAPPED_AT_MS);
+        yield* markCallPromiseNudged({ auth: FABIA_AUTH, callId, memoryId });
+        yield* markCallPromiseNudged({ auth: FABIA_AUTH, callId, memoryId });
+
+        expect(
+          yield* db.activityItem.findUniqueOrThrow({
+            where: {
+              memberId_subjectKey: { memberId: FABIA_MEMBER_ID, subjectKey: `promise:${memoryId}` },
+            },
+            select: { hasOpenRequest: true, unread: true },
+          }),
+        ).toStrictEqual({ hasOpenRequest: false, unread: false });
+        expect(
+          yield* db.activityRequestRecord.findUniqueOrThrow({
+            where: {
+              memberId_requestIdentity: { memberId: FABIA_MEMBER_ID, requestIdentity: identity },
+            },
+            select: { kind: true },
+          }),
+        ).toStrictEqual({ kind: "settled" });
+
+        const events = yield* nudgedEvents;
+
+        expect(events).toHaveLength(1);
+        expect(events[0]?.properties).toMatchObject({ call_id: callId });
+      },
+      Effect.withConfigProvider(CallsConfigProvider),
+      Effect.provide(testLayer),
+    ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "refuses a memory that is not a counterpart promise in the call's circle",
+    Effect.fn(
+      function* () {
+        const callId = createId();
+
+        yield* seedCall({ callId, status: "ended", startedAt: new Date(0) });
+
+        const ours = yield* seedPromise({ callId, tag: null });
+        const refusal = yield* markCallPromiseNudged({
+          auth: FABIA_AUTH,
+          callId,
+          memoryId: ours,
+        }).pipe(Effect.either);
+
+        expect(Either.match(refusal, { onLeft: ({ _tag }) => _tag, onRight: () => "nudged" })).toBe(
+          "CallPromiseNotFoundError",
+        );
+        expect(yield* nudgedEvents).toStrictEqual([]);
       },
       Effect.withConfigProvider(CallsConfigProvider),
       Effect.provide(testLayer),

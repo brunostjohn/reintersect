@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Match, Option, pipe } from "effect";
+import { settlePersonPromiseNudges } from "#activity/personPromiseNudges";
 import { scheduleConversationStatusEvent } from "#circleChat/status/schedule";
 
 export type ExternalResolutionMechanism = "auto" | "relayed";
@@ -46,16 +47,22 @@ export const resolveExternalItems = Effect.fn("people.resolveExternalItems")(fun
               data: { resolvedAt, resolution, resolutionRef: ref },
             });
 
-            return { target, id, changed: updated.count > 0, wait };
+            return { target, id, changed: updated.count > 0, wait, promise: null };
           }),
         ),
         Match.when("promise", () =>
-          db.personPromise
-            .updateMany({
+          Effect.gen(function* () {
+            const promise = yield* db.personPromise.findFirst({
+              where: { id, status: "open" },
+              select: { id: true, callId: true, postId: true },
+            });
+            const updated = yield* db.personPromise.updateMany({
               where: { id, status: "open" },
               data: { status: "kept", resolvedAt, resolution, resolutionRef: ref },
-            })
-            .pipe(Effect.map(({ count }) => ({ target, id, changed: count > 0, wait: null }))),
+            });
+
+            return { target, id, changed: updated.count > 0, wait: null, promise };
+          }),
         ),
         Match.exhaustive,
       ),
@@ -91,6 +98,9 @@ export const resolveExternalItems = Effect.fn("people.resolveExternalItems")(fun
         }),
       ),
     { discard: true },
+  );
+  yield* settlePersonPromiseNudges(
+    Array.filterMap(changed, ({ promise }) => Option.fromNullable(promise)),
   );
   yield* Effect.annotateCurrentSpan({
     "people.external_resolutions": resolutions.length,

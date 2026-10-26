@@ -1,7 +1,12 @@
 import type { ConsentContext } from "#apps/install/types";
 import type { ApproveAppPublishRequestPayload } from "./schemas";
 import type { LoadedPublishRequest } from "./view";
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import {
+  ACTIVITY_SETTLE_RETRY_SCHEDULE,
+  BackgroundJobs,
+  cancelActivityRequest,
+  resolveActivityRequest,
+} from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -90,6 +95,24 @@ const clearRequestNotifications = (requestId: string) =>
     }),
   );
 
+interface SettleRequestActivityOptions {
+  readonly requestId: string;
+  readonly deciderId: string;
+}
+
+const settleRequestActivity = ({ requestId, deciderId }: SettleRequestActivityOptions) =>
+  resolveActivityRequest({
+    subject: { kind: "appPublishRequest", id: requestId },
+    requestIdentity: `appPublish:${requestId}`,
+    actorId: deciderId,
+  }).pipe(
+    Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
+    logAndIgnoreFailure({
+      label: "Could not settle the publish request in Activity",
+      context: { requestId },
+    }),
+  );
+
 const releaseClaim = Effect.fn("apps.publishRequests.releaseClaim")(
   function* (request: LoadedPublishRequest) {
     const db = yield* PrismaService;
@@ -117,7 +140,20 @@ const releaseClaim = Effect.fn("apps.publishRequests.releaseClaim")(
       }),
     );
 
-    yield* Effect.when(clearRequestNotifications(request.id), () => superseded);
+    yield* Effect.when(
+      clearRequestNotifications(request.id).pipe(
+        Effect.zipRight(
+          cancelActivityRequest(`appPublish:${request.id}`).pipe(
+            Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
+            logAndIgnoreFailure({
+              label: "Could not cancel the superseded publish request in Activity",
+              context: { requestId: request.id },
+            }),
+          ),
+        ),
+      ),
+      () => superseded,
+    );
   },
   logAndIgnoreFailure({ label: "Could not reopen a publish request after a failed publish" }),
 );
@@ -180,6 +216,7 @@ export const approveAppPublishRequest = Effect.fn("apps.publishRequests.approve"
     .update({ where: { id: requestId }, data: { publishedVersionId: published.id } })
     .pipe(Effect.mapError(dbFailure("Failed to record the published version")));
   yield* clearRequestNotifications(requestId);
+  yield* settleRequestActivity({ requestId, deciderId: consent.current.member.id });
   yield* captureDecision({ request, consent, decision: "approved", decidedAt });
 
   return yield* publishRequestView(yield* loadPublishRequest({ requestId, consent }), consent);
@@ -192,6 +229,7 @@ export const declineAppPublishRequest = Effect.fn("apps.publishRequests.decline"
   const decidedAt = yield* claimDecision({ request, consent, decision: "declined" });
 
   yield* clearRequestNotifications(requestId);
+  yield* settleRequestActivity({ requestId, deciderId: consent.current.member.id });
   yield* captureDecision({ request, consent, decision: "declined", decidedAt });
 
   return yield* publishRequestView(yield* loadPublishRequest({ requestId, consent }), consent);

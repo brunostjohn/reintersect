@@ -1136,6 +1136,7 @@ limits and translate infrastructure failures, then call the core.
 | `rotateCallShareToken` | `POST /calls/:callId/share-token/rotate` | `{shareToken}` |
 | `retryCallProcessing` | `POST /calls/:callId/processing/retry` | `{}` |
 | `markCallPromiseKept` | `POST /calls/:callId/promises/:memoryId/kept` | `{keptAt}` (epoch milliseconds) |
+| `markCallPromiseNudged` | `POST /calls/:callId/promises/:memoryId/nudged` | `204` |
 | `sendCallRecapToGuests` | `POST /calls/:callId/recap/send` with `{inviteIds}` (1 to 50) | `{invites: [{id, recapSentAt, recapSentById}]}`; any circle member, rate limited (`recapSend`, 6 a minute per member). Every id must be an uncancelled guest invite of this call whose guest joined (`CallRecapGuestNotFoundError`, 404), and the call must have a summary that was not deleted (`CallRecapNotReadyError`, 409). It queues a manual `send-call-recap-email` per invite, then marks them sent by the caller and captures `call_recap_sent_to_guests { source: "manual" }` |
 
 Every handler starts with `loadCallForMember`, so a caller outside the circle gets
@@ -1174,6 +1175,12 @@ Each accepted quote captures `call_quote_posted` with `destination: "chat"` and
 `source: "transcript"` after the write. See
 [Calls: Quotes](/architecture/calls#quotes).
 `retryCallProcessing` answers `CallProcessingNotRetryableError` (409) unless processing failed.
+`markCallPromiseNudged` (`src/routes/calls/promiseNudged.ts`) records that the member nudged the
+counterpart about an overdue promise: it settles their `memory:{memoryId}:nudge` Activity request
+with a record and captures `counterpart_promise_nudged { call_id }`, answers `204` without doing
+anything when that request is already settled, and refuses a memory that is not a current
+counterpart promise in the call's circle with `CallPromiseNotFoundError` (404). The nudge itself is
+sent wherever the member chooses; this route only records it.
 `markCallPromiseKept` (`src/routes/calls/promiseKept.ts`) is the "They sent it" write: any member
 of the call's circle can mark a current `counterpart_promise` of that circle kept. It runs
 `keepCounterpartPromise` from `@reintersect/background-jobs` (`markKept` with a call provenance row

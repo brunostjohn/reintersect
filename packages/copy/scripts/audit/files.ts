@@ -91,6 +91,7 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/notifications/connectCallStarted.ts",
   "apps/background-jobs/src/notifications/connectCallSummaryReady.ts",
   "apps/background-jobs/src/notifications/workspaceIntegrationNeedsReconnect.ts",
+  "apps/background-jobs/src/activity/signals/integrations.ts",
   "apps/background-jobs/src/notifications/newDirectMessage.ts",
   "apps/background-jobs/src/notifications/callRinging.ts",
   "apps/background-jobs/src/notifications/callMissed.ts",

@@ -1,6 +1,6 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { SessionCtx } from "#helpers/index";
-import { NEEDS_YOU_COUNT_CAP } from "@reintersect/effect/schema";
+import { NEEDS_YOU_COUNT_CAP, UNRENDERED_ACTIVITY_SUBJECT_KINDS } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -26,7 +26,10 @@ const pageArgs = <A, I>(cursor: Schema.Schema<A, I>) =>
     excludeIds: Schema.optional(Schema.Array(Schema.String)),
   });
 
-const myItems = (ctx: SessionCtx) => builder.activityItem.where("memberId", "=", ctx.memberId);
+const myItems = (ctx: SessionCtx) =>
+  builder.activityItem
+    .where("memberId", "=", ctx.memberId)
+    .where("subjectKind", "NOT IN", [...UNRENDERED_ACTIVITY_SUBJECT_KINDS]);
 
 export const activityQueries = {
   needsYou: defineQuery(

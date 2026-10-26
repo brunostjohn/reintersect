@@ -1,6 +1,9 @@
 import type { McpInputResolution } from "@reintersect/effect/services";
 import type { AgentToolInputAnswerPayload } from "./rpc";
-import { resolveActivityRequest } from "@reintersect/background-jobs";
+import {
+  ACTIVITY_SETTLE_RETRY_SCHEDULE,
+  resolveActivityRequest,
+} from "@reintersect/background-jobs";
 import {
   AnalyticsService,
   mcpInputFieldCount,
@@ -109,6 +112,7 @@ export const answerAgentToolInput = Effect.fn("agentApprovals.answerInput")(func
     requestIdentity: `input:${requestId}`,
     actorId: record.memberId,
   }).pipe(
+    Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
     logAndIgnoreFailure({
       label: "Failed to settle the MCP input request in Activity",
       context: { requestId },

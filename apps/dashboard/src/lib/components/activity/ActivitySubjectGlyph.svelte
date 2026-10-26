@@ -5,6 +5,7 @@
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import KeyRound from "@lucide/svelte/icons/key-round";
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
   import Phone from "@lucide/svelte/icons/phone";
@@ -21,6 +22,9 @@
     integration: Unplug,
     appStream: Blocks,
     moveRequest: FolderInput,
+    circle: MessagesSquare,
+    appPublishRequest: Blocks,
+    modelAccount: KeyRound,
   };
 
   const GLYPH = "size-3.5 shrink-0";

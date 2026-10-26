@@ -9,6 +9,9 @@ enum ActivitySubjectKind {
   integration
   appStream
   moveRequest
+  circle
+  appPublishRequest
+  modelAccount
 }
 
 enum ActivityTier {
@@ -59,6 +62,9 @@ enum ActivityReason {
   followUp
   agentAnswered
   movedFromDm
+  addedToCircle
+  appPublishRequested
+  modelAccountLapsed
 }
 
 enum ActivityVerb {

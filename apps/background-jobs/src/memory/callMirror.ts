@@ -11,7 +11,9 @@ import {
 } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, HashMap, Option, pipe } from "effect";
+import { endPromiseRequests } from "#activity/cancelRequests";
 import { keepPromisesHeardOnCall } from "#calls/counterparts/heard";
 import { upsertCallCounterparts } from "#calls/counterparts/registry";
 import { pairWithPrevious } from "#memory/callMirrorPairing";
@@ -258,6 +260,13 @@ export const mirrorCallMemory = Effect.fn("memory.callMirror.run")(function* ({
     ...recorded.superseded.map(({ previousId }) => previousId),
     ...retraction.retracted,
   ]);
+
+  yield* endPromiseRequests([
+    ...recorded.superseded.map(({ previousId }) => previousId),
+    ...retraction.retracted,
+  ]).pipe(
+    logAndIgnoreFailure({ label: "Could not end the Activity requests of replaced call promises" }),
+  );
   const touchedScopeKeys = Array.dedupe(
     [...recorded.touchedScopes, ...retraction.touchedScopes].map(scopeKey),
   );

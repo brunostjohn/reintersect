@@ -964,7 +964,11 @@ via }`:
 An open promise that is past due nudges the member who organised the originating call once, at
 08:00 or later on the morning after in their time zone (up to three days late), through the
 `counterpart-promise-overdue` notification: "Northwind’s promise was due yesterday", linking to the
-recap. It captures `counterpart_promise_overdue_notified { call_id }`.
+recap. It captures `counterpart_promise_overdue_notified { call_id }`. Its Activity row asks the organiser to
+nudge them (`memory:{memoryId}:nudge`). The request settles when the promise is kept or when the
+member records the nudge (`POST /calls/:callId/promises/:memoryId/nudged`), and is cancelled when
+the promise is forgotten, superseded or retracted (`endPromiseRequests`). Counterparts are named
+entities, not members, so a DM can't settle it.
 
 Readers treat the tags deliberately. The `## Today` block shows a counterpart promise only to the
 organiser of its call (`counterpartPromisesOnlyFor`). Consolidation never groups any of the three

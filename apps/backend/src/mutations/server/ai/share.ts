@@ -1,5 +1,10 @@
 import { createId } from "@paralleldrive/cuid2";
-import { BackgroundJobs, loseAgentChatAccess, Notifications } from "@reintersect/background-jobs";
+import {
+  BackgroundJobs,
+  loseAgentChatAccess,
+  loseCircleAgentChatAccess,
+  Notifications,
+} from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, NotificationKeys } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -181,6 +186,7 @@ export const aiShareServerMutators = {
         scheduleConversationAssetsSync(conversationId),
         scheduleAgentConversationMessagesSync(conversationId),
       );
+      yield* defer(loseCircleAgentChatAccess({ conversationId, teamId }));
     }),
   ),
   leaveSharedConversation: defineServerEffectMutator(

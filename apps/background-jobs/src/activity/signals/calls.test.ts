@@ -12,11 +12,13 @@ import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, TestClock } from "effect";
 import { cancelActivityRequest } from "#activity/cancelRequests";
 import { recordNotificationSignals } from "#activity/notificationSignals";
+import { resolveMemberActivityRequest } from "#activity/resolveRequest";
 import {
   callRecapSendSignals,
   callRingingSignals,
   callStartedSignals,
   callSummaryReadySignals,
+  meetingVoicesUnlabeledSignals,
 } from "./calls";
 
 const STARTED_AT = new Date("2026-10-20T09:00:00.000Z");
@@ -49,7 +51,7 @@ const brunosDmRow = Effect.flatMap(PrismaService, (db) =>
     where: {
       memberId_subjectKey: { memberId: BRUNO_MEMBER_ID, subjectKey: `dm:${FABIA_MEMBER_ID}` },
     },
-    select: { hasOpenRequest: true, openRequests: true },
+    select: { hasOpenRequest: true, openRequests: true, unread: true },
   }),
 );
 
@@ -129,6 +131,67 @@ describe("call signal builders", () => {
             { kind: "call-recap-send", occurredAt: arrivedAt },
             { kind: "call-summary-ready", occurredAt: arrivedAt },
           ]);
+        }),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "asks the organiser to label a meeting's voices on the call without a request",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const { id: callId } = yield* pairCall;
+          const signals = yield* meetingVoicesUnlabeledSignals({
+            payload: { callId },
+            context: {},
+            memberIds: [FABIA_MEMBER_ID],
+          });
+
+          expect(signals).toMatchObject([
+            {
+              kind: "meeting-voices-unlabeled",
+              subject: { kind: "call", id: callId },
+              audience: [
+                {
+                  memberId: FABIA_MEMBER_ID,
+                  reason: "callSummary",
+                  tier: "worthKnowing",
+                  verb: "review",
+                },
+              ],
+            },
+          ]);
+          expect(signals[0]?.audience[0]).not.toHaveProperty("request");
+        }),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "settles the join on the DM row without reading the conversation when the member joins",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const { id: callId } = yield* pairCall;
+          const signals = yield* callRingingSignals({
+            payload: { callId },
+            context: {},
+            memberIds: [BRUNO_MEMBER_ID],
+          });
+
+          yield* recordNotificationSignals(signals);
+          yield* resolveMemberActivityRequest({
+            memberId: BRUNO_MEMBER_ID,
+            subjects: [
+              { kind: "call", id: callId },
+              { kind: "dm", id: FABIA_MEMBER_ID },
+            ],
+            requestIdentity: `call:${callId}:join`,
+            readsSubject: ({ kind }) => kind === "call",
+          });
+
+          expect(yield* brunosDmRow).toMatchObject({ hasOpenRequest: false, unread: true });
         }),
       ),
     { timeout: 60_000 },

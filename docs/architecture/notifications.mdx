@@ -110,9 +110,18 @@ snapshots, the members watching the subject, and an optional request with an ide
 in `@reintersect/effect/schema` (`admitActivitySignal`), which is the only thing that computes a
 row. A replayed occurrence changes nothing; an occurrence at or before the read watermark, or seen
 while the member watches the subject, keeps the row read; a request already settled (by a record,
-or by a reply after its key) arrives settled. A new request wakes a snoozed row. Kinds without a
-builder (`added-to-circle`, `app-publish-requested`, `connect-conversion-reminder`) have no
-Activity yet. Producers outside notifications record signals directly (`recordActivitySignals`,
+or by a reply after its key) arrives settled. A new request wakes a snoozed row. `added-to-circle` and
+`connect-conversion-reminder` are notices on a `circle` subject, and `app-publish-requested` asks
+every admin to approve on an `appPublishRequest` subject until one decides (or the request is
+superseded). `workspace-model-account-lapsed` asks the workspace's admins (or the member who shared
+the subscription) to reconnect on a `modelAccount` subject; `clearReconnectedModelAccounts`, run by
+`sweep-workspace-model-pools`, settles that request once the account works again or is gone.
+`external-promise-overdue` puts a Nudge request for an outside person's overdue promise on the call
+it came from (or its conversation), settled when the promise is resolved by hand, automatically, or
+by reattribution (`settlePersonPromiseNudges`). `meeting-voices-unlabeled` is a worth knowing notice
+on the call. Until the clients have icons and labels for the `circle`, `appPublishRequest` and
+`modelAccount` subject kinds, the Activity and Home queries leave them out
+(`UNRENDERED_ACTIVITY_SUBJECT_KINDS`). Producers outside notifications record signals directly (`recordActivitySignals`,
 for example DM structuring's waiting on you in `notifications/dmActivity.ts`).
 
 **Requests.** A row holds `openRequests`; `hasOpenRequest` drives the Needs you chip, and the

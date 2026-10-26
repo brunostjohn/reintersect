@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest, NotificationsTest } from "@reintersect/background-jobs/test";
 import {
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
@@ -9,9 +10,18 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { NotificationKeys } from "@reintersect/effect/schema";
+import {
+  type ActivityReasonEntry,
+  activitySubjectKey,
+  NotificationKeys,
+} from "@reintersect/effect/schema";
 import { Effect, Exit } from "effect";
-import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
+import {
+  createServerTestLayer,
+  MockConfigProvider,
+  migratedActivityFields,
+  runMutator,
+} from "#__test__/index";
 import { aiShareServerMutators } from "#mutations/server/ai/share";
 
 const brunoContext = {
@@ -42,7 +52,76 @@ const seedConversation = Effect.fn("test.seedConversation")(function* () {
   return id;
 });
 
+const APPROVAL: ActivityReasonEntry = {
+  reason: "agentApproval",
+  tier: "needsYou",
+  actorId: null,
+  at: Date.parse("2026-10-11T09:00:00Z"),
+  sourceKey: "n-agentApproval",
+  target: null,
+  verb: null,
+};
+
+const seedFabiasApprovalRow = Effect.fn("test.seedFabiasApprovalRow")(function* (
+  conversationId: string,
+) {
+  const db = yield* PrismaService;
+
+  const subject = { kind: "agentChat", id: conversationId } as const;
+
+  yield* db.activityItem.create({
+    data: {
+      memberId: FABIA_MEMBER_ID,
+      subjectKey: activitySubjectKey("agentChat", conversationId),
+      subjectKind: "agentChat",
+      subjectId: conversationId,
+      tier: APPROVAL.tier,
+      reason: APPROVAL.reason,
+      reasonAt: new Date(APPROVAL.at),
+      reasons: [APPROVAL],
+      sourceKeys: [APPROVAL.sourceKey],
+      lastEventAt: new Date(APPROVAL.at),
+      ...migratedActivityFields({ subject, reasons: [APPROVAL] }),
+    },
+  });
+
+  return db.activityItem.findFirstOrThrow({
+    where: { memberId: FABIA_MEMBER_ID, subjectId: conversationId },
+    select: { unavailableAt: true, hasOpenRequest: true },
+  });
+});
+
 describe("[zero.server] ai share mutators", () => {
+  it.effect(
+    "takes the chat away from the circle's members once its circle share is removed",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation();
+
+        yield* runMutator(aiShareServerMutators.addCircleShare, {
+          args: { id: createId(), conversationId, teamId: ALL_HANDS_TEAM_ID },
+          ctx: brunoContext,
+        });
+
+        const fabiasRow = yield* seedFabiasApprovalRow(conversationId);
+        const shared = yield* fabiasRow;
+
+        yield* runMutator(aiShareServerMutators.removeCircleShare, {
+          args: { conversationId, teamId: ALL_HANDS_TEAM_ID },
+          ctx: brunoContext,
+        });
+
+        expect(shared).toStrictEqual({ unavailableAt: null, hasOpenRequest: true });
+        expect(yield* fabiasRow).toStrictEqual({
+          unavailableAt: expect.any(Date),
+          hasOpenRequest: false,
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "defers the shared notification for direct member grants",
     Effect.fn(

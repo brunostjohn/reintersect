@@ -2,9 +2,14 @@ import type { ActivityDomainAct, ActivitySubjectRef } from "@reintersect/effect/
 import type { StoredActivity } from "./rows";
 import { PrismaService } from "@reintersect/database";
 import { activitySubjectKey, settlesLegacyRequest } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option } from "effect";
+import { Array, Clock, Duration, Effect, Option, Schedule } from "effect";
 import { applyActivityActs } from "./applyActs";
 import { lockActivitySubjects, selectActivityRowsWhere } from "./rows";
+
+export const ACTIVITY_SETTLE_RETRY_SCHEDULE = Schedule.exponential(Duration.millis(100)).pipe(
+  Schedule.jittered,
+  Schedule.intersect(Schedule.recurs(3)),
+);
 
 interface ResolveActivityRequestOptions {
   readonly subject: ActivitySubjectRef;
@@ -93,12 +98,14 @@ interface ResolveMemberActivityRequestOptions {
   readonly memberId: string;
   readonly subjects: ReadonlyArray<ActivitySubjectRef>;
   readonly requestIdentity: string;
+  readonly readsSubject?: (subject: ActivitySubjectRef) => boolean;
 }
 
 export const resolveMemberActivityRequest = Effect.fn("activity.resolveMemberRequest")(function* ({
   memberId,
   subjects,
   requestIdentity,
+  readsSubject = () => true,
 }: ResolveMemberActivityRequestOptions) {
   const at = yield* Clock.currentTimeMillis;
 
@@ -107,7 +114,9 @@ export const resolveMemberActivityRequest = Effect.fn("activity.resolveMemberReq
       subjects,
       (subject): ReadonlyArray<ActivityDomainAct> => [
         { _tag: "requestResolved", memberId, subject, requestIdentity, at },
-        { _tag: "readThrough", memberId, subject, position: null, at },
+        ...(readsSubject(subject)
+          ? [{ _tag: "readThrough" as const, memberId, subject, position: null, at }]
+          : []),
       ],
     ),
   );

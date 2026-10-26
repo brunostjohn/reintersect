@@ -1,6 +1,9 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
-import { HOME_BRIEF_MESSAGE_IDS_MAX } from "@reintersect/effect/schema";
+import {
+  HOME_BRIEF_MESSAGE_IDS_MAX,
+  UNRENDERED_ACTIVITY_SUBJECT_KINDS,
+} from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -134,6 +137,7 @@ export const homeQueries = {
     withActivityItemContext(ctx)(
       builder.activityItem
         .where("memberId", "=", ctx.memberId)
+        .where("subjectKind", "NOT IN", [...UNRENDERED_ACTIVITY_SUBJECT_KINDS])
         .where("tier", "=", "worthKnowing")
         .where("state", "!=", "snoozed")
         .where("lastEventAt", ">=", since),

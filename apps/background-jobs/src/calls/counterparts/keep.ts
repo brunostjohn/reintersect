@@ -3,6 +3,7 @@ import type { AnalyticsSubject } from "@reintersect/effect/services";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect } from "effect";
+import { settleCounterpartNudges } from "#activity/counterpartNudges";
 import { SearchSyncScheduler } from "#services/searchSync";
 
 export type CounterpartPromiseKeptVia = "call" | "tap";
@@ -34,6 +35,7 @@ export const keepCounterpartPromise = Effect.fn("calls.counterparts.keep")(funct
     "calls.counterpart_promise.memory_id": memoryId,
     "calls.counterpart_promise.via": via,
   });
+  yield* settleCounterpartNudges({ memoryId, actorId: subject.memberId });
   yield* agentMemory.markKept({ keptAt, memoryId, organizationId, provenance });
   yield* analytics.forSubject(subject).capture("counterpart_promise_kept", {
     $insert_id: `counterpart-promise-kept-${memoryId}`,

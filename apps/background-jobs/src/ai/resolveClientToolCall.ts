@@ -5,7 +5,7 @@ import { diffTranscriptRows, transcriptRows } from "@reintersect/database/agentT
 import { validateUIMessages } from "@reintersect/effect/ai";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, Predicate, pipe } from "effect";
-import { resolveActivityRequest } from "#activity/resolveRequest";
+import { ACTIVITY_SETTLE_RETRY_SCHEDULE, resolveActivityRequest } from "#activity/resolveRequest";
 import { loadAssistantTranscriptRows, writeTranscriptDiff } from "#ai/transcript/index";
 
 interface ResolveClientToolCallOptions<Name extends ClientToolName> {
@@ -136,6 +136,7 @@ export const resolveClientToolCall = Effect.fn("ai.resolveClientToolCall")(funct
     requestIdentity: `toolCall:${messageId}:${toolCallId}`,
     actorId: subject.memberId,
   }).pipe(
+    Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Failed to clear agent chat Activity items after a client tool", {
         cause,

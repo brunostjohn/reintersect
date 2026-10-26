@@ -1,5 +1,15 @@
-export { loseAgentChatAccess } from "#activity/cancelRequests";
-export { resolveActivityRequest, resolveMemberActivityRequest } from "#activity/resolveRequest";
+export {
+  cancelActivityRequest,
+  loseAgentChatAccess,
+  loseCircleAgentChatAccess,
+} from "#activity/cancelRequests";
+export { resolveMemberCounterpartNudges } from "#activity/counterpartNudges";
+export { settlePersonPromiseNudges } from "#activity/personPromiseNudges";
+export {
+  ACTIVITY_SETTLE_RETRY_SCHEDULE,
+  resolveActivityRequest,
+  resolveMemberActivityRequest,
+} from "#activity/resolveRequest";
 export {
   AppReferencesLayer,
   IntegrationBlocksLayer,

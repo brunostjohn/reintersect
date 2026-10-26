@@ -8,6 +8,27 @@ import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Clock, Effect, Option } from "effect";
 import { CallPromiseNotFoundError } from "./errors";
 
+interface CounterpartPromiseWhereOptions {
+  readonly memoryId: string;
+  readonly organizationId: string;
+  readonly teamId: string;
+}
+
+export const counterpartPromiseWhere = ({
+  memoryId,
+  organizationId,
+  teamId,
+}: CounterpartPromiseWhereOptions) =>
+  ({
+    id: memoryId,
+    organizationId,
+    scopeKind: "circle",
+    teamId,
+    kind: "commitment",
+    tag: COUNTERPART_PROMISE_TAG,
+    ...AGENT_MEMORY_CURRENT_WHERE,
+  }) satisfies Prisma.AgentMemoryWhereInput;
+
 export interface MarkCallPromiseKeptOptions {
   readonly auth: Pick<Paid, "member" | "org" | "user">;
   readonly callId: string;
@@ -31,15 +52,11 @@ export const markCallPromiseKept = Effect.fn("calls.markPromiseKept")(function* 
 
   yield* assertCircleWritableViaPrisma(teamId);
 
-  const promiseWhere = {
-    id: memoryId,
+  const promiseWhere = counterpartPromiseWhere({
+    memoryId,
     organizationId: auth.org.id,
-    scopeKind: "circle",
     teamId,
-    kind: "commitment",
-    tag: COUNTERPART_PROMISE_TAG,
-    ...AGENT_MEMORY_CURRENT_WHERE,
-  } satisfies Prisma.AgentMemoryWhereInput;
+  });
   const keptAtOf = db.agentMemory
     .findFirst({ where: promiseWhere, select: { keptAt: true } })
     .pipe(

@@ -6,6 +6,7 @@ import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { Effect, Layer, Option, TestClock } from "effect";
+import { vi } from "vitest";
 import { SearchSyncScheduler } from "#services/searchSync";
 import {
   detectCounterpartKept,
@@ -16,6 +17,10 @@ import {
   recordKept,
 } from "./kept";
 import { contentWords, counterpartKeptOverlap, promiseDeed, stemWord } from "./keptWords";
+
+const { settleCounterpartNudges } = vi.hoisted(() => ({ settleCounterpartNudges: vi.fn() }));
+
+vi.mock("#activity/counterpartNudges", () => ({ settleCounterpartNudges }));
 
 const PROMISE = { id: "mem_promise", text: "Bruno: Send the vendor contract to legal." };
 const THEIR_PROMISE = {
@@ -514,6 +519,7 @@ describe("recordKept", () => {
       const marked: Array<MarkKeptOptions> = [];
       const synced: Array<string> = [];
 
+      settleCounterpartNudges.mockReturnValue(Effect.void);
       yield* TestClock.setTime(NOW_MS);
 
       const events = yield* Effect.gen(function* () {
@@ -551,6 +557,9 @@ describe("recordKept", () => {
         }),
       ]);
       expect(synced).toStrictEqual([THEIR_PROMISE.id]);
+      expect(settleCounterpartNudges).toHaveBeenCalledWith(
+        expect.objectContaining({ memoryId: THEIR_PROMISE.id }),
+      );
       expect(events.map(({ event, properties }) => ({ event, properties }))).toStrictEqual([
         {
           event: "counterpart_promise_kept",

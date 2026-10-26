@@ -73,6 +73,35 @@ const withDbs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 describe("activity.needsYou", () => {
   it.effect(
+    "leaves out subject kinds the deployed clients can't render yet",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const db = yield* PrismaService;
+
+          const shown = yield* seedItem({ subjectId: "shown", tier: "needsYou", minutes: 1 });
+
+          yield* db.activityItem.create({
+            data: {
+              memberId: BRUNO_MEMBER_ID,
+              subjectKey: "appPublishRequest:request-1",
+              subjectKind: "appPublishRequest",
+              subjectId: "request-1",
+              tier: "needsYou",
+              reason: "appActivity",
+              reasonAt: new Date(BASE_AT + 120_000),
+              lastEventAt: new Date(BASE_AT + 120_000),
+              state: "new",
+            },
+          });
+
+          expect((yield* needsYou).map(({ id }) => id)).toStrictEqual([shown]);
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "lists the member's open needs-you items, urgent first, then newest",
     () =>
       withDbs(

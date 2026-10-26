@@ -1,6 +1,7 @@
 import type { Paid } from "#middleware/index";
 import { HttpApiError } from "@effect/platform";
 import {
+  ACTIVITY_SETTLE_RETRY_SCHEDULE,
   CallScheduling,
   RECAP_GUEST_INVITE_WHERE,
   resolveActivityRequest,
@@ -8,6 +9,7 @@ import {
 import { PrismaService } from "@reintersect/database";
 import { loadCallForMember } from "@reintersect/effect/calls";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option } from "effect";
 import { CallRecapGuestNotFoundError, CallRecapNotReadyError } from "./errors";
@@ -70,7 +72,13 @@ export const sendCallRecapToGuests = Effect.fn("calls.sendRecapToGuests")(
       subject: { kind: "call", id: callId },
       requestIdentity: `call:${callId}:recap`,
       actorId: auth.member.id,
-    });
+    }).pipe(
+      Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
+      logAndIgnoreFailure({
+        label: "Failed to settle the recap request in Activity",
+        context: { callId },
+      }),
+    );
     yield* analytics
       .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })
       .capture("call_recap_sent_to_guests", {

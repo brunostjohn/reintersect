@@ -16,8 +16,8 @@ const messageAudience = Effect.fn("activity.signals.messageAudience")(function* 
 ) {
   const db = yield* PrismaService;
 
-  if (occurrence.subject.kind === "conversation") {
-    return yield* loadConversationAudience({ postId: occurrence.subject.id, memberIds });
+  if (occurrence.place.subject.kind === "conversation") {
+    return yield* loadConversationAudience({ postId: occurrence.place.subject.id, memberIds });
   }
 
   const team = yield* Effect.transposeMapOption(Option.fromNullable(occurrence.teamId), (id) =>
@@ -70,8 +70,7 @@ const messageSignals = Effect.fn("activity.signals.message")(function* ({
             kind,
             organizationId: loaded.organizationId,
             context: contextOfFacts(loaded.facts),
-            subject: found.subject,
-            position: found.position,
+            ...found.place,
             occurrenceKey: occurrenceKeyOf(found),
             actorId: found.authorMemberId,
             occurredAt: found.occurredAt,
@@ -105,7 +104,7 @@ export const inlineReplySignals = ({
     kind: "chat-inline-reply",
     messageId,
     memberIds: Array.filter(memberIds, (memberId) => memberId === recipientMemberId),
-    occurrenceKeyOf: ({ position }) => position.key,
+    occurrenceKeyOf: () => `reply:${messageId}`,
     requestIdentityOf: () => `reply:${messageId}`,
     placement: { reason: "repliedToYou", tier: "needsYou", verb: "reply", target: messageId },
   });

@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { ADMIN_ROLES, S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option, Schema } from "effect";
+import { appPublishRequestedSignals } from "#activity/signals/circleKinds";
 import { createNotification } from "#lib/notifications/index";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
@@ -67,6 +68,7 @@ export const appPublishRequestContent = Effect.fn("AppPublishRequestedNotificati
 
 export const AppPublishRequestedNotification = createNotification({
   id: "app-publish-requested",
+  activity: appPublishRequestedSignals,
   payload: Schema.Struct({ requestId: Schema.String }),
   membersToNotify: Effect.fn("AppPublishRequestedNotification.membersToNotify")(function* ({
     requestId,

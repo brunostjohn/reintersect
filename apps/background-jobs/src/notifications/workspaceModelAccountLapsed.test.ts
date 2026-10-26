@@ -6,6 +6,10 @@ import { Array, Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { WorkspaceModelAccountLapsedNotification } from "./workspaceModelAccountLapsed";
 
+vi.mock("#activity/signals/integrations", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const FAILED_AT = new Date("2026-10-02T09:00:00.000Z");
 
 const PAYLOAD = { organizationId: "org-1", authId: "auth-1", lapsedOn: "2026-10-02" };

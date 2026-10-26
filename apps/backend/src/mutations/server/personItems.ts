@@ -1,3 +1,4 @@
+import { settlePersonPromiseNudges } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
@@ -64,12 +65,16 @@ export const personPromiseServerMutators = {
       args: { id, resolution, ...restArgs },
       ctx,
     }) {
+      const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
 
       const { changed, teamId } = yield* personPromiseClientMutators.resolve.effect({
         args: { id, resolution, ...restArgs },
         ctx,
       });
+      const promise = yield* tx
+        .run(builder.personPromise.where("id", "=", id).one())
+        .pipe(Effect.andThen(Option.fromNullable));
 
       yield* analytics
         .sessionFromCtx(ctx, { circleId: teamId ?? undefined })
@@ -78,6 +83,12 @@ export const personPromiseServerMutators = {
           defer,
           Effect.when(() => changed && resolution === "manual"),
         );
+      yield* settlePersonPromiseNudges([
+        { id, callId: promise.callId, postId: promise.postId },
+      ]).pipe(
+        defer,
+        Effect.when(() => changed),
+      );
     }),
   ),
 };

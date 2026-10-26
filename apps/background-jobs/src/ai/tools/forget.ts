@@ -5,7 +5,9 @@ import { AgentMemory, MEMORY_ROW_SELECT, scopeKey, toMemoryRow } from "@reinters
 import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser, currentUserSubject } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, Schema } from "effect";
+import { endPromiseRequests } from "#activity/cancelRequests";
 import { Audience, ToolAudience } from "#ai/tools/audience";
 import {
   EntityId,
@@ -134,6 +136,13 @@ export const ForgetLive = Effect.fn("ai.ForgetLive")(function* ({
   );
 
   if (Array.isEmptyReadonlyArray(forgotten)) return { forgotten: false };
+
+  yield* endPromiseRequests(forgotten).pipe(
+    logAndIgnoreFailure({
+      label: "Could not end the Activity requests of a forgotten memory",
+      context: { memoryId: id },
+    }),
+  );
 
   yield* searchSync
     .scheduleMemorySync(id)

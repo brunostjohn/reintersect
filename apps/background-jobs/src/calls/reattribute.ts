@@ -2,6 +2,7 @@ import type { CallTranscriptOptions } from "./reattributeWaits.ts";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { settlePersonPromiseNudges } from "#activity/personPromiseNudges";
 import { invalidateSharedPublicRecap } from "#calls/publicRecapInvalidation";
 import {
   type CallRerunOptions,
@@ -95,6 +96,8 @@ const withdrawMisattributedPersonPromises = Effect.fn("calls.reattribute.withdra
     const deleted = yield* db.personPromise.deleteMany({
       where: { id: { in: Array.map(stale, ({ id }) => id) }, status: "open", resolvedById: null },
     });
+
+    yield* settlePersonPromiseNudges(Array.map(stale, ({ id }) => ({ id, callId, postId: null })));
 
     return deleted.count;
   },

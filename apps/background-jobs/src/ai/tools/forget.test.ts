@@ -11,6 +11,10 @@ import { Audience, ToolAudience } from "./audience";
 import { ForgetLive } from "./forget";
 import { MEMORY_POLICY_GUIDANCE } from "./memoryLib";
 
+const { endPromiseRequests } = vi.hoisted(() => ({ endPromiseRequests: vi.fn() }));
+
+vi.mock("#activity/cancelRequests", () => ({ endPromiseRequests }));
+
 const USER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
 
 const MEMORY_ROW = {
@@ -58,6 +62,8 @@ const findMemoryInScope = ({ where }: MemoryWhere) =>
   );
 
 const makeStubs = (forgottenIds: ReadonlyArray<string>) => {
+  endPromiseRequests.mockReset();
+  endPromiseRequests.mockReturnValue(Effect.void);
   const forget = vi.fn(() => Effect.succeed(forgottenIds));
   const capture = vi.fn(() => Effect.void);
   const findUnique = vi.fn(() => Effect.succeed(MEMORY_ROW));
@@ -81,35 +87,38 @@ const makeStubs = (forgottenIds: ReadonlyArray<string>) => {
 };
 
 describe("Forget", () => {
-  it.effect("forgets one fact and captures the outcome without echoing it", () =>
-    Effect.gen(function* () {
-      const { capture, forget, layer, scheduleMemorySync, scheduleProfileRefresh } = makeStubs([
-        "memory-1",
-      ]);
+  it.effect(
+    "forgets one fact, ends its Activity requests and captures the outcome without echoing it",
+    () =>
+      Effect.gen(function* () {
+        const { capture, forget, layer, scheduleMemorySync, scheduleProfileRefresh } = makeStubs([
+          "memory-1",
+        ]);
 
-      const result = yield* ForgetLive({ memoryId: "memory-1", reason: "no longer true" }).pipe(
-        Effect.provide(layer),
-      );
+        const result = yield* ForgetLive({ memoryId: "memory-1", reason: "no longer true" }).pipe(
+          Effect.provide(layer),
+        );
 
-      expect(result).toStrictEqual({ forgotten: true });
-      expect(forget).toHaveBeenCalledWith(
-        expect.objectContaining({ memoryIds: ["memory-1"], surface: "agent_tool" }),
-      );
-      expect(capture).toHaveBeenCalledWith(
-        "agent_memory_forgotten",
-        expect.objectContaining({
-          forget_surface: "agent_tool",
-          scope_kind: "circle",
-          kind: "knowledge",
-          $insert_id: "memory-forgotten-memory-1",
-        }),
-      );
-      expect(scheduleMemorySync).toHaveBeenCalledWith("memory-1");
-      expect(scheduleProfileRefresh.mock.calls).toStrictEqual([
-        [{ bypassThrottle: true, organizationId: USER.orgId, scopeKey: "circle:circle-1" }],
-      ]);
-      expect(JSON.stringify(result)).not.toContain("deploy");
-    }),
+        expect(result).toStrictEqual({ forgotten: true });
+        expect(forget).toHaveBeenCalledWith(
+          expect.objectContaining({ memoryIds: ["memory-1"], surface: "agent_tool" }),
+        );
+        expect(capture).toHaveBeenCalledWith(
+          "agent_memory_forgotten",
+          expect.objectContaining({
+            forget_surface: "agent_tool",
+            scope_kind: "circle",
+            kind: "knowledge",
+            $insert_id: "memory-forgotten-memory-1",
+          }),
+        );
+        expect(scheduleMemorySync).toHaveBeenCalledWith("memory-1");
+        expect(endPromiseRequests).toHaveBeenCalledWith(["memory-1"]);
+        expect(scheduleProfileRefresh.mock.calls).toStrictEqual([
+          [{ bypassThrottle: true, organizationId: USER.orgId, scopeKey: "circle:circle-1" }],
+        ]);
+        expect(JSON.stringify(result)).not.toContain("deploy");
+      }),
   );
 
   it.effect("asks for a real id instead of acting on a placeholder", () =>

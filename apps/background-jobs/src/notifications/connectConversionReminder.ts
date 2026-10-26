@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { CONNECT_LIVE_PEER_STATUSES } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Clock, Duration, Effect, Option, pipe, Schema } from "effect";
+import { connectConversionReminderSignals } from "#activity/signals/circleKinds";
 import { createNotification } from "#lib/notifications/index";
 import { NotificationKeys } from "#notifications/utils";
 
@@ -65,6 +66,7 @@ const loadOpenTransition = Effect.fn("ConnectConversionReminderNotification.load
 
 export const ConnectConversionReminderNotification = createNotification({
   id: "connect-conversion-reminder",
+  activity: connectConversionReminderSignals,
   payload: ConnectConversionReminderPayload,
   membersToNotify: Effect.fn("ConnectConversionReminderNotification.membersToNotify")(function* ({
     peerId,

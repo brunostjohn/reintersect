@@ -395,3 +395,22 @@ export const callSummaryReadySignals = ({
       }),
     ),
   );
+
+export const meetingVoicesUnlabeledSignals = ({
+  payload: { callId },
+  memberIds,
+}: ActivitySignalBuilderInput<{ readonly callId: string }>) =>
+  withCall(callId, (call) =>
+    Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      noticeSignals({
+        kind: "meeting-voices-unlabeled",
+        call,
+        memberIds,
+        rule: "call",
+        occurrenceKey: `call:${callId}:voices:${call.transcriptVersion}`,
+        actorId: null,
+        occurredAt: now,
+        placement: { reason: "callSummary", tier: "worthKnowing", verb: "review" },
+      }),
+    ),
+  );

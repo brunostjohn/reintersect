@@ -1,5 +1,6 @@
 import type { Paid } from "#middleware/index";
 import {
+  ACTIVITY_SETTLE_RETRY_SCHEDULE,
   ORIGIN_ACTOR_SELECT,
   resolveExternalActor,
   resolveMemberActivityRequest,
@@ -14,7 +15,7 @@ import {
 } from "@reintersect/effect/calls";
 import { CallAccessDeniedError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { actorIdentity } from "@reintersect/effect/utils";
+import { actorIdentity, logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Effect, Option } from "effect";
 import { loadConnectedCall } from "./connectedAccess";
 
@@ -82,7 +83,13 @@ export const joinCallAsPeer = Effect.fn("calls.joinCallAsPeer")(function* ({
     memberId: auth.member.id,
     subjects: [{ kind: "call", id: mirrorId }],
     requestIdentity: `mirror:${mirrorId}:join`,
-  });
+  }).pipe(
+    Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
+    logAndIgnoreFailure({
+      label: "Failed to settle the join request in Activity",
+      context: { mirrorId },
+    }),
+  );
   yield* analytics.sessionFromAuth(auth, { circleId: mirror.teamId }).capture("call_joined", {
     call_id: call.id,
     participant_kind: "external",

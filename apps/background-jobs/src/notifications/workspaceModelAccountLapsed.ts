@@ -5,6 +5,7 @@ import { type Prisma, PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option, pipe, Schema } from "effect";
+import { modelAccountLapsedSignals } from "#activity/signals/integrations";
 import { createNotification } from "#lib/notifications/index";
 import { poolLapseDay, poolLapseKey } from "#modelPool/config";
 
@@ -86,6 +87,7 @@ const loadLapse = Effect.fn("WorkspaceModelAccountLapsedNotification.load")(func
 
 export const WorkspaceModelAccountLapsedNotification = createNotification({
   id: WORKFLOW,
+  activity: modelAccountLapsedSignals,
   payload: WorkspaceModelAccountLapsedPayload,
   membersToNotify: Effect.fn("WorkspaceModelAccountLapsedNotification.membersToNotify")(function* (
     payload: WorkspaceModelAccountLapsedPayload,

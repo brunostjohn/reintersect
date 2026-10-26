@@ -1703,6 +1703,12 @@ export const CallApi = HttpApiGroup.make("Calls")
       .addError(CallPromiseNotFoundError),
   )
   .add(
+    HttpApiEndpoint.post("markCallPromiseNudged", "/calls/:callId/promises/:memoryId/nudged")
+      .setPath(Schema.extend(CallPath, Schema.Struct({ memoryId: Schema.String })))
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(CallPromiseNotFoundError),
+  )
+  .add(
     HttpApiEndpoint.post("dismissCallItem", "/calls/:callId/items/:itemId/dismiss")
       .setPath(Schema.extend(CallPath, CallItemPath))
       .addSuccess(Schema.Void, { status: 204 })

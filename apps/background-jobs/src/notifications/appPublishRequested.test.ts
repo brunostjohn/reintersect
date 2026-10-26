@@ -9,7 +9,10 @@ import {
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Layer } from "effect";
+import { Effect, HashMap, Layer } from "effect";
+import { recordNotificationSignals } from "#activity/notificationSignals";
+import { resolveActivityRequest } from "#activity/resolveRequest";
+import { appPublishRequestedSignals } from "#activity/signals/circleKinds";
 import {
   AppPublishRequestedNotification,
   appPublishRequestContent,
@@ -103,6 +106,42 @@ describe("app-publish-requested", () => {
       expect(`${pending?.subject} ${pending?.body}`).not.toMatch(/\u2014|\bRei\b/u);
       expect(decidedRecipients).toEqual([]);
       expect(decided).toBeUndefined();
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("app-publish-requested Activity", () => {
+  it.effect("asks each admin to approve and settles it for every admin once one decides", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const request = yield* seedRequest(AUSTIN_MEMBER_ID);
+      const signals = yield* appPublishRequestedSignals({
+        payload: { requestId: request.id },
+        context: {},
+        memberIds: [BRUNO_MEMBER_ID],
+      });
+      const policy = yield* recordNotificationSignals(signals);
+      const bruno = db.activityItem.findUniqueOrThrow({
+        where: {
+          memberId_subjectKey: {
+            memberId: BRUNO_MEMBER_ID,
+            subjectKey: `appPublishRequest:${request.id}`,
+          },
+        },
+        select: { hasOpenRequest: true },
+      });
+      const asked = yield* bruno;
+
+      yield* resolveActivityRequest({
+        subject: { kind: "appPublishRequest", id: request.id },
+        requestIdentity: `appPublish:${request.id}`,
+        actorId: FABIA_MEMBER_ID,
+      });
+
+      expect(asked).toEqual({ hasOpenRequest: true });
+      expect(HashMap.has(policy.needsYouSubjects, BRUNO_MEMBER_ID)).toBe(true);
+      expect(yield* bruno).toEqual({ hasOpenRequest: false });
     }).pipe(Effect.provide(TestLayer)),
   );
 });

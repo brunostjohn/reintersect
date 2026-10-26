@@ -35,6 +35,7 @@ import { setCallOffRecord } from "./offRecord";
 import { startCallPreconnect, uploadCallPreconnect } from "./preconnect";
 import { retryCallProcessing } from "./processing";
 import { markCallPromiseKept } from "./promiseKept";
+import { markCallPromiseNudged } from "./promiseNudged";
 import { consumeCallRateLimit } from "./rateLimits";
 import { deleteCallRecap } from "./recapDelete";
 import { sendCallRecapToGuests } from "./recapSend";
@@ -198,6 +199,14 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
         const auth = yield* CurrentPaid;
 
         return yield* markCallPromiseKept({ auth, callId, memoryId });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "markCallPromiseNudged",
+      Effect.fn("calls.promises.nudged")(function* ({ path: { callId, memoryId } }) {
+        const auth = yield* CurrentPaid;
+
+        return yield* markCallPromiseNudged({ auth, callId, memoryId });
       }, withCallInfrastructureErrors),
     )
     .handle(

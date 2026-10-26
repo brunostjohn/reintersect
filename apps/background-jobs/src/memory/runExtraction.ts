@@ -19,7 +19,9 @@ import type {
 } from "#memory/types";
 import { AgentMemory, EXTRACTION_PROMPT_VERSION, scopeKey } from "@reintersect/agent-memory";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, pipe } from "effect";
+import { endPromiseRequests } from "#activity/cancelRequests";
 import { recordExtractionContradictions } from "#memory/contradictions";
 import { attemptMemoryExtraction } from "#memory/extractionGeneration";
 import { scheduleMemoryFollowup } from "#memory/followups";
@@ -155,6 +157,10 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
     ...recorded.added.map(({ id }) => id),
     ...recorded.superseded.map(({ previousId }) => previousId),
   ]);
+
+  yield* endPromiseRequests(recorded.superseded.map(({ previousId }) => previousId)).pipe(
+    logAndIgnoreFailure({ label: "Could not end the Activity requests of superseded promises" }),
+  );
 
   yield* recordExtractionContradictions({
     conversationId: analytics.conversationId,

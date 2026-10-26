@@ -2,6 +2,7 @@ import type { Prisma } from "@reintersect/database";
 import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect, Option, Schema } from "effect";
+import { meetingVoicesUnlabeledSignals } from "#activity/signals/calls";
 import { UNLABELED_VOICE_RESOLUTIONS } from "#calls/refine/constants";
 import { createNotification } from "#lib/notifications/index";
 import {
@@ -18,6 +19,7 @@ const UNLABELED_VOICE_WHERE = {
 
 export const MeetingVoicesUnlabeledNotification = createNotification({
   id: "meeting-voices-unlabeled",
+  activity: meetingVoicesUnlabeledSignals,
   payload: Schema.Struct({ callId: Schema.String }),
   membersToNotify: Effect.fn("MeetingVoicesUnlabeledNotification.membersToNotify")(function* ({
     callId,

@@ -13,7 +13,7 @@ import {
   sendChat,
 } from "#notifications/circleChat/testFixtures";
 import { newCirclePostSignals, postActivitySignals } from "./conversationKinds";
-import { commentMentionSignals } from "./messageKinds";
+import { commentMentionSignals, inlineReplySignals } from "./messageKinds";
 
 const TestLayer = Layer.mergeAll(
   ChatNotificationsTestLayer,
@@ -58,6 +58,33 @@ const mentionedConversation = Effect.gen(function* () {
 });
 
 describe("conversation signal builders", () => {
+  it.effect(
+    "keeps an inline reply's request when the reply's post activity landed first",
+    () =>
+      Effect.gen(function* () {
+        const { postId, replyId } = yield* mentionedConversation;
+        const reply = yield* eventOf(replyId);
+
+        yield* record(
+          yield* postActivitySignals({
+            payload: { eventId: reply.id, postId, replyId },
+            context: {},
+            memberIds: [FABIA_MEMBER_ID],
+          }),
+        );
+        const [recorded] = yield* record(
+          yield* inlineReplySignals({
+            payload: { messageId: replyId, recipientMemberId: FABIA_MEMBER_ID },
+            context: {},
+            memberIds: [FABIA_MEMBER_ID],
+          }),
+        );
+
+        expect(recorded).toMatchObject({ outcome: "applied", request: "open" });
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 60_000 },
+  );
+
   it.effect(
     "positions a comment mention on its post event and settles it when the member already replied",
     () =>

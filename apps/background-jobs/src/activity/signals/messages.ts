@@ -3,16 +3,19 @@ import { PrismaService } from "@reintersect/database";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { Array, Effect, HashMap, Option } from "effect";
 
-interface MessagePlace {
-  readonly subject: { readonly kind: "conversation" | "chatMessage"; readonly id: string };
+interface Placed<Subject extends string, Stream extends string> {
+  readonly subject: { readonly kind: Subject; readonly id: string };
   readonly position: {
-    readonly streamKind: "conversation" | "circleChat";
+    readonly streamKind: Stream;
     readonly streamId: string;
     readonly key: string;
   };
 }
 
-export interface MessageOccurrence extends MessagePlace {
+type MessagePlace = Placed<"conversation", "conversation"> | Placed<"chatMessage", "circleChat">;
+
+export interface MessageOccurrence {
+  readonly place: MessagePlace;
   readonly messageId: string;
   readonly teamId: string | null;
   readonly postId: string | null;
@@ -56,7 +59,7 @@ export const messageOccurrence = Effect.fn("activity.signals.messageOccurrence")
     return Option.map(
       Option.orElse(filed, () => unfiled),
       (place): MessageOccurrence => ({
-        ...place,
+        place,
         messageId,
         teamId: found.teamId,
         postId: found.postId,

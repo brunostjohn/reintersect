@@ -1,7 +1,10 @@
 import type { ActivitySignal } from "@reintersect/effect/schema";
 import type { ActivitySignalBuilderInput } from "#activity/notificationSignals";
 import { PrismaService } from "@reintersect/database";
-import { Array, Effect, Option } from "effect";
+import { Array, Duration, Effect, Match, Option } from "effect";
+import { counterpartNudgeIdentity } from "#activity/counterpartNudges";
+import { personPromiseNudgeIdentity, personPromiseSubject } from "#activity/personPromiseNudges";
+import { PROMISE_OVERDUE_AFTER } from "#dmExtras/constants";
 import { loadActivityFacts } from "#lib/notifications/activityFacts";
 import { contextOfFacts } from "./conversation";
 import { messageOccurrence } from "./messages";
@@ -45,8 +48,7 @@ export const followUpDueSignals = Effect.fn("activity.signals.followUpDue")(func
     messageOccurrence,
   ).pipe(Effect.map(Option.flatten));
   const subject = Option.match(Option.fromNullable(followUp.partnerMemberId), {
-    onNone: () =>
-      Option.map(chat, ({ subject: messageSubject }): FollowUpSubject => messageSubject),
+    onNone: () => Option.map(chat, ({ place }): FollowUpSubject => place.subject),
     onSome: (partnerId) => Option.some<FollowUpSubject>({ kind: "dm", id: partnerId }),
   });
   const facts = yield* Option.match(chat, {
@@ -54,7 +56,8 @@ export const followUpDueSignals = Effect.fn("activity.signals.followUpDue")(func
     onSome: (occurrence) =>
       Effect.map(
         loadActivityFacts("conversation", {
-          postId: occurrence.subject.kind === "conversation" ? occurrence.subject.id : null,
+          postId:
+            occurrence.place.subject.kind === "conversation" ? occurrence.place.subject.id : null,
           messageId: occurrence.messageId,
           circleId: occurrence.teamId,
         }),
@@ -119,7 +122,7 @@ export const promiseDueSignals = Effect.fn("activity.signals.promiseDue")(functi
       subject: { kind: "promise", id: promiseId },
       occurrenceKey: `promise:${promiseId}:${phase}:${dueAt}`,
       actorId: null,
-      occurredAt: dueAt,
+      occurredAt: overdue ? dueAt + Duration.toMillis(PROMISE_OVERDUE_AFTER) : dueAt,
       watchingMemberIds: [],
       audience: [
         {
@@ -150,8 +153,15 @@ export const counterpartOverdueSignals = Effect.fn("activity.signals.counterpart
       where: { id: callId },
       select: { organizationId: true, endedAt: true, createdAt: true },
     });
+    const memory = yield* db.agentMemory.findUnique({
+      where: { id: memoryId },
+      select: { dueAt: true },
+    });
 
     if (call === null) return [];
+
+    const overdueAt = (memory?.dueAt ?? call.endedAt ?? call.createdAt).getTime();
+    const identity = counterpartNudgeIdentity({ memoryId, overdueAt });
 
     const facts = yield* loadActivityFacts("call", { callId });
 
@@ -161,19 +171,74 @@ export const counterpartOverdueSignals = Effect.fn("activity.signals.counterpart
         organizationId: call.organizationId,
         context: contextOfFacts(facts),
         subject: { kind: "promise", id: memoryId },
-        occurrenceKey: `memory:${memoryId}:overdue`,
+        occurrenceKey: `memory:${memoryId}:overdue:${overdueAt}`,
         actorId: null,
-        occurredAt: (call.endedAt ?? call.createdAt).getTime(),
+        occurredAt: overdueAt,
         watchingMemberIds: [],
         audience: Array.map(memberIds, (memberId) => ({
           memberId,
           reason: "promiseTheirs" as const,
-          tier: "worthKnowing" as const,
+          tier: "needsYou" as const,
           verb: "nudge" as const,
           target: null,
           readAt: null,
           repliedAt: null,
-          request: null,
+          request: { identity, mode: "exact" as const },
+        })),
+      } satisfies ActivitySignal,
+    ];
+  },
+);
+
+export const externalPromiseOverdueSignals = Effect.fn("activity.signals.externalPromiseOverdue")(
+  function* ({
+    payload: { personPromiseId },
+    memberIds,
+  }: ActivitySignalBuilderInput<{ readonly personPromiseId: string }>) {
+    const db = yield* PrismaService;
+
+    const promise = yield* db.personPromise.findUnique({
+      where: { id: personPromiseId },
+      select: { organizationId: true, callId: true, postId: true, dueAt: true, createdAt: true },
+    });
+
+    if (promise === null) return [];
+
+    const subject = personPromiseSubject(promise);
+
+    if (Option.isNone(subject)) return [];
+
+    const overdueAt = (promise.dueAt ?? promise.createdAt).getTime();
+    const facts = yield* Match.value(subject.value).pipe(
+      Match.when({ kind: "call" }, ({ id }) => loadActivityFacts("call", { callId: id })),
+      Match.when({ kind: "conversation" }, ({ id }) =>
+        loadActivityFacts("conversation", { postId: id }),
+      ),
+      Match.exhaustive,
+    );
+
+    return [
+      {
+        kind: "external-promise-overdue",
+        organizationId: promise.organizationId,
+        context: contextOfFacts(facts),
+        subject: subject.value,
+        occurrenceKey: `personPromise:${personPromiseId}:overdue:${overdueAt}`,
+        actorId: null,
+        occurredAt: overdueAt,
+        watchingMemberIds: [],
+        audience: Array.map(memberIds, (memberId) => ({
+          memberId,
+          reason: "promiseTheirs" as const,
+          tier: "needsYou" as const,
+          verb: "nudge" as const,
+          target: null,
+          readAt: null,
+          repliedAt: null,
+          request: {
+            identity: personPromiseNudgeIdentity({ personPromiseId, overdueAt }),
+            mode: "exact" as const,
+          },
         })),
       } satisfies ActivitySignal,
     ];
