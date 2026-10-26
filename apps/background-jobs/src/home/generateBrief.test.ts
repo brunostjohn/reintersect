@@ -241,7 +241,9 @@ describe("citedSentences", () => {
         section: "agents",
         text: "Reintersect finished the plan.",
         sure: true,
-        citations: [{ kind: "agentChat", id: "chat-1", messageId: null, circleId: null }],
+        citations: [
+          { kind: "agentChat", id: "chat-1", messageId: null, circleId: null, focus: null },
+        ],
         participantIds: ["theo"],
         messageCount: 2,
         messageIds: ["e-prompt", "e-reply"],

@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 export const ACTIVITY_SUBJECT_KINDS = [
   "conversation",
@@ -252,5 +252,18 @@ export const ACTIVITY_ACT_CLEARS: Readonly<Record<ActivityAct, ReadonlyArray<Act
 };
 
 export const activitySubjectKey = (kind: ActivitySubjectKind, id: string) => `${kind}:${id}`;
+
+export const parseActivitySubjectKey = (subjectKey: string) => {
+  const separator = subjectKey.indexOf(":");
+
+  return Option.flatMap(
+    Option.liftPredicate(separator, (index) => index > 0 && index < subjectKey.length - 1),
+    (index) =>
+      Schema.decodeUnknownOption(ActivitySubjectRefSchema)({
+        kind: subjectKey.slice(0, index),
+        id: subjectKey.slice(index + 1),
+      }),
+  );
+};
 
 export const isNeedsYouVisible = (state: ActivityItemState) => state === "new" || state === "seen";

@@ -1,5 +1,6 @@
 import type {
   ActivityAdmissionOutcome,
+  ActivityLinkFocus,
   ActivityMemberSignal,
   ActivityRequestAdmission,
   ActivityRequestRecord,
@@ -10,6 +11,7 @@ import type { StoredActivity } from "./rows";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import {
+  activityLinkFocusOf,
   activitySubjectKey,
   admitActivitySignal,
   memberSignalsOf,
@@ -30,6 +32,7 @@ export interface ActivitySignalInput {
 export interface RecordedActivitySignal {
   readonly memberId: string;
   readonly subjectKey: string;
+  readonly focus: ActivityLinkFocus;
   readonly outcome: ActivityAdmissionOutcome;
   readonly request: ActivityRequestAdmission;
 }
@@ -86,6 +89,7 @@ const step =
     const recorded = Array.append(fold.recorded, {
       memberId: signal.memberId,
       subjectKey,
+      focus: activityLinkFocusOf(signal),
       outcome: admission.outcome,
       request: admission.request,
     });
@@ -212,6 +216,6 @@ export const interruptibleMembers = (recorded: ReadonlyArray<RecordedActivitySig
   pipe(
     recorded,
     Array.filter(({ request }) => request === "open"),
-    Array.map(({ memberId, subjectKey }) => [memberId, subjectKey] as const),
+    Array.map(({ memberId, subjectKey, focus }) => [memberId, { subjectKey, focus }] as const),
     HashMap.fromIterable,
   );

@@ -57,6 +57,16 @@ const decided = (id: string, at: number): HomeBriefEvent => ({
   agentKind: null,
 });
 
+const agreed = (id: string, at: number): HomeBriefEvent => ({
+  _tag: "agreed",
+  ...base,
+  id,
+  at,
+  postId: `post-${id}`,
+  messageId: null,
+  agentKind: null,
+});
+
 const moved = (id: string, at: number): HomeBriefEvent => ({
   _tag: "moved",
   ...base,
@@ -94,12 +104,18 @@ describe("home brief events", () => {
       id: "chat-a",
       messageId: null,
       circleId: "c-1",
+      focus: null,
     });
     expect(homeBriefCitationOf(decided("d", 1))).toStrictEqual({
       kind: "conversation",
       id: "post-d",
       messageId: "m-1",
       circleId: "c-1",
+      focus: { _tag: "occurrence", occurrenceKey: "status:d" },
+    });
+    expect(homeBriefCitationOf(agreed("g", 1)).focus).toStrictEqual({
+      _tag: "occurrence",
+      occurrenceKey: "status:g:agreed",
     });
     expect(homeBriefSectionOf(moved("m", 1))).toBe("moved");
   });

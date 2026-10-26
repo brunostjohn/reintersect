@@ -6,6 +6,7 @@ import {
   HomeBriefSourceFields,
   homeBriefSourcesOf,
 } from "./activityBriefSources";
+import { ActivityLinkFocusSchema } from "./activityLink";
 import { type ConversationPhase, ConversationPhaseSchema } from "./circleChat";
 
 export const HomeBriefSectionSchema = Schema.Literal("agents", "decided", "agreed", "moved");
@@ -30,6 +31,7 @@ export const HomeBriefCitationSchema = Schema.Struct({
   id: Schema.String,
   messageId: Schema.NullOr(Schema.String),
   circleId: Schema.NullOr(Schema.String),
+  focus: Schema.optional(Schema.NullOr(ActivityLinkFocusSchema)),
 });
 
 export type HomeBriefCitation = typeof HomeBriefCitationSchema.Type;
@@ -105,18 +107,28 @@ export const homeBriefCitationOf = (event: HomeBriefEvent): HomeBriefCitation =>
       id: conversationId,
       messageId: null,
       circleId,
+      focus: null,
     })),
-    Match.tag("decided", "agreed", "moved", ({ postId, messageId, circleId }) => ({
+    Match.tag("decided", "moved", ({ id, postId, messageId, circleId }) => ({
       kind: "conversation" as const,
       id: postId,
       messageId,
       circleId,
+      focus: { _tag: "occurrence" as const, occurrenceKey: `status:${id}` },
+    })),
+    Match.tag("agreed", ({ id, postId, messageId, circleId }) => ({
+      kind: "conversation" as const,
+      id: postId,
+      messageId,
+      circleId,
+      focus: { _tag: "occurrence" as const, occurrenceKey: `status:${id}:agreed` },
     })),
     Match.tag("recap", ({ callId, circleId }) => ({
       kind: "call" as const,
       id: callId,
       messageId: null,
       circleId,
+      focus: null,
     })),
     Match.exhaustive,
   );

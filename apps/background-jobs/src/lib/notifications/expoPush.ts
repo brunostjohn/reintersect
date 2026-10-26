@@ -75,12 +75,19 @@ export const toPushSnippet = (text: string, maxLength: number = PUSH_BODY_MAX_LE
   return `${collapsed.slice(0, maxLength - 1).trimEnd()}…`;
 };
 
-const PushThreadData = Schema.Struct({ activitySubjectKey: Schema.String });
+const PushThreadData = Schema.Struct({
+  activitySubjectKey: Schema.String,
+  activityFocus: Schema.optional(Schema.String),
+});
 
 const pushThreadData = (data: unknown) =>
   Option.match(Schema.decodeUnknownOption(PushThreadData)(data), {
     onNone: () => ({}),
-    onSome: ({ activitySubjectKey }) => ({ threadKey: activitySubjectKey }),
+    onSome: ({ activitySubjectKey, activityFocus }) => ({
+      threadKey: activitySubjectKey,
+      activitySubjectKey,
+      ...(activityFocus === undefined ? {} : { activityFocus }),
+    }),
   });
 
 export const buildPushMessages = (

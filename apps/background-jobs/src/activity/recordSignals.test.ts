@@ -81,12 +81,21 @@ describe("recordActivityMemberSignals", () => {
             {
               memberId: BRUNO_MEMBER_ID,
               subjectKey: SUBJECT_KEY,
+              focus: {
+                _tag: "stream",
+                position: {
+                  streamKind: "conversation",
+                  streamId: ALL_HANDS_DISCUSSION_POST_ID,
+                  key: KEY_1,
+                },
+                target: KEY_1,
+              },
               outcome: "applied",
               request: "open",
             },
           ]);
-          expect(interruptibleMembers(recorded).pipe((map) => [...map])).toEqual([
-            [BRUNO_MEMBER_ID, SUBJECT_KEY],
+          expect(interruptibleMembers(recorded).pipe((map) => [...map])).toMatchObject([
+            [BRUNO_MEMBER_ID, { subjectKey: SUBJECT_KEY }],
           ]);
           expect(item).toMatchObject({
             unread: true,

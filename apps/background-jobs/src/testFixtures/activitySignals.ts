@@ -15,7 +15,17 @@ export const everyRecipientNeedsYou = {
   recordNotificationSignals: (signals: ReadonlyArray<RecipientSignal>) =>
     Effect.succeed({
       needsYouSubjects: HashMap.fromIterable(
-        Array.map(signals, ({ memberId }) => [memberId, `test:${memberId}`] as const),
+        Array.map(
+          signals,
+          ({ memberId }) =>
+            [
+              memberId,
+              {
+                subjectKey: `test:${memberId}`,
+                focus: { _tag: "occurrence" as const, occurrenceKey: `test:${memberId}` },
+              },
+            ] as const,
+        ),
       ),
     }),
 };
