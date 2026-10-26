@@ -1326,6 +1326,26 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 | `markHomeCaughtUp(state, now)` | Sets `caughtUpAt` and moves `homeSinceAt` to `now`. |
 | `pendingAwayWindow(state)` | The away window the brief covers, or none once the member has caught up since it ended. |
 
+### Activity rows
+
+The pure core of the Activity redesign: the contracts Activity's ports accept and the reducer for
+its single row per member and subject. Nothing calls them yet; producers, mutators and the summary
+job adopt them in later phases.
+
+| Export | Use |
+| --- | --- |
+| `ActivitySignalSchema`, `ActivitySignal`, `ACTIVITY_SIGNAL_KINDS` | The signal port's closed union, grouped by shape: stream signals carry a `position` (`streamKind`, `streamId`, `key`) and each audience member's `readThroughKey` and `repliedThroughKey` snapshots; discrete signals carry each member's `readAt` snapshot, plus `repliedAt` for request kinds. Request-bearing kinds give each audience member a nullable `request` (`identity`, plus the `conversational` or `exact` mode fixed for that kind). Every signal has an `occurrenceKey`, `actorId`, `occurredAt` and `watchingMemberIds`. `added-to-circle`, `app-publish-requested` and `connect-conversion-reminder` join the union with their UI maps. |
+| `memberSignalsOf(signal)`, `ActivityMemberSignal` | Projects a signal into one input per audience member. |
+| `dmStreamKey(createdAt, messageId)` | A DM stream key: zero-padded milliseconds, then the message id, so byte order is createdAt then id. |
+| `ActivityDomainActSchema`, `ActivityDomainAct` | The act port's union: `replied`, `readThrough`, `requestResolved`, `requestCancelled`, `subjectRemoved`, `accessLost`. The older `ActivityActSchema` literal is unrelated and stays until mutators adopt acts. |
+| `ActivityOpenRequestSchema` | One outstanding request on a row (`identity`, `mode`, reason, target, `occurrenceKey`, stream `key`, `occurredAt`), kept apart from the capped reasons. |
+| `admitActivitySignal`, `ActivityRow`, `ActivityRequestRecord` | Admission for one member. It drops occurrences at or before `unavailableAt` and at or below the delete boundary (`deletedThroughKey` for stream keys, `deletedAt` otherwise), and applies everything else idempotently: `lastStreamKey` and `lastEventAt` take the maximum, reasons dedupe by occurrence key and open requests by identity. A key at or below the larger of `readThroughKey` and the read snapshot, a discrete occurrence at or before `readAt`, or a watching member leaves `unread` unchanged; anything else sets it. A request with a settled or dismissed record, or a conversational one at or below the larger of `lastRepliedKey` and the reply snapshot, arrives settled; a new open request wakes a snooze. A new occurrence clears `deletedAt`. |
+| `applyActivityDomainAct` | Act transitions. `readThrough` advances `readThroughKey` and `readAt` and clears `unread` once it covers `lastStreamKey` unless `manualUnread`; `replied` settles conversational requests at or before its position and advances `lastRepliedKey`; exact settlement removes the request and emits a `settled` record even without a row; access loss sets `unavailableAt` and clears requests. Acts never create a row. |
+| `applyActivityControl`, `ActivityControl`, `ActivityUndo` | Activity's own controls: `open` (read through `lastStreamKey`, `readAt` from the caller's clock so the server's value wins, reasons reset to the latest, summary budget reset), `markUnread`, `snooze`, `wake`, `delete` (dismissed records for its open requests, `deletedThroughKey`) and `undo`, which restores the fields an open or delete changed and removes only dismissed records that are still dismissed. |
+| `markAllActivityRead`, `deleteAllActivityRead` | Bulk actions over visible (not deleted, not snoozed) rows: open every unread row, or delete every read row except those with an open request. Each returns the changed rows, records, undo entries and the affected and skipped counts. |
+| `legacyActivityState`, `legacyActivityTier` | The `state` and `tier` values to keep writing for deployed mobile builds: `done` when deleted, `snoozed`, then `new` or `seen` from `unread`; `needsYou` when the row has an open request. |
+| `ActivityLinkTargetSchema`, `ActivityLinkResolutionSchema`, `resolveActivityLink` | Resolve-link: the member's `row` plus the focus to scroll to, the `source` (with `removedFromActivity` for a deleted row, which is not restored) or `unavailable`. |
+
 ### Public links
 
 The contracts for [public links](/architecture/public-links) are browser-safe and shared by the

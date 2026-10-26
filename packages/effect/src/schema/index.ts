@@ -5,6 +5,8 @@ export * from "./activityDomainAct";
 export * from "./activityHome";
 export * from "./activityItem";
 export * from "./activityLink";
+export * from "./activityRow";
+export * from "./activityRowActs";
 export * from "./activitySignal";
 export * from "./agentClientTools";
 export * from "./agentConversation";
