@@ -24,6 +24,7 @@ import { memberIdOf, postIdOf } from "$lib/story/chatPlayground/chatRowFixtures"
 import { CTA_ROWS, CTA_VIEWS } from "./activityCtaStoryFixtures";
 import { INTEGRATION_ROWS } from "./activityIntegrationStoryFixtures";
 import { PUBLISH_ROWS } from "./activityPublishStoryFixtures";
+import { SOURCE_VIEWS } from "./activitySourceStoryFixtures";
 import {
   MOVE_ROWS,
   SUBJECT_NEEDS_YOU,
@@ -31,7 +32,7 @@ import {
   SUBJECT_WORTH_KNOWING,
 } from "./activitySubjectStoryFixtures";
 
-export type ActivityStoryState = "ready" | "loading" | "error" | "empty" | "subjects";
+export type ActivityStoryState = "ready" | "loading" | "error" | "empty" | "subjects" | "details";
 
 const MINUTE = 60_000;
 
@@ -388,17 +389,12 @@ const ALL = [
 const byLatest = (rows: ReadonlyArray<ActivityItemSource>) =>
   [...rows].sort((a, b) => b.lastEventAt - a.lastEventAt || b.id.localeCompare(a.id));
 
-const LISTS: Readonly<Record<"ready" | "subjects", ReadonlyArray<ActivityItemSource>>> = {
-  ready: byLatest([...NEEDS_YOU, ...WORTH_KNOWING]),
-  subjects: byLatest([
-    ...SUBJECT_NEEDS_YOU,
-    ...SUBJECT_WORTH_KNOWING,
-    ...CTA_ROWS,
-    ...PUBLISH_ROWS,
-    ...MOVE_ROWS,
-    ...INTEGRATION_ROWS,
-  ]),
-};
+const LISTS: Readonly<Record<"ready" | "subjects" | "details", ReadonlyArray<ActivityItemSource>>> =
+  {
+    ready: byLatest([...NEEDS_YOU, ...WORTH_KNOWING]),
+    subjects: byLatest([...SUBJECT_NEEDS_YOU, ...SUBJECT_WORTH_KNOWING]),
+    details: byLatest([...CTA_ROWS, ...PUBLISH_ROWS, ...MOVE_ROWS, ...INTEGRATION_ROWS]),
+  };
 
 export type ActivityStoryEdit = Partial<
   Pick<
@@ -471,6 +467,7 @@ const rowViews = ({
 }: ActivityStoryStore): Readonly<Record<string, (args: unknown) => StoryZeroView>> => ({
   ...SUBJECT_VIEWS,
   ...CTA_VIEWS,
+  ...SOURCE_VIEWS,
   "activity.retained": (args) => retainedView(edits, args),
   "activity.bulkAction": (args) => bulkView(bulks, args),
   "people.person": (args) =>
@@ -509,7 +506,7 @@ export const activityViewFor =
   (state: ActivityStoryState, { edits, bulks }: ActivityStoryStore) =>
   (queryName: string | undefined, args: unknown): StoryZeroView | undefined => {
     const name = queryName ?? "";
-    const listed = state === "subjects" ? "subjects" : "ready";
+    const listed = state === "subjects" || state === "details" ? state : "ready";
     const rows = byLatest(LISTS[listed].map((row) => edited(row, edits)));
 
     if (name === "activity.list") return listView({ state, rows, args });

@@ -5,6 +5,8 @@
   import { circleRow } from "$lib/components/circleChat/pane/paneStoryViews";
   import ActivitySurfacePlayground from "./ActivitySurfacePlayground.svelte";
   import {
+    CALL_AGENDA_ID,
+    CALL_BARE_ID,
     CALL_CANCELLED_ID,
     CALL_FAILED_ID,
     CALL_LATER_ID,
@@ -19,9 +21,12 @@
     CIRCLE_FAILED_ID,
     CIRCLE_LOADING_ID,
     CIRCLE_MISSING_ID,
+    CIRCLE_QUIET_ID,
   } from "./activityCtaStoryFixtures";
   import {
     APP_CONVERSATION_TITLE,
+    APP_EVENT_TEXT,
+    APP_STREAM_EVENT_GONE_ID,
     APP_STREAM_GONE_ID,
     APP_STREAM_ID,
     APP_STREAM_REVOKED_ID,
@@ -41,11 +46,17 @@
     PUBLISH_WAITING_ID,
   } from "./activityPublishStoryFixtures";
   import {
+    MOVE_DELETED_ID,
     MOVE_FAILED_ID,
     MOVE_LOADING_ID,
     MOVE_MISSING_ID,
     MOVE_MOVED_ID,
     MOVE_REQUEST_ID,
+    PROMISE_DONE_ID,
+    PROMISE_OPEN_ID,
+    PROMISE_OVERDUE_ID,
+    PROMISE_REINTERSECT_ID,
+    PROMISE_UNLINKED_ID,
   } from "./activitySubjectStoryFixtures";
 
   const { Story } = defineMeta({
@@ -150,8 +161,12 @@
     const pane = await paneOf(canvasElement, "moveRequest", "ready");
 
     expect(actionsOf(pane)).toEqual([m.dm_extras_move_approve(), m.dm_extras_move_decline()]);
-    expect(pane.querySelector("[data-cta-move-preview]")?.textContent).toContain(
-      "exhausting the pool",
+    await waitFor(
+      () =>
+        expect(pane.querySelector("[data-cta-source-messages]")?.textContent).toContain(
+          "exhausting the pool",
+        ),
+      SETTLE,
     );
   };
 
@@ -188,8 +203,39 @@
       SETTLE,
     );
     expect(
-      within(pane).getByRole("link", { name: m.activity_open_app() }).getAttribute("href"),
+      within(pane.querySelector<HTMLElement>("[data-cta-actions]") as HTMLElement)
+        .getByRole("link", {
+          name: m.activity_open_app(),
+        })
+        .getAttribute("href"),
     ).toContain("app-streams?stream=stream-launchpad");
+  };
+
+  const sourceIs =
+    (kind: string, state: string, text?: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, kind, "ready");
+
+      await waitFor(() => {
+        const source = pane.querySelector<HTMLElement>(`[data-cta-source="${state}"]`);
+
+        expect(source).not.toBeNull();
+        if (text) expect(source?.textContent).toContain(text);
+      }, SETTLE);
+    };
+
+  const promiseShowsWhereItWasMade = async ({ canvasElement }: PlayContext) => {
+    const pane = await paneOf(canvasElement, "promise", "ready");
+
+    await waitFor(() => {
+      const highlighted = pane.querySelector("[data-cta-source-message][data-highlighted]");
+
+      expect(highlighted?.textContent).toContain("I'll send you the pricing page copy");
+      expect(pane.querySelectorAll("[data-cta-source-message]").length).toBeGreaterThan(2);
+    }, SETTLE);
+    expect(pane.querySelector("[data-cta-bar]")?.textContent).not.toContain(
+      "Send Fabia the pricing page copy",
+    );
   };
 
   const callIsHandled =
@@ -204,7 +250,7 @@
 
 <Story
   name="Circle: added by someone"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CIRCLE_ADDED_ID)}
   globals={DESKTOP}
   play={circleShowsWhoAddedYou}
@@ -212,7 +258,7 @@
 
 <Story
   name="Circle: added by someone, phone"
-  args={{ state: "subjects", theme: "light" }}
+  args={{ state: "details", theme: "light" }}
   parameters={atItem(CIRCLE_ADDED_ID)}
   globals={PHONE}
   play={circleShowsWhoAddedYou}
@@ -220,7 +266,7 @@
 
 <Story
   name="Circle: loading"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CIRCLE_LOADING_ID)}
   globals={DESKTOP}
   play={circleStatusIs("loading")}
@@ -228,7 +274,7 @@
 
 <Story
   name="Circle: couldn't load"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CIRCLE_FAILED_ID)}
   globals={DESKTOP}
   play={circleStatusIs("failed")}
@@ -236,7 +282,7 @@
 
 <Story
   name="Circle: no longer available"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CIRCLE_MISSING_ID)}
   globals={DESKTOP}
   play={circleStatusIs("missing")}
@@ -244,7 +290,7 @@
 
 <Story
   name="Call: live now"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_LIVE_ID)}
   globals={DESKTOP}
   play={callOffers([m.calls_action_join()], m.activity_call_live_now())}
@@ -252,7 +298,7 @@
 
 <Story
   name="Call: starts soon"
-  args={{ state: "subjects", theme: "light" }}
+  args={{ state: "details", theme: "light" }}
   parameters={atItem(CALL_SOON_ID)}
   globals={DESKTOP}
   play={callOffers([m.calls_action_join()])}
@@ -260,7 +306,7 @@
 
 <Story
   name="Call: later, not joinable yet"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_LATER_ID)}
   globals={DESKTOP}
   play={callOffers([])}
@@ -268,7 +314,7 @@
 
 <Story
   name="Call: recap to send"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_RECAP_ID)}
   globals={DESKTOP}
   play={callOffers([m.activity_call_send_recap(), m.activity_call_read_summary()])}
@@ -276,7 +322,7 @@
 
 <Story
   name="Call: summary on its way"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_WORKING_ID)}
   globals={DESKTOP}
   play={callIsHandled(m.activity_call_summary_pending())}
@@ -284,7 +330,7 @@
 
 <Story
   name="Call: cancelled"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_CANCELLED_ID)}
   globals={DESKTOP}
   play={callIsHandled(m.calls_not_joinable_cancelled({ noun: "meeting" }))}
@@ -292,7 +338,7 @@
 
 <Story
   name="Call: phone"
-  args={{ state: "subjects", theme: "light" }}
+  args={{ state: "details", theme: "light" }}
   parameters={atItem(CALL_LIVE_ID)}
   globals={PHONE}
   play={callOffers([m.calls_action_join()])}
@@ -300,7 +346,7 @@
 
 <Story
   name="Call: loading"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_LOADING_ID)}
   globals={DESKTOP}
   play={statusIs("call", "loading")}
@@ -308,7 +354,7 @@
 
 <Story
   name="Call: couldn't load"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_FAILED_ID)}
   globals={DESKTOP}
   play={statusIs("call", "failed")}
@@ -316,7 +362,7 @@
 
 <Story
   name="Call: no longer available"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_MISSING_ID)}
   globals={DESKTOP}
   play={statusIs("call", "missing")}
@@ -324,7 +370,7 @@
 
 <Story
   name="Move request: approve or decline"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(MOVE_REQUEST_ID)}
   globals={DESKTOP}
   play={moveShowsTheMessages}
@@ -332,7 +378,7 @@
 
 <Story
   name="Move request: already moved"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(MOVE_MOVED_ID)}
   globals={DESKTOP}
   play={handledAs("moveRequest", m.dm_extras_move_request_moved())}
@@ -340,7 +386,7 @@
 
 <Story
   name="Move request: phone"
-  args={{ state: "subjects", theme: "light" }}
+  args={{ state: "details", theme: "light" }}
   parameters={atItem(MOVE_REQUEST_ID)}
   globals={PHONE}
   play={moveShowsTheMessages}
@@ -348,7 +394,7 @@
 
 <Story
   name="Move request: loading"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(MOVE_LOADING_ID)}
   globals={DESKTOP}
   play={statusIs("moveRequest", "loading")}
@@ -356,7 +402,7 @@
 
 <Story
   name="Move request: couldn't load"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(MOVE_FAILED_ID)}
   globals={DESKTOP}
   play={statusIs("moveRequest", "failed")}
@@ -364,7 +410,7 @@
 
 <Story
   name="Move request: no longer available"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(MOVE_MISSING_ID)}
   globals={DESKTOP}
   play={statusIs("moveRequest", "missing")}
@@ -372,7 +418,7 @@
 
 <Story
   name="Publish request: publish in place"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(PUBLISH_READY_ID)}
   globals={DESKTOP}
   play={publishApprovesInPlace}
@@ -380,7 +426,7 @@
 
 <Story
   name="Publish request: new access needs a review"
-  args={{ state: "subjects", theme: "light" }}
+  args={{ state: "details", theme: "light" }}
   parameters={atItem(PUBLISH_REVIEW_ID)}
   globals={DESKTOP}
   play={offers("appPublishRequest", [m.activity_publish_review()])}
@@ -388,7 +434,7 @@
 
 <Story
   name="Publish request: another admin published it"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(PUBLISH_DECIDED_ID)}
   globals={DESKTOP}
   play={handledAs(
@@ -399,7 +445,7 @@
 
 <Story
   name="Publish request: waiting for an admin"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(PUBLISH_WAITING_ID)}
   globals={DESKTOP}
   play={handledAs("appPublishRequest", m.activity_publish_waiting())}
@@ -407,7 +453,7 @@
 
 <Story
   name="Publish request: loading"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(PUBLISH_LOADING_ID)}
   globals={DESKTOP}
   play={statusIs("appPublishRequest", "loading")}
@@ -415,7 +461,7 @@
 
 <Story
   name="Publish request: couldn't load"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(PUBLISH_FAILED_ID)}
   globals={DESKTOP}
   play={statusIs("appPublishRequest", "failed")}
@@ -423,7 +469,7 @@
 
 <Story
   name="Publish request: no longer available"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(PUBLISH_MISSING_ID)}
   globals={DESKTOP}
   play={statusIs("appPublishRequest", "missing")}
@@ -431,7 +477,7 @@
 
 <Story
   name="Integration: reconnect"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(INTEGRATION_LOST_ID)}
   globals={DESKTOP}
   play={offers("integration", [m.activity_integration_reconnect(), m.activity_integration_settings()])}
@@ -439,7 +485,7 @@
 
 <Story
   name="Integration: reconnect with an API key"
-  args={{ state: "subjects", theme: "light" }}
+  args={{ state: "details", theme: "light" }}
   parameters={atItem(INTEGRATION_KEY_ID)}
   globals={DESKTOP}
   play={reconnectIsALink}
@@ -447,7 +493,7 @@
 
 <Story
   name="Integration: already reconnected"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(INTEGRATION_BACK_ID)}
   globals={DESKTOP}
   play={handledAs("integration", m.activity_integration_reconnected())}
@@ -455,7 +501,7 @@
 
 <Story
   name="Integration: loading"
-  args={{ state: "subjects", theme: "dark", detailState: "loading" }}
+  args={{ state: "details", theme: "dark", detailState: "loading" }}
   parameters={atItem(INTEGRATION_LOST_ID)}
   globals={DESKTOP}
   play={statusIs("integration", "loading")}
@@ -463,7 +509,7 @@
 
 <Story
   name="Integration: couldn't load"
-  args={{ state: "subjects", theme: "dark", detailState: "failed" }}
+  args={{ state: "details", theme: "dark", detailState: "failed" }}
   parameters={atItem(INTEGRATION_LOST_ID)}
   globals={DESKTOP}
   play={statusIs("integration", "failed")}
@@ -471,7 +517,7 @@
 
 <Story
   name="Integration: no longer connected"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(INTEGRATION_GONE_ID)}
   globals={DESKTOP}
   play={statusIs("integration", "missing")}
@@ -479,7 +525,7 @@
 
 <Story
   name="App: latest activity"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_ID)}
   globals={DESKTOP}
   play={appShowsItsLatest}
@@ -487,7 +533,7 @@
 
 <Story
   name="App: phone"
-  args={{ state: "subjects", theme: "light" }}
+  args={{ state: "details", theme: "light" }}
   parameters={atItem(APP_STREAM_ID)}
   globals={PHONE}
   play={appShowsItsLatest}
@@ -495,7 +541,7 @@
 
 <Story
   name="App: disconnected"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_REVOKED_ID)}
   globals={DESKTOP}
   play={handledAs("appStream", m.activity_app_stream_revoked())}
@@ -503,7 +549,7 @@
 
 <Story
   name="App: loading"
-  args={{ state: "subjects", theme: "dark", detailState: "loading" }}
+  args={{ state: "details", theme: "dark", detailState: "loading" }}
   parameters={atItem(APP_STREAM_ID)}
   globals={DESKTOP}
   play={statusIs("appStream", "loading")}
@@ -511,7 +557,7 @@
 
 <Story
   name="App: couldn't load"
-  args={{ state: "subjects", theme: "dark", detailState: "failed" }}
+  args={{ state: "details", theme: "dark", detailState: "failed" }}
   parameters={atItem(APP_STREAM_ID)}
   globals={DESKTOP}
   play={statusIs("appStream", "failed")}
@@ -519,8 +565,120 @@
 
 <Story
   name="App: no longer available"
-  args={{ state: "subjects", theme: "dark" }}
+  args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_GONE_ID)}
   globals={DESKTOP}
   play={statusIs("appStream", "missing")}
+/>
+
+<Story
+  name="Source: promise, the DM where it was made"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(PROMISE_OPEN_ID)}
+  globals={DESKTOP}
+  play={promiseShowsWhereItWasMade}
+/>
+
+<Story
+  name="Source: promise, long messages"
+  args={{ state: "details", theme: "light" }}
+  parameters={atItem(PROMISE_DONE_ID)}
+  globals={DESKTOP}
+  play={sourceIs("promise", "ready", "Thursday's design crit")}
+/>
+
+<Story
+  name="Source: promise, in circle chat"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(PROMISE_OVERDUE_ID)}
+  globals={DESKTOP}
+  play={sourceIs("promise", "ready")}
+/>
+
+<Story
+  name="Source: promise, message deleted"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(PROMISE_REINTERSECT_ID)}
+  globals={DESKTOP}
+  play={sourceIs("promise", "unavailable", m.activity_source_deleted())}
+/>
+
+<Story
+  name="Source: promise, no link back"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(PROMISE_UNLINKED_ID)}
+  globals={DESKTOP}
+  play={sourceIs("promise", "empty", m.activity_source_unlinked())}
+/>
+
+<Story
+  name="Source: promise, phone"
+  args={{ state: "details", theme: "light" }}
+  parameters={atItem(PROMISE_OPEN_ID)}
+  globals={PHONE}
+  play={promiseShowsWhereItWasMade}
+/>
+
+<Story
+  name="Source: circle, recent conversations and decisions"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CIRCLE_ADDED_ID)}
+  globals={DESKTOP}
+  play={sourceIs("circle", "ready", "SDK 0.9 release and changelog")}
+/>
+
+<Story
+  name="Source: circle, nothing said yet"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CIRCLE_QUIET_ID)}
+  globals={DESKTOP}
+  play={sourceIs("circle", "empty", m.activity_circle_quiet())}
+/>
+
+<Story
+  name="Source: call, attendees and summary"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CALL_RECAP_ID)}
+  globals={DESKTOP}
+  play={sourceIs("call", "ready", m.activity_call_attendees())}
+/>
+
+<Story
+  name="Source: call, long agenda"
+  args={{ state: "details", theme: "light" }}
+  parameters={atItem(CALL_AGENDA_ID)}
+  globals={DESKTOP}
+  play={sourceIs("call", "ready", "Anything blocking Thursday")}
+/>
+
+<Story
+  name="Source: call, nothing yet"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CALL_BARE_ID)}
+  globals={DESKTOP}
+  play={sourceIs("call", "empty", m.activity_call_no_source())}
+/>
+
+<Story
+  name="Source: move request, messages deleted"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(MOVE_DELETED_ID)}
+  globals={DESKTOP}
+  play={sourceIs("moveRequest", "ready", m.activity_source_deleted())}
+/>
+
+<Story
+  name="Source: app, the event that came in"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(APP_STREAM_ID)}
+  globals={DESKTOP}
+  play={sourceIs("appStream", "ready", APP_EVENT_TEXT)}
+/>
+
+<Story
+  name="Source: app, event deleted"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(APP_STREAM_EVENT_GONE_ID)}
+  globals={DESKTOP}
+  play={sourceIs("appStream", "ready", m.activity_source_deleted())}
 />

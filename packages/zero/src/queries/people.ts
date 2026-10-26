@@ -29,6 +29,7 @@ import {
 import { ilikeContains } from "#helpers/search";
 import { searchTerms } from "#helpers/user";
 import { voiceMemoPreviews } from "#helpers/voiceMemo";
+import { DM_MOVE_MESSAGES_MAX } from "#mutations/dmExtras/systemData";
 import { directStagedMessageQueries } from "#queries/stagedMessages";
 
 export const PEOPLE_CO_ACTIVITY_LIMIT = 500;
@@ -269,6 +270,20 @@ export const personQueries = {
           builder.memberChatMessage.where(directMessagesWith(ctx, personId)).where("id", "=", id),
         ),
       ).one(),
+  ),
+  messagesByIds: defineQuery(
+    Schema.Struct({
+      personId: Schema.String,
+      messageIds: Schema.Array(Schema.String).pipe(Schema.maxItems(DM_MOVE_MESSAGES_MAX)),
+    }),
+    ({ args: { personId, messageIds }, ctx }) =>
+      withDirectMessageBody({ ctx, personId })(
+        visibleDirectMessage(ctx)(
+          builder.memberChatMessage
+            .where(directMessagesWith(ctx, personId))
+            .where("id", "IN", [...messageIds]),
+        ),
+      ).orderBy("createdAt", "asc"),
   ),
   messageWithPeople: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     visibleDirectMessage(ctx)(builder.memberChatMessage.where("id", "=", id))

@@ -52,6 +52,7 @@ export interface ActivityEntry {
   readonly unread: boolean;
   readonly needsYou: boolean;
   readonly requestVerbs: ReadonlyArray<string | null>;
+  readonly streamKey: string | null;
   readonly summary: string | null;
   readonly unavailable: boolean;
   readonly deleted: boolean;

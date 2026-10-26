@@ -2,8 +2,13 @@
   import type { ActivityEntry, HeaderSlots } from "./types";
   import Unplug from "@lucide/svelte/icons/unplug";
   import { m } from "@reintersect/copy/messages";
-  import { Button } from "@reintersect/ui";
+  import {
+    WorkspaceIntegrationMetadataSchema,
+    workspaceIntegrationRateLimitedUntil,
+  } from "@reintersect/effect/schema";
+  import { Button, Timestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { Option, Schema } from "effect";
   import {
     providerHref,
     workspaceIntegrationFor,
@@ -17,6 +22,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
+  import ActivitySource from "./ActivitySource.svelte";
   import { untitledLabel } from "./activityReasons";
 
   interface Props {
@@ -32,6 +38,18 @@
   const row = $derived(integrationsQuery.current?.find(({ id }) => id === entry.subjectId));
   const definition = $derived(row ? workspaceIntegrationFor(row.provider) : undefined);
   const live = $derived(row !== undefined && isIntegrationLive(row));
+  const metadata = $derived(
+    Option.getOrNull(Schema.decodeUnknownOption(WorkspaceIntegrationMetadataSchema)(row?.metadata)),
+  );
+  const granola = $derived(metadata?.granola ?? null);
+  const rateLimitedUntil = $derived(
+    row
+      ? Option.getOrNull(
+          workspaceIntegrationRateLimitedUntil({ metadata: row.metadata, provider: row.provider }),
+        )
+      : null,
+  );
+  const installedBy = $derived(row?.installedByMember?.user?.name ?? null);
   const status = $derived.by(() => {
     if (row) return "ready";
     if (integrationsQuery.error !== undefined) return "failed";
@@ -58,6 +76,58 @@
         {/snippet}
         {integrationHeaderFacts({ description: definition.description, row })}
       </ActivityCtaFact>
+    {/if}
+  {/snippet}
+
+  {#snippet source()}
+    {#if row && definition}
+      <ActivitySource
+        state="ready"
+        href={providerHref(row.provider)}
+        hrefLabel={m.activity_integration_settings()}
+      >
+        <ul
+          class="flex flex-col gap-1 text-[13px] leading-5 text-muted-foreground"
+          data-cta-integration=""
+        >
+          <li class="text-pretty text-foreground/85">{definition.description}</li>
+          {#if row.accountLabel || installedBy}
+            <li>
+              {m.activity_integration_connected({
+                account: row.accountLabel ?? definition.title,
+                name: installedBy ?? m.common_labels_member(),
+              })}
+            </li>
+          {/if}
+          {#if rateLimitedUntil}
+            <li>
+              {m.activity_integration_rate_limited()}
+              <Timestamp
+                size="xs"
+                time={Date.parse(rateLimitedUntil)}
+                live={false}
+                class="inline"
+              />
+            </li>
+          {/if}
+          {#if granola?.lastDeliveryAt}
+            <li>
+              {m.activity_integration_last_delivery()}
+              <Timestamp
+                size="xs"
+                time={Date.parse(granola.lastDeliveryAt)}
+                live={false}
+                class="inline"
+              />
+            </li>
+          {/if}
+          {#if granola?.webhookReason === "plan"}
+            <li>{m.settings_workspace_granola_outcome_plan()}</li>
+          {:else if granola?.webhookReason === "scope"}
+            <li>{m.settings_workspace_granola_outcome_scope()}</li>
+          {/if}
+        </ul>
+      </ActivitySource>
     {/if}
   {/snippet}
 

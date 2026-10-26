@@ -9,6 +9,7 @@ import {
   circleRow,
   FAILED,
   LOADING_ONE,
+  STORY_STREAM,
   view,
 } from "$lib/components/circleChat/pane/paneStoryViews";
 
@@ -49,6 +50,8 @@ export const PROMISE_REINTERSECT_ID = "activity-promise-reintersect";
 
 export const PROMISE_NO_LINK_ID = "activity-promise-no-link";
 
+export const PROMISE_UNLINKED_ID = "activity-promise-unlinked";
+
 export const PROMISE_LOADING_ID = "activity-promise-loading";
 
 export const PROMISE_THEIRS_ID = "activity-promise-theirs";
@@ -64,6 +67,8 @@ export const MOVE_LOADING_ID = "activity-move-loading";
 export const MOVE_FAILED_ID = "activity-move-failed";
 
 export const MOVE_MISSING_ID = "activity-move-missing";
+
+export const MOVE_DELETED_ID = "activity-move-deleted";
 
 export const PROMISE_OPEN_HREF = "/people/member-fabia#message-dm-pricing-copy";
 
@@ -137,6 +142,14 @@ const DM_WITH_FABIA = {
 
 const PROMISES = [
   promiseRow({
+    id: "promise-unlinked",
+    text: "Share the offsite budget with Fabia",
+    dueAt: NOW + 2 * DAY,
+    source: "dm",
+    to: [FABIA],
+    place: { ...DM_WITH_FABIA },
+  }),
+  promiseRow({
     id: "promise-pricing-copy",
     text: "Send Fabia the pricing page copy before the launch review",
     dueAt: NOW + DAY,
@@ -150,7 +163,11 @@ const PROMISES = [
     dueAt: NOW - 2 * DAY,
     source: "circleChat",
     to: [THEO],
-    place: { chatMessageId: "launch.w030", teamId: CIRCLE.id, team: CIRCLE },
+    place: {
+      chatMessageId: STORY_STREAM[6]?.messageId ?? null,
+      teamId: CIRCLE.id,
+      team: CIRCLE,
+    },
   }),
   promiseRow({
     id: "promise-design-crit",
@@ -225,6 +242,7 @@ export const SUBJECT_NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
   promiseItem(PROMISE_REINTERSECT_ID, "promise-board-deck", "promiseOverdue"),
   promiseItem(PROMISE_NO_LINK_ID, "promise-bramble", "promiseDue"),
   promiseItem(PROMISE_PROBABLE_ID, "promise-partner-deck", "promiseDue"),
+  promiseItem(PROMISE_UNLINKED_ID, "promise-unlinked", "promiseDue"),
   promiseItem(PROMISE_LOADING_ID, SLOW_PROMISE_ID, "promiseDue"),
   {
     id: MOVE_REQUEST_ID,
@@ -302,6 +320,10 @@ const MOVE_REQUEST = {
 const MOVE_REQUESTS = new Map([
   [MOVE_REQUEST.id, MOVE_REQUEST],
   ["move-request-moved", { ...MOVE_REQUEST, id: "move-request-moved", status: "approved" }],
+  [
+    "move-request-deleted",
+    { ...MOVE_REQUEST, id: "move-request-deleted", messageIds: ["dm-gone"] },
+  ],
 ]);
 
 const moveItem = (id: string, subjectId: string): ActivityItemSource => ({
@@ -327,6 +349,7 @@ export const MOVE_ROWS: ReadonlyArray<ActivityItemSource> = [
   moveItem(MOVE_LOADING_ID, "move-request-slow"),
   moveItem(MOVE_FAILED_ID, "move-request-broken"),
   moveItem(MOVE_MISSING_ID, "move-request-gone"),
+  moveItem(MOVE_DELETED_ID, "move-request-deleted"),
 ];
 
 const moveView = (id: string | undefined) => {

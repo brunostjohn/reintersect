@@ -32,6 +32,7 @@ const entry = (id: string, lastEventAt: number): ActivityEntry => ({
   unread: true,
   needsYou: false,
   requestVerbs: [],
+  streamKey: null,
   summary: null,
   unavailable: false,
   deleted: false,

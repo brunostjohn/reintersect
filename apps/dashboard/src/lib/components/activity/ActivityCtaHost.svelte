@@ -19,8 +19,8 @@
     handled?: string | null;
     onretry?: () => void;
     facts: Snippet;
-    body?: Snippet;
     actions?: Snippet;
+    source?: Snippet;
   }
 
   const {
@@ -33,8 +33,8 @@
     handled = null,
     onretry,
     facts,
-    body,
     actions,
+    source,
   }: Props = $props();
 </script>
 
@@ -56,30 +56,35 @@
 
   <article class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
     <div
-      class="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-5 [@container_activity_(min-width:48rem)]:px-6"
+      class="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-4 [@container_activity_(min-width:48rem)]:px-6"
     >
       {#if status === "ready"}
-        <ul
-          class="flex flex-col gap-1 text-[13px] leading-5 text-muted-foreground"
-          data-cta-facts=""
+        <section
+          class="flex flex-col gap-2.5 rounded-lg border border-border/60 px-3 py-2.5"
+          data-cta-bar=""
         >
-          {@render facts()}
-        </ul>
-        {@render body?.()}
-        {#if context}
-          <p class="text-pretty text-[13px] leading-5 text-muted-foreground" data-cta-context="">
-            {context}
-          </p>
-        {/if}
-        {#if handled}
-          <p class="text-[13px] leading-5 text-muted-foreground" role="status" data-cta-handled="">
-            {handled}
-          </p>
-        {:else if actions}
-          <div class="flex flex-wrap items-center gap-2" data-cta-actions="">
-            {@render actions()}
-          </div>
-        {/if}
+          <ul
+            class="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[13px] leading-5 text-muted-foreground"
+            data-cta-facts=""
+          >
+            {@render facts()}
+          </ul>
+          {#if context}
+            <p class="text-pretty text-[13px] leading-5 text-muted-foreground" data-cta-context="">
+              {context}
+            </p>
+          {/if}
+          {#if handled}
+            <p class="text-[13px] leading-5 text-foreground/85" role="status" data-cta-handled="">
+              {handled}
+            </p>
+          {:else if actions}
+            <div class="flex flex-wrap items-center gap-2" data-cta-actions="">
+              {@render actions()}
+            </div>
+          {/if}
+        </section>
+        {@render source?.()}
       {:else if status === "failed"}
         <div class="flex items-center gap-2 text-[13px] text-muted-foreground" role="alert">
           <p class="min-w-0 flex-1">{m.activity_detail_load_failed()}</p>

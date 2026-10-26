@@ -8,10 +8,13 @@
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { watch } from "runed";
   import { toast } from "svelte-sonner";
+  import AppAccessGroups from "$lib/components/apps/AppAccessGroups.svelte";
+  import { isAppAccessEmpty } from "$lib/components/apps/appAccess";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { eq } from "$lib/effect";
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
+  import ActivitySource from "./ActivitySource.svelte";
   import {
     approvePublishRequest,
     declinePublishRequest,
@@ -139,11 +142,34 @@
     {/if}
   {/snippet}
 
-  {#snippet body()}
-    {#if request?.app.description}
-      <p class="line-clamp-3 text-pretty text-[13px] leading-5 text-foreground/85">
-        {request.app.description}
-      </p>
+  {#snippet source()}
+    {#if request}
+      {@const firstPublish = request.published === null}
+      {@const shown = firstPublish ? request.access : request.added}
+      <ActivitySource state="ready" href={reviewHref} hrefLabel={m.activity_publish_review()}>
+        {#if request.app.description}
+          <p class="line-clamp-3 text-pretty text-[13px] leading-5 text-foreground/85">
+            {request.app.description}
+          </p>
+        {/if}
+        <h4 class="text-[13px] font-medium leading-5 text-foreground">
+          {firstPublish
+            ? m.apps_install_publish_first_heading({ app: request.app.name })
+            : m.apps_install_publish_added_heading({ version: request.version.number })}
+        </h4>
+        {#if isAppAccessEmpty(shown)}
+          <p class="text-[13px] leading-5 text-muted-foreground">
+            {m.apps_install_publish_added_none()}
+          </p>
+        {:else}
+          <AppAccessGroups
+            appName={request.app.name}
+            access={shown}
+            variant="section"
+            blockCatalog={request.access.blocks}
+          />
+        {/if}
+      </ActivitySource>
     {/if}
   {/snippet}
 

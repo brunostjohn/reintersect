@@ -29,6 +29,11 @@ export interface ActivityPromiseSource extends PromiseMachineSource, PromiseLink
   readonly team?: { readonly slug: string } | null | undefined;
 }
 
+export type ActivityPromiseOrigin =
+  | { readonly kind: "dm"; readonly personId: string; readonly messageId: string }
+  | { readonly kind: "circleChat"; readonly teamId: string; readonly messageId: string }
+  | { readonly kind: "call"; readonly callId: string };
+
 export interface ActivityPromiseView {
   readonly id: string;
   readonly text: string;
@@ -41,6 +46,7 @@ export interface ActivityPromiseView {
   readonly href: string | null;
   readonly closedByReintersect: PromiseDoneChange | PromiseRemovedChange | null;
   readonly probable: boolean;
+  readonly origin: ActivityPromiseOrigin | null;
 }
 
 const personOf = (member: ActivityActorRow | null | undefined) =>
@@ -54,6 +60,19 @@ const partnerOf = ({ pairMemberAId, pairMemberBId }: ActivityPromiseSource, view
     ),
     Option.getOrNull,
   );
+
+const originOf = (row: ActivityPromiseSource, viewerId: string): ActivityPromiseOrigin | null => {
+  const partner = partnerOf(row, viewerId);
+
+  if (row.source === "dm" && row.dmMessageId !== null && partner !== null) {
+    return { kind: "dm", personId: partner, messageId: row.dmMessageId };
+  }
+  if (row.source === "circleChat" && row.chatMessageId !== null && row.teamId !== null) {
+    return { kind: "circleChat", teamId: row.teamId, messageId: row.chatMessageId };
+  }
+
+  return row.callId === null ? null : { kind: "call", callId: row.callId };
+};
 
 export const activityPromiseOf = (
   row: ActivityPromiseSource,
@@ -73,4 +92,5 @@ export const activityPromiseOf = (
   }),
   closedByReintersect: closedChangeOf(promiseMachineChange(row, viewerId)),
   probable: row.probable,
+  origin: originOf(row, viewerId),
 });

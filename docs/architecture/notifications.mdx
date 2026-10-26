@@ -224,6 +224,18 @@ circle chat message or DM message the occurrence cites; web `activityFocusHash`,
 `focusedActivityEntry`) and opens the source at the top when the focus has no target. The stream
 key is never used for scrolling. Links without a focus keep the row's latest target.
 
+**Detail panes.** Rows without a live host (circle, call, promise, move request, app publish
+request, integration, app stream) open `ActivityCtaHost`: an action bar with the facts that add
+something to the header (when, who, state) and the primary action, then a "Where this came from"
+section (`ActivitySource`). Each kind reads its origin through the owning domain's Zero query or
+RPC, only for the open pane: the promise's DM or circle chat message with two messages either side
+(`people.oneSingularMessage` plus `messagesPaginated`, or `circleChat.streamEntry` plus `stream`),
+the move request's DM messages (`people.messagesByIds`), a call's agenda, attendees and summary, a
+circle's recent conversations and decisions (`circleChat.conversations`), a publish request's
+description and new access, an integration's connection facts, and an app stream's latest event
+(`appStreams.logEntry` by the row's `lastStreamKey`). A deleted or inaccessible origin shows a
+one-line note instead of hiding the section.
+
 **Summaries.** `generate-activity-summary` writes `ActivityItem.summary`, what happened since the
 member last opened the row. A signal that brings a fresh reason bumps `summaryRevision`;
 `recordNotificationSignals` then advances a quiet window keyed by member and subject (90 seconds

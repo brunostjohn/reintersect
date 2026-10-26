@@ -290,3 +290,34 @@ describe("people.messageWithPeople", () => {
     );
   }
 });
+
+describe("people.messagesByIds", () => {
+  const byIds = (messageIds: ReadonlyArray<string>, queryCtx = ctx, personId = AUSTIN_MEMBER_ID) =>
+    runZQL(personQueries.messagesByIds.fn({ args: { personId, messageIds }, ctx: queryCtx }));
+
+  it.effect("returns the asked-for messages of the pair in order, with their bodies", () =>
+    Effect.gen(function* () {
+      yield* seedMessages;
+
+      const rows = yield* byIds(["dm-page-3", "dm-page-1", "dm-page-other", "dm-page-missing"]);
+
+      expect(rows.map(({ id }) => id)).toEqual(["dm-page-1", "dm-page-3"]);
+      expect(rows[1]?.reactions[0]?.member?.user?.id).toBe(AUSTIN_USER_ID);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("returns nothing to someone outside the pair", () =>
+    Effect.gen(function* () {
+      yield* seedMessages;
+
+      const outsider = {
+        memberId: FABIA_MEMBER_ID,
+        userId: FABIA_USER_ID,
+        orgId: REINTERSECT_ORG_ID,
+      };
+
+      expect(yield* byIds(["dm-page-1", "dm-page-2"], outsider)).toEqual([]);
+      expect(yield* byIds(["dm-page-1"], outsider, BRUNO_MEMBER_ID)).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});

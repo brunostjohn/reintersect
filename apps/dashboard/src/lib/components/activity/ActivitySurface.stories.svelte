@@ -324,7 +324,7 @@
     const row = await rowOf(canvasElement, FILED_CHAT_REPLY_ID);
 
     expect(textOf(row, "title")).toBe(FILED_CHAT_REPLY_TITLE);
-    expect(textOf(row, "reason")).toContain(STORY_CIRCLE_NAME);
+    expect(row.querySelector("[data-row-where]")?.textContent).toContain(STORY_CIRCLE_NAME);
 
     const host = await liveHostOf(canvasElement, "conversation");
 
@@ -333,7 +333,9 @@
 
   const promisePaneOf = (canvasElement: HTMLElement, status: string) =>
     waitFor(() => {
-      const pane = canvasElement.querySelector<HTMLElement>(`[data-activity-promise="${status}"]`);
+      const pane = canvasElement.querySelector<HTMLElement>(
+        `[data-activity-live="promise"][data-activity-cta="${status === "loading" ? "loading" : "ready"}"]`,
+      );
 
       expect(pane).not.toBeNull();
 
@@ -345,8 +347,12 @@
 
     expect(pane.querySelector('[data-promise-due="due"]')).not.toBeNull();
     expect(pane.querySelector('[data-promise-people="to"]')).not.toBeNull();
-    expect(pane.querySelector('[data-promise-source="dm"]')?.getAttribute("href")).toBe(
-      PROMISE_OPEN_HREF,
+    await waitFor(
+      () =>
+        expect(pane.querySelector("[data-cta-source-open]")?.getAttribute("href")).toBe(
+          PROMISE_OPEN_HREF,
+        ),
+      SETTLE,
     );
     expect(pane.querySelectorAll("[data-promise-actions] button")).toHaveLength(2);
   };
@@ -355,29 +361,36 @@
     const pane = await promisePaneOf(canvasElement, "open");
 
     expect(pane.querySelector('[data-promise-due="overdue"]')).not.toBeNull();
-    expect(pane.querySelector('[data-promise-source="circleChat"]')).not.toBeNull();
+    expect(pane.querySelector("[data-cta-source]")).not.toBeNull();
   };
 
   const closedPromiseHasNoActions = async ({ canvasElement }: PlayContext) => {
     const pane = await promisePaneOf(canvasElement, "done");
 
-    expect(pane.querySelector('[data-promise-closed="person"]')).not.toBeNull();
+    await waitFor(() => expect(pane.querySelector("[data-cta-handled]")).not.toBeNull(), SETTLE);
     expect(pane.querySelector("[data-promise-actions]")).toBeNull();
   };
 
   const reintersectSaysWhy = async ({ canvasElement }: PlayContext) => {
     const pane = await promisePaneOf(canvasElement, "dropped");
 
-    expect(
-      pane.querySelector('[data-promise-closed="reintersect"] [data-promise-why-reason]'),
-    ).not.toBeNull();
+    await waitFor(
+      () =>
+        expect(
+          pane.querySelector('[data-promise-closed="reintersect"] [data-promise-why-reason]'),
+        ).not.toBeNull(),
+      SETTLE,
+    );
   };
 
   const unlinkedPromiseKeepsItsActions = async ({ canvasElement }: PlayContext) => {
     const pane = await promisePaneOf(canvasElement, "open");
 
-    expect(pane.querySelector("[data-promise-source]")).toBeNull();
-    expect(pane.querySelector("[data-promise-actions]")).not.toBeNull();
+    await waitFor(
+      () => expect(pane.querySelector("[data-promise-actions]")).not.toBeNull(),
+      SETTLE,
+    );
+    expect(pane.querySelector("[data-cta-source-open]")).toBeNull();
   };
 
   const loadingPromiseKeepsItsTitle = async ({ canvasElement }: PlayContext) => {

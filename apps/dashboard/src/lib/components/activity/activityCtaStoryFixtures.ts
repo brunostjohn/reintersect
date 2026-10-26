@@ -36,6 +36,15 @@ export const CIRCLE_FAILED_ID = "activity-circle-failed";
 
 export const CIRCLE_MISSING_ID = "activity-circle-missing";
 
+export const CIRCLE_QUIET_ID = "activity-circle-quiet";
+
+export const CALL_BARE_ID = "activity-call-bare";
+
+export const CALL_AGENDA_ID = "activity-call-agenda";
+
+export const CALL_AGENDA =
+  "1. Where the importer stands after the 0.9 cut\n2. Which partners get early access, and in what order\n3. The pricing page copy and the enterprise tier\n4. Who owns the launch email, the demo cut and the changelog\n5. Anything blocking Thursday";
+
 export const CIRCLE_DESCRIPTION =
   "Where the backend crew plans releases, triages incidents and argues about connection pools.";
 
@@ -124,6 +133,24 @@ const CALLS = {
     processingStatus: "ready",
     summary: CALL_SUMMARY_FIXTURE,
   }),
+  "call-bare": callFixture({
+    id: "call-bare",
+    status: "scheduled",
+    title: "Quick sync",
+    startedAt: null,
+    presentCount: 0,
+    scheduledFor: CLOCK_NOW + 3 * HOUR,
+    participants: [],
+  }),
+  "call-agenda": callFixture({
+    id: "call-agenda",
+    status: "scheduled",
+    title: "Launch planning",
+    startedAt: null,
+    presentCount: 0,
+    scheduledFor: CLOCK_NOW + 5 * HOUR,
+    note: CALL_AGENDA,
+  }),
   "call-cancelled": callFixture({
     id: "call-cancelled",
     postId: CALL_POST_ID,
@@ -199,6 +226,9 @@ export const CTA_ROWS: ReadonlyArray<ActivityItemSource> = [
   callItem(CALL_LOADING_ID, SLOW_CALL_ID, "callSoon"),
   callItem(CALL_FAILED_ID, BROKEN_CALL_ID, "callSoon"),
   callItem(CALL_MISSING_ID, "call-gone", "callSoon"),
+  callItem(CALL_BARE_ID, "call-bare", "callScheduled"),
+  callItem(CALL_AGENDA_ID, "call-agenda", "callScheduled"),
+  circleItem(CIRCLE_QUIET_ID, "circle-quiet", 8),
 ];
 
 const argOf = (args: unknown, key: string) =>
@@ -209,6 +239,9 @@ const circleView = (args: unknown): StoryZeroView => {
 
   if (circleId === SLOW_CIRCLE_ID) return LOADING_ONE;
   if (circleId === BROKEN_CIRCLE_ID) return FAILED;
+  if (circleId === "circle-quiet") {
+    return view({ ...circleRow, id: "circle-quiet", description: null });
+  }
 
   return view(
     circleId === circleRow.id ? { ...circleRow, description: CIRCLE_DESCRIPTION } : undefined,

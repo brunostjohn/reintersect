@@ -28,6 +28,7 @@ const CHAT_MESSAGE: ActivityEntry = {
   unread: true,
   needsYou: false,
   requestVerbs: [],
+  streamKey: null,
   summary: null,
   unavailable: false,
   deleted: false,

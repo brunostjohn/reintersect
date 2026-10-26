@@ -58,6 +58,7 @@ export interface ActivityItemSource {
   readonly unread: boolean;
   readonly hasOpenRequest: boolean;
   readonly openRequests?: unknown;
+  readonly lastStreamKey?: string | null;
   readonly summary?: string | null;
   readonly unavailableAt?: number | null;
   readonly deletedAt?: number | null;
@@ -255,6 +256,7 @@ export const activityEntryOf = (row: ActivityItemSource): ActivityEntry => ({
   unread: row.unread,
   needsYou: row.hasOpenRequest,
   requestVerbs: openRequestVerbs(row.openRequests),
+  streamKey: row.lastStreamKey ?? null,
   summary: pipe(named(row.summary), Option.getOrNull),
   unavailable: (row.unavailableAt ?? null) !== null,
   deleted: (row.deletedAt ?? null) !== null,

@@ -26,6 +26,13 @@ export const APP_STREAM_REVOKED_ID = "activity-app-stream-revoked";
 
 export const APP_STREAM_GONE_ID = "activity-app-stream-gone";
 
+export const APP_STREAM_EVENT_GONE_ID = "activity-app-stream-event-gone";
+
+export const APP_STREAM_QUIET_ID = "activity-app-stream-quiet";
+
+export const APP_EVENT_TEXT =
+  "Launch checklist: 4 of 6 done. Pricing page and invite email are still open.";
+
 export const APP_STREAM_NAME = "Launchpad";
 
 export const APP_CONVERSATION_TITLE = "Launch checklist for Thursday";
@@ -86,7 +93,12 @@ const stream = (id: string, revoked: boolean) => ({
   subscriptions: [],
 });
 
-const appStreamItem = (id: string, subjectId: string): ActivityItemSource => ({
+const appStreamItem = (
+  id: string,
+  subjectId: string,
+  lastStreamKey: string | null = "log-launch-1",
+): ActivityItemSource => ({
+  lastStreamKey,
   id,
   subjectKind: "appStream",
   subjectId,
@@ -112,7 +124,39 @@ export const INTEGRATION_ROWS: ReadonlyArray<ActivityItemSource> = [
   appStreamItem(APP_STREAM_ID, "stream-launchpad"),
   appStreamItem(APP_STREAM_REVOKED_ID, "stream-revoked"),
   appStreamItem(APP_STREAM_GONE_ID, "stream-gone"),
+  appStreamItem(APP_STREAM_EVENT_GONE_ID, "stream-launchpad", "log-gone"),
+  appStreamItem(APP_STREAM_QUIET_ID, "stream-launchpad", null),
 ];
+
+const doc = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+const APP_PERSONA = {
+  id: "actor-launchpad",
+  kind: "app" as const,
+  displayName: APP_STREAM_NAME,
+  appStream: { id: "stream-launchpad", name: APP_STREAM_NAME, avatarToolkitSlug: null },
+};
+
+const LOG_ENTRY = {
+  id: "log-launch-1",
+  appStreamId: "stream-launchpad",
+  commentId: null,
+  createdAt: STORY_NOW - 2 * HOUR,
+  appStream: APP_PERSONA.appStream,
+  post: {
+    id: "post-launch-checklist",
+    title: doc(APP_CONVERSATION_TITLE),
+    aiGeneratedTitle: null,
+    content: doc(APP_EVENT_TEXT),
+    promotedAt: null,
+    updatedAt: STORY_NOW - 2 * HOUR,
+    author: APP_PERSONA,
+    reactions: [],
+  },
+};
 
 const conversation = (id: string, aiGeneratedTitle: string, hoursAgo: number) => ({
   id,
@@ -135,6 +179,12 @@ export const integrationViewsFor = (
     "integrations.workspaceIntegrations": () => or(view(INTEGRATIONS)),
     "appStreams.forCircle": () =>
       or(view([stream("stream-launchpad", false), stream("stream-revoked", true)])),
+    "appStreams.logEntry": (args) =>
+      view(
+        typeof args === "object" && args !== null && "key" in args && args.key === LOG_ENTRY.id
+          ? LOG_ENTRY
+          : undefined,
+      ),
     "appStreams.conversations": () =>
       view([
         conversation("post-launch-checklist", APP_CONVERSATION_TITLE, 2),

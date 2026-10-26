@@ -7,6 +7,7 @@
   import { mutators, queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { memberAuthor } from "$lib/components/circleChat/rowLabels";
+  import { dmChatRows } from "$lib/components/dms/chatRows";
   import MovePreviewList from "$lib/components/dms/move/MovePreviewList.svelte";
   import {
     circleLabel,
@@ -18,7 +19,10 @@
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivityFace from "./ActivityFace.svelte";
+  import ActivitySource from "./ActivitySource.svelte";
+  import ActivitySourceMessages from "./ActivitySourceMessages.svelte";
   import { untitledLabel } from "./activityReasons";
+  import { sourceMessagesOfRows } from "./activitySource";
 
   interface Props {
     entry: ActivityEntry;
@@ -49,7 +53,30 @@
         })
       : null,
   );
-  const lines = $derived(requestPreviewLines(request?.preview, requester ? [requester] : []));
+  const viewer = $derived(memberAuthor(null, { memberId: auth.memberId, viewerId: auth.memberId }));
+  const lines = $derived(
+    requestPreviewLines(request?.preview, requester ? [requester, viewer] : [viewer]),
+  );
+  const partnerId = $derived.by(() => {
+    if (!request) return null;
+
+    return request.requesterMemberId === auth.memberId
+      ? request.partnerMemberId
+      : request.requesterMemberId;
+  });
+  const messagesQuery = useZeroQuery(() =>
+    request && partnerId
+      ? queries.people.messagesByIds({ personId: partnerId, messageIds: [...request.messageIds] })
+      : undefined,
+  );
+  const messages = $derived(
+    sourceMessagesOfRows(dmChatRows(messagesQuery.current ?? [], { viewerId: auth.memberId })),
+  );
+  const sourceState = $derived.by(() => {
+    if (messages.length > 0 || lines.length > 0) return "ready";
+
+    return messagesQuery.complete ? "unavailable" : "loading";
+  });
   const count = $derived(request?.messageIds.length ?? 0);
   const status = $derived.by(() => {
     if (request) return "ready";
@@ -110,12 +137,25 @@
     </ActivityCtaFact>
   {/snippet}
 
-  {#snippet body()}
-    {#if lines.length > 0}
-      <div class="rounded-lg border border-border/60 px-3 py-2.5" data-cta-move-preview="">
-        <MovePreviewList {lines} {now} limit={MOVE_CARD_PREVIEW_LINES} total={count} />
-      </div>
-    {/if}
+  {#snippet source()}
+    <ActivitySource state={sourceState} note={m.activity_source_deleted()}>
+      {#if messages.length > 0}
+        <ActivitySourceMessages {messages} />
+      {:else}
+        <p class="text-[13px] leading-5 text-muted-foreground" role="status">
+          {m.activity_source_deleted()}
+        </p>
+        <div class="rounded-lg border border-border/60 px-3 py-2.5" data-cta-move-preview="">
+          <MovePreviewList
+            {lines}
+            {now}
+            variant="full"
+            limit={MOVE_CARD_PREVIEW_LINES}
+            total={count}
+          />
+        </div>
+      {/if}
+    </ActivitySource>
   {/snippet}
 
   {#snippet actions()}
