@@ -66,6 +66,20 @@ const ROW: ActivityItemSource = {
 };
 
 describe("activityEntryOf", () => {
+  it("reads what each open request asks for, and nothing from a malformed list", () => {
+    expect(
+      activityEntryOf({
+        ...ROW,
+        openRequests: [
+          { identity: "a", mode: "exact", verb: "reply" },
+          { identity: "b", mode: "exact", verb: null },
+        ],
+      }).requestVerbs,
+    ).toEqual(["reply", null]);
+    expect(activityEntryOf({ ...ROW, openRequests: "broken" }).requestVerbs).toEqual([]);
+    expect(activityEntryOf(ROW).requestVerbs).toEqual([]);
+  });
+
   it("carries read state, the open request, the summary and visibility", () => {
     expect(activityEntryOf(ROW)).toMatchObject({
       unread: true,

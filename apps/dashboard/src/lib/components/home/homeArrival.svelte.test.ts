@@ -10,6 +10,7 @@ interface StateRow {
   awayEndedAt?: number | null;
   homeLookedAt?: number | null;
   homeSinceAt?: number | null;
+  homeVisitStartedAt?: number | null;
 }
 
 interface StateView {
@@ -61,11 +62,16 @@ test("names the window the look will settle on before the look lands", () => {
     homeSinceAt: lookedAt - 5 * HOUR,
   });
 
-  expect(arrival.sinceArgs).toStrictEqual({ since: lookedAt });
+  expect(arrival.sinceArgs).toStrictEqual({ since: lookedAt, until: NOW });
 
-  view.current = { lastActiveAt: NOW + 300, homeLookedAt: NOW + 300, homeSinceAt: lookedAt };
+  view.current = {
+    lastActiveAt: NOW + 300,
+    homeLookedAt: NOW + 300,
+    homeSinceAt: lookedAt,
+    homeVisitStartedAt: NOW + 300,
+  };
 
-  expect(arrival.sinceArgs).toStrictEqual({ since: lookedAt });
+  expect(arrival.sinceArgs).toStrictEqual({ since: lookedAt, until: NOW });
   cleanup();
 });
 
@@ -78,6 +84,7 @@ test("waits for the state row, then looks a day back from the hour on a first vi
 
   expect(arrival.sinceArgs).toStrictEqual({
     since: NINE_AM - Duration.toMillis(HOME_FIRST_VISIT_LOOKBACK),
+    until: NOW,
   });
   cleanup();
 });
@@ -103,7 +110,30 @@ test("shows the away window the look will record, asking for its brief once it i
 
   expect(arrival.awayWindow).toStrictEqual({ startedAt: lastActiveAt, endedAt: NOW + 300 });
   expect(arrival.briefArgs).toStrictEqual({ windowEndedAt: NOW + 300 });
-  expect(arrival.sinceArgs).toStrictEqual({ since: lastActiveAt });
+  expect(arrival.sinceArgs).toStrictEqual({ since: lastActiveAt, until: NOW });
+  cleanup();
+});
+
+test("reads a recorded visit's window and keeps it through later looks", () => {
+  const startedAt = NOW - 4 * MINUTE;
+  const { arrival, cleanup, view } = arrive({
+    lastActiveAt: startedAt,
+    homeLookedAt: startedAt,
+    homeSinceAt: NOW - 3 * HOUR,
+    homeVisitStartedAt: startedAt,
+  });
+
+  expect(arrival.sinceArgs).toStrictEqual({ since: NOW - 3 * HOUR, until: startedAt });
+
+  view.current = {
+    lastActiveAt: NOW + 300,
+    homeLookedAt: NOW + 300,
+    homeSinceAt: NOW - 3 * HOUR,
+    homeVisitStartedAt: startedAt,
+  };
+  vi.advanceTimersByTime(MINUTE);
+
+  expect(arrival.sinceArgs).toStrictEqual({ since: NOW - 3 * HOUR, until: startedAt });
   cleanup();
 });
 

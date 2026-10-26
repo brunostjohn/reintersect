@@ -3,14 +3,17 @@ import type { ActivityEntry } from "./types";
 import type { ActivityActions } from "./useActivityActions";
 import { m } from "@reintersect/copy/messages";
 import { cn, Text } from "@reintersect/ui-react-native";
+import { Hand } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import { RowMenuButton } from "@/components/circlesAll/AllListRowParts";
+import { Icon } from "@/components/native/Icon";
 import { NativeContextMenu } from "@/components/native/NativeContextMenu";
+import { useTheme } from "@/hooks/useTheme";
 import { clockTime } from "@/lib/calendarTime";
 import { ActivityFace, ActivitySubjectGlyph } from "./ActivityGlyphs";
 import { activityEntryOf, namesCircleBesideTitle } from "./activityEntry";
 import { activityRowMenu } from "./activityMenu";
-import { reasonText, untitledLabel } from "./activityReasons";
+import { needsYouLabel, reasonText, untitledLabel } from "./activityReasons";
 import { rememberActivityRow } from "./activityRowSeeds";
 import { useChatMessageCard, useDmPartner, useNamedActivityEntry } from "./useActivitySubject";
 
@@ -33,6 +36,24 @@ interface ActivityRowDetailsProps {
   circle: ActivityEntry["circle"];
 }
 
+const NEEDS_YOU_ICON_SIZE = 14;
+
+const NeedsYouIcon = ({ label }: { label: string }) => {
+  const theme = useTheme();
+
+  return (
+    <View
+      testID="activityNeedsYou"
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      className="size-4 shrink-0 items-center justify-center"
+    >
+      <Icon icon={Hand} size={NEEDS_YOU_ICON_SIZE} color={theme.foreground} />
+    </View>
+  );
+};
+
 const ActivityRowDetails = ({ entry, person, reason, circle }: ActivityRowDetailsProps) => (
   <>
     <View className="h-4 min-w-0 flex-row items-center gap-1.5">
@@ -40,21 +61,15 @@ const ActivityRowDetails = ({ entry, person, reason, circle }: ActivityRowDetail
       <Text numberOfLines={1} className="min-w-0 shrink text-muted-foreground text-xs leading-4">
         {reason}
       </Text>
-      {circle === null || entry.needsYou ? null : (
-        <Text numberOfLines={1} className="shrink-0 text-muted-foreground text-xs leading-4">
-          {`· ${circle.emoji} ${circle.name}`}
+      {circle === null ? null : (
+        <Text
+          testID="activityRowCircle"
+          numberOfLines={1}
+          className="ml-auto max-w-[40%] shrink-0 text-muted-foreground text-xs leading-4"
+        >
+          {`${circle.emoji} ${circle.name}`}
         </Text>
       )}
-      {entry.needsYou ? (
-        <View
-          testID="activityNeedsYou"
-          className="ml-auto h-4 shrink-0 justify-center rounded-full border border-border px-1.5"
-        >
-          <Text className="font-medium text-[11px] text-foreground leading-3">
-            {m.activity_needs_you_chip()}
-          </Text>
-        </View>
-      ) : null}
     </View>
     {entry.summary === null ? null : (
       <Text
@@ -79,7 +94,6 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
   const entry = named.entry ?? source;
   const { unread } = entry;
   const title = entry.title ?? partner?.name ?? untitledLabel(entry.subjectKind);
-  const person = entry.actor?.id === partner?.id ? null : entry.actor;
   const reason = reasonText(entry);
   const circle = entry.circle !== null && namesCircleBesideTitle(entry) ? entry.circle : null;
   const items = activityRowMenu({
@@ -97,7 +111,8 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
         accessibilityLabel={[
           title,
           reason,
-          entry.needsYou ? m.activity_needs_you_chip() : null,
+          circle === null ? null : circle.name,
+          entry.needsYou ? needsYouLabel(entry) : null,
           unread ? m.activity_unread() : null,
         ]
           .filter(Boolean)
@@ -112,11 +127,7 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
       >
         <View className="min-w-0 flex-1 flex-row gap-3">
           <View className="h-5 w-3.5 items-center justify-center">
-            {partner === null ? (
-              <ActivitySubjectGlyph entry={entry} />
-            ) : (
-              <ActivityFace person={partner} />
-            )}
+            <ActivitySubjectGlyph entry={entry} />
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
             <View className="h-5 flex-row items-center gap-1.5">
@@ -132,8 +143,14 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
               <Text className="text-muted-foreground text-xs tabular-nums">
                 {clockTime(entry.lastEventAt)}
               </Text>
+              {entry.needsYou ? <NeedsYouIcon label={needsYouLabel(entry)} /> : null}
             </View>
-            <ActivityRowDetails entry={entry} person={person} reason={reason} circle={circle} />
+            <ActivityRowDetails
+              entry={entry}
+              person={entry.actor}
+              reason={reason}
+              circle={circle}
+            />
           </View>
         </View>
         <RowMenuButton

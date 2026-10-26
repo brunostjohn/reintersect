@@ -56,6 +56,7 @@ const dmEntry = (partnerId: string): ActivityEntry => ({
   target: null,
   unread: true,
   needsYou: false,
+  requestVerbs: [],
   summary: null,
   unavailable: false,
   deleted: false,

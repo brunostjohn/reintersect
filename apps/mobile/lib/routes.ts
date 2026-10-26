@@ -17,7 +17,7 @@ import { settingsRoute } from "@/lib/settingsRoutes";
 
 const RECAP_PARAMS = ["pane", "segment", "message", "source"] as const;
 
-const ACTIVITY_PARAMS = ["item", "subject", "tab", "from"] as const;
+const ACTIVITY_PARAMS = ["item", "subject", "focus", "filter", "tab", "from"] as const;
 
 const CIRCLE_PANE_PARAM = "c";
 

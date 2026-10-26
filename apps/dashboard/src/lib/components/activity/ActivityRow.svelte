@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { ActivityEntry } from "./types";
-  import { QUALIFIER_CHIP_CLASS } from "@reintersect/connect-svelte/metaChip";
+  import Hand from "@lucide/svelte/icons/hand";
   import { m } from "@reintersect/copy/messages";
-  import { cn, Timestamp } from "@reintersect/ui";
+  import { cn, Timestamp, Tooltip } from "@reintersect/ui";
   import CircleHoverCard from "$lib/components/circleAbout/CircleHoverCard.svelte";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import { useRowInteractive } from "$lib/hooks";
@@ -11,7 +11,7 @@
   import ActivityFace from "./ActivityFace.svelte";
   import ActivitySubjectGlyph from "./ActivitySubjectGlyph.svelte";
   import { namesCircleBesideTitle } from "./activityEntry";
-  import { reasonText, untitledLabel } from "./activityReasons";
+  import { needsYouLabel, reasonText, untitledLabel } from "./activityReasons";
   import { useNamedActivityEntry } from "./activitySubject.svelte";
   import { useDmPartner } from "./dmPartner.svelte";
 
@@ -38,10 +38,11 @@
   const focusable = $derived(tabbable ?? selected);
   const unread = $derived(entry.unread);
   const title = $derived(entry.title ?? partner.current?.name ?? untitledLabel(entry.subjectKind));
-  const person = $derived(entry.actor?.id === partner.current?.id ? null : entry.actor);
+  const circle = $derived(entry.circle && namesCircleBesideTitle(entry) ? entry.circle : null);
+  const needsYou = $derived(entry.needsYou ? needsYouLabel(entry) : null);
   const rowClass = $derived(
     cn(
-      "grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-2.5 py-2 text-start transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      "@container/activityrow grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-2.5 py-2 text-start transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       selected ? "bg-muted/70 dark:bg-muted/60" : "hover:bg-muted/40",
     ),
   );
@@ -56,11 +57,7 @@
     {#if entry.phase}
       <span class="sr-only">{phaseLabel(entry.phase)}</span>
     {/if}
-    {#if partner.current}
-      <ActivityFace person={partner.current} sizes="14px" class="size-3.5" />
-    {:else}
-      <ActivitySubjectGlyph {entry} />
-    {/if}
+    <ActivitySubjectGlyph {entry} />
   </span>
   <span
     class={cn(
@@ -72,7 +69,7 @@
   >
     {title}
   </span>
-  <span class="flex h-5 items-center gap-1.5 justify-self-end">
+  <span class="flex h-5 items-center gap-1.5 justify-self-end" data-row-when="">
     {#if unread}
       <span class="sr-only">{m.activity_unread()}</span>
     {/if}
@@ -83,37 +80,53 @@
       variant="timeOfDay"
       class="tabular-nums text-muted-foreground"
     />
+    {#if needsYou}
+      <Tooltip.Root>
+        <Tooltip.Trigger tabindex={-1}>
+          {#snippet child({ props })}
+            <span
+              {...props}
+              role="img"
+              aria-label={needsYou}
+              class="flex size-4 shrink-0 items-center justify-center text-foreground"
+              data-row-needs-you={needsYou}
+            >
+              <Hand class="size-3.5" strokeWidth={2.25} aria-hidden="true" />
+            </span>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content>{needsYou}</Tooltip.Content>
+      </Tooltip.Root>
+    {/if}
   </span>
 
   <span
-    class="col-span-2 col-start-2 flex h-4 min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground"
+    class="col-start-2 flex h-4 min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground"
     data-row-reason=""
   >
-    {#if person}
+    {#if entry.actor}
       <span class="flex shrink-0 items-center" data-row-face="">
-        <ActivityFace {person} sizes="14px" class="size-3.5" />
+        <ActivityFace person={entry.actor} sizes="14px" class="size-3.5" />
       </span>
     {/if}
     <span class="truncate" data-row-reason-text="">{reasonText(entry)}</span>
-    {#if entry.circle && namesCircleBesideTitle(entry) && !entry.needsYou}
-      <span class="shrink-0" aria-hidden="true">·</span>
+  </span>
+  <span
+    class="col-start-3 flex h-4 min-w-0 max-w-36 items-center justify-self-end text-xs leading-4 text-muted-foreground"
+    data-row-where=""
+  >
+    {#if circle}
       <CircleHoverCard
-        slug={entry.circle.slug}
+        slug={circle.slug}
         link={false}
         live={interactive.ready}
-        class="shrink-0"
+        class="flex min-w-0 items-center gap-1"
       >
-        {entry.circle.emoji}
-        {entry.circle.name}
+        <span class="shrink-0" aria-hidden="true">{circle.emoji}</span>
+        <span class="truncate [@container_activityrow_(max-width:19.99rem)]:sr-only">
+          {circle.name}
+        </span>
       </CircleHoverCard>
-    {/if}
-    {#if entry.needsYou}
-      <span
-        class={cn(QUALIFIER_CHIP_CLASS, "ms-auto shrink-0 text-foreground")}
-        data-row-needs-you=""
-      >
-        {m.activity_needs_you_chip()}
-      </span>
     {/if}
   </span>
 

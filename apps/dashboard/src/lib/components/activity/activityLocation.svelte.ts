@@ -1,9 +1,11 @@
+import type { ActivityLinkFocus } from "@reintersect/effect/schema";
 import type { ActivityEntry, ActivityFilter } from "./types";
+import { decodeActivityLinkFocus } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 import { onMount } from "svelte";
 import { afterNavigate, goto } from "$app/navigation";
 import { navigating, page } from "$app/state";
-import { activityHash } from "./activityHref";
+import { activityFocusHash, activityHash } from "./activityHref";
 
 export const ACTIVITY_PATH = "/activity";
 
@@ -22,6 +24,7 @@ export interface ActivityLocationParams {
   readonly item: string | null;
   readonly subject: string | null;
   readonly from: ActivityOpenedFrom | null;
+  readonly focus: ActivityLinkFocus | null;
 }
 
 export const readActivityLocation = (url: URL): ActivityLocationParams => {
@@ -34,6 +37,7 @@ export const readActivityLocation = (url: URL): ActivityLocationParams => {
     from: Option.getOrNull(
       Schema.decodeUnknownOption(ActivityOpenedFromSchema)(params.get("from")),
     ),
+    focus: Option.getOrNull(decodeActivityLinkFocus(params.get("focus"))),
   };
 };
 
@@ -65,8 +69,15 @@ export interface ActivityLandOptions {
   readonly filter: ActivityFilter;
   readonly item: string | null;
   readonly entry: ActivityEntry | undefined;
+  readonly focus: ActivityLinkFocus | null;
   readonly push?: boolean;
 }
+
+const landingHash = (entry: ActivityEntry | undefined, focus: ActivityLinkFocus | null) => {
+  if (entry === undefined) return "";
+
+  return focus === null ? activityHash(entry) : activityFocusHash(entry, focus);
+};
 
 class ActivityLocation {
   #routerReady = false;
@@ -106,8 +117,8 @@ class ActivityLocation {
     return landing === null || landing.id !== id || this.#landedId === landing.id;
   }
 
-  land({ filter, item, entry, push = false }: ActivityLandOptions) {
-    const hash = entry ? activityHash(entry) : "";
+  land({ filter, item, entry, focus, push = false }: ActivityLandOptions) {
+    const hash = landingHash(entry, focus);
     const options = { filter, item, hash };
 
     if (push) this.push(options);

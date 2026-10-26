@@ -10,7 +10,12 @@ import { useHomeSince } from "./useHomeSince";
 export const useHomeCatchUp = (enabled: boolean) => {
   const lookedAt = useHomeLookedAt(enabled);
   const arrival = useHomeArrival({ enabled, refreshedAt: lookedAt });
-  const since = useHomeSince({ enabled, ready: arrival.settled, since: arrival.since });
+  const since = useHomeSince({
+    enabled,
+    ready: arrival.settled,
+    since: arrival.since,
+    until: arrival.until,
+  });
   const brief = useHomeBrief({
     awayWindow: arrival.awayWindow,
     windowEndedAt: arrival.briefWindowEndedAt,

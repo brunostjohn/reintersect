@@ -1,8 +1,8 @@
-import type { MemberActivityStateFields } from "@reintersect/effect/schema";
+import type { HomeWindow, MemberActivityStateFields } from "@reintersect/effect/schema";
 import {
   homeArrivalChangesAt,
   homeOnArrival,
-  homeSinceFor,
+  homeWindowFor,
   pendingAwayWindow,
 } from "@reintersect/effect/schema";
 import { queries } from "@reintersect/zero";
@@ -16,6 +16,7 @@ interface HomeStateRow {
   readonly awayEndedAt?: number | null;
   readonly homeLookedAt?: number | null;
   readonly homeSinceAt?: number | null;
+  readonly homeVisitStartedAt?: number | null;
   readonly caughtUpAt?: number | null;
 }
 
@@ -25,6 +26,7 @@ const fieldsOf = (row: HomeStateRow): MemberActivityStateFields => ({
   awayEndedAt: row.awayEndedAt ?? null,
   homeLookedAt: row.homeLookedAt ?? null,
   homeSinceAt: row.homeSinceAt ?? null,
+  homeVisitStartedAt: row.homeVisitStartedAt ?? null,
   caughtUpAt: row.caughtUpAt ?? null,
 });
 
@@ -40,8 +42,17 @@ export class HomeArrival {
   readonly #settled = $derived(
     this.#state.current !== undefined || this.#state.complete || this.#state.error !== undefined,
   );
-  readonly #since = $derived(homeSinceFor(this.#arrival, this.#clock.now));
-  readonly #sinceArgs = $derived(this.#settled ? { since: this.#since } : undefined);
+  #pinned: HomeWindow | null = null;
+
+  readonly #window = $derived.by(() => {
+    const next = homeWindowFor(this.#arrival, this.#clock.now);
+
+    if (this.#pinned?.since !== next.since) this.#pinned = next;
+
+    return this.#pinned;
+  });
+  readonly #since = $derived(this.#window.since);
+  readonly #sinceArgs = $derived(this.#settled ? this.#window : undefined);
 
   readonly #awayWindow = $derived(Option.getOrNull(pendingAwayWindow(this.#arrival)));
   readonly #briefArgs = $derived(

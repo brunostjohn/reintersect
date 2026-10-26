@@ -57,6 +57,7 @@ const ENTRY: ActivityEntry = {
   target: "message-1",
   unread: true,
   needsYou: true,
+  requestVerbs: [],
   summary: null,
   unavailable: false,
   deleted: false,

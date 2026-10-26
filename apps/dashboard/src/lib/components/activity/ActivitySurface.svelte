@@ -120,6 +120,7 @@
   const displayed = $derived(showDetail && detailMode === "live");
 
   const opening = { id: null as string | null };
+  const linkFocus = { id: initial.item, focus: initial.focus };
 
   if (initial.from !== null) analytics.capture("activity_opened", { from: initial.from });
 
@@ -145,7 +146,13 @@
   };
 
   const land = ({ id, push = false, entry = entryOf(id) }: LandOptions) =>
-    location.land({ filter, item: id, entry, push });
+    location.land({
+      filter,
+      item: id,
+      entry,
+      push,
+      focus: id !== null && id === linkFocus.id ? linkFocus.focus : null,
+    });
 
   const showFilter = (next: ActivityFilter) => {
     if (next === filter) return;
@@ -319,6 +326,7 @@
 
       chosenId = row.id;
       subjectKey = null;
+      linkFocus.id = row.id;
       land({ id: row.id, entry: activityEntryOf(row) });
     },
   );

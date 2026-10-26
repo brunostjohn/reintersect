@@ -9,6 +9,7 @@ import {
   activityRoute,
   activityTarget,
   activityVerbAction,
+  focusedActivityEntry,
 } from "./activityHref";
 
 jest.mock("@reintersect/database/circleChat", () => ({ isChatCapableCircle: () => true }));
@@ -37,6 +38,7 @@ const CHAT_MESSAGE: ActivityEntry = {
   target: "message-1",
   unread: true,
   needsYou: true,
+  requestVerbs: [],
   summary: null,
   unavailable: false,
   deleted: false,
@@ -219,5 +221,51 @@ describe("activityVerbAction", () => {
     expect(activityVerbAction({ ...call, verb: "readRecap" })).toBeNull();
     expect(activityVerbAction({ ...call, postId: null })).toBeNull();
     expect(activityVerbAction({ ...CHAT_MESSAGE, subjectKind: "dm", verb: "join" })).toBeNull();
+  });
+});
+
+describe("focusedActivityEntry", () => {
+  const conversation: ActivityEntry = {
+    ...CHAT_MESSAGE,
+    subjectKind: "conversation",
+    subjectId: "post-7",
+    postId: "post-7",
+    target: "reply-latest",
+  };
+
+  it("opens the source at the message the link cites", () => {
+    const focused = focusedActivityEntry(conversation, {
+      _tag: "stream",
+      position: { streamKind: "conversation", streamId: "post-7", key: "01JEVENT" },
+      target: "reply-cited",
+    });
+
+    expect(routeOf(focused)).toEqual({
+      pathname: "/conversation/[id]",
+      params: { id: "post-7", replyId: "reply-cited", activity: "item-2" },
+    });
+    expect(
+      routeOf(
+        focusedActivityEntry(
+          { ...CHAT_MESSAGE, circle: { ...CIRCLE, chat: false } },
+          { _tag: "occurrence", occurrenceKey: "mention:message-2", target: "message-2" },
+        ),
+      ),
+    ).toEqual({
+      pathname: "/circle/[slug]",
+      params: { slug: "launch", message: "message-2", activity: "item-2" },
+    });
+  });
+
+  it("opens the source at the top when the cited occurrence has no message", () => {
+    expect(
+      routeOf(
+        focusedActivityEntry(conversation, { _tag: "occurrence", occurrenceKey: "status:c-1" }),
+      ),
+    ).toEqual({ pathname: "/conversation/[id]", params: { id: "post-7", activity: "item-2" } });
+  });
+
+  it("keeps the row's own target without a focus", () => {
+    expect(focusedActivityEntry(conversation, null)).toBe(conversation);
   });
 });

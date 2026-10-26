@@ -209,12 +209,14 @@ test("warms Home's arrival window on Home intent", async () => {
   expect(mocks.start).not.toHaveBeenCalled();
   await hover(view.getByRole("link", { name: "Home" }));
 
+  const visit = { since: lookedAt, until: Date.now() };
+
   expect(mocks.start.mock.calls.map(([options]) => options)).toEqual(
     expect.arrayContaining([
-      { queries: queries.home.sinceStatusChanges({ since: lookedAt }), ttl: "2m" },
-      { queries: queries.home.sinceAgentRuns({ since: lookedAt }), ttl: "2m" },
-      { queries: queries.home.riverItems({ since: lookedAt }), ttl: "2m" },
-      { queries: queries.home.aroundCircles({ since: lookedAt }), ttl: "2m" },
+      { queries: queries.home.sinceStatusChanges(visit), ttl: "2m" },
+      { queries: queries.home.sinceAgentRuns(visit), ttl: "2m" },
+      { queries: queries.home.riverItems(visit), ttl: "2m" },
+      { queries: queries.home.aroundCircles(visit), ttl: "2m" },
       { queries: queries.activity.needsYouCount(), ttl: "2m" },
     ]),
   );

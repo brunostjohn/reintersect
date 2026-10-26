@@ -36,11 +36,11 @@
     dropdownAlign="end"
   >
     <DropdownContextMenu.Item disabled={!canMarkAllRead} onSelect={onmarkallread}>
-      <CheckCheck class="size-3.5" aria-hidden="true" />
+      <CheckCheck class="mr-2 size-4" aria-hidden="true" />
       {m.activity_mark_all_read()}
     </DropdownContextMenu.Item>
     <DropdownContextMenu.Item onSelect={ondeleteallread}>
-      <Trash2 class="size-3.5" aria-hidden="true" />
+      <Trash2 class="mr-2 size-4" aria-hidden="true" />
       {m.activity_delete_all_read()}
     </DropdownContextMenu.Item>
   </DropdownContextMenu.Content>

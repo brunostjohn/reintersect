@@ -340,12 +340,14 @@ test("keeps Home's arrival window preloaded once startup settles under circle ch
   await vi.advanceTimersByTimeAsync(2000);
   await tick();
 
+  const visit = { since: lookedAt, until: Date.now() };
+
   expect(prefetchedQueries()).toEqual(
     expect.arrayContaining([
-      queries.home.sinceStatusChanges({ since: lookedAt }),
-      queries.home.sinceAgentRuns({ since: lookedAt }),
-      queries.home.riverItems({ since: lookedAt }),
-      queries.home.aroundCircles({ since: lookedAt }),
+      queries.home.sinceStatusChanges(visit),
+      queries.home.sinceAgentRuns(visit),
+      queries.home.riverItems(visit),
+      queries.home.aroundCircles(visit),
       queries.activity.needsYouCount(),
     ]),
   );

@@ -89,6 +89,21 @@ describe("briefGroupsOf", () => {
       "/activity?subject=agentChat%3Achat-1&from=home_brief",
     );
   });
+
+  it("points the Activity link at the cited occurrence", () => {
+    expect(
+      activitySubjectHref({
+        kind: "conversation",
+        id: "post-1",
+        focus: { _tag: "occurrence", occurrenceKey: "status:change-1:agreed" },
+      }),
+    ).toBe(
+      "/activity?subject=conversation%3Apost-1&focus=o%3A%3Astatus%3Achange-1%3Aagreed&from=home_brief",
+    );
+    expect(activitySubjectHref({ kind: "call", id: "call-1", focus: null })).toBe(
+      "/activity?subject=call%3Acall-1&from=home_brief",
+    );
+  });
 });
 
 describe("sinceLineOf", () => {

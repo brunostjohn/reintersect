@@ -1,5 +1,6 @@
 import type { NotificationAnalyticsType, NotificationChannel } from "@reintersect/effect/schema";
 import {
+  activityLinkPath,
   NotificationAnalyticsTypeSchema,
   NotificationChannelSchema,
   normalizeNotificationType,
@@ -16,6 +17,27 @@ export const toAppPath = (url: string | null | undefined, origin: string) => {
     return "/";
   }
 };
+
+const ActivityPushTargetSchema = Schema.Struct({
+  activitySubjectKey: Schema.NonEmptyString,
+  activityFocus: Schema.optional(Schema.String),
+});
+
+export interface NotificationTargetOptions {
+  readonly data: unknown;
+  readonly redirectUrl: string | null | undefined;
+}
+
+export const notificationTargetUrl = ({ data, redirectUrl }: NotificationTargetOptions) =>
+  Option.match(Schema.decodeUnknownOption(ActivityPushTargetSchema)(data), {
+    onNone: () => redirectUrl,
+    onSome: ({ activitySubjectKey, activityFocus }) =>
+      activityLinkPath({
+        subjectKey: activitySubjectKey,
+        focus: activityFocus ?? null,
+        from: "push",
+      }),
+  });
 
 export interface NotificationNavigationIntent {
   organizationId: string;

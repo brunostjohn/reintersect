@@ -8,9 +8,11 @@ import type {
   HomeBriefSentence,
 } from "@reintersect/effect/schema";
 import {
+  activityLinkPath,
   activitySubjectKey,
   agentConversationPath,
   conversationPath,
+  encodeActivityLinkFocusOrNull,
   HOME_BRIEF_SECTIONS,
   HomeBriefSentencesSchema,
   renderHomeBriefLine,
@@ -76,8 +78,16 @@ const SECTION_PHASES: Readonly<Record<HomeBriefSection, ConversationPhase | null
 const circleOf = (circles: HomeCircles, circleId: string | null) =>
   circleId === null ? null : (circles.get(circleId) ?? null);
 
-export const activitySubjectHref = ({ kind, id }: Pick<HomeBriefCitation, "kind" | "id">) =>
-  `/activity?subject=${encodeURIComponent(activitySubjectKey(kind, id))}&from=home_brief`;
+export const activitySubjectHref = ({
+  kind,
+  id,
+  focus,
+}: Pick<HomeBriefCitation, "kind" | "id" | "focus">) =>
+  activityLinkPath({
+    subjectKey: activitySubjectKey(kind, id),
+    focus: encodeActivityLinkFocusOrNull(focus),
+    from: "home_brief",
+  });
 
 const activityTarget = ({ kind, id }: Pick<HomeBriefCitation, "kind" | "id">) => ({
   kind: "activity" as const,

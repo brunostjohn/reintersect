@@ -3,6 +3,7 @@ import { decodeBrowserNotificationData } from "$lib/pushNotifications/browserNot
 import {
   getNotificationNavigationIntent,
   getNotificationNavigationMessage,
+  notificationTargetUrl,
   toAppPath,
   toNotificationOpenPath,
 } from "./notificationNavigation";
@@ -199,3 +200,47 @@ it.each([undefined, null, ""])(
     expect(getNotificationNavigationIntent(new URL(path, ORIGIN))).toBeUndefined();
   },
 );
+
+describe("notificationTargetUrl", () => {
+  const redirectUrl = "https://app.reintersect.com/circles/general/conversation/post-1#reply-1";
+
+  it("opens Activity at the push's subject and focus", () => {
+    const target = notificationTargetUrl({
+      data: { activitySubjectKey: "conversation:post-1", activityFocus: "o:status:change-1" },
+      redirectUrl,
+    });
+
+    expect(target).toBe(
+      "/activity?subject=conversation%3Apost-1&focus=o%3Astatus%3Achange-1&from=push",
+    );
+  });
+
+  it("opens Activity at the subject when the push has no focus", () => {
+    expect(
+      notificationTargetUrl({ data: { activitySubjectKey: "dm:member-2" }, redirectUrl }),
+    ).toBe("/activity?subject=dm%3Amember-2&from=push");
+  });
+
+  it("keeps the redirect for a push that isn't an Activity push", () => {
+    expect(notificationTargetUrl({ data: { browserTag: "x" }, redirectUrl })).toBe(redirectUrl);
+    expect(notificationTargetUrl({ data: undefined, redirectUrl: null })).toBeNull();
+  });
+
+  it("wraps the Activity target in the open-notification path", () => {
+    const path = toNotificationOpenPath({
+      organizationId: "organization-1",
+      notificationId: "notification-1",
+      notificationType: "new-direct-message",
+      channel: "web_push",
+      origin: ORIGIN,
+      redirectUrl: notificationTargetUrl({
+        data: { activitySubjectKey: "dm:member-2" },
+        redirectUrl,
+      }),
+    });
+
+    expect(getNotificationNavigationIntent(new URL(path, ORIGIN))?.targetPath).toBe(
+      "/activity?subject=dm%3Amember-2&from=push",
+    );
+  });
+});

@@ -8,9 +8,11 @@ import type {
 import type { HomeBriefGroup, HomeCircleRef, HomeCircles, HomeLine } from "./types";
 import { m } from "@reintersect/copy/messages";
 import {
+  activityLinkPath,
   activitySubjectKey,
   agentConversationPath,
   conversationPath,
+  encodeActivityLinkFocusOrNull,
   HOME_BRIEF_SECTIONS,
   HomeBriefSentencesSchema,
   renderHomeBriefLine,
@@ -48,8 +50,16 @@ export const homeLineFaces = (
 const circleOf = (circles: HomeCircles, circleId: string | null) =>
   circleId === null ? null : (circles.get(circleId) ?? null);
 
-export const activitySubjectHref = ({ kind, id }: Pick<HomeBriefCitation, "kind" | "id">) =>
-  `/activity?subject=${encodeURIComponent(activitySubjectKey(kind, id))}&from=home_brief`;
+export const activitySubjectHref = ({
+  kind,
+  id,
+  focus,
+}: Pick<HomeBriefCitation, "kind" | "id" | "focus">) =>
+  activityLinkPath({
+    subjectKey: activitySubjectKey(kind, id),
+    focus: encodeActivityLinkFocusOrNull(focus),
+    from: "home_brief",
+  });
 
 const sentenceLine = (sentence: HomeBriefSentence, circles: HomeCircles): HomeLine => {
   const citation = Array.head(sentence.citations);

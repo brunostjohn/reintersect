@@ -1,3 +1,4 @@
+import type { ActivityLinkFocus } from "@reintersect/effect/schema";
 import type { ActivityEntry } from "./types";
 import {
   callPath,
@@ -38,6 +39,18 @@ export const activityHash = (entry: ActivityEntry) => {
     Match.when("dm", () => formatMessagePermalinkHash(entry.target ?? "")),
     Match.orElse(() => ""),
   );
+};
+
+export const activityFocusHash = (entry: ActivityEntry, focus: ActivityLinkFocus) => {
+  const target = focus.target ?? null;
+
+  if (entry.subjectKind === "chatMessage") {
+    return target === null
+      ? chatMessageHash(entry)
+      : chatMessageHash({ ...entry, subjectId: target });
+  }
+
+  return activityHash({ ...entry, target });
 };
 
 export const activityFullHref = (entry: ActivityEntry): string | null =>

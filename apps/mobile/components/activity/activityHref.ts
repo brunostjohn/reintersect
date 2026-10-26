@@ -1,3 +1,4 @@
+import type { ActivityLinkFocus } from "@reintersect/effect/schema";
 import type { Href } from "expo-router";
 import type { CircleChatMessageTarget } from "@/components/circleChat/circleChatPreload";
 import type { ActivityEntry } from "./types";
@@ -129,6 +130,19 @@ export const activityRoute = (entry: ActivityEntry) =>
     ),
     Match.orElse(() => Option.none<Href>()),
   );
+
+export const focusedActivityEntry = (
+  entry: ActivityEntry,
+  focus: ActivityLinkFocus | null,
+): ActivityEntry => {
+  if (focus === null) return entry;
+
+  const target = focus.target ?? null;
+
+  if (entry.subjectKind !== "chatMessage") return { ...entry, target };
+
+  return target === null ? entry : { ...entry, subjectId: target };
+};
 
 export const activityTarget = (entry: ActivityEntry): ActivityTarget => {
   if (isOwnPromiseItem(entry)) return { kind: "promise" };

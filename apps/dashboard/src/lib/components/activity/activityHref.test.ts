@@ -1,6 +1,6 @@
 import type { ActivityEntry } from "./types";
 import { describe, expect, it } from "vitest";
-import { activityFullHref, activityHash, hasLiveHost } from "./activityHref";
+import { activityFocusHash, activityFullHref, activityHash, hasLiveHost } from "./activityHref";
 
 const CIRCLE = {
   id: "circle-2",
@@ -27,6 +27,7 @@ const CHAT_MESSAGE: ActivityEntry = {
   target: "message-1",
   unread: true,
   needsYou: false,
+  requestVerbs: [],
   summary: null,
   unavailable: false,
   deleted: false,
@@ -67,6 +68,47 @@ describe("activityHash", () => {
       }),
     ).toBe("#message-dm-3");
     expect(activityHash({ ...CHAT_MESSAGE, subjectKind: "call", target: null })).toBe("");
+  });
+});
+
+describe("activityFocusHash", () => {
+  const CONVERSATION: ActivityEntry = {
+    ...CHAT_MESSAGE,
+    subjectKind: "conversation",
+    subjectId: "post-7",
+    postId: "post-7",
+    target: "reply-latest",
+  };
+
+  it("lands on the message the link cites instead of the row's latest target", () => {
+    expect(
+      activityFocusHash(CONVERSATION, {
+        _tag: "stream",
+        position: { streamKind: "conversation", streamId: "post-7", key: "01JEVENT" },
+        target: "reply-cited",
+      }),
+    ).toBe("#reply-reply-cited");
+    expect(
+      activityFocusHash(
+        { ...CONVERSATION, subjectKind: "dm", subjectId: "member-ada", circle: null },
+        { _tag: "occurrence", occurrenceKey: "0001:dm-3", target: "dm-3" },
+      ),
+    ).toBe("#message-dm-3");
+    expect(
+      activityFocusHash(
+        { ...CHAT_MESSAGE, postId: "post-7" },
+        { _tag: "occurrence", occurrenceKey: "mention:message-2", target: "message-2" },
+      ),
+    ).toBe("#reply-message-2");
+  });
+
+  it("opens the source at the top when the cited occurrence has no message", () => {
+    expect(
+      activityFocusHash(CONVERSATION, { _tag: "occurrence", occurrenceKey: "status:change-1" }),
+    ).toBe("");
+    expect(
+      activityFocusHash(CHAT_MESSAGE, { _tag: "occurrence", occurrenceKey: "block:block-1" }),
+    ).toBe("#chat-message-1");
   });
 });
 

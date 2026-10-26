@@ -4,6 +4,8 @@ import { normalizeNotificationType } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 
 export const BrowserNotificationDataSchema = Schema.Struct({
+  activityFocus: Schema.optional(Schema.String),
+  activitySubjectKey: Schema.optional(Schema.String),
   browserRenotify: Schema.optional(Schema.Boolean),
   browserTag: Schema.optional(Schema.String),
   id: Schema.optional(Schema.String),
@@ -109,6 +111,12 @@ export const toBrowserNotificationArgs = (delivery: WebPushPayload["data"]) => {
       notificationType: normalizeNotificationType(delivery.notificationType),
       organizationId: delivery.organizationId,
       redirectUrl: delivery.redirectUrl,
+      ...(browserData?.activitySubjectKey === undefined
+        ? {}
+        : { activitySubjectKey: browserData.activitySubjectKey }),
+      ...(browserData?.activityFocus === undefined
+        ? {}
+        : { activityFocus: browserData.activityFocus }),
       ...(browserData?.ephemeral === true ? { ephemeral: true } : {}),
     },
     icon: delivery.avatar ?? undefined,

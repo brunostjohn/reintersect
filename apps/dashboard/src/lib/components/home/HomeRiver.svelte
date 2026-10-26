@@ -15,7 +15,7 @@
     earlier: m.home_river_earlier,
   };
 
-  const itemHref = (id: string) => `/activity?item=${encodeURIComponent(id)}&tab=worthKnowing`;
+  const itemHref = (id: string) => `/activity?item=${encodeURIComponent(id)}`;
 </script>
 
 {#each groups as group (group.id)}

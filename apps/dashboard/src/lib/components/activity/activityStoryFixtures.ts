@@ -53,6 +53,7 @@ const base = {
   target: null,
   unread: true,
   hasOpenRequest: false,
+  openRequests: [],
   summary: null,
   unavailableAt: null,
   deletedAt: null,
@@ -75,6 +76,8 @@ const LONG_SUMMARY =
   "Ada asked whether Bramble's nightly sync can stay under the new per-key limit. Juno shared the last week of request counts, and the team is leaning towards a burst allowance rather than raising the base limit, pending your answer on the enterprise tier.";
 
 export const CHAT_REPLY_ID = "activity-chat-reply";
+
+export const DM_DIRECT_ID = "activity-dm-direct";
 
 export const CHAT_REPLY_MESSAGE_ID = commentIdOf(WAITING_ON_YOU.script, "w010");
 
@@ -125,6 +128,7 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     subjectId: postIdOf(WAITING_ON_YOU.key),
     postId: postIdOf(WAITING_ON_YOU.key),
     hasOpenRequest: true,
+    openRequests: [{ identity: "rate-limits:reply", verb: "reply" }],
     reason: "waitingOnYou",
     titleByMachine: true,
     summary: LONG_SUMMARY,
@@ -145,6 +149,10 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     subjectKind: "chatMessage",
     subjectId: CHAT_REPLY_MESSAGE_ID,
     hasOpenRequest: true,
+    openRequests: [
+      { identity: "chat-reply:reply", verb: "reply" },
+      { identity: "chat-reply:answer", verb: "answer" },
+    ],
     reason: "repliedToYou",
     primaryVerb: "reply",
     target: CHAT_REPLY_MESSAGE_ID,
@@ -205,6 +213,16 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     primaryVerb: "answer",
     agentKind: "reintersect",
     lastEventAt: at(64),
+  },
+  {
+    ...base,
+    id: DM_DIRECT_ID,
+    subjectKind: "dm",
+    subjectId: STORY_DM_PARTNER.id,
+    reason: "direct",
+    primaryVerb: "reply",
+    lastEventAt: at(74),
+    reasonActor: STORY_DM_PARTNER,
   },
   {
     ...base,

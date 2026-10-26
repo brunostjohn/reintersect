@@ -8,10 +8,11 @@ interface HomeSinceOptions {
   readonly enabled: boolean;
   readonly ready: boolean;
   readonly since: number;
+  readonly until: number;
 }
 
-export const useHomeSince = ({ enabled, ready, since }: HomeSinceOptions) => {
-  const args = ready && { since };
+export const useHomeSince = ({ enabled, ready, since, until }: HomeSinceOptions) => {
+  const args = ready && { since, until };
   const [statusChanges, statusDetails] = useQuery(args && queries.home.sinceStatusChanges(args));
   const [agentRuns, runDetails] = useQuery(args && queries.home.sinceAgentRuns(args));
   const [memberships] = useQuery(enabled && queries.circles.myCircles());

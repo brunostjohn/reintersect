@@ -13,6 +13,7 @@ import { auth } from "@/lib/auth";
 import { APIClient } from "@/lib/effect/api";
 import { ReintersectClientRuntime } from "@/lib/effect/client";
 import { usePresenceReader } from "@/lib/presence/context";
+import { pushTargetUrl } from "@/lib/pushTarget";
 import { redirectUrlToRoute } from "@/lib/routes";
 
 const PushNotificationData = Schema.Struct({
@@ -20,6 +21,8 @@ const PushNotificationData = Schema.Struct({
   redirectUrl: Schema.optional(Schema.String),
   organizationId: Schema.optional(Schema.String),
   threadKey: Schema.optional(Schema.String),
+  activitySubjectKey: Schema.optional(Schema.String),
+  activityFocus: Schema.optional(Schema.String),
 });
 
 type PushNotificationData = typeof PushNotificationData.Type;
@@ -224,7 +227,7 @@ const routeFromResponse = (response: Notifications.NotificationResponse | null) 
   seenResponses.add(responseId);
   const data = decodePushData(response.notification.request.content.data);
   dismissThread({ data });
-  const route = redirectUrlToRoute(data?.redirectUrl);
+  const route = redirectUrlToRoute(data && pushTargetUrl(data));
   if (!route) {
     if (data?.redirectUrl) Alert.alert(m.mobile_push_open_failed());
     return null;

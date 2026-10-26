@@ -16,7 +16,11 @@ import {
   STAGED_SYNC_TAG,
 } from "$lib/components/chatSurface/staged/stagedChannel";
 import { makeStagedWorker } from "$lib/components/chatSurface/staged/stagedWorker";
-import { toAppPath, toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
+import {
+  notificationTargetUrl,
+  toAppPath,
+  toNotificationOpenPath,
+} from "$lib/components/ui/notificationNavigation";
 import {
   decodeBrowserNotificationData,
   isEphemeralNotificationData,
@@ -247,7 +251,10 @@ self.addEventListener("notificationclick", (event) => {
     Promise.all([
       focusOrOpenNotificationTarget(
         notificationData?.organizationId,
-        notificationData?.redirectUrl,
+        notificationTargetUrl({
+          data: notificationData,
+          redirectUrl: notificationData?.redirectUrl,
+        }),
         notificationData?.id,
         notificationData?.notificationType,
       ),

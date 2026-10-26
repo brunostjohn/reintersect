@@ -3,7 +3,7 @@ import { useQuery } from "@reintersect/database/zero/react";
 import {
   homeArrivalChangesAt,
   homeOnArrival,
-  homeSinceFor,
+  homeWindowFor,
   pendingAwayWindow,
 } from "@reintersect/effect/schema";
 import { queries } from "@reintersect/zero";
@@ -16,6 +16,7 @@ interface HomeStateRow {
   readonly awayEndedAt?: number | null;
   readonly homeLookedAt?: number | null;
   readonly homeSinceAt?: number | null;
+  readonly homeVisitStartedAt?: number | null;
   readonly caughtUpAt?: number | null;
 }
 
@@ -25,6 +26,7 @@ const fieldsOf = (row: HomeStateRow): MemberActivityStateFields => ({
   awayEndedAt: row.awayEndedAt ?? null,
   homeLookedAt: row.homeLookedAt ?? null,
   homeSinceAt: row.homeSinceAt ?? null,
+  homeVisitStartedAt: row.homeVisitStartedAt ?? null,
   caughtUpAt: row.caughtUpAt ?? null,
 });
 
@@ -50,7 +52,12 @@ export const useHomeArrival = ({ enabled, refreshedAt }: HomeArrivalOptions) => 
 
   const arrival = homeOnArrival(fields, now);
   const settled = enabled && (row != null || details.type !== "unknown");
-  const since = homeSinceFor(arrival, now);
+  const next = homeWindowFor(arrival, now);
+  const [pinned, setPinned] = useState(next);
+  const homeWindow = pinned.since === next.since ? pinned : next;
+
+  if (homeWindow !== pinned) setPinned(next);
+
   const awayWindow = Option.getOrNull(pendingAwayWindow(arrival));
   const briefWindowEndedAt =
     awayWindow !== null && awayWindow.endedAt === fields?.awayEndedAt ? awayWindow.endedAt : null;
@@ -63,7 +70,8 @@ export const useHomeArrival = ({ enabled, refreshedAt }: HomeArrivalOptions) => 
     now,
     settled,
     failed: details.type === "error",
-    since,
+    since: homeWindow.since,
+    until: homeWindow.until,
     awayWindow,
     briefWindowEndedAt,
     retry,

@@ -12,6 +12,7 @@
   import {
     CHAT_REPLY_ID,
     CHAT_REPLY_MESSAGE_ID,
+    DM_DIRECT_ID,
     FILED_CHAT_REPLY_ID,
     FILED_CHAT_REPLY_MESSAGE_ID,
     FILED_CHAT_REPLY_TITLE,
@@ -94,7 +95,9 @@
     const canvas = within(canvasElement);
 
     await rowOf(canvasElement, "activity-agent-failed");
-    await userEvent.click(await canvas.findByRole("button", { name: m.activity_filter_unread() }));
+    await userEvent.click(
+      await canvas.findByRole("button", { name: m.activity_show_unread_only() }),
+    );
     await waitFor(
       () =>
         expect(
@@ -103,13 +106,13 @@
       SETTLE,
     );
     expect(
-      canvas.getByRole("button", { name: m.activity_filter_unread() }).getAttribute("aria-pressed"),
+      canvas.getByRole("button", { name: m.activity_show_all() }).getAttribute("aria-pressed"),
     ).toBe("true");
     await rowOf(canvasElement, RATE_LIMITS_ID);
   };
 
   const readStateIsWeightAndTone = async ({ canvasElement }: PlayContext) => {
-    const unread = await rowOf(canvasElement, "activity-pricing-call");
+    const unread = await rowOf(canvasElement, RATE_LIMITS_ID);
     const read = await rowOf(canvasElement, "activity-agent-failed");
     const titleOf = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-row-title]");
 
@@ -119,6 +122,55 @@
       Number(getComputedStyle(titleOf(read) as HTMLElement).fontWeight),
     );
     expect(read.querySelector("[data-row-needs-you]")).not.toBeNull();
+  };
+
+  const needsYouNamesTheAsk = async ({ canvasElement }: PlayContext) => {
+    const needsYouOf = async (id: string) =>
+      (await rowOf(canvasElement, id)).querySelector<HTMLElement>("[data-row-needs-you]");
+    const reply = await needsYouOf(RATE_LIMITS_ID);
+
+    expect(reply?.getAttribute("aria-label")).toBe(m.activity_needs_your_reply());
+    expect((await needsYouOf(CHAT_REPLY_ID))?.getAttribute("aria-label")).toBe(
+      m.activity_requests_need_you({ count: 2 }),
+    );
+    expect((await needsYouOf("activity-pricing-call"))?.getAttribute("aria-label")).toBe(
+      m.activity_needs_you(),
+    );
+    expect(await needsYouOf("activity-decided")).toBeNull();
+    await userEvent.hover(reply as HTMLElement);
+    await waitFor(
+      () =>
+        expect(document.querySelector("[data-tooltip-content]")?.textContent).toContain(
+          m.activity_needs_your_reply(),
+        ),
+      SETTLE,
+    );
+  };
+
+  const rowsSayWhenAndWhere = async ({ canvasElement }: PlayContext) => {
+    const dm = await rowOf(canvasElement, DM_DIRECT_ID);
+    const needsYou = await rowOf(canvasElement, RATE_LIMITS_ID);
+    const circleTitled = await rowOf(canvasElement, CHAT_REPLY_ID);
+    const where = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-row-where]");
+
+    expect(dm.querySelector("[data-row-icon] img")).toBeNull();
+    expect(dm.querySelector("[data-row-face]")).not.toBeNull();
+    expect(where(dm)?.textContent?.trim()).toBe("");
+    expect(needsYou.querySelector("[data-row-when] [data-row-needs-you]")).not.toBeNull();
+    expect(where(needsYou)?.textContent).toContain(STORY_CIRCLE_NAME);
+    expect(needsYou.querySelector("[data-row-reason]")?.textContent).not.toContain("·");
+    expect(where(circleTitled)?.textContent?.trim()).toBe("");
+  };
+
+  const narrowRowsShowTheCircleEmoji = async ({ canvasElement }: PlayContext) => {
+    const row = await rowOf(canvasElement, RATE_LIMITS_ID);
+    const name = row.querySelector<HTMLElement>("[data-row-where] .truncate");
+
+    expect(row.querySelector("[data-row-where]")?.textContent).toContain(STORY_CIRCLE_NAME);
+    await waitFor(
+      () => expect(getComputedStyle(name as HTMLElement).position).toBe("absolute"),
+      SETTLE,
+    );
   };
 
   const summaryClampsToTwoLines = async ({ canvasElement }: PlayContext) => {
@@ -579,6 +631,30 @@
   args={{ theme: "dark" }}
   parameters={atUrl(`?item=${RATE_LIMITS_ID}`)}
   play={summaryClampsToTwoLines}
+/>
+
+<Story
+  name="Rows: when and where"
+  args={{ theme: "dark" }}
+  parameters={atUrl("")}
+  globals={DESKTOP}
+  play={rowsSayWhenAndWhere}
+/>
+
+<Story
+  name="Rows at the narrowest list"
+  args={{ theme: "light", listWidth: ACTIVITY_LIST_WIDTH_MIN_PX }}
+  parameters={atUrl(`?item=${CHAT_REPLY_ID}`)}
+  globals={DESKTOP}
+  play={narrowRowsShowTheCircleEmoji}
+/>
+
+<Story
+  name="Needs you: one request, several, none"
+  args={{ theme: "dark" }}
+  parameters={atUrl("")}
+  globals={DESKTOP}
+  play={needsYouNamesTheAsk}
 />
 
 <Story

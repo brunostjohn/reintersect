@@ -108,6 +108,24 @@ describe("toBrowserNotificationArgs", () => {
     ]);
   });
 
+  it("keeps the Activity subject and focus on the notification so a click can land there", () => {
+    const [, options] = toBrowserNotificationArgs({
+      ...delivery,
+      data: {
+        browserTag: "conversation:post-1",
+        activitySubjectKey: "conversation:post-1",
+        activityFocus: "o:status:change-1",
+      },
+    });
+
+    expect(options.data).toEqual(
+      expect.objectContaining({
+        activitySubjectKey: "conversation:post-1",
+        activityFocus: "o:status:change-1",
+      }),
+    );
+  });
+
   it("keeps the first reply excerpt when its author has no display name", () => {
     expect(
       toBrowserNotificationArgs({

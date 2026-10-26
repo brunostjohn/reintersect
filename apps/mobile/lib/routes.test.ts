@@ -123,6 +123,22 @@ describe("web link routing", () => {
     });
   });
 
+  it("keeps an Activity link's focus and filter", () => {
+    expect(
+      redirectUrlToRoute(
+        "/activity?subject=conversation%3Apost-1&focus=o%3Astatus%3Achange-1&filter=unread&from=push",
+      ),
+    ).toEqual({
+      pathname: "/(app)/(tabs)/(inbox)",
+      params: {
+        subject: "conversation:post-1",
+        focus: "o:status:change-1",
+        filter: "unread",
+        from: "push",
+      },
+    });
+  });
+
   it("keeps the all circles and all people lists apart from circle and person links", () => {
     expect(redirectUrlToRoute("/circles/all")).toBe("/circles-all");
     expect(redirectUrlToRoute("/circles/all?external=true")).toEqual({

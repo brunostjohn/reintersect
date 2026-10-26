@@ -242,6 +242,23 @@ const UNTITLED_LABELS: Readonly<Partial<Record<ActivitySubjectKind, () => string
 export const untitledLabel = (subjectKind: ActivitySubjectKind) =>
   (UNTITLED_LABELS[subjectKind] ?? m.activity_untitled)();
 
+const NEEDS_YOUR: Readonly<Partial<Record<string, () => string>>> = {
+  reply: m.activity_needs_your_reply,
+  answer: m.activity_needs_your_answer,
+  approve: m.activity_needs_your_approval,
+  makeDecision: m.activity_needs_your_decision,
+  review: m.activity_needs_your_review,
+} satisfies Partial<Record<ActivityVerb, () => string>>;
+
+export const needsYouLabel = ({ requestVerbs }: Pick<ActivityEntry, "requestVerbs">) => {
+  if (requestVerbs.length > 1) return m.activity_requests_need_you({ count: requestVerbs.length });
+
+  const [verb] = requestVerbs;
+  const label = verb ? NEEDS_YOUR[verb] : undefined;
+
+  return label?.() ?? m.activity_needs_you();
+};
+
 export const VERB_LABELS: Readonly<Record<ActivityVerb, () => string>> = {
   reply: m.activity_verb_reply,
   answer: m.activity_verb_answer,

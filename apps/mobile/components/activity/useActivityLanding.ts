@@ -9,9 +9,15 @@ import { useEffect, useRef } from "react";
 import { captureMobileEvent } from "@/lib/analytics";
 import { showToast } from "@/lib/toast";
 import { activityEntryOf } from "./activityEntry";
+import { focusedActivityEntry } from "./activityHref";
 import { readActivityLocation } from "./activityLocation";
 
-const CLEARED = { item: undefined, subject: undefined, filter: undefined } as const;
+const CLEARED = {
+  item: undefined,
+  subject: undefined,
+  filter: undefined,
+  focus: undefined,
+} as const;
 
 export interface ActivityLandingOptions {
   readonly onFilter: (filter: ActivityFilter) => void;
@@ -33,7 +39,7 @@ export const useActivityLanding = ({ onFilter, onLand }: ActivityLandingOptions)
   const subject =
     subjectRow !== undefined && subjectRow.subjectKey === location.subject ? subjectRow : undefined;
   const landed = location.item === null ? subject : item;
-  const latest = useRef({ onFilter, onLand, landed });
+  const latest = useRef({ onFilter, onLand, landed, focus: location.focus });
   const linkedOnMount = useRef(
     location.from !== null || location.item !== null || location.subject !== null,
   );
@@ -47,7 +53,7 @@ export const useActivityLanding = ({ onFilter, onLand }: ActivityLandingOptions)
     subjectDetails.type === "complete";
 
   useEffect(() => {
-    latest.current = { onFilter, onLand, landed };
+    latest.current = { onFilter, onLand, landed, focus: location.focus };
   });
 
   useEffect(() => {
@@ -61,7 +67,7 @@ export const useActivityLanding = ({ onFilter, onLand }: ActivityLandingOptions)
 
     if (!focused || landedId === null || row === undefined) return;
 
-    const entry = activityEntryOf(row);
+    const entry = focusedActivityEntry(activityEntryOf(row), latest.current.focus);
 
     router.setParams(CLEARED);
     latest.current.onLand(entry);

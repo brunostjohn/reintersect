@@ -1,6 +1,6 @@
 import type { ActivityPersonView } from "./types";
 import { describe, expect, it } from "vitest";
-import { reasonText, reasonTone } from "./activityReasons";
+import { needsYouLabel, reasonText, reasonTone } from "./activityReasons";
 
 const MAYA: ActivityPersonView = {
   id: "member-maya",
@@ -59,5 +59,20 @@ describe("reasonTone", () => {
     expect(reasonTone("agentFailed")).toContain("destructive");
     expect(reasonTone("inConversation")).toBeUndefined();
     expect(reasonTone(undefined)).toBeUndefined();
+  });
+});
+
+describe("needsYouLabel", () => {
+  it("names the one thing a row asks for", () => {
+    expect(needsYouLabel({ requestVerbs: ["reply"] })).toBe("Needs your reply");
+    expect(needsYouLabel({ requestVerbs: ["approve"] })).toBe("Needs your approval");
+    expect(needsYouLabel({ requestVerbs: ["answer"] })).toBe("Needs your answer");
+  });
+
+  it("counts several requests and falls back when the ask is unknown", () => {
+    expect(needsYouLabel({ requestVerbs: ["reply", null] })).toBe("2 requests need you");
+    expect(needsYouLabel({ requestVerbs: ["join"] })).toBe("Needs you");
+    expect(needsYouLabel({ requestVerbs: [null] })).toBe("Needs you");
+    expect(needsYouLabel({ requestVerbs: [] })).toBe("Needs you");
   });
 });

@@ -1,4 +1,6 @@
+import type { ActivityLinkFocus } from "@reintersect/effect/schema";
 import type { ActivityFilter, ActivityLinkSource } from "./types";
+import { decodeActivityLinkFocus } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 
 const ActivityLinkSourceSchema = Schema.Literal("home_needs_line", "home_brief", "push");
@@ -8,6 +10,7 @@ export interface ActivityRouteParams {
   readonly item?: string | string[];
   readonly subject?: string | string[];
   readonly from?: string | string[];
+  readonly focus?: string | string[];
 }
 
 export interface ActivityLocation {
@@ -15,6 +18,7 @@ export interface ActivityLocation {
   readonly item: string | null;
   readonly subject: string | null;
   readonly from: ActivityLinkSource | null;
+  readonly focus: ActivityLinkFocus | null;
 }
 
 const single = (value: string | string[] | undefined) =>
@@ -28,4 +32,5 @@ export const readActivityLocation = (params: ActivityRouteParams): ActivityLocat
   item: single(params.item),
   subject: single(params.subject),
   from: decoded(ActivityLinkSourceSchema, params.from),
+  focus: Option.getOrNull(decodeActivityLinkFocus(single(params.focus))),
 });

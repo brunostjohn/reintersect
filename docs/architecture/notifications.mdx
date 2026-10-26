@@ -215,6 +215,14 @@ stream position (`encodeActivityLinkFocus` / `decodeActivityLinkFocus`). A param
 decodes to none, and the link falls back to the subject. `resolveActivityLink` turns the member's
 row (or its absence) into the row, the source with a "removed from Activity" note for a deleted
 row, or unavailable. Home brief citations carry the focus of the status change they describe.
+`activityLinkPath` builds the `/activity?subject=…&focus=…&from=…` link for every producer: a
+click on a web, desktop or Expo push with `activitySubjectKey` opens it (`from=push`, still through
+`/open-notification`; other pushes keep `redirectUrl`), and Home brief lines use it with their
+citation's focus (`from=home_brief`).
+Landing on a linked row scrolls its source to `focus.target` when there is one (the reply,
+circle chat message or DM message the occurrence cites; web `activityFocusHash`, mobile
+`focusedActivityEntry`) and opens the source at the top when the focus has no target. The stream
+key is never used for scrolling. Links without a focus keep the row's latest target.
 
 **Summaries.** `generate-activity-summary` writes `ActivityItem.summary`, what happened since the
 member last opened the row. A signal that brings a fresh reason bumps `summaryRevision`;
@@ -238,7 +246,10 @@ call `touchMemberActivity` (throttled to one write per five minutes in SQL); a g
 or more records an away window. A first open after a weekend is always more than eight hours away,
 so it needs no separate rule. `home.lookedAt` records the visit (`homeSinceAt` is the previous
 visit, or a day back from the start of the hour on a member's first visit, held steady for ten minutes of pings; `homeVisitStartedAt` is when the visit began, so the visit's window `(homeSinceAt, homeVisitStartedAt]` from `homeWindowFor` can't move while it is open, and the next visit's `homeSinceAt` is this one's `homeVisitStartedAt`, so activity during the visit shows on the next one) and, when an away window isn't caught up, inserts a
-pending `MemberBrief` and queues `generate-home-brief`. The job loads what the member can read in
+pending `MemberBrief` and queues `generate-home-brief`. Web `HomeArrival` and mobile
+`useHomeArrival` pass the window as `{ since, until }` to the since and river queries and keep it
+until `since` changes: before the look lands, `until` is the arrival's clock, and the recorded
+`homeVisitStartedAt` that follows would otherwise re-key every Home query once. The job loads what the member can read in
 the window (status changes in their circles, their agent runs, call recaps), leaves out anything in
 Needs you, and asks `openai/gpt-6-luna` at low reasoning for 5 to 12 cited sentences. The prompt
 names events by handle (`e1`, `e2`, in list order, from `homeBriefEventHandles`) and

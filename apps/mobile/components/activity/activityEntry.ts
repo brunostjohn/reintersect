@@ -8,7 +8,7 @@ import type {
 } from "@reintersect/effect/schema";
 import type { ActivityCircleView, ActivityEntry, ActivityPersonView } from "./types";
 import { isChatCapableCircle } from "@reintersect/database/circleChat";
-import { Option, pipe } from "effect";
+import { Array, Option, pipe, Schema } from "effect";
 import { showsStatus } from "@/components/chat/rows/statusChipLabel";
 
 interface ActivityUserRow {
@@ -56,6 +56,7 @@ export interface ActivityItemSource {
   readonly target?: string | null;
   readonly unread: boolean;
   readonly hasOpenRequest: boolean;
+  readonly openRequests?: unknown;
   readonly summary?: string | null;
   readonly unavailableAt?: number | null;
   readonly deletedAt?: number | null;
@@ -194,6 +195,15 @@ export const namesCircleBesideTitle = ({
   title,
 }: Pick<ActivityEntry, "circle" | "title">) => circle !== null && circle.name !== title;
 
+const OpenRequestVerbsSchema = Schema.Array(Schema.Struct({ verb: Schema.NullOr(Schema.String) }));
+
+const openRequestVerbs = (openRequests: unknown) =>
+  pipe(
+    Schema.decodeUnknownOption(OpenRequestVerbsSchema)(openRequests),
+    Option.map(Array.map(({ verb }) => verb)),
+    Option.getOrElse(() => []),
+  );
+
 export const activityEntryOf = (row: ActivityItemSource): ActivityEntry => ({
   id: row.id,
   subjectKind: row.subjectKind,
@@ -210,6 +220,7 @@ export const activityEntryOf = (row: ActivityItemSource): ActivityEntry => ({
   target: row.target ?? null,
   unread: row.unread,
   needsYou: row.hasOpenRequest,
+  requestVerbs: openRequestVerbs(row.openRequests),
   summary: Option.getOrNull(named(row.summary)),
   unavailable: (row.unavailableAt ?? null) !== null,
   deleted: (row.deletedAt ?? null) !== null,

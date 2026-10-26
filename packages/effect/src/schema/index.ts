@@ -7,6 +7,7 @@ export * from "./activityHome";
 export * from "./activityItem";
 export * from "./activityLegacyColumns";
 export * from "./activityLink";
+export * from "./activityLinkPath";
 export * from "./activityRow";
 export * from "./activityRowActs";
 export * from "./activityRowLegacy";

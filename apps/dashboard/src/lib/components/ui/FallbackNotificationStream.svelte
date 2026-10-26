@@ -23,7 +23,11 @@
   import NotificationTargetPrefetch from "$lib/components/notifications/NotificationTargetPrefetch.svelte";
   import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import { useNotificationSubscription } from "$lib/components/notifications/useNotificationSubscription.svelte";
-  import { toAppPath, toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
+  import {
+    notificationTargetUrl,
+    toAppPath,
+    toNotificationOpenPath,
+  } from "$lib/components/ui/notificationNavigation";
   import { shouldPresentNotificationToast } from "$lib/components/ui/notificationToast";
   import { useZero } from "$lib/components/zero";
   import { PushRPCClient, ReintersectClientRuntime } from "$lib/effect";
@@ -133,7 +137,10 @@
           channel: isDesktop.current ? "desktop" : "browser",
           organizationId: delivery.organizationId,
           origin: window.location.origin,
-          redirectUrl: delivery.redirectUrl,
+          redirectUrl: notificationTargetUrl({
+            data: delivery.data,
+            redirectUrl: delivery.redirectUrl,
+          }),
         }),
       ).catch(captureException);
 

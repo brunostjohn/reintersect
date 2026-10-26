@@ -4,6 +4,7 @@
 
 import type { ActivityPersonView } from "./types";
 import {
+  needsYouLabel,
   REASON_GLYPHS,
   reasonText,
   reasonTone,
@@ -103,5 +104,20 @@ describe("labels", () => {
       ["tomorrow", "Tomorrow morning"],
       ["nextWeek", "Next week"],
     ]);
+  });
+});
+
+describe("needsYouLabel", () => {
+  it("names the one thing a row asks for", () => {
+    expect(needsYouLabel({ requestVerbs: ["reply"] })).toBe("Needs your reply");
+    expect(needsYouLabel({ requestVerbs: ["approve"] })).toBe("Needs your approval");
+    expect(needsYouLabel({ requestVerbs: ["answer"] })).toBe("Needs your answer");
+  });
+
+  it("counts several requests and falls back when the ask is unknown", () => {
+    expect(needsYouLabel({ requestVerbs: ["reply", null] })).toBe("2 requests need you");
+    expect(needsYouLabel({ requestVerbs: ["join"] })).toBe("Needs you");
+    expect(needsYouLabel({ requestVerbs: [null] })).toBe("Needs you");
+    expect(needsYouLabel({ requestVerbs: [] })).toBe("Needs you");
   });
 });

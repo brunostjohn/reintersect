@@ -54,6 +54,7 @@ const entry = (overrides: Partial<ActivityEntry>): ActivityEntry => ({
   target: null,
   unread: true,
   needsYou: false,
+  requestVerbs: [],
   summary: null,
   unavailable: false,
   deleted: false,
