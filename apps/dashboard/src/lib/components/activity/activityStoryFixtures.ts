@@ -21,6 +21,7 @@ import {
   view,
 } from "$lib/components/circleChat/pane/paneStoryViews";
 import { memberIdOf, postIdOf } from "$lib/story/chatPlayground/chatRowFixtures";
+import { CTA_ROWS, CTA_VIEWS } from "./activityCtaStoryFixtures";
 import {
   SUBJECT_NEEDS_YOU,
   SUBJECT_VIEWS,
@@ -370,14 +371,20 @@ export const WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
   },
 ];
 
-const ALL = [...NEEDS_YOU, ...WORTH_KNOWING, ...SUBJECT_NEEDS_YOU, ...SUBJECT_WORTH_KNOWING];
+const ALL = [
+  ...NEEDS_YOU,
+  ...WORTH_KNOWING,
+  ...SUBJECT_NEEDS_YOU,
+  ...SUBJECT_WORTH_KNOWING,
+  ...CTA_ROWS,
+];
 
 const byLatest = (rows: ReadonlyArray<ActivityItemSource>) =>
   [...rows].sort((a, b) => b.lastEventAt - a.lastEventAt || b.id.localeCompare(a.id));
 
 const LISTS: Readonly<Record<"ready" | "subjects", ReadonlyArray<ActivityItemSource>>> = {
   ready: byLatest([...NEEDS_YOU, ...WORTH_KNOWING]),
-  subjects: byLatest([...SUBJECT_NEEDS_YOU, ...SUBJECT_WORTH_KNOWING]),
+  subjects: byLatest([...SUBJECT_NEEDS_YOU, ...SUBJECT_WORTH_KNOWING, ...CTA_ROWS]),
 };
 
 export type ActivityStoryEdit = Partial<
@@ -450,6 +457,7 @@ const rowViews = ({
   bulks,
 }: ActivityStoryStore): Readonly<Record<string, (args: unknown) => StoryZeroView>> => ({
   ...SUBJECT_VIEWS,
+  ...CTA_VIEWS,
   "activity.retained": (args) => retainedView(edits, args),
   "activity.bulkAction": (args) => bulkView(bulks, args),
   "people.person": (args) =>

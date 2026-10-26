@@ -101,4 +101,6 @@ export const hasLiveHost = (entry: ActivityEntry) =>
   (entry.subjectKind === "chatMessage" && inChatCircle(entry)) ||
   isOwnPromiseItem(entry) ||
   entry.subjectKind === "dm" ||
-  entry.subjectKind === "agentChat";
+  entry.subjectKind === "agentChat" ||
+  entry.subjectKind === "circle" ||
+  entry.subjectKind === "call";

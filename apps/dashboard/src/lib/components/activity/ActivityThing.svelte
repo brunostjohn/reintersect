@@ -2,7 +2,9 @@
   import type { ActivityEntry, HeaderSlots } from "./types";
   import { untrack } from "svelte";
   import ActivityAgentHost from "./ActivityAgentHost.svelte";
+  import ActivityCallHost from "./ActivityCallHost.svelte";
   import ActivityChatMessageHost from "./ActivityChatMessageHost.svelte";
+  import ActivityCircleHost from "./ActivityCircleHost.svelte";
   import ActivityConversationHost from "./ActivityConversationHost.svelte";
   import ActivityDmHost from "./ActivityDmHost.svelte";
   import ActivityPromiseHost from "./ActivityPromiseHost.svelte";
@@ -43,6 +45,10 @@
   <ActivityPromiseHost {entry} {slots} {ondone} {ondrop} />
 {:else if entry.subjectKind === "dm"}
   <ActivityDmHost {entry} {autofocus} {focusRequest} {slots} />
+{:else if entry.subjectKind === "call"}
+  <ActivityCallHost {entry} {slots} />
+{:else if entry.subjectKind === "circle"}
+  <ActivityCircleHost {entry} {slots} />
 {:else if entry.subjectKind === "agentChat"}
   <ActivityAgentHost conversationId={entry.subjectId} {opened} {autofocus} {focusRequest} {slots} />
 {/if}

@@ -798,7 +798,8 @@ export interface FrontendAnalyticsEventProperties {
       | "circle_chat"
       | "dm_header"
       | "dm_ring"
-      | "dm_chat";
+      | "dm_chat"
+      | "activity";
     preview_skipped: boolean;
     mic_enabled: boolean;
     camera_enabled: boolean;
