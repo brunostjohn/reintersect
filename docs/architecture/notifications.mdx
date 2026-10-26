@@ -81,9 +81,10 @@ every mode, bursts (`new-post-activity`) reach conversations you're in or every 
 Agreed, Decided and Done arrive as a digest instead of `post-decided`. Unfiled chat messages have no
 post, so their mention and inline reply rows link to `chatMessagePath` and carry no read key. The
 Waiting on you rows are removed with `deleteNotificationsOfType` (`lib/notifications/cleanup.ts`),
-which deletes one notification type under a key for everyone except the members passed to keep. See
-[Circle chat: Notifications](/architecture/circle-chat#notifications) for the jobs and the digest
-window.
+which deletes one notification type under a key for everyone except the members passed to keep. A
+move to Quiet changes nothing here: no row, no push, no Activity request settled. See
+[Circle chat: Notifications](/architecture/circle-chat#notifications) for the jobs, the digest
+window and when requests a quiet move left open settle.
 
 Someone already looking at a chat message gets no realtime delivery and no push for it, so no
 toast either. Each chat definition's `filterAlertRecipients` drops the members

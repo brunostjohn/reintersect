@@ -55,6 +55,6 @@ export const syncWaitingNotifications = Effect.fn("circleChat.notifications.sync
           idempotencyKey: `${change.postId}-${memberId}-${evidenceId}`,
         }),
       { concurrency: WAITING_SCHEDULING_CONCURRENCY, discard: true },
-    ).pipe(Effect.when(() => change.toPhase !== "quiet"));
+    );
   },
 );

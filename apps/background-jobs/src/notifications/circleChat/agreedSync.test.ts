@@ -31,7 +31,6 @@ describe("syncAgreedNotifications", () => {
           change: {
             id: "change-1",
             postId: POST_ID,
-            fromPhase: "discussing",
             toPhase: "agreed",
             card: { agreedAt: AGREED_AT },
           },
@@ -71,7 +70,6 @@ describe("syncAgreedNotifications", () => {
           change: {
             id: "change-2",
             postId: POST_ID,
-            fromPhase: "agreed",
             toPhase: "decided",
             card: { agreedAt: AGREED_AT },
           },

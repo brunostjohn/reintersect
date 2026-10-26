@@ -2107,6 +2107,12 @@ a DM is the one event that pushes to the whole circle whatever the mode, because
 is a deliberate act to bring the circle in; a member who muted the circle gets nothing for it, not
 even the row (see [DM extras](#dm-extras)).
 
+A move to Quiet, from the sweep or a person, produces nothing: `notifyConversationStatusChange`
+returns before the Waiting on you, Agreed and loop digest syncs, so it sends no row, deletes none,
+and settles no Activity request. A Waiting on you request left open settles when the member replies
+or the next status change clears the wait. An Agreed request settles on any later move that doesn't
+land on Agreed, including the move that reopens a quiet conversation.
+
 ### Viewing
 
 Someone already looking at a chat message isn't alerted about it. Looking means one of two things,

@@ -101,7 +101,7 @@ export const fileIntoNewConversation = Effect.fn("test.fileIntoNewConversation")
 
 interface ChangePhaseOptions {
   readonly postId: string;
-  readonly phase: "discussing" | "waiting" | "agreed" | "decided" | "done";
+  readonly phase: "discussing" | "waiting" | "agreed" | "decided" | "done" | "quiet";
   readonly waitingOnMemberIds?: ReadonlyArray<string>;
   readonly whyMessageId?: string;
 }

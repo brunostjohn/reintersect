@@ -33,7 +33,7 @@ export const notifyConversationStatusChange = Effect.fn("circleChat.notification
         ),
       );
 
-    if (Option.isNone(change)) return;
+    if (Option.isNone(change) || change.value.toPhase === "quiet") return;
 
     const circle = yield* loadChatNotificationCircle(teamId);
 

@@ -4,7 +4,9 @@ import { FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { BRUNO_CTX } from "@reintersect/zero/test";
 import { Array, Effect, Layer, Ref, TestClock } from "effect";
+import { recordActivityMemberSignals } from "#activity/recordSignals";
 import { MemoryFeatureGateOverride } from "#memory/flag";
+import { AGREED_NOTIFICATION } from "#notifications/circleChat/agreed";
 import { CircleChatNotificationScheduling } from "#notifications/circleChat/scheduling";
 import { notifyConversationStatusChange } from "#notifications/circleChat/statusChange";
 import {
@@ -74,6 +76,68 @@ const storeNotification = Effect.fn("test.storeNotification")(function* (
   });
 });
 
+const storedNotification = (id: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.notification.findUnique({ where: { id }, select: { id: true } }),
+  );
+
+interface SeedFabiaRequestOptions {
+  readonly kind: "conversation-waiting-on-you" | "conversation-agreed";
+  readonly postId: string;
+  readonly reason: "waitingOnYou" | "agreed";
+  readonly identity: string;
+}
+
+const seedFabiaRequest = ({ kind, postId, reason, identity }: SeedFabiaRequestOptions) =>
+  recordActivityMemberSignals([
+    {
+      signal: {
+        kind,
+        memberId: FABIA_MEMBER_ID,
+        subject: { kind: "conversation", id: postId },
+        occurrenceKey: identity,
+        position: null,
+        actorId: null,
+        occurredAt: Date.now(),
+        readThroughKey: null,
+        repliedThroughKey: null,
+        readAt: null,
+        repliedAt: null,
+        watching: false,
+        reason,
+        tier: "needsYou",
+        verb: "answer",
+        target: null,
+        request: { identity, mode: "conversational" },
+      },
+      context: {
+        circleId: CHAT_TEAM_ID,
+        cardId: null,
+        title: null,
+        titleByMachine: false,
+        agentKind: null,
+      },
+      deleteKeys: [],
+    },
+  ]);
+
+const fabiaActivity = (postId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.activityItem.findUniqueOrThrow({
+      where: {
+        memberId_subjectKey: { memberId: FABIA_MEMBER_ID, subjectKey: `conversation:${postId}` },
+      },
+      select: {
+        hasOpenRequest: true,
+        tier: true,
+        unread: true,
+        lastEventAt: true,
+        updatedAt: true,
+        openRequests: true,
+      },
+    }),
+  );
+
 describe("notifyConversationStatusChange", () => {
   it.effect(
     "tells the person a conversation starts waiting on, keyed by conversation, person and evidence",
@@ -108,33 +172,101 @@ describe("notifyConversationStatusChange", () => {
   );
 
   it.effect(
-    "sends nothing when a conversation goes quiet, even with someone still marked waiting",
+    "leaves every notification and Activity request alone when a waiting conversation goes quiet",
     () =>
       Effect.gen(function* () {
-        const db = yield* PrismaService;
         const flushes = yield* makeFlushes;
 
-        const { postId } = yield* waitingOnFabia;
-        const quiet = yield* db.conversationStatusChange.create({
-          data: {
-            teamId: CHAT_TEAM_ID,
-            postId,
-            fromPhase: "waiting",
-            toPhase: "quiet",
-            source: "machine",
-            evidenceAt: new Date(),
-          },
-          select: { id: true },
+        const { postId, changeId } = yield* waitingOnFabia;
+        const waiting = yield* storeNotification(WAITING_ON_YOU_NOTIFICATION, postId);
+        yield* seedFabiaRequest({
+          kind: "conversation-waiting-on-you",
+          postId,
+          reason: "waitingOnYou",
+          identity: `status:${changeId}:${FABIA_MEMBER_ID}`,
         });
+        const before = yield* fabiaActivity(postId);
+        const quiet = yield* changePhase({ postId, phase: "quiet" });
 
         yield* notifyConversationStatusChange({
           teamId: CHAT_TEAM_ID,
           postId,
-          changeId: quiet.id,
+          changeId: quiet,
         }).pipe(Effect.provide(schedulingLayer(flushes)));
 
         expect(yield* scheduledWaiting).toEqual([]);
         expect(yield* Ref.get(flushes)).toEqual([]);
+        expect(yield* storedNotification(waiting.id)).toEqual({ id: waiting.id });
+        expect(yield* fabiaActivity(postId)).toEqual(before);
+        expect(before).toMatchObject({ hasOpenRequest: true, tier: "needsYou" });
+      }).pipe(
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(ChatNotificationsTestLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the agreement notification and request when an agreed conversation goes quiet",
+    () =>
+      Effect.gen(function* () {
+        const flushes = yield* makeFlushes;
+
+        const { postId } = yield* waitingOnFabia;
+        const agreed = yield* changePhase({ postId, phase: "agreed" });
+        const notification = yield* storeNotification(AGREED_NOTIFICATION, postId);
+        yield* seedFabiaRequest({
+          kind: "conversation-agreed",
+          postId,
+          reason: "agreed",
+          identity: `status:${agreed}`,
+        });
+        const before = yield* fabiaActivity(postId);
+        const quiet = yield* changePhase({ postId, phase: "quiet" });
+
+        yield* notifyConversationStatusChange({
+          teamId: CHAT_TEAM_ID,
+          postId,
+          changeId: quiet,
+        }).pipe(Effect.provide(schedulingLayer(flushes)));
+
+        expect(yield* Ref.get(flushes)).toEqual([]);
+        expect(yield* storedNotification(notification.id)).toEqual({ id: notification.id });
+        expect(yield* fabiaActivity(postId)).toEqual(before);
+        expect(before).toMatchObject({ hasOpenRequest: true, tier: "needsYou" });
+      }).pipe(
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(ChatNotificationsTestLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "settles the agreement left open by a quiet move once the conversation reopens",
+    () =>
+      Effect.gen(function* () {
+        const flushes = yield* makeFlushes;
+
+        const { postId } = yield* waitingOnFabia;
+        const agreed = yield* changePhase({ postId, phase: "agreed" });
+        const notification = yield* storeNotification(AGREED_NOTIFICATION, postId);
+        yield* seedFabiaRequest({
+          kind: "conversation-agreed",
+          postId,
+          reason: "agreed",
+          identity: `status:${agreed}`,
+        });
+        yield* changePhase({ postId, phase: "quiet" });
+        const reopened = yield* changePhase({ postId, phase: "discussing" });
+
+        yield* notifyConversationStatusChange({
+          teamId: CHAT_TEAM_ID,
+          postId,
+          changeId: reopened,
+        }).pipe(Effect.provide(schedulingLayer(flushes)));
+
+        expect(yield* storedNotification(notification.id)).toBeNull();
+        expect(yield* fabiaActivity(postId)).toMatchObject({ hasOpenRequest: false });
       }).pipe(
         Effect.locally(MemoryFeatureGateOverride, true),
         Effect.provide(ChatNotificationsTestLayer),

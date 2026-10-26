@@ -45,5 +45,5 @@ export const syncAgreedNotifications = Effect.fn("circleChat.notifications.syncA
       subjectKeys: [activitySubjectKey("conversation", change.postId)],
       settles: ({ reason }) => reason === "agreed",
     }),
-  ]).pipe(Effect.when(() => change.fromPhase === "agreed"));
+  ]);
 });

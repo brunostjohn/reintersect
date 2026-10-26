@@ -45,7 +45,6 @@ export interface LoopChangeEntry {
 export interface WaitingChange {
   readonly id: string;
   readonly postId: string;
-  readonly toPhase: ConversationPhase;
   readonly whyMessageId: string | null;
   readonly evidenceMessageIds: ReadonlyArray<string>;
 }
@@ -55,7 +54,6 @@ export type ChatMessageForNotification = Effect.Effect.Success<ReturnType<typeof
 export interface AgreedChange {
   readonly id: string;
   readonly postId: string;
-  readonly fromPhase: ConversationPhase | null;
   readonly toPhase: ConversationPhase;
   readonly card: { readonly agreedAt: Date | null };
 }
