@@ -401,6 +401,7 @@ describe("snapshot provisioning", () => {
         "--filter @reintersect/database exec prisma db push --accept-data-loss",
         "--filter @reintersect/database db:objects:apply",
         "--filter @reintersect/database exec prisma db seed",
+        "--filter @reintersect/background-jobs db:seed:activity",
         "--filter @reintersect/backend meili:setup",
       ]);
       expect(

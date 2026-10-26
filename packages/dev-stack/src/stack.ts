@@ -98,6 +98,12 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
       cwd: runtime.cwd,
       environment,
     });
+    yield* runCommand({
+      command: "pnpm",
+      args: ["--filter", "@reintersect/background-jobs", "db:seed:activity"],
+      cwd: runtime.cwd,
+      environment,
+    });
     return yield* setStackDataInitialized({ runtime, lease, initialized: true });
   }
 

@@ -16,6 +16,7 @@
     "db:backfill:post-resolutions": "bun run src/backfills/postResolutionEventsCli.ts",
     "db:backfill:provenance-resources": "bun run src/backfills/provenanceResourcesCli.ts",
     "db:repair:write-back-bindings": "bun run src/backfills/writeBackBindingsCli.ts",
+    "db:seed:activity": "DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" bun run src/seed/activity/cli.ts",
     "build": "node ../../scripts/run-build.mjs",
     "build:task": "bun run build.ts",
     "email:test": "infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- bun run src/scripts/sendTestEmails.ts",

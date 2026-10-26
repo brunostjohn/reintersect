@@ -433,6 +433,30 @@ It replaces the `Loadtest` workspace on every run. `LOADTEST_CLEAN=1` only remov
 [Realistic workspace seed](/packages/database#realistic-workspace-seed) for the generator and the
 other flags.
 
+## Activity examples
+
+A new dev stack runs `db:seed:activity` (background-jobs) right after the database seed, so
+austin@reintersect.com opens Activity with one example of each state. It records Activity the way
+the worker does: each example goes through its signal builder, `recordActivitySignals` and the row
+reducer, and read, snooze, delete and access loss go through the reducer's acts and controls. It
+never inserts `ActivityItem` rows directly. The examples are an unread conversation with several
+new replies, a read conversation with later activity, an open mention (one unread, one read), a
+reply already settled by Austin's own reply, Bruno's DM thread, an agent chat waiting on approval, a
+finished agent run, a missed call, a call reminder, a promise due, a move request, a snooze that is
+due and one that isn't, a deleted row whose replayed mention stays deleted, an unavailable row, and
+the added-to-circle, loop-change and app publish request kinds. Circle and publish request rows stay
+out of the Activity and Home queries until the clients render those subject kinds.
+
+The rows the realistic seed doesn't have (the pair and circle calls, the promise, the move request,
+the two agent chats and the publish request) are upserted with `seedact-*` IDs, and every
+occurrence key is deterministic, so re-running it adds nothing new:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:seed:activity
+```
+
+It prints Austin's rows with their read, request, snooze, delete and availability state.
+
 ## Connect states
 
 `db:seed:connect` adds one circle per Reintersect Connect state to an already seeded database, so
