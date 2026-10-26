@@ -128,15 +128,22 @@ export const applyActivityDomainAct = ({ act, row }: ApplyActivityActOptions): A
     accessLost: (lost) => loseSubject(row, lost),
   });
 
-const latestReason = (reasons: ReadonlyArray<ActivityReasonEntry>) =>
-  Option.toArray(
-    Array.last(
-      Array.sort(
-        reasons,
-        Order.mapInput(Order.number, ({ at }: ActivityReasonEntry) => at),
-      ),
+const reasonsAfterOpen = ({ reasons, openRequests }: ActivityRow) => {
+  const latest = Array.last(
+    Array.sort(
+      reasons,
+      Order.mapInput(Order.number, ({ at }: ActivityReasonEntry) => at),
     ),
   );
+
+  return Array.filter(
+    reasons,
+    (entry) =>
+      Option.exists(latest, ({ sourceKey }) => sourceKey === entry.sourceKey) ||
+      (entry.request !== undefined &&
+        Array.some(openRequests, ({ identity }) => identity === entry.request?.identity)),
+  );
+};
 
 const open = (row: ActivityRow, now: number): ActivityTransition => ({
   ...UNCHANGED,
@@ -146,7 +153,7 @@ const open = (row: ActivityRow, now: number): ActivityTransition => ({
     readAt: now,
     unread: false,
     manualUnread: false,
-    reasons: latestReason(row.reasons),
+    reasons: reasonsAfterOpen(row),
     summaryGenerationCount: 0,
     lastSummaryAt: null,
   }),

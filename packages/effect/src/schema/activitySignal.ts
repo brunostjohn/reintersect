@@ -322,7 +322,6 @@ export type ActivitySignal = typeof ActivitySignalSchema.Type;
 
 export interface ActivityMemberSignal {
   readonly kind: ActivitySignalKind;
-  readonly organizationId: string;
   readonly memberId: string;
   readonly subject: ActivitySubjectRef;
   readonly occurrenceKey: string;
@@ -346,7 +345,6 @@ export const memberSignalsOf = (signal: ActivitySignal) =>
     signal.audience,
     (member): ActivityMemberSignal => ({
       kind: signal.kind,
-      organizationId: signal.organizationId,
       memberId: member.memberId,
       subject: signal.subject,
       occurrenceKey: signal.occurrenceKey,

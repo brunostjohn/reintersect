@@ -3,10 +3,9 @@ import type { StoredActivity } from "./rows";
 import { PrismaService } from "@reintersect/database";
 import { activitySubjectKey, applyActivityDomainAct } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashMap, Option } from "effect";
-import { lockActivitySubjects } from "#lib/notifications/activityRows";
 import { knownActivityActorIds } from "./actors";
 import { writeActivityRequestRecords } from "./requestRecords";
-import { dedupeSubjectRefs, selectActivityRowsForUpdate } from "./rows";
+import { dedupeSubjectRefs, lockActivitySubjects, selectActivityRowsForUpdate } from "./rows";
 import { writeActivityRows } from "./writeRows";
 
 interface ActFold {

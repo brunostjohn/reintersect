@@ -1,4 +1,5 @@
 export type { Schema, SessionContext } from "#index";
+export * from "./activitySeeds";
 export * from "./agentConversationSeeds";
 export * from "./appSeeds";
 export * from "./appStreamSeeds";

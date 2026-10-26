@@ -1,6 +1,6 @@
+import type { ActivitySubjectRef } from "#activity/rows";
 import type { NotificationIds } from "#notificationsList";
 import type { ActivityDataFields } from "./activityFields";
-import type { ActivitySubjectRef } from "./activityRows";
 import type { ActivityClassification, ActivityFactSource, ActivityFacts } from "./types";
 import {
   type ActivityReason,

@@ -11,7 +11,13 @@ import { createUlid } from "@reintersect/database/ulid";
 import { activitySubjectKey } from "@reintersect/effect/schema";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect } from "effect";
-import { BRUNO_CTX, createAllDbsLayer, FABIA_CTX, runMutator } from "#__test__/index";
+import {
+  BRUNO_CTX,
+  createAllDbsLayer,
+  FABIA_CTX,
+  migratedActivityFields,
+  runMutator,
+} from "#__test__/index";
 import {
   circleChatClientMutators,
   messageClientMutators,
@@ -63,6 +69,7 @@ const seedItem = Effect.fn("test.seedItem")(function* ({
       sourceKeys: Array.map(reasons, ({ sourceKey }) => sourceKey),
       primaryVerb: lead.verb,
       lastEventAt: new Date(lead.at),
+      ...migratedActivityFields({ subject: { kind: subjectKind, id: subjectId }, reasons }),
     },
   });
 });
@@ -76,7 +83,7 @@ const itemOf = (subjectKind: ActivitySubjectKind, subjectId: string) =>
           subjectKey: activitySubjectKey(subjectKind, subjectId),
         },
       },
-      select: { state: true, reason: true, sourceKeys: true },
+      select: { state: true, reason: true, sourceKeys: true, tier: true, hasOpenRequest: true },
     }),
   );
 
@@ -131,7 +138,7 @@ const brunoReadsThrough = (entryId: string) =>
 
 describe("[zero.client] circleChat.markRead clears what the reader has seen", () => {
   it.effect(
-    "clears a mention and an inline reply once the read marker passes them, and keeps later ones",
+    "settles and reads a mention and an inline reply once the read marker passes them, and keeps later ones",
     Effect.fn(
       function* () {
         const now = Date.now();
@@ -161,10 +168,14 @@ describe("[zero.client] circleChat.markRead clears what the reader has seen", ()
         yield* brunoReadsThrough(replied.eventId);
 
         expect(yield* itemOf("chatMessage", read.id)).toMatchObject({
-          state: "done",
+          state: "seen",
           sourceKeys: [],
+          hasOpenRequest: false,
         });
-        expect(yield* itemOf("chatMessage", replied.id)).toMatchObject({ state: "done" });
+        expect(yield* itemOf("chatMessage", replied.id)).toMatchObject({
+          state: "seen",
+          hasOpenRequest: false,
+        });
         expect(yield* itemOf("chatMessage", unread.id)).toMatchObject({
           state: "new",
           reason: "mentioned",
@@ -176,7 +187,7 @@ describe("[zero.client] circleChat.markRead clears what the reader has seen", ()
   );
 
   it.effect(
-    "keeps Waiting on you, and clears conversation activity only once the conversation is caught up",
+    "keeps Waiting on you, and reads conversation activity only once the conversation is caught up",
     Effect.fn(
       function* () {
         const now = Date.now();
@@ -200,7 +211,7 @@ describe("[zero.client] circleChat.markRead clears what the reader has seen", ()
 
         yield* brunoReadsThrough(caughtUpReply.eventId);
 
-        expect(yield* itemOf("conversation", caughtUp)).toMatchObject({ state: "done" });
+        expect(yield* itemOf("conversation", caughtUp)).toMatchObject({ state: "seen" });
         expect(yield* itemOf("conversation", behind)).toMatchObject({
           state: "new",
           sourceKeys: [`n-inConversation-${behindReply.id}`, "n-waitingOnYou-none"],
@@ -209,9 +220,10 @@ describe("[zero.client] circleChat.markRead clears what the reader has seen", ()
         yield* brunoReadsThrough(behindReply.eventId);
 
         expect(yield* itemOf("conversation", behind)).toMatchObject({
-          state: "new",
+          state: "seen",
           reason: "waitingOnYou",
-          sourceKeys: ["n-waitingOnYou-none"],
+          tier: "needsYou",
+          hasOpenRequest: true,
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -222,7 +234,7 @@ describe("[zero.client] circleChat.markRead clears what the reader has seen", ()
 
 describe("[zero.client] message.readMessages clears what the reader has seen", () => {
   it.effect(
-    "clears the direct message reason and keeps what DM structuring says is waiting on them",
+    "settles the direct message and keeps what DM structuring says is waiting on them",
     Effect.fn(
       function* () {
         yield* seedItem({
@@ -238,9 +250,9 @@ describe("[zero.client] message.readMessages clears what the reader has seen", (
         });
 
         expect(yield* itemOf("dm", FABIA_MEMBER_ID)).toMatchObject({
-          state: "new",
+          state: "seen",
           reason: "waitingOnYou",
-          sourceKeys: ["n-waitingOnYou-dm-message-1"],
+          tier: "needsYou",
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -249,7 +261,7 @@ describe("[zero.client] message.readMessages clears what the reader has seen", (
   );
 
   it.effect(
-    "completes a direct message item once it's read",
+    "reads a direct message item and settles it once it's read",
     Effect.fn(
       function* () {
         yield* seedItem({
@@ -265,8 +277,9 @@ describe("[zero.client] message.readMessages clears what the reader has seen", (
         });
 
         expect(yield* itemOf("dm", FABIA_MEMBER_ID)).toMatchObject({
-          state: "done",
-          sourceKeys: [],
+          state: "seen",
+          tier: "worthKnowing",
+          hasOpenRequest: false,
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),

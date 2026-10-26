@@ -17,10 +17,9 @@ import {
   placementOfEntry,
 } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashMap, HashSet, Option, pipe } from "effect";
-import { lockActivitySubjects } from "#lib/notifications/activityRows";
 import { knownActivityActorIds } from "./actors";
 import { selectActivityRequestRecords } from "./requestRecords";
-import { dedupeSubjectRefs, selectActivityRowsForUpdate } from "./rows";
+import { dedupeSubjectRefs, lockActivitySubjects, selectActivityRowsForUpdate } from "./rows";
 import { writeActivityRows } from "./writeRows";
 
 export interface ActivitySignalInput {

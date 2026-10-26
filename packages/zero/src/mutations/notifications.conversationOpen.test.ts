@@ -14,7 +14,7 @@ import { createUlid } from "@reintersect/database/ulid";
 import { activitySubjectKey, NotificationKeys } from "@reintersect/effect/schema";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect } from "effect";
-import { BRUNO_CTX, createAllDbsLayer, runMutator } from "#__test__/index";
+import { BRUNO_CTX, createAllDbsLayer, migratedActivityFields, runMutator } from "#__test__/index";
 import {
   circleChatClientMutators,
   notificationsClientMutators,
@@ -77,6 +77,7 @@ const seedItem = Effect.fn("test.seedItem")(function* ({ postId, reasons }: Seed
       sourceKeys: Array.map(reasons, ({ sourceKey }) => sourceKey),
       primaryVerb: lead.verb,
       lastEventAt: new Date(lead.at),
+      ...migratedActivityFields({ subject: { kind: "conversation", id: postId }, reasons }),
     },
   });
 });
@@ -90,7 +91,7 @@ const itemOn = (postId: string) =>
           subjectKey: activitySubjectKey("conversation", postId),
         },
       },
-      select: { state: true, tier: true, reason: true, sourceKeys: true },
+      select: { state: true, tier: true, reason: true, hasOpenRequest: true },
     }),
   );
 
@@ -102,7 +103,7 @@ const readConversation = (postId: string) =>
 
 describe("[zero.client] notifications.markReadByReadKey on a conversation", () => {
   it.effect(
-    "clears a conversation moved from a DM once the person opens it",
+    "settles a conversation moved from a DM and reads it once the person opens it",
     Effect.fn(
       function* () {
         yield* seedItem({ postId: "post-moved", reasons: [MOVED] });
@@ -110,7 +111,7 @@ describe("[zero.client] notifications.markReadByReadKey on a conversation", () =
 
         yield* readConversation("post-moved");
 
-        expect(yield* itemOn("post-moved")).toMatchObject({ state: "done", sourceKeys: [] });
+        expect(yield* itemOn("post-moved")).toMatchObject({ state: "seen", hasOpenRequest: false });
         expect(yield* itemOn("post-elsewhere")).toMatchObject({
           state: "new",
           reason: "movedFromDm",
@@ -122,7 +123,7 @@ describe("[zero.client] notifications.markReadByReadKey on a conversation", () =
   );
 
   it.effect(
-    "leaves every other reason on the conversation as it was",
+    "reads the conversation and keeps every other request on it",
     Effect.fn(
       function* () {
         yield* seedItem({ postId: "post-waiting", reasons: [WAITING] });
@@ -134,23 +135,70 @@ describe("[zero.client] notifications.markReadByReadKey on a conversation", () =
         yield* readConversation("post-quiet");
 
         expect(yield* itemOn("post-waiting")).toStrictEqual({
-          state: "new",
+          state: "seen",
           tier: "needsYou",
           reason: "waitingOnYou",
-          sourceKeys: ["n-waiting"],
+          hasOpenRequest: true,
         });
         expect(yield* itemOn("post-both")).toStrictEqual({
-          state: "new",
+          state: "seen",
           tier: "needsYou",
           reason: "waitingOnYou",
-          sourceKeys: ["n-waiting"],
+          hasOpenRequest: true,
         });
         expect(yield* itemOn("post-quiet")).toStrictEqual({
-          state: "new",
+          state: "seen",
           tier: "worthKnowing",
           reason: "inConversation",
-          sourceKeys: ["n-activity"],
+          hasOpenRequest: false,
         });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps a conversation the person marked done before the cutover out of Activity",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const doneAt = new Date(AT.getTime() + 60_000);
+
+        yield* db.activityItem.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            subjectKey: activitySubjectKey("conversation", "post-done"),
+            subjectKind: "conversation",
+            subjectId: "post-done",
+            tier: IN_CONVERSATION.tier,
+            reason: IN_CONVERSATION.reason,
+            reasonActorId: IN_CONVERSATION.actorId,
+            reasonAt: AT,
+            reasons: [IN_CONVERSATION],
+            sourceKeys: [IN_CONVERSATION.sourceKey],
+            lastEventAt: AT,
+            state: "done",
+            doneAt,
+            deletedAt: doneAt,
+            readAt: doneAt,
+            unread: false,
+          },
+        });
+
+        yield* readConversation("post-done");
+
+        expect(
+          yield* db.activityItem.findUniqueOrThrow({
+            where: {
+              memberId_subjectKey: {
+                memberId: BRUNO_MEMBER_ID,
+                subjectKey: activitySubjectKey("conversation", "post-done"),
+              },
+            },
+            select: { state: true, deletedAt: true, unread: true },
+          }),
+        ).toStrictEqual({ state: "done", deletedAt: doneAt, unread: false });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

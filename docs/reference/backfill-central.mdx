@@ -24,6 +24,7 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `dm-upload-links` | Every upload of the member's that a direct message still references is linked to that message. | 2 |
 | `circle-chat-surfaces` | The circle's older replies and uploads carry their circle, and every visible conversation has its card, its participants and, in a chat circle, its anchor. | 4 |
 | `activity-items` | The member has an Activity item for every subject their recent notifications were about, unless one already existed. | 4 |
+| `activity-rows-catch-up` | Every Activity row last written by the cutoff matches the legacy columns its read, delete and request state project to. | 4 |
 | `app-stream-log` | Every thread the app stream started and every later event its own personas sent has one row in the app log. | 4 |
 | `circle-chat-unfiled-memory` | Every unfiled message in the chat circle, up to the run cutoff or to where live small talk memory had already reached, has been through memory extraction. | 1 |
 | `connect-circle-kind-align` | The circle with a live connection has the kind its connection needs: chat, or posts-only for a Discord forum or media channel. | 4 |
@@ -589,6 +590,31 @@ notifications of one subject become one item:
   one the person marked done, is never touched.
 
 Metrics are `items` written and `notifications` read. A rerun reports `nothing_to_write`.
+
+### Activity rows catch-up
+
+The Activity row migration derives `unread`, `readAt`, `deletedAt` and `openRequests` from the
+legacy `state`, `seenAt`, `doneAt` and `reasons` columns. A worker or backend still running the
+previous release after the migration applies keeps writing only the legacy columns. Run
+`activity-rows-catch-up` once for all workspaces after the cutover deploy has fully rolled out,
+with a cutoff after the last old process stopped. Rerun any time.
+
+A record is one workspace. A row is stale when its legacy columns differ from what the row reducer
+writes for its current state: `seenAt` is not `readAt`, `doneAt` is not `deletedAt`, `tier` is not
+`needsYou` exactly when it has an open request, or `state` is `new` on a read row or `seen` on an
+unread one. Discovery counts stale rows last written by the cutoff (attribute `stale`); processing
+locks 500 at a time and re-checks each under the lock:
+
+- A row the old writer marked done is deleted at `doneAt` through the reducer's delete, so its open
+  requests become dismissed records, needs-you reasons up to `doneAt` are dropped and `readAt`
+  becomes the latest of `readAt`, `seenAt` and `doneAt`.
+- Any other row takes `unread` from its legacy state, `readAt` the same way, and `deletedAt` null.
+  Needs-you reasons the old writer added become open requests with their legacy identities, unless
+  the row already holds that identity or the member has a settled or dismissed record for it.
+- The row is written back through the Activity row writer, so its legacy columns become the
+  projection again and a rerun finds nothing.
+
+The metric is `created`, the rows repaired. A rerun reports `already_complete`.
 
 ### App event log
 

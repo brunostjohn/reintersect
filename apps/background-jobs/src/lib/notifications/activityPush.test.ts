@@ -49,6 +49,7 @@ const event = (memberId: string, tier: "needsYou" | "worthKnowing") => ({
 });
 
 const plan = (events: ActivityPlan["events"]): ActivityPlan => ({
+  kind: Option.some("new-post-activity"),
   facts: EMPTY_ACTIVITY_FACTS,
   deleteKeys: [],
   events,

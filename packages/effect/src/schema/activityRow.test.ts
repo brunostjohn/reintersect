@@ -31,7 +31,6 @@ const KEY_3 = "01JA0000000000000000000003";
 const progress = (key: string, overrides: Partial<ActivityMemberSignal> = {}) =>
   ({
     kind: "new-post-activity",
-    organizationId: "org-1",
     memberId: "ada",
     subject: SUBJECT,
     occurrenceKey: key,

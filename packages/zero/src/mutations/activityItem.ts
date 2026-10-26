@@ -1,26 +1,29 @@
 import type { SessionCtx } from "#helpers/index";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
-  ACTIVITY_ACT_CLEARS,
   ACTIVITY_SNOOZE_MAX_MS,
   type ActivityAct,
   ActivityDoneViaSchema,
-  type ActivityItemFields,
-  ActivityReasonEntriesSchema,
   ActivitySnoozePresetSchema,
   activitySubjectKey,
-  clearActivityOnAct,
+  applyActivityControl,
   isFutureWithin,
-  markActivityDone,
-  markActivitySeen,
   NotificationKeys,
-  snoozeActivity,
-  undoActivityDone,
-  unsnoozeActivity,
+  settleLegacyActivityAct,
+  undoLegacyActivityDone,
 } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+import {
+  deleteActivityRequestRecords,
+  dismissedActivityRecords,
+  loadActivityBySubject,
+  toActivity,
+  upsertActivityRequestRecords,
+  writeActivity,
+  writeActivityIfChanged,
+} from "#mutations/activityRow";
 
 export class ActivitySnoozeInvalidError extends Schema.TaggedError<ActivitySnoozeInvalidError>()(
   "ActivitySnoozeInvalidError",
@@ -40,96 +43,17 @@ export const ActivitySnoozeArgsSchema = Schema.Struct({
   until: Schema.NullOr(Schema.Number),
 });
 
-interface ActivityItemZeroRow {
-  readonly id: string;
-  readonly tier: ActivityItemFields["tier"];
-  readonly reason: ActivityItemFields["reason"];
-  readonly reasonActorId?: string | null | undefined;
-  readonly reasonAt: number;
-  readonly reasons: unknown;
-  readonly sourceKeys: ReadonlyArray<string>;
-  readonly primaryVerb?: ActivityItemFields["primaryVerb"] | undefined;
-  readonly target?: string | null | undefined;
-  readonly urgency: number;
-  readonly state: ActivityItemFields["state"];
-  readonly snoozedUntil?: number | null | undefined;
-  readonly snoozeUntilReply: boolean;
-  readonly snoozedReason?: ActivityItemFields["snoozedReason"] | undefined;
-  readonly seenAt?: number | null | undefined;
-  readonly doneAt?: number | null | undefined;
-  readonly lastEventAt: number;
-  readonly newCount: number;
-}
-
-export const toFields = Effect.fn("activity.toFields")(function* (row: ActivityItemZeroRow) {
-  const reasons = yield* Schema.decodeUnknown(ActivityReasonEntriesSchema)(row.reasons).pipe(
-    Effect.orDie,
-  );
-
-  return {
-    tier: row.tier,
-    reason: row.reason,
-    reasonActorId: row.reasonActorId ?? null,
-    reasonAt: row.reasonAt,
-    primaryVerb: row.primaryVerb ?? null,
-    target: row.target ?? null,
-    urgency: row.urgency,
-    reasons,
-    sourceKeys: row.sourceKeys,
-    state: row.state,
-    snoozedUntil: row.snoozedUntil ?? null,
-    snoozeUntilReply: row.snoozeUntilReply,
-    snoozedReason: row.snoozedReason ?? null,
-    seenAt: row.seenAt ?? null,
-    doneAt: row.doneAt ?? null,
-    lastEventAt: row.lastEventAt,
-    newCount: row.newCount,
-  } satisfies ActivityItemFields;
-});
-
-const loadMyItem = Effect.fn("activity.loadMyItem")(function* (ctx: SessionCtx, id: string) {
+const loadMyActivity = Effect.fn("activity.loadMyActivity")(function* (
+  ctx: SessionCtx,
+  id: string,
+) {
   const tx = yield* TransactionService;
 
-  const row = yield* tx
+  const zeroRow = yield* tx
     .run(builder.activityItem.where("id", "=", id).where("memberId", "=", ctx.memberId).one())
     .pipe(Effect.andThen(Option.fromNullable));
 
-  return { row, fields: yield* toFields(row) };
-});
-
-interface WriteFieldsOptions {
-  readonly id: string;
-  readonly fields: ActivityItemFields;
-}
-
-export const writeFields = Effect.fn("activity.writeFields")(function* ({
-  id,
-  fields,
-}: WriteFieldsOptions) {
-  const tx = yield* TransactionService;
-
-  const now = yield* Clock.currentTimeMillis;
-
-  yield* tx.mutate.activityItem.update({
-    id,
-    tier: fields.tier,
-    reason: fields.reason,
-    reasonActorId: fields.reasonActorId,
-    reasonAt: fields.reasonAt,
-    primaryVerb: fields.primaryVerb,
-    target: fields.target,
-    urgency: fields.urgency,
-    reasons: [...fields.reasons],
-    sourceKeys: [...fields.sourceKeys],
-    state: fields.state,
-    snoozedUntil: fields.snoozedUntil,
-    snoozeUntilReply: fields.snoozeUntilReply,
-    snoozedReason: fields.snoozedReason,
-    seenAt: fields.seenAt,
-    doneAt: fields.doneAt,
-    newCount: fields.newCount,
-    updatedAt: now,
-  });
+  return yield* toActivity(zeroRow);
 });
 
 export interface ClearActivityItemOnActOptions {
@@ -143,20 +67,17 @@ export const clearActivityItemOnAct = Effect.fn("activity.clearItemOnAct")(funct
   subjectKey,
   act,
 }: ClearActivityItemOnActOptions) {
-  const tx = yield* TransactionService;
-
   const now = yield* Clock.currentTimeMillis;
-  const row = yield* tx.run(
-    builder.activityItem
-      .where("memberId", "=", memberId)
-      .where("subjectKey", "=", subjectKey)
-      .one(),
+  const activity = yield* loadActivityBySubject(memberId, subjectKey);
+
+  yield* Effect.transposeMapOption(
+    Option.filter(activity, ({ row }) => row.deletedAt === null),
+    (current) =>
+      writeActivityIfChanged(current, {
+        ...current,
+        row: settleLegacyActivityAct({ row: current.row, act, now }),
+      }),
   );
-  if (row === undefined || row.state === "done") return;
-
-  const fields = yield* toFields(row);
-
-  yield* writeFields({ id: row.id, fields: clearActivityOnAct({ existing: fields, act, now }) });
 });
 
 export const activityItemClientMutators = {
@@ -164,28 +85,46 @@ export const activityItemClientMutators = {
     ActivityDoneArgsSchema,
     Effect.fn("activity.done.client")(function* ({ args: { id }, ctx }) {
       const now = yield* Clock.currentTimeMillis;
-      const { row, fields } = yield* loadMyItem(ctx, id);
+      const activity = yield* loadMyActivity(ctx, id);
 
-      yield* writeFields({ id, fields: markActivityDone(fields, now) });
+      const transition = applyActivityControl({
+        control: { _tag: "delete" },
+        row: activity.row,
+        records: [],
+        now,
+      });
 
-      return { reason: row.reason };
+      yield* Effect.transposeMapOption(transition.row, (row) =>
+        writeActivity({
+          ...activity,
+          row: { ...row, snoozedUntil: null, snoozeUntilReply: false },
+          snoozedReason: null,
+        }),
+      );
+      yield* upsertActivityRequestRecords(transition.records);
+
+      return { reason: activity.placement.reason };
     }),
   ),
   undone: defineEffectMutator(
     ActivityItemArgsSchema,
     Effect.fn("activity.undone.client")(function* ({ args: { id }, ctx }) {
-      const { fields } = yield* loadMyItem(ctx, id);
+      const activity = yield* loadMyActivity(ctx, id);
 
-      yield* writeFields({ id, fields: undoActivityDone(fields) }).pipe(
-        Effect.when(() => fields.state === "done"),
-      );
+      if (activity.row.deletedAt === null) return;
+
+      const records = yield* dismissedActivityRecords(ctx.memberId, activity.row.deletedAt);
+      const undone = undoLegacyActivityDone({ row: activity.row, records });
+
+      yield* writeActivity({ ...activity, row: undone.row });
+      yield* deleteActivityRequestRecords(ctx.memberId, undone.removedRecordIdentities);
     }),
   ),
   snooze: defineEffectMutator(
     ActivitySnoozeArgsSchema,
     Effect.fn("activity.snooze.client")(function* ({ args: { id, preset, until }, ctx }) {
       const now = yield* Clock.currentTimeMillis;
-      const { fields } = yield* loadMyItem(ctx, id);
+      const activity = yield* loadMyActivity(ctx, id);
 
       const untilReply = preset === "untilReply";
       const valid = untilReply
@@ -198,25 +137,42 @@ export const activityItemClientMutators = {
         });
       }
 
-      yield* writeFields({ id, fields: snoozeActivity(fields, { until, untilReply }) });
+      yield* writeActivity({
+        ...activity,
+        row: { ...activity.row, snoozedUntil: until, snoozeUntilReply: untilReply },
+        snoozedReason: activity.placement.reason,
+      });
     }),
   ),
   unsnooze: defineEffectMutator(
     ActivityItemArgsSchema,
     Effect.fn("activity.unsnooze.client")(function* ({ args: { id }, ctx }) {
-      const { fields } = yield* loadMyItem(ctx, id);
+      const activity = yield* loadMyActivity(ctx, id);
 
-      yield* writeFields({ id, fields: unsnoozeActivity(fields) });
+      yield* writeActivity({
+        ...activity,
+        row: { ...activity.row, snoozedUntil: null, snoozeUntilReply: false },
+        snoozedReason: null,
+      });
     }),
   ),
   markSeen: defineEffectMutator(
     ActivityItemArgsSchema,
     Effect.fn("activity.markSeen.client")(function* ({ args: { id }, ctx }) {
       const now = yield* Clock.currentTimeMillis;
-      const { fields } = yield* loadMyItem(ctx, id);
+      const activity = yield* loadMyActivity(ctx, id);
 
-      yield* writeFields({ id, fields: markActivitySeen(fields, now) }).pipe(
-        Effect.when(() => fields.state === "new"),
+      if (!activity.row.unread || activity.row.deletedAt !== null) return;
+
+      const transition = applyActivityControl({
+        control: { _tag: "open" },
+        row: activity.row,
+        records: [],
+        now,
+      });
+
+      yield* Effect.transposeMapOption(transition.row, (row) =>
+        writeActivity({ ...activity, row }),
       );
     }),
   ),
@@ -294,28 +250,19 @@ export interface ClearActivityOnConversationOpenOptions {
 
 export const clearActivityOnConversationOpen = Effect.fn("activity.clearOnConversationOpen")(
   function* ({ memberId, readKey }: ClearActivityOnConversationOpenOptions) {
-    const tx = yield* TransactionService;
-
     const subjectKey = subjectOpenedBy(readKey);
     if (Option.isNone(subjectKey)) return;
 
     const now = yield* Clock.currentTimeMillis;
-    const row = yield* tx.run(
-      builder.activityItem
-        .where("memberId", "=", memberId)
-        .where("subjectKey", "=", subjectKey.value)
-        .one(),
-    );
-    if (row === undefined || row.state === "done") return;
+    const activity = yield* loadActivityBySubject(memberId, subjectKey.value);
 
-    const fields = yield* toFields(row);
-    const clearsOnOpen = Array.some(fields.reasons, ({ reason }) =>
-      Array.contains(ACTIVITY_ACT_CLEARS.open, reason),
+    yield* Effect.transposeMapOption(
+      Option.filter(activity, ({ row }) => row.deletedAt === null),
+      (current) =>
+        writeActivityIfChanged(current, {
+          ...current,
+          row: settleLegacyActivityAct({ row: current.row, act: "open", now }),
+        }),
     );
-
-    yield* writeFields({
-      id: row.id,
-      fields: clearActivityOnAct({ existing: fields, act: "open", now }),
-    }).pipe(Effect.when(() => clearsOnOpen));
   },
 );

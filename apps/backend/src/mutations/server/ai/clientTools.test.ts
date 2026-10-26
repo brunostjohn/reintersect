@@ -23,7 +23,12 @@ import {
 } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Array, Effect } from "effect";
-import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
+import {
+  createServerTestLayer,
+  MockConfigProvider,
+  migratedActivityFields,
+  runMutator,
+} from "#__test__/index";
 import { aiClientToolServerMutators } from "./clientTools.ts";
 
 const seedPendingConnection = Effect.gen(function* () {
@@ -179,6 +184,7 @@ const seedChatItem = Effect.fn("test.seedChatItem")(function* ({
       reasons: [...reasons],
       sourceKeys: Array.map(reasons, ({ sourceKey }) => sourceKey),
       lastEventAt: AT,
+      ...migratedActivityFields({ subject: { kind: "agentChat", id: conversationId }, reasons }),
     },
   });
 });
@@ -227,19 +233,20 @@ it.effect(
       );
 
       expect(yield* chatItem({ conversationId, memberId: BRUNO_MEMBER_ID })).toMatchObject({
-        state: "done",
+        state: "seen",
+        tier: "worthKnowing",
       });
       expect(yield* chatItem({ conversationId, memberId: FABIA_MEMBER_ID })).toStrictEqual({
         state: "new",
         tier: "worthKnowing",
         reason: "agentShared",
-        sourceKeys: ["n-agentShared"],
+        sourceKeys: ["n-agentShared", "n-agentNeedsInput"],
       });
       expect(yield* chatItem({ conversationId, memberId: AUSTIN_MEMBER_ID })).toStrictEqual({
         state: "new",
         tier: "needsYou",
         reason: "agentFailed",
-        sourceKeys: ["n-agentFailed"],
+        sourceKeys: ["n-agentFailed", "n-agentQuestion"],
       });
     },
     Effect.provide(createServerTestLayer({ seed: true })),

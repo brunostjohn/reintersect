@@ -226,7 +226,7 @@ const itemsFor = (memberId: string) =>
 
 describe("DmAgentRepliedNotification activity", () => {
   it.effect(
-    "puts the answer in the asker's Needs you, leaves the partner alone and clears once the DM is opened",
+    "puts the answer in the asker's Needs you, leaves the partner alone and settles once the DM is opened",
     () =>
       Effect.gen(function* () {
         const policy = yield* recordEphemeralActivity({
@@ -271,7 +271,10 @@ describe("DmAgentRepliedNotification activity", () => {
           acts: ["open"],
         });
 
-        expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]?.state).toBe("done");
+        expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]).toMatchObject({
+          state: "seen",
+          hasOpenRequest: false,
+        });
       }).pipe(Effect.provide(Layer.mergeAll(createAllDbsLayer({ seed: true }), RedisTestLayer))),
     { timeout: 60_000 },
   );

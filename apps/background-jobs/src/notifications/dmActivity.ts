@@ -28,6 +28,7 @@ export const markDmWaiting = Effect.fn("activity.dm.markWaiting")(function* ({
 
   yield* recordActivity({
     plan: {
+      kind: Option.some("conversation-waiting-on-you"),
       facts: EMPTY_ACTIVITY_FACTS,
       deleteKeys: [],
       actorRefs: [],

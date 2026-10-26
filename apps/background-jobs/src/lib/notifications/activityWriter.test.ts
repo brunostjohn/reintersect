@@ -154,7 +154,7 @@ describe("activity writer", () => {
   );
 
   it.effect(
-    "is done once the notification behind it is deleted",
+    "drops the request but keeps the row once the notification behind it is deleted",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -167,7 +167,11 @@ describe("activity writer", () => {
 
           const [item] = yield* itemsFor(BRUNO_MEMBER_ID);
 
-          expect(item?.state).toBe("done");
+          expect(item).toMatchObject({
+            state: "seen",
+            tier: "worthKnowing",
+            hasOpenRequest: false,
+          });
           expect(item?.sourceKeys).toStrictEqual([]);
         }),
       ),
@@ -175,7 +179,7 @@ describe("activity writer", () => {
   );
 
   it.effect(
-    "clears the item when the member acts on it",
+    "settles the request and reads the row when the member acts on it",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -187,7 +191,11 @@ describe("activity writer", () => {
 
           const [item] = yield* itemsFor(BRUNO_MEMBER_ID);
 
-          expect(item?.state).toBe("done");
+          expect(item).toMatchObject({
+            state: "seen",
+            tier: "worthKnowing",
+            hasOpenRequest: false,
+          });
         }),
       ),
     { timeout: 60_000 },
@@ -257,7 +265,7 @@ const directMessage = (from: string, to: string, messageId: string) =>
 
 describe("direct message activity", () => {
   it.effect(
-    "opens the recipient's DM item and clears the sender's when they reply",
+    "opens the recipient's DM item and settles the sender's when they reply",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -275,7 +283,10 @@ describe("direct message activity", () => {
           yield* TestClock.adjust("1 second");
           yield* directMessage(BRUNO_MEMBER_ID, FABIA_MEMBER_ID, "dm-2");
 
-          expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]?.state).toBe("done");
+          expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]).toMatchObject({
+            state: "seen",
+            hasOpenRequest: false,
+          });
           expect((yield* itemsFor(FABIA_MEMBER_ID))[0]).toMatchObject({
             subjectKey: `dm:${BRUNO_MEMBER_ID}`,
             reason: "direct",
@@ -287,7 +298,7 @@ describe("direct message activity", () => {
   );
 
   it.effect(
-    "drops the DM from Needs you when structuring says it isn't waiting",
+    "drops the DM from Needs you when structuring says it isn't waiting, keeping the row",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -305,7 +316,10 @@ describe("direct message activity", () => {
             partnerMemberId: FABIA_MEMBER_ID,
           }).pipe(Effect.provide(FlagOn));
 
-          expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]?.state).toBe("done");
+          expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]).toMatchObject({
+            tier: "worthKnowing",
+            hasOpenRequest: false,
+          });
         }),
       ),
     { timeout: 60_000 },
@@ -347,7 +361,10 @@ describe("integration activity", () => {
 
           yield* clearReconnectedIntegrations.pipe(Effect.provide(FlagOn));
 
-          expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]?.state).toBe("done");
+          expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]).toMatchObject({
+            tier: "worthKnowing",
+            hasOpenRequest: false,
+          });
         }),
       ),
     { timeout: 60_000 },

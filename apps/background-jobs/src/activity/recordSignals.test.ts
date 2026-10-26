@@ -27,7 +27,6 @@ const mention = (
   overrides: Partial<ActivityMemberSignal> = {},
 ): ActivityMemberSignal => ({
   kind: "person-mentioned-in-comment",
-  organizationId: "org",
   memberId: BRUNO_MEMBER_ID,
   subject: SUBJECT,
   occurrenceKey: key,

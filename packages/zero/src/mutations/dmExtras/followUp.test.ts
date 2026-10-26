@@ -13,6 +13,7 @@ import {
   BRUNO_CTX,
   createAllDbsLayer,
   FABIA_CTX,
+  migratedActivityFields,
   runMutator,
   runTransaction,
 } from "#__test__/index";
@@ -307,7 +308,7 @@ describe("[zero.client] followUp.cancel", () => {
   );
 
   it.effect(
-    "clears the follow-up activity when cancelling one that already fired",
+    "settles the follow-up activity when cancelling one that already fired",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -346,15 +347,20 @@ describe("[zero.client] followUp.cancel", () => {
             sourceKeys: [entry.sourceKey],
             primaryVerb: "nudge",
             lastEventAt: new Date(AT + DAY),
+            ...migratedActivityFields({
+              subject: { kind: "dm", id: FABIA_MEMBER_ID },
+              reasons: [entry],
+            }),
           },
         });
 
         yield* runMutator(followUpClientMutators.cancel, { args: { id }, ctx: BRUNO_CTX });
 
         expect((yield* findFollowUp(id))?.status).toBe("cancelled");
-        expect((yield* db.activityItem.findUniqueOrThrow({ where: { id: item.id } })).state).toBe(
-          "done",
-        );
+        expect(yield* db.activityItem.findUniqueOrThrow({ where: { id: item.id } })).toMatchObject({
+          state: "seen",
+          hasOpenRequest: false,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

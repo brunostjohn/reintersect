@@ -312,6 +312,7 @@ const EXPECTED_ITEMS = [
     seenAt: daysBefore(5),
     lastEventAt: daysBefore(5),
     newCount: 1,
+    readAt: daysBefore(5),
   },
   {
     ...UNSET,
@@ -366,6 +367,22 @@ const EXPECTED_ITEMS = [
     seenAt: null,
     lastEventAt: daysBefore(1),
     newCount: 2,
+    unread: true,
+    hasOpenRequest: true,
+    openRequests: [
+      {
+        identity: "mention:reply-1",
+        mode: "conversational",
+        reason: "mentioned",
+        tier: "needsYou",
+        verb: "reply",
+        target: "reply-1",
+        actorId: "ben",
+        occurrenceKey: "mention",
+        key: null,
+        occurredAt: daysBefore(3).getTime(),
+      },
+    ],
   },
   {
     ...UNSET,
@@ -402,6 +419,22 @@ const EXPECTED_ITEMS = [
     seenAt: null,
     lastEventAt: daysBefore(13),
     newCount: 1,
+    unread: true,
+    hasOpenRequest: true,
+    openRequests: [
+      {
+        identity: "legacy:reconnect",
+        mode: "exact",
+        reason: "integrationLost",
+        tier: "needsYou",
+        verb: "reconnect",
+        target: null,
+        actorId: null,
+        occurrenceKey: "reconnect",
+        key: null,
+        occurredAt: daysBefore(13).getTime(),
+      },
+    ],
   },
 ];
 

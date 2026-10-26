@@ -13,7 +13,7 @@ import { activitySubjectKey } from "@reintersect/effect/schema";
 import { PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
-import { createAllDbsLayer } from "@reintersect/zero/test";
+import { createAllDbsLayer, migratedActivityFields } from "@reintersect/zero/test";
 import { Array, Effect, Layer, Option } from "effect";
 import { applyPromiseChanges } from "./changes.ts";
 import { loadOpenPromises } from "./open.ts";
@@ -331,6 +331,10 @@ describe("applyPromiseChanges for a re-date", () => {
             sourceKeys: [due.sourceKey],
             primaryVerb: due.verb,
             lastEventAt: SAID_AT,
+            ...migratedActivityFields({
+              subject: { kind: "promise", id: promiseId },
+              reasons: [due],
+            }),
           },
         });
         yield* redate.pipe(Effect.provide(FlagOn));
@@ -346,7 +350,7 @@ describe("applyPromiseChanges for a re-date", () => {
             where: { memberId: FABIA_MEMBER_ID, subjectKind: "promise" },
             select: { state: true, sourceKeys: true },
           }),
-        ).toStrictEqual([{ state: "done", sourceKeys: [] }]);
+        ).toStrictEqual([{ state: "seen", sourceKeys: [] }]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

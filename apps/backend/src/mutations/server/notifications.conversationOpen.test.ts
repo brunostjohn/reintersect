@@ -81,7 +81,7 @@ const readConversation = (postId: string) =>
 
 describe("[zero.server] notifications.markReadByReadKey on a conversation", () => {
   it.effect(
-    "clears a conversation moved from a DM and leaves one that is waiting on the reader",
+    "settles a conversation moved from a DM and keeps one that is waiting on the reader",
     Effect.fn(
       function* () {
         yield* seedItem("post-moved", MOVED);
@@ -91,12 +91,12 @@ describe("[zero.server] notifications.markReadByReadKey on a conversation", () =
         yield* readConversation("post-waiting");
 
         expect(yield* itemOn("post-moved")).toStrictEqual({
-          state: "done",
+          state: "seen",
           reason: "movedFromDm",
-          sourceKeys: [],
+          sourceKeys: ["n-moved"],
         });
         expect(yield* itemOn("post-waiting")).toStrictEqual({
-          state: "new",
+          state: "seen",
           reason: "waitingOnYou",
           sourceKeys: ["n-waiting"],
         });

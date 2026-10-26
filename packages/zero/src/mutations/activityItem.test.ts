@@ -12,7 +12,12 @@ import {
 } from "@reintersect/database";
 import { Effect, Exit } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { createAllDbsLayer, runMutator, runTransaction } from "#__test__/index";
+import {
+  createAllDbsLayer,
+  migratedActivityFields,
+  runMutator,
+  runTransaction,
+} from "#__test__/index";
 import {
   ActivitySnoozeInvalidError,
   activityItemClientMutators,
@@ -61,6 +66,10 @@ const seedItem = Effect.gen(function* () {
       sourceKeys: [WAITING.sourceKey],
       primaryVerb: "answer",
       lastEventAt: AT,
+      ...migratedActivityFields({
+        subject: { kind: "conversation", id: ALL_HANDS_DISCUSSION_POST_ID },
+        reasons: [WAITING],
+      }),
     },
   });
 
@@ -88,7 +97,12 @@ describe("[zero.client] activity mutators", () => {
           expect((yield* itemById(id)).state).toBe("done");
 
           yield* runMutator(activityItemClientMutators.undone, { args: { id }, ctx: BRUNO_CTX });
-          expect(yield* itemById(id)).toMatchObject({ state: "new", doneAt: null });
+          expect(yield* itemById(id)).toMatchObject({
+            state: "new",
+            doneAt: null,
+            tier: "needsYou",
+            hasOpenRequest: true,
+          });
         }),
       ),
     { timeout: 30_000 },
@@ -218,7 +232,7 @@ describe("[zero.client] activity mutators", () => {
 
 describe("[zero.client] clearActivityItemOnAct", () => {
   it.effect(
-    "clears the member's needs-you item when they reply",
+    "settles the member's needs-you item and reads it when they reply",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -232,7 +246,11 @@ describe("[zero.client] clearActivityItemOnAct", () => {
             }),
           );
 
-          expect((yield* itemById(id)).state).toBe("done");
+          expect(yield* itemById(id)).toMatchObject({
+            state: "seen",
+            tier: "worthKnowing",
+            hasOpenRequest: false,
+          });
         }),
       ),
     { timeout: 30_000 },
@@ -283,6 +301,10 @@ const seedChatMessageItem = Effect.fn("test.seedChatMessageItem")(function* (
       primaryVerb: "reply",
       target: message.id,
       lastEventAt: AT,
+      ...migratedActivityFields({
+        subject: { kind: "chatMessage", id: message.id },
+        reasons: [REPLIED],
+      }),
     },
   });
 
@@ -291,7 +313,7 @@ const seedChatMessageItem = Effect.fn("test.seedChatMessageItem")(function* (
 
 describe("[zero.client] clearActivityOnChatReply", () => {
   it.effect(
-    "clears an item about a chat message when the member replies in its conversation",
+    "settles an item about a chat message when the member replies in its conversation",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -306,8 +328,8 @@ describe("[zero.client] clearActivityOnChatReply", () => {
             }),
           );
 
-          expect((yield* itemById(filed)).state).toBe("done");
-          expect((yield* itemById(unfiled)).state).toBe("new");
+          expect(yield* itemById(filed)).toMatchObject({ state: "seen", hasOpenRequest: false });
+          expect(yield* itemById(unfiled)).toMatchObject({ state: "new", hasOpenRequest: true });
         }),
       ),
     { timeout: 30_000 },

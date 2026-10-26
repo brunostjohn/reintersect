@@ -27,16 +27,21 @@ const requestEntries = ({ openRequests }: ActivityRow) =>
 
 export const legacyActivityColumns = ({ row, placement, now }: LegacyActivityColumnsOptions) => {
   const entries = Array.appendAll(requestEntries(row), row.reasons);
+  const shown = Array.appendAll(
+    requestEntries(row),
+    Array.filter(row.reasons, ({ tier }) => tier !== "needsYou"),
+  );
+  const unseen = Array.filter(row.reasons, ({ at }) => row.readAt === null || at > row.readAt);
 
   return {
-    ...Option.getOrElse(placementOf(entries), () => placement),
+    ...Option.getOrElse(placementOf(shown), () => placement),
     tier: legacyActivityTier(row),
     state: legacyActivityState(row, now),
     snoozeUntilReply: row.snoozeUntilReply && row.deletedAt === null,
-    sourceKeys: Array.map(entries, ({ sourceKey }) => sourceKey),
+    sourceKeys: Array.dedupe(Array.map(entries, ({ sourceKey }) => sourceKey)),
     seenAt: row.readAt,
     doneAt: row.deletedAt,
-    newCount: row.unread ? Math.max(1, row.reasons.length) : 0,
+    newCount: row.unread ? Math.max(1, unseen.length) : 0,
   };
 };
 

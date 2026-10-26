@@ -15,7 +15,7 @@ import {
   ActivityVerbSchema,
   HomeBriefAgentKindSchema,
 } from "@reintersect/effect/schema";
-import { Array, Effect, pipe, Schema } from "effect";
+import { Array, Effect, Order, pipe, Schema } from "effect";
 
 const Millis = Schema.transform(Schema.DateFromSelf, Schema.Number, {
   strict: true,
@@ -79,6 +79,26 @@ export interface ActivitySubjectRef {
   readonly memberId: string;
   readonly subjectKey: string;
 }
+
+const lockKey = ({ memberId, subjectKey }: ActivitySubjectRef) => `${memberId}:${subjectKey}`;
+
+export const lockActivitySubjects = Effect.fn("activity.rows.lock")(function* (
+  refs: ReadonlyArray<ActivitySubjectRef>,
+) {
+  const db = yield* PrismaService;
+
+  const keys = pipe(Array.map(refs, lockKey), Array.dedupe, Array.sort(Order.string));
+  if (Array.isEmptyReadonlyArray(keys)) return;
+
+  yield* db.$queryRaw(Prisma.sql`
+    SELECT count(*)::int AS "locked"
+    FROM (
+      SELECT pg_advisory_xact_lock(hashtextextended(k, 0))
+      FROM unnest(${keys}::text[]) AS k
+      ORDER BY k
+    ) AS "locks"
+  `);
+});
 
 export const dedupeSubjectRefs = (refs: ReadonlyArray<ActivitySubjectRef>) =>
   pipe(
@@ -168,3 +188,32 @@ export const selectActivityRowsForUpdate = Effect.fn("activity.rows.selectForUpd
     storedActivityOf,
   );
 });
+
+interface SelectBySourceKeysOptions {
+  readonly memberIds: ReadonlyArray<string>;
+  readonly sourceKeys: ReadonlyArray<string>;
+}
+
+export const selectActivityRowsBySourceKeys = Effect.fn("activity.rows.selectBySourceKeys")(
+  function* ({ memberIds, sourceKeys }: SelectBySourceKeysOptions) {
+    const db = yield* PrismaService;
+
+    if (Array.isEmptyReadonlyArray(memberIds) || Array.isEmptyReadonlyArray(sourceKeys)) {
+      return [];
+    }
+
+    const rows = yield* db.$queryRaw(Prisma.sql`
+      SELECT ${COLUMNS}
+      FROM "ActivityItem"
+      WHERE "memberId" = ANY(${[...memberIds]}::text[])
+        AND "sourceKeys" && ${[...sourceKeys]}::text[]
+      ORDER BY "id"
+      FOR UPDATE
+    `);
+
+    return Array.map(
+      yield* Schema.decodeUnknown(Schema.Array(StoredActivityRowSchema))(rows).pipe(Effect.orDie),
+      storedActivityOf,
+    );
+  },
+);

@@ -26,7 +26,14 @@ import { type ActivityReasonEntry, activitySubjectKey } from "@reintersect/effec
 import { makeCallQuoteNode, type QuoteSource, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Exit, Order } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { AUSTIN_CTX, BRUNO_CTX, createAllDbsLayer, FABIA_CTX, runMutator } from "#__test__/index";
+import {
+  AUSTIN_CTX,
+  BRUNO_CTX,
+  createAllDbsLayer,
+  FABIA_CTX,
+  migratedActivityFields,
+  runMutator,
+} from "#__test__/index";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { dmClientMutators, movedCommentId, SHARED_CIRCLE_REQUIRED } from "#mutations/index";
 
@@ -186,6 +193,10 @@ const seedMoveActivity = Effect.fn("test.seedMoveActivity")(function* (moveReque
       sourceKeys: [entry.sourceKey],
       primaryVerb: "approve",
       lastEventAt: new Date(REQUESTED_AT),
+      ...migratedActivityFields({
+        subject: { kind: "moveRequest", id: moveRequestId },
+        reasons: [entry],
+      }),
     },
   });
 
@@ -417,7 +428,7 @@ describe("[zero.client] dm.resolveMove", () => {
   );
 
   it.effect(
-    "declines and clears the partner's move request activity",
+    "declines and settles the partner's move request activity",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -442,9 +453,10 @@ describe("[zero.client] dm.resolveMove", () => {
         expect(
           yield* db.teamMessageBoardPost.findUnique({ where: { id: resolve.postId } }),
         ).toBeNull();
-        expect((yield* db.activityItem.findUniqueOrThrow({ where: { id: itemId } })).state).toBe(
-          "done",
-        );
+        expect(yield* db.activityItem.findUniqueOrThrow({ where: { id: itemId } })).toMatchObject({
+          state: "seen",
+          hasOpenRequest: false,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

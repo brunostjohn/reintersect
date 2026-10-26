@@ -125,7 +125,6 @@ const rowOf = (rows: ReadonlyArray<BackfilledRow>, id: string, subject: Activity
 
 const ordinarySignal = (subject: ActivityRow["subject"]): ActivityMemberSignal => ({
   kind: "new-post-activity",
-  organizationId: "org-1",
   memberId: "ada",
   subject,
   occurrenceKey: "01JA0000000000000000000009",

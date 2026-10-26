@@ -153,11 +153,15 @@ const isRepliedPast = (row: ActivityRow, signal: ActivityMemberSignal) => {
   return repliedThrough !== null && signal.position.key <= repliedThrough;
 };
 
-const requestAdmissionOf = (
-  row: ActivityRow,
-  signal: ActivityMemberSignal,
-  records: ReadonlyArray<ActivityRequestRecord>,
-): ActivityRequestAdmission => {
+type RequestAdmissionOptions = Omit<AdmitActivitySignalOptions, "row" | "rowId"> & {
+  readonly row: ActivityRow;
+};
+
+const requestAdmissionOf = ({
+  row,
+  signal,
+  records,
+}: RequestAdmissionOptions): ActivityRequestAdmission => {
   const { request } = signal;
 
   if (request === null) return "none";
@@ -199,6 +203,21 @@ const openRequestOf = (
   occurredAt: signal.occurredAt,
 });
 
+const withNewestRequest = (
+  openRequests: ReadonlyArray<ActivityOpenRequest>,
+  incoming: ActivityOpenRequest,
+) =>
+  Option.match(
+    Array.findFirstIndex(openRequests, ({ identity }) => identity === incoming.identity),
+    {
+      onNone: () => Array.append(openRequests, incoming),
+      onSome: (index) =>
+        Array.modify(openRequests, index, (current) =>
+          incoming.occurredAt >= current.occurredAt ? incoming : current,
+        ),
+    },
+  );
+
 const isSettledEntry =
   (openRequests: ReadonlyArray<ActivityOpenRequest>) => (entry: ActivityReasonEntry) =>
     entry.request !== undefined &&
@@ -235,6 +254,38 @@ export const capActivityReasons = (
 export const leadingActivityReason = (row: Pick<ActivityRow, "reasons" | "openRequests">) =>
   strongestLiveEntry(row.reasons, row.openRequests);
 
+const requestsWith = (
+  openRequests: ReadonlyArray<ActivityOpenRequest>,
+  signal: ActivityMemberSignal,
+) =>
+  Option.match(Option.fromNullable(signal.request), {
+    onNone: () => openRequests,
+    onSome: (open) => withNewestRequest(openRequests, openRequestOf(signal, open)),
+  });
+
+interface MergedReadSnapshotOptions {
+  readonly row: ActivityRow;
+  readonly signal: ActivityMemberSignal;
+  readonly lastStreamKey: string | null;
+  readonly lastEventAt: number;
+}
+
+const mergedReadSnapshot = ({
+  row,
+  signal,
+  lastStreamKey,
+  lastEventAt,
+}: MergedReadSnapshotOptions) => {
+  const readThroughKey = latestActivityKey(row.readThroughKey, signal.readThroughKey);
+  const readAt = latestActivityTime(row.readAt, signal.readAt);
+  const covered =
+    lastStreamKey === null
+      ? readAt !== null && lastEventAt <= readAt
+      : readThroughKey !== null && lastStreamKey <= readThroughKey;
+
+  return { readThroughKey, readAt, coversRow: covered && !row.manualUnread };
+};
+
 export const admitActivitySignal = ({
   signal,
   row: existing,
@@ -257,7 +308,7 @@ export const admitActivitySignal = ({
 
   const read = isAlreadyRead(row, signal);
   const quiet = read || signal.watching;
-  const request = requestAdmissionOf(row, signal, records);
+  const request = requestAdmissionOf({ row, signal, records });
   const newRequest = pipe(
     Option.fromNullable(signal.request),
     Option.filter(
@@ -271,19 +322,16 @@ export const admitActivitySignal = ({
   );
   const wokeReplySnooze = row.snoozeUntilReply && (signal.actorId !== null || request === "open");
   const wokeSnooze = (Option.isSome(newRequest) && row.snoozedUntil !== null) || wokeReplySnooze;
-  const openRequests = Option.match(newRequest, {
-    onNone: () => row.openRequests,
-    onSome: (open) => Array.append(row.openRequests, openRequestOf(signal, open)),
-  });
+  const openRequests =
+    request === "open" ? requestsWith(row.openRequests, signal) : row.openRequests;
   const lastStreamKey = latestActivityKey(row.lastStreamKey, signal.position?.key ?? null);
   const lastEventAt = Math.max(row.lastEventAt, signal.occurredAt);
-  const readThroughKey = latestActivityKey(row.readThroughKey, signal.readThroughKey);
-  const readAt = latestActivityTime(row.readAt, signal.readAt);
-  const snapshotCoversRow =
-    !row.manualUnread &&
-    (lastStreamKey === null
-      ? readAt !== null && lastEventAt <= readAt
-      : readThroughKey !== null && lastStreamKey <= readThroughKey);
+  const { readThroughKey, readAt, coversRow } = mergedReadSnapshot({
+    row,
+    signal,
+    lastStreamKey,
+    lastEventAt,
+  });
   const next = withOpenRequests(
     {
       ...row,
@@ -294,7 +342,7 @@ export const admitActivitySignal = ({
       lastEventAt,
       readThroughKey,
       readAt,
-      unread: !snapshotCoversRow && (row.unread || !quiet),
+      unread: !coversRow && (row.unread || !quiet),
       deletedAt: null,
       unavailableAt: null,
       snoozedUntil: wokeSnooze ? null : row.snoozedUntil,

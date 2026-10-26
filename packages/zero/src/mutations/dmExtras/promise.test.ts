@@ -15,6 +15,7 @@ import {
   BRUNO_CTX,
   createAllDbsLayer,
   FABIA_CTX,
+  migratedActivityFields,
   runMutator,
   runTransaction,
 } from "#__test__/index";
@@ -78,6 +79,7 @@ const seedOwnerActivity = Effect.fn("test.seedOwnerActivity")(function* (promise
       sourceKeys: [entry.sourceKey],
       primaryVerb: "markDone",
       lastEventAt: AT,
+      ...migratedActivityFields({ subject: { kind: "promise", id: promiseId }, reasons: [entry] }),
     },
   });
 
@@ -111,7 +113,7 @@ const findActivity = (id: string) =>
 
 describe("[zero.client] promise.markDone", () => {
   it.effect(
-    "closes the owner's promise and clears their promise activity",
+    "closes the owner's promise and settles their promise activity",
     Effect.fn(
       function* () {
         const id = yield* seedPromise({
@@ -133,15 +135,14 @@ describe("[zero.client] promise.markDone", () => {
         });
         expect(promise).toMatchObject({ status: "done", statusChangedById: BRUNO_MEMBER_ID });
         expect(promise.statusChangedAt).toBeInstanceOf(Date);
-        expect(item.state).toBe("done");
-        expect(item.doneAt).toBeInstanceOf(Date);
+        expect(item).toMatchObject({ state: "seen", hasOpenRequest: false, doneAt: null });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
 
   it.effect(
-    "lets a counterpart close it and clears the owner's activity",
+    "lets a counterpart close it and settles the owner's activity",
     Effect.fn(
       function* () {
         const id = yield* seedPromise({
@@ -159,7 +160,7 @@ describe("[zero.client] promise.markDone", () => {
           status: "done",
           statusChangedById: FABIA_MEMBER_ID,
         });
-        expect((yield* findActivity(itemId)).state).toBe("done");
+        expect(yield* findActivity(itemId)).toMatchObject({ state: "seen", hasOpenRequest: false });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

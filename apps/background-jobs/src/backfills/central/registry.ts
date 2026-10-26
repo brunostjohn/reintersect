@@ -1,5 +1,6 @@
 import { Array, Effect, Option } from "effect";
 import { ActivityItemsBackfill } from "./activityItems";
+import { ActivityRowsCatchUpBackfill } from "./activityRowsCatchUp";
 import { AgentConversationStateBackfill } from "./agentConversationState";
 import { AgentTranscriptsBackfill } from "./agentTranscripts";
 import { AppStreamActivityBackfill } from "./appStreamActivity";
@@ -45,6 +46,7 @@ export const BACKFILLS = [
   DmUploadLinksBackfill,
   CircleChatSurfacesBackfill,
   ActivityItemsBackfill,
+  ActivityRowsCatchUpBackfill,
   AppStreamLogBackfill,
   UnfiledChatMemoryBackfill,
   ConnectCircleKindAlignBackfill,

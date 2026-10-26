@@ -17,7 +17,7 @@ import {
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { type ActivityReasonEntry, activitySubjectKey } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { createAllDbsLayer } from "@reintersect/zero/test";
+import { createAllDbsLayer, migratedActivityFields } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, Option, Order, TestClock } from "effect";
 import { resolveClientToolCall } from "./resolveClientToolCall";
 
@@ -268,6 +268,7 @@ const seedChatItem = Effect.fn("test.seedChatItem")(function* ({
       reasons: [...reasons],
       sourceKeys: Array.map(reasons, ({ sourceKey }) => sourceKey),
       lastEventAt: at,
+      ...migratedActivityFields({ subject: { kind: "agentChat", id: CONVERSATION_ID }, reasons }),
     },
   });
 });
@@ -418,12 +419,15 @@ describe("resolveClientToolCall", () => {
       });
 
       expect(Option.isSome(yield* resolve())).toBe(true);
-      expect(yield* chatItem(BRUNO_MEMBER_ID)).toMatchObject({ state: "done" });
+      expect(yield* chatItem(BRUNO_MEMBER_ID)).toMatchObject({
+        state: "seen",
+        tier: "worthKnowing",
+      });
       expect(yield* chatItem(FABIA_MEMBER_ID)).toStrictEqual({
         state: "new",
         tier: "worthKnowing",
         reason: "agentShared",
-        sourceKeys: ["n-agentShared"],
+        sourceKeys: ["n-agentShared", "n-agentNeedsInput"],
       });
     }).pipe(Effect.provide(testLayer(captures)));
   });

@@ -8,6 +8,7 @@ export * from "./activityLegacyColumns";
 export * from "./activityLink";
 export * from "./activityRow";
 export * from "./activityRowActs";
+export * from "./activityRowLegacy";
 export * from "./activitySignal";
 export * from "./agentClientTools";
 export * from "./agentConversation";

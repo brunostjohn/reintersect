@@ -208,7 +208,7 @@ describe("ConversationMovedFromDmNotification", () => {
   );
 
   it.effect(
-    "makes one item per person however many messages moved, and clears it when they open it",
+    "makes one item per person however many messages moved, and settles it when they open it",
     () =>
       Effect.gen(function* () {
         const { moveRequestId, subjectKey } = yield* moveIntoAllHands(10);
@@ -226,7 +226,7 @@ describe("ConversationMovedFromDmNotification", () => {
         });
 
         expect(yield* itemsOn(subjectKey)).toMatchObject([
-          { memberId: AUSTIN_MEMBER_ID, state: "done" },
+          { memberId: AUSTIN_MEMBER_ID, state: "seen", hasOpenRequest: false },
         ]);
       }).pipe(Effect.provide(MovedTestLayer)),
     { timeout: 60_000 },

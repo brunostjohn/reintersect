@@ -95,7 +95,7 @@ describe("chat notifications that land after the reader saw the message", () => 
 
         yield* settleSeenChatMessageNotifications({ rows, messageId }).pipe(Effect.provide(FlagOn));
 
-        expect(yield* brunosMention(messageId)).toMatchObject({ isRead: true, state: "done" });
+        expect(yield* brunosMention(messageId)).toMatchObject({ isRead: true, state: "seen" });
       }).pipe(Effect.provide(SeenTestLayer)),
     { timeout: 60_000 },
   );

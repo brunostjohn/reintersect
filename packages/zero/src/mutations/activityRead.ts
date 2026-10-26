@@ -3,12 +3,13 @@ import {
   type ActivityReason,
   type ActivityReasonEntry,
   activitySubjectKey,
-  removeActivityReasons,
-  removeActivitySources,
+  readActivityRow,
+  withoutActivityRequestReasons,
+  withoutActivitySources,
 } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashSet, Option } from "effect";
 import { builder } from "#builder";
-import { toFields, writeFields } from "#mutations/activityItem";
+import { loadActivityBySubject, toActivity, writeActivityIfChanged } from "#mutations/activityRow";
 
 export const CHAT_MESSAGE_READ_REASONS: ReadonlyArray<ActivityReason> = [
   "mentioned",
@@ -94,44 +95,43 @@ export const clearChatActivityReadThrough = Effect.fn("activity.read.chatThrough
     builder.activityItem
       .where("memberId", "=", memberId)
       .where("circleId", "=", teamId)
-      .where("state", "!=", "done"),
+      .where("deletedAt", "IS", null),
   );
-  const items = yield* Effect.forEach(rows, (row) =>
-    Effect.map(toFields(row), (fields) => ({ row, fields })),
-  );
+  const activities = yield* Effect.forEach(rows, toActivity);
   const read = yield* readMessageIds({
     teamId,
     readEntryId,
     messageIds: Array.dedupe(
-      Array.flatMap(items, ({ fields }) => Array.filterMap(fields.reasons, messageReadTarget)),
+      Array.flatMap(activities, ({ row }) =>
+        Array.appendAll(
+          Array.filterMap(row.reasons, messageReadTarget),
+          row.subject.kind === "chatMessage" ? [row.subject.id] : [],
+        ),
+      ),
     ),
   });
 
   yield* Effect.forEach(
-    items,
-    Effect.fn("activity.read.chatItem")(function* ({ row, fields }) {
+    activities,
+    Effect.fn("activity.read.chatItem")(function* (activity) {
+      const { row } = activity;
       const followsConversation =
-        row.subjectKind === "conversation" &&
-        Array.some(fields.reasons, ({ reason }) => reason === "inConversation");
+        row.subject.kind === "conversation" &&
+        Array.some(row.reasons, ({ reason }) => reason === "inConversation");
       const caughtUp =
         followsConversation &&
-        (yield* conversationReadThrough({ teamId, postId: row.subjectId, readEntryId }));
-      const seen = Array.filter(
-        fields.reasons,
-        (entry) =>
-          (entry.reason === "inConversation" && caughtUp) ||
-          Option.exists(messageReadTarget(entry), (target) => HashSet.has(read, target)),
+        (yield* conversationReadThrough({ teamId, postId: row.subject.id, readEntryId }));
+      const seenSources = Array.filterMap(row.reasons, (entry) =>
+        Option.exists(messageReadTarget(entry), (target) => HashSet.has(read, target))
+          ? Option.some(entry.sourceKey)
+          : Option.none(),
       );
+      const settled = withoutActivitySources(row, seenSources);
+      const messageRead = row.subject.kind === "chatMessage" && HashSet.has(read, row.subject.id);
 
-      if (Array.isEmptyReadonlyArray(seen)) return;
-
-      yield* writeFields({
-        id: row.id,
-        fields: removeActivitySources({
-          existing: fields,
-          sourceKeys: Array.map(seen, ({ sourceKey }) => sourceKey),
-          now,
-        }),
+      yield* writeActivityIfChanged(activity, {
+        ...activity,
+        row: caughtUp || messageRead ? readActivityRow(settled, now) : settled,
       });
     }),
     { discard: true },
@@ -147,22 +147,17 @@ export const clearDmActivityOnRead = Effect.fn("activity.read.dm")(function* ({
   memberId,
   partnerMemberId,
 }: ClearDmActivityOnReadOptions) {
-  const tx = yield* TransactionService;
-
-  const now = yield* Clock.currentTimeMillis;
-  const row = yield* tx.run(
-    builder.activityItem
-      .where("memberId", "=", memberId)
-      .where("subjectKey", "=", activitySubjectKey("dm", partnerMemberId))
-      .one(),
+  const activity = yield* loadActivityBySubject(
+    memberId,
+    activitySubjectKey("dm", partnerMemberId),
   );
-  if (row === undefined || row.state === "done") return;
 
-  const fields = yield* toFields(row);
-  if (!Array.some(fields.reasons, ({ reason }) => Array.contains(DM_READ_REASONS, reason))) return;
-
-  yield* writeFields({
-    id: row.id,
-    fields: removeActivityReasons({ existing: fields, reasons: DM_READ_REASONS, now }),
-  });
+  yield* Effect.transposeMapOption(
+    Option.filter(activity, ({ row }) => row.deletedAt === null),
+    (current) =>
+      writeActivityIfChanged(current, {
+        ...current,
+        row: withoutActivityRequestReasons(current.row, DM_READ_REASONS),
+      }),
+  );
 });

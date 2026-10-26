@@ -8,12 +8,17 @@ import {
   summarizeTranscript,
 } from "@reintersect/database/agentTranscript";
 import { createUlid } from "@reintersect/database/ulid";
-import { activitySubjectKey, NotificationKeys } from "@reintersect/effect/schema";
-import { Array, Effect } from "effect";
+import {
+  ActivityOpenRequestsSchema,
+  activitySubjectKey,
+  NotificationKeys,
+} from "@reintersect/effect/schema";
+import { Array, Effect, Schema } from "effect";
 import {
   at,
   brunoContext,
   createAllDbsLayer,
+  migratedActivityFields,
   runMutator,
   seedConversation,
   validParagraphContent,
@@ -148,6 +153,7 @@ const seedChatItem = Effect.fn("test.seedChatItem")(function* ({
       sourceKeys: Array.map(reasons, ({ sourceKey }) => sourceKey),
       primaryVerb: lead.verb,
       lastEventAt: new Date(lead.at),
+      ...migratedActivityFields({ subject: { kind: "agentChat", id: conversationId }, reasons }),
     },
   });
 });
@@ -161,8 +167,16 @@ const chatItem = ({ conversationId, memberId = BRUNO_MEMBER_ID }: ChatItemOption
           subjectKey: activitySubjectKey("agentChat", conversationId),
         },
       },
-      select: { state: true, tier: true, reason: true, sourceKeys: true },
+      select: { state: true, tier: true, reason: true, openRequests: true },
     }),
+  ).pipe(
+    Effect.map(({ openRequests, ...item }) => ({
+      ...item,
+      open: Array.map(
+        Schema.decodeUnknownSync(ActivityOpenRequestsSchema)(openRequests),
+        ({ reason }) => reason,
+      ),
+    })),
   );
 
 const openChat = (conversationId: string) =>
@@ -206,7 +220,7 @@ const seedLatestReply = Effect.fn("test.seedLatestReply")(function* (
 
 describe("[zero.client] opening an agent chat", () => {
   it.effect(
-    "clears every informational reason on the chat the person opens",
+    "settles every informational request on the chat the person opens and reads it",
     Effect.fn(
       function* () {
         const opened = createId();
@@ -220,15 +234,17 @@ describe("[zero.client] opening an agent chat", () => {
 
         yield* openChat(opened);
 
-        expect(yield* chatItem({ conversationId: opened })).toMatchObject({
-          state: "done",
-          sourceKeys: [],
+        expect(yield* chatItem({ conversationId: opened })).toStrictEqual({
+          state: "seen",
+          tier: "worthKnowing",
+          reason: "agentDone",
+          open: [],
         });
         expect(yield* chatItem({ conversationId: elsewhere })).toStrictEqual({
           state: "new",
           tier: "worthKnowing",
           reason: "agentShared",
-          sourceKeys: ["n-shared"],
+          open: [],
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -256,16 +272,16 @@ describe("[zero.client] opening an agent chat", () => {
         yield* openChat(waiting);
 
         expect(yield* chatItem({ conversationId: needsInput })).toStrictEqual({
-          state: "new",
+          state: "seen",
           tier: "needsYou",
           reason: "agentNeedsInput",
-          sourceKeys: ["n-needs-input"],
+          open: ["agentNeedsInput"],
         });
         expect(yield* chatItem({ conversationId: waiting })).toStrictEqual({
-          state: "new",
+          state: "seen",
           tier: "needsYou",
           reason: "agentApproval",
-          sourceKeys: ["n-question", "n-approval"],
+          open: ["agentQuestion", "agentApproval"],
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -331,16 +347,16 @@ describe("[zero.client] acting in an agent chat", () => {
         });
 
         expect(yield* chatItem({ conversationId })).toStrictEqual({
-          state: "new",
+          state: "seen",
           tier: "needsYou",
           reason: "agentFailed",
-          sourceKeys: ["n-failed"],
+          open: ["agentFailed"],
         });
         expect(yield* chatItem({ conversationId, memberId: FABIA_MEMBER_ID })).toStrictEqual({
           state: "new",
           tier: "needsYou",
           reason: "agentNeedsInput",
-          sourceKeys: ["n-needs-input"],
+          open: ["agentNeedsInput"],
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -361,7 +377,7 @@ describe("[zero.client] acting in an agent chat", () => {
           ctx: brunoContext,
         });
 
-        expect(yield* chatItem({ conversationId })).toMatchObject({ state: "done" });
+        expect(yield* chatItem({ conversationId })).toMatchObject({ state: "seen", open: [] });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -369,7 +385,7 @@ describe("[zero.client] acting in an agent chat", () => {
   );
 
   it.effect(
-    "skipping the agent's question or connection clears both",
+    "skipping the agent's question or connection settles both",
     Effect.fn(
       function* () {
         const { conversationId, assistantMessageId } = yield* seedLatestReply(["tool-multiChoice"]);
@@ -386,10 +402,7 @@ describe("[zero.client] acting in an agent chat", () => {
           ctx: brunoContext,
         });
 
-        expect(yield* chatItem({ conversationId })).toMatchObject({
-          state: "done",
-          sourceKeys: [],
-        });
+        expect(yield* chatItem({ conversationId })).toMatchObject({ state: "seen", open: [] });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -420,13 +433,14 @@ describe("[zero.client] acting in an agent chat", () => {
         });
 
         expect(yield* chatItem({ conversationId: continued.conversationId })).toMatchObject({
-          state: "done",
+          state: "seen",
+          open: [],
         });
         expect(yield* chatItem({ conversationId: resumed })).toStrictEqual({
-          state: "new",
+          state: "seen",
           tier: "needsYou",
           reason: "agentChanges",
-          sourceKeys: ["n-changes"],
+          open: ["agentChanges"],
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -456,7 +470,7 @@ describe("[zero.client] acting in an agent chat", () => {
           ctx: brunoContext,
         });
 
-        expect(yield* chatItem({ conversationId })).toMatchObject({ state: "done" });
+        expect(yield* chatItem({ conversationId })).toMatchObject({ state: "seen", open: [] });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

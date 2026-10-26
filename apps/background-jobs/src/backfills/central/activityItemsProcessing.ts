@@ -3,7 +3,13 @@ import type { ActivityItemFields, ActivityReasonEntry } from "@reintersect/effec
 import type { ActivityClassification, ActivityFacts } from "#lib/notifications/types";
 import type { ProcessBackfillOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { activitySubjectKey, applyActivityEvent } from "@reintersect/effect/schema";
+import {
+  activeEntries,
+  activitySubjectKey,
+  applyActivityEvent,
+  isLegacyRequestEntry,
+  legacyOpenRequest,
+} from "@reintersect/effect/schema";
 import { Array, Effect, HashSet, Option, Order, pipe, Record } from "effect";
 import { activityKindOf } from "#lib/notifications/activityClassifier";
 import { loadActivityFacts } from "#lib/notifications/activityFacts";
@@ -96,6 +102,19 @@ const BY_TIME = Order.mapInput(
   ({ entry }: { readonly entry: ActivityReasonEntry }) => entry.at,
 );
 
+const openRequestsOf = (
+  item: ActivityItemFields,
+  { subjectKind, subjectId }: Pick<ActivityClassification, "subjectKind" | "subjectId">,
+) => {
+  const openRequests = Array.filterMap(activeEntries(item), (entry) =>
+    isLegacyRequestEntry(entry)
+      ? Option.some(legacyOpenRequest({ kind: subjectKind, id: subjectId }, entry))
+      : Option.none(),
+  );
+
+  return { openRequests, hasOpenRequest: openRequests.length > 0 };
+};
+
 const activityItemRow = ({
   memberId,
   subjectKey,
@@ -152,6 +171,9 @@ const activityItemRow = ({
           seenAt: unread > 0 ? null : new Date(item.lastEventAt),
           lastEventAt: new Date(item.lastEventAt),
           newCount: Math.max(unread, 1),
+          unread: unread > 0,
+          readAt: unread > 0 ? null : new Date(item.lastEventAt),
+          ...openRequestsOf(item, classification),
         }) satisfies Prisma.ActivityItemCreateManyInput,
     ),
   );

@@ -415,7 +415,12 @@ describe("applyWaitingSeams", () => {
         });
 
         expect(yield* dmItemsFor(FABIA_MEMBER_ID)).toMatchObject([
-          { subjectKey: `dm:${BRUNO_MEMBER_ID}`, state: "done", sourceKeys: [] },
+          {
+            subjectKey: `dm:${BRUNO_MEMBER_ID}`,
+            state: "seen",
+            sourceKeys: [],
+            tier: "worthKnowing",
+          },
         ]);
       }).pipe(Effect.provide(Layer.merge(testLayer, FlagOn))),
     { timeout: 60_000 },
