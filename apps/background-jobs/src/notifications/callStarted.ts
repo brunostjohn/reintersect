@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { externalDisplayName } from "@reintersect/effect/calls";
 import { S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Match, Option, Schema } from "effect";
+import { callStartedSignals } from "#activity/signals/calls";
 import { formatCallTime } from "#calls/display";
 import { createNotification } from "#lib/notifications/index";
 import {
@@ -59,6 +60,7 @@ const pairCallStarted = Effect.fn("CallStartedNotification.pair")(function* ({
 
 export const CallStartedNotification = createNotification({
   id: "call-started",
+  activity: callStartedSignals,
   payload: Schema.Struct({
     callId: Schema.String,
     startedByMemberId: Schema.optional(Schema.String),

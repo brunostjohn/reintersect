@@ -1,5 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { Effect, Option, pipe, Schema } from "effect";
+import { connectCallStartedSignals } from "#activity/signals/calls";
 import { createNotification } from "#lib/notifications/index";
 import {
   loadCallMirrorNotificationContent,
@@ -14,6 +15,7 @@ type ConnectCallStartedPayload = typeof ConnectCallStartedPayload.Type;
 
 export const ConnectCallStartedNotification = createNotification({
   id: "connect-call-started",
+  activity: connectCallStartedSignals,
   payload: ConnectCallStartedPayload,
   membersToNotify: Effect.fn("ConnectCallStartedNotification.membersToNotify")(function* ({
     mirrorId,

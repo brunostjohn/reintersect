@@ -5,6 +5,7 @@ import { conversationPath } from "@reintersect/effect/schema";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Clock, Effect, Match, Option, Schema } from "effect";
+import { callNudgeSignals } from "#activity/signals/calls";
 import { createNotification } from "#lib/notifications/index";
 import {
   CALL_NOTIFICATION_TAGS,
@@ -51,6 +52,7 @@ const loadAsker = Effect.fn("CallNudgeNotification.loadAsker")(function* (
 
 export const CallNudgeNotification = createNotification({
   id: "call-nudge",
+  activity: callNudgeSignals,
   payload: CallNudgePayload,
   membersToNotify: Effect.fn("CallNudgeNotification.membersToNotify")(function* ({
     callId,

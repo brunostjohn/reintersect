@@ -1,6 +1,7 @@
 import type { NotificationKey } from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, pipe, Record } from "effect";
+import { settleActivityForDeleteKeys } from "#activity/deleteKeySettlements";
 import { activityInstalled } from "./activityGate";
 import { removeActivityBySourceKeys } from "./activityWriter";
 import { queuePushNotificationDismissals } from "./pushDismissals";
@@ -99,7 +100,11 @@ export const deleteNotificationsByDeleteKeyForAllMembers = Effect.fn(
 
   if (Array.isEmptyReadonlyArray(deleteKeys)) return [];
 
-  return yield* deleteMatchingNotifications({ deleteKeys });
+  const notificationIds = yield* deleteMatchingNotifications({ deleteKeys });
+
+  yield* settleActivityForDeleteKeys(deleteKeys);
+
+  return notificationIds;
 });
 
 interface DeleteMemberNotificationsByDeleteKeyOptions {

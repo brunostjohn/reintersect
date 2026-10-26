@@ -1,5 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { Effect, Option, Schema } from "effect";
+import { connectCallSummaryReadySignals } from "#activity/signals/calls";
 import { createNotification } from "#lib/notifications/index";
 import {
   loadCallMirrorNotificationContent,
@@ -14,6 +15,7 @@ type ConnectCallSummaryReadyPayload = typeof ConnectCallSummaryReadyPayload.Type
 
 export const ConnectCallSummaryReadyNotification = createNotification({
   id: "connect-call-summary-ready",
+  activity: connectCallSummaryReadySignals,
   payload: ConnectCallSummaryReadyPayload,
   membersToNotify: ({ mirrorId }: ConnectCallSummaryReadyPayload) =>
     resolveCallMirrorRecipients({ mirrorId, excludedMemberIds: [] }),

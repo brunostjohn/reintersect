@@ -1,5 +1,6 @@
 import { S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Option, Schema } from "effect";
+import { callScheduledSignals } from "#activity/signals/calls";
 import { formatCallTime } from "#calls/display";
 import { createNotification } from "#lib/notifications/index";
 import {
@@ -11,6 +12,7 @@ import { NotificationKeys } from "#notifications/utils";
 
 export const CallScheduledNotification = createNotification({
   id: "call-scheduled",
+  activity: callScheduledSignals,
   payload: Schema.Struct({
     callId: Schema.String,
     invitedMemberIds: Schema.optional(Schema.Array(Schema.String)),

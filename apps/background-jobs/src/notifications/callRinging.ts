@@ -5,6 +5,7 @@ import { CALL_RINGING_NOTIFICATION_TYPE, dmCallPath } from "@reintersect/effect/
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
+import { callRingingSignals } from "#activity/signals/calls";
 import { createNotification } from "#lib/notifications/index";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
@@ -28,6 +29,7 @@ export const DM_CALLER_SELECT = {
 
 export const CallRingingNotification = createNotification({
   id: CALL_RINGING_NOTIFICATION_TYPE,
+  activity: callRingingSignals,
   ephemeral: true,
   payload: Schema.Struct({ callId: Schema.String }),
   membersToNotify: Effect.fn("CallRingingNotification.membersToNotify")(function* (

@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { getCallRecapPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Option, Schema } from "effect";
+import { callRecapSendSignals } from "#activity/signals/calls";
 import { RECAP_GUEST_INVITE_WHERE } from "#calls/recapScheduling";
 import { createNotification } from "#lib/notifications/index";
 import {
@@ -23,6 +24,7 @@ const guestList = (name: string, others: number) => {
 
 export const CallRecapSendNotification = createNotification({
   id: "call-recap-send",
+  activity: callRecapSendSignals,
   payload: CallRecapSendPayload,
   membersToNotify: Effect.fn("CallRecapSendNotification.membersToNotify")(function* ({
     callId,

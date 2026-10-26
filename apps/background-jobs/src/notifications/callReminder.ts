@@ -1,4 +1,5 @@
 import { Array, Effect, Option, Schema } from "effect";
+import { callReminderSignals } from "#activity/signals/calls";
 import { formatCallTime } from "#calls/display";
 import { createNotification } from "#lib/notifications/index";
 import {
@@ -48,6 +49,7 @@ const pairCallReminder = Effect.fn("CallReminderNotification.pair")(function* ({
 
 export const CallReminderNotification = createNotification({
   id: "call-reminder",
+  activity: callReminderSignals,
   payload: Schema.Struct({
     callId: Schema.String,
     declinedMemberIds: Schema.Array(Schema.String),

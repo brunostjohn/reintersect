@@ -1,6 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
+import { callMovedSignals } from "#activity/signals/calls";
 import { formatCallTime } from "#calls/display";
 import { createNotification } from "#lib/notifications/index";
 import {
@@ -62,6 +63,7 @@ const pairCallMoved = Effect.fn("CallMovedNotification.pair")(function* ({
 
 export const CallMovedNotification = createNotification({
   id: "call-moved",
+  activity: callMovedSignals,
   payload: Schema.Struct({
     callId: Schema.String,
     movedByMemberId: Schema.String,

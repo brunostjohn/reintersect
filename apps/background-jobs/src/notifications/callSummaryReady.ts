@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option, Schema } from "effect";
+import { callSummaryReadySignals } from "#activity/signals/calls";
 import { recapSendPromptTarget } from "#calls/recapScheduling";
 import { createNotification } from "#lib/notifications/index";
 import {
@@ -12,6 +13,7 @@ import { NotificationKeys } from "#notifications/utils";
 
 export const CallSummaryReadyNotification = createNotification({
   id: "call-summary-ready",
+  activity: callSummaryReadySignals,
   payload: Schema.Struct({
     callId: Schema.String,
   }),

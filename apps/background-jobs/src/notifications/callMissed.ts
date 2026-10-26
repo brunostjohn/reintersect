@@ -4,6 +4,7 @@ import { dmCallCalleeOf } from "@reintersect/effect/calls";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
+import { callMissedSignals } from "#activity/signals/calls";
 import { createNotification } from "#lib/notifications/index";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { DM_CALL_NOTIFICATION_TAGS, DM_CALLER_SELECT } from "#notifications/callRinging";
@@ -11,6 +12,7 @@ import { NotificationKeys } from "#notifications/utils";
 
 export const CallMissedNotification = createNotification({
   id: "call-missed",
+  activity: callMissedSignals,
   payload: Schema.Struct({ callId: Schema.String }),
   membersToNotify: Effect.fn("CallMissedNotification.membersToNotify")(function* ({ callId }) {
     const db = yield* PrismaService;
