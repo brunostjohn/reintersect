@@ -13,8 +13,7 @@ import { activityVerbAction } from "./activityHref";
 import { reasonText, SNOOZE_PRESETS, VERB_LABELS } from "./activityReasons";
 import { useActivityActions } from "./useActivityActions";
 import { useActivityItem } from "./useActivityItem";
-import { closesPromise } from "./useActivitySubject";
-import { useSeenWhileFocused } from "./useSeenAfterDelay";
+import { useOpenWhileFocused } from "./useOpenWhenShown";
 
 export interface ActivityItemChrome {
   readonly active: boolean;
@@ -24,11 +23,10 @@ export interface ActivityItemChrome {
   readonly sheet: ReactElement | null;
 }
 
-const SNOOZE_ICONS: Readonly<Record<ActivitySnoozePreset, NativeIconName>> = {
+const SNOOZE_ICONS: Readonly<Partial<Record<ActivitySnoozePreset, NativeIconName>>> = {
   laterToday: "hourglass",
   tomorrow: "alarm-clock",
   nextWeek: "calendar-days",
-  untilReply: "message-circle-reply",
 };
 
 const INACTIVE: ActivityItemChrome = {
@@ -44,12 +42,12 @@ export const useActivityItemChrome = (): ActivityItemChrome => {
   const theme = useTheme();
   const { activity } = useLocalSearchParams<{ activity?: string }>();
   const id = typeof activity === "string" && activity.length > 0 ? activity : null;
-  const { entry, promise } = useActivityItem(id);
+  const { entry } = useActivityItem(id);
   const actions = useActivityActions();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const leaveAfterSheet = useRef(false);
 
-  useSeenWhileFocused(entry);
+  useOpenWhileFocused(entry, actions.open);
 
   if (entry === undefined) return INACTIVE;
 
@@ -57,9 +55,8 @@ export const useActivityItemChrome = (): ActivityItemChrome => {
     if (router.canGoBack()) router.back();
   };
 
-  const done = () => {
-    if (closesPromise(entry, promise)) actions.promiseDone(entry);
-    else actions.done(entry);
+  const remove = () => {
+    actions.remove(entry);
     leave();
   };
 
@@ -94,23 +91,24 @@ export const useActivityItemChrome = (): ActivityItemChrome => {
     toolbarItems: [
       ...(verbButton === null ? [] : [verbButton]),
       <Stack.Toolbar.Button
-        key="activity-done"
-        icon={NATIVE_ICONS.check}
+        key="activity-mark-unread"
+        icon={NATIVE_ICONS["circle-dot"]}
         iconRenderingMode="template"
-        accessibilityLabel={m.common_actions_done()}
-        onPress={done}
+        accessibilityLabel={m.activity_mark_unread()}
+        disabled={entry.unread || entry.deleted}
+        onPress={() => actions.markUnread(entry)}
       />,
       <Stack.Toolbar.Menu
         key="activity-snooze"
         icon={NATIVE_ICONS["alarm-clock"]}
         iconRenderingMode="template"
-        accessibilityLabel={m.activity_snooze()}
+        accessibilityLabel={m.activity_snooze_conversation()}
       >
         <Stack.Toolbar.Menu inline>
           {SNOOZE_PRESETS.map(({ preset, label }) => (
             <Stack.Toolbar.MenuAction
               key={preset}
-              icon={NATIVE_ICONS[SNOOZE_ICONS[preset]]}
+              icon={NATIVE_ICONS[SNOOZE_ICONS[preset] ?? "alarm-clock"]}
               iconRenderingMode="template"
               onPress={() => snooze({ source: "preset", preset })}
             >
@@ -126,6 +124,14 @@ export const useActivityItemChrome = (): ActivityItemChrome => {
           {m.mobile_activity_snooze_custom()}
         </Stack.Toolbar.MenuAction>
       </Stack.Toolbar.Menu>,
+      <Stack.Toolbar.Button
+        key="activity-delete"
+        icon={NATIVE_ICONS["trash-2"]}
+        iconRenderingMode="template"
+        accessibilityLabel={m.activity_delete()}
+        disabled={entry.deleted}
+        onPress={remove}
+      />,
     ],
     sheet: (
       <ActivitySnoozeSheet

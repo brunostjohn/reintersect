@@ -3,7 +3,7 @@ import { Text } from "@reintersect/ui-react-native";
 import { ArrowRight } from "lucide-react-native";
 import { Pressable } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
-import { activityNeedsYouPrefetchJob } from "@/components/activity/activityTabPrefetch";
+import { activityListPrefetchJob } from "@/components/activity/activityTabPrefetch";
 import { Icon } from "@/components/native/Icon";
 import { useChangedSinceMount } from "@/hooks/useChangedSinceMount";
 import { haptics } from "@/lib/haptics";
@@ -39,7 +39,7 @@ export const HomeNeedsYouLine = ({ count }: HomeNeedsYouLineProps) => {
         haptics.select();
         openHref(NEEDS_YOU_HREF);
       }}
-      onPressIn={() => intent(activityNeedsYouPrefetchJob())}
+      onPressIn={() => intent(activityListPrefetchJob())}
       className="min-h-9 flex-row items-center gap-2.5 self-start rounded-lg px-2 active:bg-muted/40"
     >
       <Animated.View key={count} entering={changed ? homeSettle(reduceMotion) : undefined}>

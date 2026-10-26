@@ -3,7 +3,7 @@ import type { ActivityActions } from "./useActivityActions";
 import { m } from "@reintersect/copy/messages";
 import { Button, Text } from "@reintersect/ui-react-native";
 import { useRouter } from "expo-router";
-import { AlarmClock } from "lucide-react-native";
+import { AlarmClock, Trash2 } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { NativeDropdown } from "@/components/menus/NativeDropdown";
@@ -16,8 +16,7 @@ import { ActivityReasonLine } from "./ActivityReasonLine";
 import { activitySnoozeItems } from "./activityMenu";
 import { untitledLabel } from "./activityReasons";
 import { useActivityItem } from "./useActivityItem";
-import { closesPromise } from "./useActivitySubject";
-import { useSeenAfterDelay } from "./useSeenAfterDelay";
+import { useOpenWhenShown } from "./useOpenWhenShown";
 
 export interface ActivitySheetRequest {
   readonly kind: "promise" | "preview";
@@ -45,17 +44,16 @@ const ActivityItemSheetBody = ({
   const { entry: liveEntry, promise } = useActivityItem(request.entry.id);
   const entry = liveEntry ?? request.entry;
 
-  useSeenAfterDelay(entry, open);
+  useOpenWhenShown(entry, open, actions.open);
 
-  const done = () => {
-    if (closesPromise(entry, promise)) actions.promiseDone(entry);
-    else actions.done(entry);
+  const remove = () => {
+    actions.remove(entry);
     onClose();
   };
 
   const snooze = (
     <NativeDropdown
-      label={m.activity_snooze()}
+      label={m.activity_snooze_conversation()}
       items={activitySnoozeItems({
         entry,
         actions,
@@ -66,7 +64,7 @@ const ActivityItemSheetBody = ({
       <View
         testID="activitySheetSnooze"
         accessibilityRole="button"
-        accessibilityLabel={m.activity_snooze()}
+        accessibilityLabel={m.activity_snooze_conversation()}
         className="size-9 items-center justify-center rounded-full"
       >
         <Icon icon={AlarmClock} size={16} tone="secondary" />
@@ -95,21 +93,30 @@ const ActivityItemSheetBody = ({
             onOpenSource={(href) => closeThen(() => router.push(href))}
           />
         ) : (
-          <View className="flex-row items-center gap-1.5">
+          <View className="gap-1.5">
             <Timestamp timestamp={entry.lastEventAt} size="xs" />
-            {entry.newCount > 1 ? (
-              <Text className="text-muted-foreground text-xs">
-                {`· ${m.activity_new_updates({ count: entry.newCount })}`}
-              </Text>
+            {entry.summary === null ? null : (
+              <Text className="text-[13px] text-foreground/85">{entry.summary}</Text>
+            )}
+            {entry.unavailable ? (
+              <Text className="text-[13px] text-muted-foreground">{m.activity_unavailable()}</Text>
             ) : null}
           </View>
         )}
         <View testID="activitySheetActions" className="flex-row items-center gap-2">
-          <Button testID="activitySheetDone" variant="brand" size="sm" onPress={done}>
-            <Text className="text-[13px]">
-              {openPromise === null ? m.common_actions_done() : m.dm_extras_promise_action_done()}
-            </Text>
-          </Button>
+          {openPromise === null ? null : (
+            <Button
+              testID="activitySheetDone"
+              variant="brand"
+              size="sm"
+              onPress={() => {
+                actions.promiseDone(entry);
+                onClose();
+              }}
+            >
+              <Text className="text-[13px]">{m.dm_extras_promise_action_done()}</Text>
+            </Button>
+          )}
           {openPromise?.mine ? (
             <Button
               testID="activitySheetDrop"
@@ -125,6 +132,15 @@ const ActivityItemSheetBody = ({
           ) : null}
           <View className="flex-1" />
           {snooze}
+          <Button
+            testID="activitySheetDelete"
+            variant="ghost"
+            size="icon"
+            accessibilityLabel={m.activity_delete()}
+            onPress={remove}
+          >
+            <Icon icon={Trash2} size={16} tone="secondary" />
+          </Button>
         </View>
       </View>
     </View>

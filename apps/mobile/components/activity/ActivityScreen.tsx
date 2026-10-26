@@ -1,39 +1,30 @@
 import type { ActivitySheetRequest } from "./ActivityItemSheet";
-import type { ActivityEntry, ActivityTab } from "./types";
-import { Duration } from "effect";
-import { Stack, useFocusEffect, useRouter } from "expo-router";
+import type { ActivityEntry, ActivityFilter } from "./types";
+import { Stack, useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PRESENCE_FAST_MS } from "@/components/native/presenceTiming";
 import { useTabBarInset } from "@/components/tabBar/TabBarProvider";
 import { useCircleChatEnabled } from "@/hooks/useCircleChatFlag";
 import { useMyMemberId } from "@/lib/member";
 import { usePrefetchIntent } from "@/lib/prefetch/usePrefetch";
+import { ActivityHeader } from "./ActivityHeader";
 import { ActivityItemSheet } from "./ActivityItemSheet";
 import { ActivityList } from "./ActivityList";
 import { ActivitySnoozeSheet } from "./ActivitySnoozeSheet";
-import { ActivityTabs } from "./ActivityTabs";
 import {
   ACTIVITY_UNDO_LINE_GAP,
   ACTIVITY_UNDO_LINE_HEIGHT,
   ActivityUndoLine,
 } from "./ActivityUndoLine";
 import { activityEntryPrefetchJob } from "./activityEntryPrefetch";
+import { holdActivityRow, NOTHING_HELD } from "./activityHold";
 import { activityTarget } from "./activityHref";
 import { rememberActivitySeeds } from "./activitySeeds";
 import { useLastActivityAction } from "./activityUndo";
 import { useActivityActions } from "./useActivityActions";
 import { useActivityLanding } from "./useActivityLanding";
-import { useNeedsYouCountState } from "./useNeedsYouCount";
 
 const UNDO_LINE_CLEARANCE = ACTIVITY_UNDO_LINE_HEIGHT + ACTIVITY_UNDO_LINE_GAP;
-
-const KEEP_SEEN_STABLE_MS = Duration.toMillis(Duration.minutes(1));
-
-const keptSeenSince = (current: number) => {
-  const now = Date.now();
-
-  return now - current < KEEP_SEEN_STABLE_MS ? current : now;
-};
 
 const useClearanceHeld = (shown: boolean) => {
   const [held, setHeld] = useState(shown);
@@ -54,15 +45,15 @@ const useClearanceHeld = (shown: boolean) => {
 
 export const ActivityScreen = () => {
   const router = useRouter();
+  const navigation = useNavigation();
   const memberId = useMyMemberId();
   const actions = useActivityActions();
   const intent = usePrefetchIntent();
   const chatEnabled = useCircleChatEnabled();
-  const pending = useNeedsYouCountState();
   const tabBarInset = useTabBarInset();
   const last = useLastActivityAction(memberId);
-  const [tab, setTab] = useState<ActivityTab>("needsYou");
-  const [keepSeenSince, setKeepSeenSince] = useState(Date.now);
+  const [filter, setFilter] = useState<ActivityFilter>("all");
+  const [held, setHeld] = useState(NOTHING_HELD);
   const [sheet, setSheet] = useState<ActivitySheetRequest | null>(null);
   const [snoozing, setSnoozing] = useState<ActivityEntry | null>(null);
   const [blurredAt, setBlurredAt] = useState(0);
@@ -71,15 +62,24 @@ export const ActivityScreen = () => {
 
   useFocusEffect(useCallback(() => () => setBlurredAt(Date.now()), []));
 
-  const showTab = (next: ActivityTab) => {
-    if (next === tab) return;
-    setTab(next);
-    setKeepSeenSince(keptSeenSince);
-  };
+  const showFilter = useCallback((next: ActivityFilter) => {
+    setFilter(next);
+    setHeld(NOTHING_HELD);
+  }, []);
+
+  useEffect(
+    () =>
+      navigation.getParent()?.addListener("state", () => {
+        if (!navigation.isFocused()) setHeld(NOTHING_HELD);
+      }),
+    [navigation],
+  );
 
   const open = useCallback(
     (entry: ActivityEntry) => {
       const target = activityTarget(entry);
+
+      if (filter === "unread") setHeld((current) => holdActivityRow(current, entry));
 
       if (target.kind === "route") {
         rememberActivitySeeds(entry, target.href);
@@ -88,7 +88,7 @@ export const ActivityScreen = () => {
       }
       setSheet({ kind: target.kind, entry });
     },
-    [router],
+    [filter, router],
   );
 
   const preload = useCallback(
@@ -105,27 +105,22 @@ export const ActivityScreen = () => {
     [actions, open, preload],
   );
 
-  useActivityLanding({ onTab: showTab, onLand: open });
+  useActivityLanding({ onFilter: showFilter, onLand: open });
 
   return (
     <>
       <Stack.Screen options={{ headerLargeTitle: false, title: "" }} />
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.View hidesSharedBackground>
-          <ActivityTabs
-            tab={tab}
-            pending={pending.count}
-            pendingSettled={pending.settled}
-            onShow={showTab}
-          />
+          <ActivityHeader filter={filter} onFilter={showFilter} />
         </Stack.Toolbar.View>
       </Stack.Toolbar>
       <ActivityList
-        tab={tab}
-        keepSeenSince={keepSeenSince}
+        filter={filter}
+        held={held}
         bottomInset={tabBarInset + (clearance ? UNDO_LINE_CLEARANCE : 0)}
         context={rowContext}
-        onShowTab={showTab}
+        onShowAll={() => showFilter("all")}
       />
       {undoLine === null ? null : (
         <ActivityUndoLine

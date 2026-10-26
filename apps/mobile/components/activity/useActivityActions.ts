@@ -32,12 +32,29 @@ export const useActivityActions = () => {
         at: Date.now(),
       });
 
-    const done = (entry: ActivityEntry) => {
+    const open = (entry: Pick<ActivityEntry, "id" | "unread" | "deleted">) => {
+      if (!entry.unread || entry.deleted) return;
+
+      runMutation(zero.mutate(mutators.activity.open({ id: entry.id })), { silent: true });
+    };
+
+    const markUnread = (entry: ActivityEntry) => {
+      if (entry.unread || entry.deleted) return;
+
       runReportedMutation(
-        () => zero.mutate(mutators.activity.done({ id: entry.id, via: "button" })),
-        m.activity_done_failed(),
+        () => zero.mutate(mutators.activity.markUnread({ id: entry.id })),
+        m.activity_mark_unread_failed(),
       );
-      remember({ entry, kind: "done", promiseId: null });
+    };
+
+    const remove = (entry: ActivityEntry) => {
+      if (!entry.deleted) {
+        runReportedMutation(
+          () => zero.mutate(mutators.activity.remove({ id: entry.id })),
+          m.activity_delete_failed(),
+        );
+      }
+      remember({ entry, kind: "deleted", promiseId: null });
     };
 
     const promiseDone = (entry: ActivityEntry) => {
@@ -71,9 +88,6 @@ export const useActivityActions = () => {
       remember({ entry, kind: "snoozed", promiseId: null });
     };
 
-    const seen = (id: string) =>
-      runMutation(zero.mutate(mutators.activity.markSeen({ id })), { silent: true });
-
     const undo = () => {
       const last = takeActivityAction();
 
@@ -92,15 +106,16 @@ export const useActivityActions = () => {
           () => zero.mutate(mutators.activity.unsnooze({ id: last.id })),
           m.activity_undo_failed(),
         );
-        return;
       }
-      runReportedMutation(
-        () => zero.mutate(mutators.activity.undone({ id: last.id })),
-        m.activity_undo_failed(),
-      );
+      if (last.kind === "deleted") {
+        runReportedMutation(
+          () => zero.mutate(mutators.activity.undone({ id: last.id })),
+          m.activity_undo_failed(),
+        );
+      }
     };
 
-    return { done, promiseDone, promiseDrop, snooze, seen, undo };
+    return { open, markUnread, remove, promiseDone, promiseDrop, snooze, undo };
   }, [zero, memberId]);
 };
 

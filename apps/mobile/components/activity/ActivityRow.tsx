@@ -26,13 +26,58 @@ export interface ActivityRowProps {
   context: ActivityRowContext;
 }
 
+interface ActivityRowDetailsProps {
+  entry: ActivityEntry;
+  person: ActivityEntry["actor"];
+  reason: string;
+  circle: ActivityEntry["circle"];
+}
+
+const ActivityRowDetails = ({ entry, person, reason, circle }: ActivityRowDetailsProps) => (
+  <>
+    <View className="h-4 min-w-0 flex-row items-center gap-1.5">
+      {person === null ? null : <ActivityFace person={person} />}
+      <Text numberOfLines={1} className="min-w-0 shrink text-muted-foreground text-xs leading-4">
+        {reason}
+      </Text>
+      {circle === null || entry.needsYou ? null : (
+        <Text numberOfLines={1} className="shrink-0 text-muted-foreground text-xs leading-4">
+          {`· ${circle.emoji} ${circle.name}`}
+        </Text>
+      )}
+      {entry.needsYou ? (
+        <View
+          testID="activityNeedsYou"
+          className="ml-auto h-4 shrink-0 justify-center rounded-full border border-border px-1.5"
+        >
+          <Text className="font-medium text-[11px] text-foreground leading-3">
+            {m.activity_needs_you_chip()}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+    {entry.summary === null ? null : (
+      <Text
+        testID="activitySummary"
+        numberOfLines={2}
+        className={cn(
+          "text-xs leading-4",
+          entry.unread ? "text-foreground/80" : "text-muted-foreground",
+        )}
+      >
+        {entry.summary}
+      </Text>
+    )}
+  </>
+);
+
 export const ActivityRow = ({ row, context }: ActivityRowProps) => {
   const relatedCard = useChatMessageCard(row);
   const source = activityEntryOf({ ...row, relatedCard });
   const named = useNamedActivityEntry(source);
   const partner = useDmPartner(source);
   const entry = named.entry ?? source;
-  const unread = entry.state === "new";
+  const { unread } = entry;
   const title = entry.title ?? partner?.name ?? untitledLabel(entry.subjectKind);
   const person = entry.actor?.id === partner?.id ? null : entry.actor;
   const reason = reasonText(entry);
@@ -49,11 +94,17 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
       <Pressable
         testID="activityRow"
         accessibilityRole="button"
-        accessibilityLabel={[title, reason, unread ? m.activity_unread() : null]
+        accessibilityLabel={[
+          title,
+          reason,
+          entry.needsYou ? m.activity_needs_you_chip() : null,
+          unread ? m.activity_unread() : null,
+        ]
           .filter(Boolean)
           .join(", ")}
         onPress={() => {
           rememberActivityRow(row);
+          context.actions.open(entry);
           context.onOpen(entry);
         }}
         onPressIn={() => context.onPreload(entry)}
@@ -73,36 +124,16 @@ export const ActivityRow = ({ row, context }: ActivityRowProps) => {
                 numberOfLines={1}
                 className={cn(
                   "min-w-0 flex-1 text-[13px] leading-5",
-                  unread ? "font-semibold text-foreground" : "font-medium",
-                  !unread && (entry.titleByMachine ? "text-foreground/75" : "text-foreground"),
+                  unread ? "font-semibold text-foreground" : "font-normal text-muted-foreground",
                 )}
               >
                 {title}
               </Text>
-              {unread ? (
-                <View className="size-1.5 rounded-full bg-brand-600 dark:bg-brand-300" />
-              ) : null}
               <Text className="text-muted-foreground text-xs tabular-nums">
                 {clockTime(entry.lastEventAt)}
               </Text>
             </View>
-            <View className="h-4 min-w-0 flex-row items-center gap-1.5">
-              {person === null ? null : <ActivityFace person={person} />}
-              <Text
-                numberOfLines={1}
-                className="min-w-0 shrink text-muted-foreground text-xs leading-4"
-              >
-                {reason}
-              </Text>
-              {circle === null ? null : (
-                <Text
-                  numberOfLines={1}
-                  className="shrink-0 text-muted-foreground text-xs leading-4"
-                >
-                  {`· ${circle.emoji} ${circle.name}`}
-                </Text>
-              )}
-            </View>
+            <ActivityRowDetails entry={entry} person={person} reason={reason} circle={circle} />
           </View>
         </View>
         <RowMenuButton

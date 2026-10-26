@@ -6,7 +6,7 @@ import { parsePermalinkPath } from "@reintersect/effect/schema/permalinkUrls";
 import { parsePermalinkHash } from "@reintersect/effect/schema/replyPermalink";
 import { Array, Match, Option, pipe } from "effect";
 import {
-  activityNeedsYouPrefetchJob,
+  activityListPrefetchJob,
   activitySubjectPrefetchJob,
 } from "@/components/activity/activityTabPrefetch";
 import { callRecapPrefetchJob } from "@/components/calls/recap/callRecapPrefetch";
@@ -87,7 +87,7 @@ const activityJob = ({ url, context, priority }: LinkOptions) =>
   pipe(
     Option.fromNullable(url.searchParams.get("subject")),
     Option.match({
-      onNone: () => activityNeedsYouPrefetchJob(priority),
+      onNone: () => activityListPrefetchJob(priority),
       onSome: (subjectKey) =>
         activitySubjectPrefetchJob({ subjectKey, chatEnabled: context.chatEnabled }, priority),
     }),

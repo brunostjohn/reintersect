@@ -11,6 +11,7 @@ export const ACTIVITY_UNDO_LINE_HEIGHT = 44;
 export const ACTIVITY_UNDO_LINE_GAP = 8;
 
 const LAST_ACTION_LABELS: Readonly<Record<ActivityLastActionKind, () => string>> = {
+  deleted: m.activity_deleted,
   done: m.common_actions_done,
   snoozed: m.activity_snoozed,
   dropped: m.dm_extras_promise_dropped,

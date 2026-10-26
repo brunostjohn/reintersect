@@ -4,21 +4,17 @@
 
 import { readActivityLocation } from "./activityLocation";
 
-jest.mock("@reintersect/effect/schema", () =>
-  jest.requireActual("../../../../packages/effect/src/schema/activity"),
-);
-
 describe("readActivityLocation", () => {
   it("reads the web's Activity link parameters", () => {
     expect(
       readActivityLocation({
-        tab: "worthKnowing",
+        filter: "unread",
         item: "item-1",
         subject: "conversation:post-1",
         from: "home_brief",
       }),
     ).toEqual({
-      tab: "worthKnowing",
+      filter: "unread",
       item: "item-1",
       subject: "conversation:post-1",
       from: "home_brief",
@@ -27,8 +23,13 @@ describe("readActivityLocation", () => {
 
   it("drops empty, repeated and unknown values", () => {
     expect(
-      readActivityLocation({ tab: "elsewhere", item: "", subject: ["a", "b"], from: "sidebar" }),
-    ).toEqual({ tab: null, item: null, subject: null, from: null });
-    expect(readActivityLocation({})).toEqual({ tab: null, item: null, subject: null, from: null });
+      readActivityLocation({ filter: "elsewhere", item: "", subject: ["a", "b"], from: "sidebar" }),
+    ).toEqual({ filter: null, item: null, subject: null, from: null });
+    expect(readActivityLocation({})).toEqual({
+      filter: null,
+      item: null,
+      subject: null,
+      from: null,
+    });
   });
 });

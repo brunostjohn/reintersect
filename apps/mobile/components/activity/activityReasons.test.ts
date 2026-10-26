@@ -102,7 +102,6 @@ describe("labels", () => {
       ["laterToday", "Later today"],
       ["tomorrow", "Tomorrow morning"],
       ["nextWeek", "Next week"],
-      ["untilReply", "Until someone replies"],
     ]);
   });
 });

@@ -3,7 +3,7 @@ import { queries } from "@reintersect/zero";
 import { useQueryClient } from "@tanstack/react-query";
 import { Array, Duration } from "effect";
 import { useEffect } from "react";
-import { activityNeedsYouPrefetchJob } from "@/components/activity/activityTabPrefetch";
+import { activityListPrefetchJob } from "@/components/activity/activityTabPrefetch";
 import { useNow } from "@/components/calls/useNow";
 import { buildCircleSignals } from "@/components/circlesAll/circleSignals";
 import { circlesAllPrefetchJob } from "@/components/circlesAll/circlesAllPrefetch";
@@ -90,7 +90,7 @@ const InboxPrefetches = () => {
 
   usePrefetch(
     chatFlag === true
-      ? [activityNeedsYouPrefetchJob("likely"), activitySubjectsJob()]
+      ? [activityListPrefetchJob("likely"), activitySubjectsJob()]
       : [notificationsJob()],
     chatFlag !== undefined,
   );

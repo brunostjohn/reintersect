@@ -268,5 +268,4 @@ export const SNOOZE_PRESETS: ReadonlyArray<{
   { preset: "laterToday", label: m.activity_snooze_later_today },
   { preset: "tomorrow", label: m.activity_snooze_tomorrow },
   { preset: "nextWeek", label: m.activity_snooze_next_week },
-  { preset: "untilReply", label: m.activity_snooze_until_reply },
 ];

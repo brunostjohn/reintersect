@@ -18,17 +18,15 @@ const ROW: ActivityItemSource = {
   id: "item-1",
   subjectKind: "conversation",
   subjectId: "post-1",
-  tier: "needsYou",
   reason: "waitingOnYou",
   postId: "post-1",
   title: null,
   titleByMachine: true,
   primaryVerb: "reply",
   target: "reply-9",
-  state: "new",
-  newCount: 3,
-  urgency: 0,
-  reasonAt: 1000,
+  unread: true,
+  hasOpenRequest: true,
+  summary: "Ada asked about the enterprise tier.",
   lastEventAt: 2000,
   reasonActor: { id: "member-ada", user: { firstName: "Ada", lastName: "Byrne", image: null } },
   circle: { id: "circle-1", name: "Backend", emoji: "🛠️", slug: "backend" },
@@ -41,6 +39,19 @@ const ROW: ActivityItemSource = {
 };
 
 describe("activityEntryOf", () => {
+  it("carries read state, the open request, the summary and visibility", () => {
+    expect(activityEntryOf(ROW)).toMatchObject({
+      unread: true,
+      needsYou: true,
+      summary: "Ada asked about the enterprise tier.",
+      unavailable: false,
+      deleted: false,
+    });
+    expect(activityEntryOf({ ...ROW, summary: " ", unavailableAt: 5, deletedAt: 6 })).toMatchObject(
+      { summary: null, unavailable: true, deleted: true },
+    );
+  });
+
   it("names the actor, the circle and the conversation phase", () => {
     expect(activityEntryOf(ROW)).toMatchObject({
       actor: { id: "member-ada", name: "Ada Byrne", firstName: "Ada", image: null },

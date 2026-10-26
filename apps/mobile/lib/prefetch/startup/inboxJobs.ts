@@ -1,6 +1,6 @@
 import type { ActivityEntry } from "@/components/activity/types";
 import type { PrefetchJob, Zero } from "@/lib/prefetch/types";
-import { getInitialActivityNeedsYouQuery, queries } from "@reintersect/zero";
+import { getInitialActivityListQuery, queries } from "@reintersect/zero";
 import { Array } from "effect";
 import { activityEntryOf, isOwnPromiseItem } from "@/components/activity/activityEntry";
 import { PrefetchJobSet } from "@/lib/prefetch/jobSet";
@@ -53,10 +53,10 @@ export const activitySubjectJobs = (
 
 export const activitySubjectsJob = () =>
   ({
-    key: "activity-tab:needs-you:subjects",
+    key: "activity-tab:list:subjects",
     priority: "likely",
     run: (zero: Zero) => {
-      const view = zero.materialize(getInitialActivityNeedsYouQuery(), LIKELY);
+      const view = zero.materialize(getInitialActivityListQuery(), LIKELY);
       const subjects = new PrefetchJobSet(prefetchScheduler);
       const unsubscribe = view.addListener((rows) =>
         subjects.sync(zero, activitySubjectJobs(Array.map(rows, activityEntryOf))),

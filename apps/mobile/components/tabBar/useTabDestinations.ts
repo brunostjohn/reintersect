@@ -3,8 +3,8 @@ import type { BarTabRoute } from "@/lib/tabBar/destinations";
 import type { TabDestinationKey } from "@/lib/tabBar/types";
 import { m } from "@reintersect/copy/messages";
 import { Bell, Bot, FileText, House, Inbox, Settings, Shapes, Sticker } from "lucide-react-native";
-import { formatNeedsYouBadge } from "@/components/activity/activityBadge";
-import { useNeedsYouCount } from "@/components/activity/useNeedsYouCount";
+import { formatActivityBadge } from "@/components/activity/activityBadge";
+import { useUnreadCount } from "@/components/activity/useUnreadCount";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
 import { useCircleChatEnabled } from "@/hooks/useCircleChatFlag";
 import { useUnreadCounts } from "@/hooks/useUnreadCounts";
@@ -19,14 +19,14 @@ export const BAR_TAB_DESTINATIONS = {
 export const useInboxDestination = () => {
   const activityOn = useCircleChatEnabled();
   const { total } = useUnreadCounts();
-  const needsYou = useNeedsYouCount(activityOn);
+  const unread = useUnreadCount(activityOn);
 
   if (activityOn) {
     return {
       label: m.activity_title(),
       icon: Bell,
       nativeIcon: "bell",
-      badge: formatNeedsYouBadge(needsYou),
+      badge: formatActivityBadge(unread),
     } as const;
   }
 

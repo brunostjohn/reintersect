@@ -12,14 +12,14 @@ export const ACTIVITY_LIKELY_PREFETCH_COUNT = 5;
 const ACTIVITY_LIKELY_SCAN_COUNT = ACTIVITY_LIKELY_PREFETCH_COUNT * 2;
 
 interface ActivityPrefetchOptions {
-  readonly needsYou: ReadonlyArray<ActivityItemRow> | undefined;
   readonly shown: ReadonlyArray<ActivityItemRow>;
 }
 
-export const useActivityPrefetch = ({ needsYou, shown }: ActivityPrefetchOptions) => {
+export const useActivityPrefetch = ({ shown }: ActivityPrefetchOptions) => {
   const chatEnabled = useCircleChatEnabled();
+  const unread = Array.filter(shown, (row) => row.unread);
   const likely = Array.take(
-    Array.filterMap(Array.take(needsYou ?? [], ACTIVITY_LIKELY_SCAN_COUNT), (row) =>
+    Array.filterMap(Array.take(unread, ACTIVITY_LIKELY_SCAN_COUNT), (row) =>
       Option.fromNullable(
         activityEntryPrefetchJob({ entry: activityEntryOf(row), chatEnabled }, "likely"),
       ),

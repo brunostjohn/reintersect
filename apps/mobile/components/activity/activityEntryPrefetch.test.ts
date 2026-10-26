@@ -45,7 +45,6 @@ const ENTRY: ActivityEntry = {
   id: "item-2",
   subjectKind: "chatMessage",
   subjectId: "message-1",
-  tier: "needsYou",
   reason: "repliedToYou",
   actor: null,
   agentKind: null,
@@ -56,10 +55,11 @@ const ENTRY: ActivityEntry = {
   titleByMachine: false,
   verb: "reply",
   target: "message-1",
-  state: "new",
-  newCount: 1,
-  urgency: 0,
-  reasonAt: 1000,
+  unread: true,
+  needsYou: true,
+  summary: null,
+  unavailable: false,
+  deleted: false,
   lastEventAt: 1000,
 };
 

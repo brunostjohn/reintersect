@@ -1,18 +1,17 @@
-import type { ActivityLinkSource, ActivityTab } from "./types";
-import { ActivityTierSchema } from "@reintersect/effect/schema";
+import type { ActivityFilter, ActivityLinkSource } from "./types";
 import { Option, Schema } from "effect";
 
 const ActivityLinkSourceSchema = Schema.Literal("home_needs_line", "home_brief", "push");
 
 export interface ActivityRouteParams {
-  readonly tab?: string | string[];
+  readonly filter?: string | string[];
   readonly item?: string | string[];
   readonly subject?: string | string[];
   readonly from?: string | string[];
 }
 
 export interface ActivityLocation {
-  readonly tab: ActivityTab | null;
+  readonly filter: ActivityFilter | null;
   readonly item: string | null;
   readonly subject: string | null;
   readonly from: ActivityLinkSource | null;
@@ -25,7 +24,7 @@ const decoded = <A, I>(schema: Schema.Schema<A, I>, value: string | string[] | u
   Option.getOrNull(Schema.decodeUnknownOption(schema)(single(value)));
 
 export const readActivityLocation = (params: ActivityRouteParams): ActivityLocation => ({
-  tab: decoded(ActivityTierSchema, params.tab),
+  filter: decoded(Schema.Literal("all", "unread"), params.filter),
   item: single(params.item),
   subject: single(params.subject),
   from: decoded(ActivityLinkSourceSchema, params.from),

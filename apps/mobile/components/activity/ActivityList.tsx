@@ -1,10 +1,12 @@
 import type { ActivityItemRow } from "@reintersect/zero";
 import type { ActivityRowContext } from "./ActivityRow";
-import type { ActivityTab } from "./types";
+import type { ActivityHeld } from "./activityHold";
+import type { ActivityFilter } from "./types";
 import { LegendList } from "@legendapp/list/react-native";
 import { m } from "@reintersect/copy/messages";
+import { useQuery } from "@reintersect/database/zero/react";
 import { Button, Text } from "@reintersect/ui-react-native";
-import { ACTIVITY_PAGE_SIZE, getActivityNeedsYouPageQuery, queries } from "@reintersect/zero";
+import { ACTIVITY_PAGE_SIZE, getActivityListPageQuery, queries } from "@reintersect/zero";
 import { View } from "react-native";
 import { ListFooterSpinner } from "@/components/ListFooterSpinner";
 import { HeaderEdgeDepth } from "@/components/native/HeaderEdgeDepth";
@@ -16,13 +18,12 @@ import { useListChangeAnimation } from "@/lib/animateListChange";
 import { withListRowKey } from "@/lib/lists/listRowKey";
 import { ActivityAllDone } from "./ActivityAllDone";
 import { ActivityRow } from "./ActivityRow";
+import { withHeldRows } from "./activityHold";
 import { useActivityPrefetch } from "./useActivityPrefetch";
 
 const LOAD_MORE_THRESHOLD = 2;
 
 const LIST_BOTTOM_PADDING = 8;
-
-const ALL_DONE_WORTH_KNOWING_LIMIT = 10;
 
 const LIST_GUTTER = 8;
 
@@ -33,38 +34,36 @@ const ACTIVITY_MVCP = { data: true };
 const rowKey = (row: ActivityItemRow) => row.id;
 
 export interface ActivityListProps {
-  tab: ActivityTab;
-  keepSeenSince: number;
+  filter: ActivityFilter;
+  held: ActivityHeld;
   bottomInset: number;
   context: ActivityRowContext;
-  onShowTab: (tab: ActivityTab) => void;
+  onShowAll: () => void;
 }
 
 export const ActivityList = ({
-  tab,
-  keepSeenSince,
+  filter,
+  held,
   bottomInset,
   context,
-  onShowTab,
+  onShowAll,
 }: ActivityListProps) => {
   const restingScroll = useRestingScrollTop();
   const edge = useHeaderEdgeScroll(restingScroll.scrollRef);
-  const needsYou = useGrowPagination({
+  const unread = filter === "unread";
+  const { details, growing, requestMore, rows } = useGrowPagination({
     pageSize: ACTIVITY_PAGE_SIZE,
-    query: (limit) => getActivityNeedsYouPageQuery({ limit, dir: "backward", start: null }),
+    query: (limit) => getActivityListPageQuery({ limit, dir: "backward", start: null, unread }),
   });
-  const worthKnowing = useGrowPagination({
-    pageSize: ACTIVITY_PAGE_SIZE,
-    query: (limit) =>
-      queries.activity.worthKnowing({ limit, dir: "backward", start: null, keepSeenSince }),
+  const heldIds = [...held.keys()];
+  const [retained] = useQuery(heldIds.length > 0 && queries.activity.retained({ ids: heldIds }));
+  const loaded: ReadonlyArray<ActivityItemRow> = withHeldRows({
+    loaded: rows ?? [],
+    retained: retained ?? [],
+    held,
   });
-  const { details, growing, requestMore, rows } = tab === "needsYou" ? needsYou : worthKnowing;
-  const loaded: ReadonlyArray<ActivityItemRow> = rows ?? [];
-  const prefetch = useActivityPrefetch({ needsYou: needsYou.rows, shown: loaded });
-  const worthRows = worthKnowing.rows ?? [];
-  const worthSettled = worthRows.length > 0 || worthKnowing.details?.type !== "unknown";
-  const complete = details?.type === "complete" && (tab === "worthKnowing" || worthSettled);
-  const worthLeft = Math.min(worthRows.length, ALL_DONE_WORTH_KNOWING_LIMIT);
+  const prefetch = useActivityPrefetch({ shown: loaded });
+  const complete = details?.type === "complete";
 
   useTabReselect(() => restingScroll.scrollToTop({ animated: true }));
   useListChangeAnimation(loaded.map(rowKey).join("|"), true);
@@ -82,13 +81,7 @@ export const ActivityList = ({
     }
     if (!complete) return null;
 
-    return (
-      <ActivityAllDone
-        tab={tab}
-        worthKnowing={worthLeft}
-        onShowWorthKnowing={() => onShowTab("worthKnowing")}
-      />
-    );
+    return <ActivityAllDone filter={filter} onShowAll={onShowAll} />;
   };
 
   return (

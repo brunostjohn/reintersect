@@ -1,20 +1,18 @@
 import type { PrefetchJob, PrefetchPriority, PreloadHandle, Zero } from "@/lib/prefetch/types";
-import { getInitialActivityNeedsYouQuery, queries } from "@reintersect/zero";
+import { getInitialActivityListQuery, queries } from "@reintersect/zero";
 import { PREFETCH_TTL } from "@/lib/prefetch/types";
 import { activityEntryOf } from "./activityEntry";
 import { activityEntryPrefetchJob } from "./activityEntryPrefetch";
 
-export const activityNeedsYouPrefetchJob = (
-  priority: PrefetchPriority = "intent",
-): PrefetchJob => ({
-  key: "activity-tab:needs-you",
+export const activityListPrefetchJob = (priority: PrefetchPriority = "intent"): PrefetchJob => ({
+  key: "activity-tab:list",
   priority,
   run: (zero) => {
     const options = { ttl: PREFETCH_TTL[priority] };
 
     return [
-      zero.preload(getInitialActivityNeedsYouQuery(), options),
-      zero.preload(queries.activity.needsYouCount(), options),
+      zero.preload(getInitialActivityListQuery(), options),
+      zero.preload(queries.activity.unreadCount(), options),
     ];
   },
 });
@@ -73,7 +71,7 @@ export const activitySubjectPrefetchJob = (
   key: `activity-subject:${subjectKey}`,
   priority,
   run: (zero) => [
-    ...activityNeedsYouPrefetchJob(priority).run(zero),
+    ...activityListPrefetchJob(priority).run(zero),
     preloadSubjectLanding({ zero, subjectKey, chatEnabled, priority }),
   ],
 });

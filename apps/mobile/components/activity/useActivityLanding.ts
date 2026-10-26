@@ -1,6 +1,6 @@
 import type { BottomTabNavigationProp } from "expo-router/js-tabs";
 import type { ParamListBase } from "expo-router/react-navigation";
-import type { ActivityEntry, ActivityTab } from "./types";
+import type { ActivityEntry, ActivityFilter } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { queries } from "@reintersect/zero";
@@ -11,14 +11,14 @@ import { showToast } from "@/lib/toast";
 import { activityEntryOf } from "./activityEntry";
 import { readActivityLocation } from "./activityLocation";
 
-const CLEARED = { item: undefined, subject: undefined, tab: undefined } as const;
+const CLEARED = { item: undefined, subject: undefined, filter: undefined } as const;
 
 export interface ActivityLandingOptions {
-  readonly onTab: (tab: ActivityTab) => void;
+  readonly onFilter: (filter: ActivityFilter) => void;
   readonly onLand: (entry: ActivityEntry) => void;
 }
 
-export const useActivityLanding = ({ onTab, onLand }: ActivityLandingOptions) => {
+export const useActivityLanding = ({ onFilter, onLand }: ActivityLandingOptions) => {
   const router = useRouter();
   const navigation = useNavigation();
   const focused = useIsFocused();
@@ -33,7 +33,7 @@ export const useActivityLanding = ({ onTab, onLand }: ActivityLandingOptions) =>
   const subject =
     subjectRow !== undefined && subjectRow.subjectKey === location.subject ? subjectRow : undefined;
   const landed = location.item === null ? subject : item;
-  const latest = useRef({ onTab, onLand, landed });
+  const latest = useRef({ onFilter, onLand, landed });
   const linkedOnMount = useRef(
     location.from !== null || location.item !== null || location.subject !== null,
   );
@@ -47,14 +47,14 @@ export const useActivityLanding = ({ onTab, onLand }: ActivityLandingOptions) =>
     subjectDetails.type === "complete";
 
   useEffect(() => {
-    latest.current = { onTab, onLand, landed };
+    latest.current = { onFilter, onLand, landed };
   });
 
   useEffect(() => {
-    if (!focused || location.tab === null) return;
-    latest.current.onTab(location.tab);
-    router.setParams({ tab: undefined });
-  }, [focused, location.tab, router]);
+    if (!focused || location.filter === null) return;
+    latest.current.onFilter(location.filter);
+    router.setParams({ filter: undefined });
+  }, [focused, location.filter, router]);
 
   useEffect(() => {
     const row = latest.current.landed;
@@ -64,7 +64,6 @@ export const useActivityLanding = ({ onTab, onLand }: ActivityLandingOptions) =>
     const entry = activityEntryOf(row);
 
     router.setParams(CLEARED);
-    latest.current.onTab(entry.tier);
     latest.current.onLand(entry);
   }, [focused, landedId, router]);
 

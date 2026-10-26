@@ -18,7 +18,7 @@ jest.mock("@/lib/routes", () => ({
   trustedRedirectUrl: (href: string) => new URL(href, "https://reintersect.invalid"),
 }));
 jest.mock("@/components/activity/activityTabPrefetch", () => ({
-  activityNeedsYouPrefetchJob: (priority: unknown) => mockJob("needsYou")(undefined, priority),
+  activityListPrefetchJob: (priority: unknown) => mockJob("needsYou")(undefined, priority),
   activitySubjectPrefetchJob: mockJob("subject"),
 }));
 jest.mock("@/components/calls/recap/callRecapPrefetch", () => ({

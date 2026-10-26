@@ -51,24 +51,33 @@ export const activityRowMenu = ({
   actions,
   onCustomSnooze,
 }: ActivityRowMenuOptions): ReadonlyArray<NativeMenuItem> => [
-  {
-    label: m.common_actions_done(),
-    icon: "check",
-    onPress: () =>
-      closesPromise(entry, promise) ? actions.promiseDone(entry) : actions.done(entry),
-  },
-  {
-    label: m.activity_snooze(),
-    icon: "alarm-clock",
-    submenu: activitySnoozeItems({ entry, actions, onCustomSnooze }),
-  },
-  ...(entry.state === "new"
+  ...(closesPromise(entry, promise)
     ? [
         {
-          label: m.mobile_activity_mark_seen(),
-          icon: "eye" as const,
-          onPress: () => actions.seen(entry.id),
+          label: m.dm_extras_promise_action_done(),
+          icon: "check" as const,
+          onPress: () => actions.promiseDone(entry),
         },
       ]
     : []),
+  ...(entry.unread
+    ? []
+    : [
+        {
+          label: m.activity_mark_unread(),
+          icon: "circle-dot" as const,
+          onPress: () => actions.markUnread(entry),
+        },
+      ]),
+  {
+    label: m.activity_snooze_conversation(),
+    icon: "alarm-clock",
+    submenu: activitySnoozeItems({ entry, actions, onCustomSnooze }),
+  },
+  {
+    label: m.activity_delete(),
+    icon: "trash-2",
+    destructive: true,
+    onPress: () => actions.remove(entry),
+  },
 ];

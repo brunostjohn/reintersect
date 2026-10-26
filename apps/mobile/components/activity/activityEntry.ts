@@ -1,10 +1,8 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import type { ChatCapableCircle } from "@reintersect/database/circleChat";
 import type {
-  ActivityItemState,
   ActivityReason,
   ActivitySubjectKind,
-  ActivityTier,
   ActivityVerb,
   ConversationPhase,
 } from "@reintersect/effect/schema";
@@ -50,17 +48,19 @@ export interface ActivityItemSource {
   readonly id: string;
   readonly subjectKind: ActivitySubjectKind;
   readonly subjectId: string;
-  readonly tier: ActivityTier;
   readonly reason: ActivityReason;
   readonly postId?: string | null;
   readonly title?: string | null;
   readonly titleByMachine: boolean;
   readonly primaryVerb?: ActivityVerb | null;
   readonly target?: string | null;
-  readonly state: ActivityItemState;
-  readonly newCount: number;
-  readonly urgency: number;
-  readonly reasonAt: number;
+  readonly unread: boolean;
+  readonly hasOpenRequest: boolean;
+  readonly summary?: string | null;
+  readonly unavailableAt?: number | null;
+  readonly deletedAt?: number | null;
+  readonly snoozedUntil?: number | null;
+  readonly snoozeUntilReply?: boolean;
   readonly lastEventAt: number;
   readonly agentKind?: ConversationType | null;
   readonly reasonActor?: ActivityActorRow | null;
@@ -198,7 +198,6 @@ export const activityEntryOf = (row: ActivityItemSource): ActivityEntry => ({
   id: row.id,
   subjectKind: row.subjectKind,
   subjectId: row.subjectId,
-  tier: row.tier,
   reason: row.reason,
   actor: pipe(
     Option.fromNullable(row.reasonActor),
@@ -209,9 +208,10 @@ export const activityEntryOf = (row: ActivityItemSource): ActivityEntry => ({
   ...(row.subjectKind === "chatMessage" ? chatMessagePlace(row) : storedPlace(row)),
   verb: row.primaryVerb ?? null,
   target: row.target ?? null,
-  state: row.state,
-  newCount: row.newCount,
-  urgency: row.urgency,
-  reasonAt: row.reasonAt,
+  unread: row.unread,
+  needsYou: row.hasOpenRequest,
+  summary: Option.getOrNull(named(row.summary)),
+  unavailable: (row.unavailableAt ?? null) !== null,
+  deleted: (row.deletedAt ?? null) !== null,
   lastEventAt: row.lastEventAt,
 });
