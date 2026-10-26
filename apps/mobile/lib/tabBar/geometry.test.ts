@@ -2,7 +2,6 @@
 // biome-ignore-all lint/correctness/noUndeclaredVariables: Jest provides its globals in this test environment.
 
 import {
-  formatTabBadge,
   isDestinationAvailable,
   pathMatches,
   TAB_MENU_ROUTE_READY,
@@ -30,12 +29,6 @@ describe("tab bar geometry", () => {
 });
 
 describe("destinations", () => {
-  it("caps badges at 99+ and hides zero", () => {
-    expect(formatTabBadge(0)).toBeUndefined();
-    expect(formatTabBadge(7)).toBe("7");
-    expect(formatTabBadge(100)).toBe("99+");
-  });
-
   it("shows menu destinations only once their screens exist and tabs always", () => {
     for (const key of ["allCircles", "allPeople", "drafts", "settings"] as const) {
       expect(isDestinationAvailable(key)).toBe(TAB_MENU_ROUTE_READY[key]);

@@ -1,11 +1,13 @@
 import type { ActivitySheetRequest } from "./ActivityItemSheet";
 import type { ActivityEntry, ActivityFilter } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { captureException } from "@sentry/react-native";
 import { Stack, useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PRESENCE_FAST_MS } from "@/components/native/presenceTiming";
 import { useTabBarInset } from "@/components/tabBar/TabBarProvider";
 import { useCircleChatEnabled } from "@/hooks/useCircleChatFlag";
+import { requestInboxPushPermission } from "@/hooks/usePushNotifications";
 import { useMyMemberId } from "@/lib/member";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 import { usePrefetchIntent } from "@/lib/prefetch/usePrefetch";
@@ -65,6 +67,16 @@ export const ActivityScreen = () => {
   const clearance = useClearanceHeld(undoLine !== null);
 
   useFocusEffect(useCallback(() => () => setBlurredAt(Date.now()), []));
+
+  useFocusEffect(
+    useCallback(() => {
+      const frame = requestAnimationFrame(() => {
+        requestInboxPushPermission().catch(captureException);
+      });
+
+      return () => cancelAnimationFrame(frame);
+    }, []),
+  );
 
   const showFilter = useCallback((next: ActivityFilter) => {
     setFilter(next);

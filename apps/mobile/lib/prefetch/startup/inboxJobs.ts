@@ -10,8 +10,6 @@ import { personJob } from "./personJobs";
 
 export const ACTIVITY_SUBJECT_LIMIT = 12;
 
-export const NOTIFICATIONS_INBOX_PAGE_SIZE = 30;
-
 const LIKELY = { ttl: PREFETCH_TTL.likely };
 
 const promiseJob = (id: string) =>
@@ -72,28 +70,4 @@ export const activitySubjectsJob = () =>
         },
       ];
     },
-  }) satisfies PrefetchJob;
-
-interface NotificationsPageOptions {
-  readonly isArchived: boolean;
-  readonly isRead: boolean;
-  readonly limit: number;
-}
-
-export const notificationsPage = ({ isArchived, isRead, limit }: NotificationsPageOptions) =>
-  queries.notifications.paginated({ dir: "backward", isArchived, isRead, limit, start: null });
-
-export const notificationsInboxPage = () =>
-  notificationsPage({ isArchived: false, isRead: true, limit: NOTIFICATIONS_INBOX_PAGE_SIZE });
-
-export const notificationsJob = () =>
-  ({
-    key: "notifications:inbox",
-    priority: "likely",
-    run: (zero: Zero) => [
-      zero.preload(queries.notifications.badge({ isArchived: false }), LIKELY),
-      zero.preload(queries.notifications.badge({ isArchived: true }), LIKELY),
-      zero.preload(queries.notifications.touchingMyWork({ isArchived: false }), LIKELY),
-      zero.preload(notificationsInboxPage(), LIKELY),
-    ],
   }) satisfies PrefetchJob;

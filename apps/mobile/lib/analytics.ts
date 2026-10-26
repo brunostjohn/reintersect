@@ -5,7 +5,7 @@ import type {
   PublicLinkKind,
   PublicLinkListKind,
 } from "@reintersect/effect/publicLinks";
-import type { CircleView, NotificationAnalyticsType } from "@reintersect/effect/schema";
+import type { CircleView } from "@reintersect/effect/schema";
 import type { FilePreviewKind } from "@reintersect/effect/types/filePreviewKind";
 import type { PinnedKind, TabBarSection, TabDestinationKey } from "@/lib/tabBar/types";
 import { posthog } from "@/lib/posthog";
@@ -418,11 +418,6 @@ export interface MobileAnalyticsEvents {
   custom_emoji_picked: {
     picked_from: "reaction" | "composer" | "status";
     source: "workspace" | "circle";
-  };
-  notification_opened: {
-    notification_id: string;
-    notification_type: NotificationAnalyticsType;
-    channel: "notification_center";
   };
   referral_link_copied: {
     copied: "link" | "code";

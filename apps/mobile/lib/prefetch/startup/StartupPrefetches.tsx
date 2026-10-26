@@ -22,7 +22,7 @@ import {
   agentsListJob,
 } from "./agentJobs";
 import { circleBaseJob, circleFeedJob } from "./circleJobs";
-import { activitySubjectsJob, notificationsJob } from "./inboxJobs";
+import { activitySubjectsJob } from "./inboxJobs";
 import { conversationNudgeSignalsJob } from "./nudgeJobs";
 import { likelyPeople, personJob } from "./personJobs";
 import { settingsAdminJob } from "./settingsJobs";
@@ -86,14 +86,7 @@ const PeoplePrefetches = () => {
 };
 
 const InboxPrefetches = () => {
-  const chatFlag = useCircleChatFlag();
-
-  usePrefetch(
-    chatFlag === true
-      ? [activityListPrefetchJob("likely"), activitySubjectsJob()]
-      : [notificationsJob()],
-    chatFlag !== undefined,
-  );
+  usePrefetch([activityListPrefetchJob("likely"), activitySubjectsJob()]);
 
   return null;
 };

@@ -1,8 +1,4 @@
-import {
-  getInitialActivityListQuery,
-  getInitialNotificationsPageQuery,
-  queries,
-} from "@reintersect/zero";
+import { getInitialActivityListQuery, queries } from "@reintersect/zero";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
@@ -14,7 +10,6 @@ import StaticItemsHarness from "./StaticItemsHarness.test.svelte";
 const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   stop: vi.fn(),
-  circleChat: { flagValue: false },
   zeroQueries: [] as Array<() => unknown>,
   entryPrefetch: vi.fn(),
   homeState: { current: undefined as unknown, complete: true },
@@ -46,7 +41,7 @@ vi.mock("$lib/prefetches/useActivityEntryPrefetch.svelte", () => ({
   useActivityEntryPrefetch: mocks.entryPrefetch,
 }));
 vi.mock("$lib/hooks/useCircleChatFlag.svelte", () => ({
-  useCircleChatFlag: () => mocks.circleChat,
+  useCircleChatFlag: () => ({ flagValue: false }),
 }));
 vi.mock("$lib/hooks/useStartupIdle.svelte", () => ({
   useStartupIdle: () => mocks.startupIdle,
@@ -102,7 +97,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.clearAllMocks();
-  mocks.circleChat.flagValue = false;
   mocks.zeroQueries.length = 0;
   mocks.homeState.current = undefined;
   mocks.startupIdle.current = true;
@@ -130,21 +124,19 @@ test("warms only Home once the pointer rests and releases then rearms with a two
   expect(mocks.start).not.toHaveBeenCalled();
   vi.advanceTimersByTime(PREFETCH_INTENT_REST_MS);
   await tick();
-  expect(mocks.start).toHaveBeenCalledOnce();
-  expect(mocks.start.mock.calls[0]?.[0]).toEqual({
-    queries: getInitialNotificationsPageQuery(),
-    ttl: "2m",
-  });
+  const warmed = mocks.start.mock.calls.length;
+  expect(warmed).toBeGreaterThan(0);
+  expect(mocks.start.mock.calls.every(([options]) => options.ttl === "2m")).toBe(true);
   expect(home.getAttribute("href")).toBe("/");
   await fireEvent(home, new Event("pointerleave"));
-  expect(mocks.stop).toHaveBeenCalledOnce();
+  expect(mocks.stop).toHaveBeenCalledTimes(warmed);
   await hover(home);
-  expect(mocks.start).toHaveBeenCalledTimes(2);
+  expect(mocks.start).toHaveBeenCalledTimes(2 * warmed);
   view.unmount();
-  expect(mocks.stop).toHaveBeenCalledTimes(2);
+  expect(mocks.stop).toHaveBeenCalledTimes(2 * warmed);
 });
 
-test("keeps the notification preload through keyboard focus and ignores touch hover", async () => {
+test("keeps the Home preload through keyboard focus and ignores touch hover", async () => {
   vi.useFakeTimers();
   const view = render(StaticItemsHarness);
   await tick();
@@ -153,15 +145,14 @@ test("keeps the notification preload through keyboard focus and ignores touch ho
   await hover(home, "touch");
   expect(mocks.start).not.toHaveBeenCalled();
   await fireEvent(home, new FocusEvent("focusin"));
-  expect(mocks.start).toHaveBeenCalledOnce();
+  expect(mocks.start).toHaveBeenCalled();
   await fireEvent(home, new Event("pointerleave"));
   expect(mocks.stop).not.toHaveBeenCalled();
   await fireEvent(home, new FocusEvent("focusout"));
-  expect(mocks.stop).toHaveBeenCalledOnce();
+  expect(mocks.stop).toHaveBeenCalledTimes(mocks.start.mock.calls.length);
 });
 
-test("adds Activity with the unread count and drops the Home badge under circle chat", async () => {
-  mocks.circleChat.flagValue = true;
+test("shows Activity with the unread count and no Home badge", async () => {
   const view = render(StaticItemsHarness);
   await tick();
   const activity = view.getByRole("link", { name: "Activity" });
@@ -173,7 +164,6 @@ test("adds Activity with the unread count and drops the Home badge under circle 
 });
 
 test("asks for the unread count only once startup has revealed and gone idle", async () => {
-  mocks.circleChat.flagValue = true;
   mocks.startupIdle.current = false;
   render(StaticItemsHarness);
   await tick();
@@ -205,8 +195,7 @@ test("mounts the settings sidebar, still hidden, only while the Settings link ha
   expect(settingsSidebar()).toBeNull();
 });
 
-test("warms Home's arrival window instead of the notification list under circle chat", async () => {
-  mocks.circleChat.flagValue = true;
+test("warms Home's arrival window on Home intent", async () => {
   const lookedAt = Date.now() - 2 * HOUR;
   mocks.homeState.current = {
     lastActiveAt: lookedAt,
@@ -236,7 +225,6 @@ test("warms Home's arrival window instead of the notification list under circle 
 });
 
 test("warms the Activity list and its first item on Activity intent", async () => {
-  mocks.circleChat.flagValue = true;
   const view = render(StaticItemsHarness);
   await tick();
   const mountedQueries = mocks.zeroQueries.length;

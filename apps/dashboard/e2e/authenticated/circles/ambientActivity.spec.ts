@@ -117,9 +117,14 @@ test.describe("Circle ambient activity", () => {
       });
 
       try {
-        const item = userPage.getByTestId("notificationItem").filter({ hasText: latestPost.title });
-        await expect(item).toBeVisible({ timeout: 30_000 });
-        await item.getByText(latestPost.title, { exact: true }).click();
+        const opened = new URLSearchParams({
+          notificationId: notification.id,
+          notificationType: "new-circle-post",
+          notificationChannel: "web_push",
+          notificationOrganization: workspaceActors.workspace.id,
+          notificationTarget: new URL(latestPost.url, userPage.url()).pathname,
+        });
+        await userPage.goto(`/open-notification?${opened.toString()}`, { waitUntil: "load" });
         await expect(userPage).toHaveURL(latestPost.url);
         await expect(userPage.getByTestId("postTitle").getByText(latestPost.title)).toBeVisible();
         await waitForCircleSidebarItem(userPage, circle.name);
@@ -181,8 +186,6 @@ test.describe("Circle ambient activity", () => {
       });
 
       try {
-        const item = userPage.getByTestId("notificationItem").filter({ hasText: post.title });
-        await expect(item).toBeVisible({ timeout: 30_000 });
         await expect(circleButton).toHaveAccessibleName(/New activity/, { timeout: 30_000 });
         await setPostNotificationPreference({
           memberId: workspaceActors.user.memberId,
@@ -191,7 +194,6 @@ test.describe("Circle ambient activity", () => {
         });
         await expect(circleButton).not.toHaveAccessibleName(/New activity/);
         await expect(getCircleSidebarBadge(userPage, circle.name)).not.toBeVisible();
-        await expect(item).toBeVisible();
         expect(await notification.getReadState()).toEqual({ isRead: false });
 
         await setPostNotificationPreference({

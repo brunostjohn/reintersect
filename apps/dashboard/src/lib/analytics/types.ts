@@ -1054,10 +1054,6 @@ export interface FrontendAnalyticsEventProperties {
     notification_type: NotificationAnalyticsType;
     push_subscribed: boolean;
   };
-  notification_touches_work_shown: {
-    notification_id: string;
-    notification_type: NotificationAnalyticsType;
-  };
   notification_opened: {
     notification_id: string;
     notification_type: NotificationAnalyticsType;

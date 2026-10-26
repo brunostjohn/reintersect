@@ -2,13 +2,11 @@ import type { TabBarItem } from "@/components/tabBar/types";
 import type { BarTabRoute } from "@/lib/tabBar/destinations";
 import type { TabDestinationKey } from "@/lib/tabBar/types";
 import { m } from "@reintersect/copy/messages";
-import { Bell, Bot, FileText, House, Inbox, Settings, Shapes, Sticker } from "lucide-react-native";
+import { Bell, Bot, FileText, House, Settings, Shapes, Sticker } from "lucide-react-native";
 import { formatActivityBadge } from "@/components/activity/activityBadge";
 import { useUnreadCount } from "@/components/activity/useUnreadCount";
 import { useAgentNoun } from "@/hooks/useAgentNoun";
-import { useCircleChatEnabled } from "@/hooks/useCircleChatFlag";
-import { useUnreadCounts } from "@/hooks/useUnreadCounts";
-import { formatTabBadge, TAB_MENU_ROUTES, TAB_ROUTES } from "@/lib/tabBar/destinations";
+import { TAB_MENU_ROUTES, TAB_ROUTES } from "@/lib/tabBar/destinations";
 
 export const BAR_TAB_DESTINATIONS = {
   "(home)": "home",
@@ -17,24 +15,13 @@ export const BAR_TAB_DESTINATIONS = {
 } as const satisfies Record<BarTabRoute, TabDestinationKey>;
 
 export const useInboxDestination = () => {
-  const activityOn = useCircleChatEnabled();
-  const { total } = useUnreadCounts();
-  const unread = useUnreadCount(activityOn);
-
-  if (activityOn) {
-    return {
-      label: m.activity_title(),
-      icon: Bell,
-      nativeIcon: "bell",
-      badge: formatActivityBadge(unread),
-    } as const;
-  }
+  const unread = useUnreadCount();
 
   return {
-    label: m.mobile_home_inbox(),
-    icon: Inbox,
-    nativeIcon: "inbox",
-    badge: formatTabBadge(total),
+    label: m.activity_title(),
+    icon: Bell,
+    nativeIcon: "bell",
+    badge: formatActivityBadge(unread),
   } as const;
 };
 

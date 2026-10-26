@@ -1316,7 +1316,7 @@ see
   `Virtualizer`, the same library `EmojiPicker` uses. It deliberately owns **no** scroll container:
   the page flows normally and the virtualizer takes `appShell.mainContent` as its `scrollRef`, so the
   header, search and list scroll together as one page. That is the same approach
-  `NotificationsList.svelte` and `PostView.svelte` use, and it is the only one available:
+  `PostView.svelte` uses, and it is the only one available:
   `WindowVirtualizer` cannot work anywhere in this app because the shell holds the only scroller and
   the window never scrolls. A nested scroller does work mechanically but reads as a cramped inner
   pane, which is why it was removed.

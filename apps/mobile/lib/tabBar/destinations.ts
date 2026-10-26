@@ -26,13 +26,6 @@ export type BarTabRoute = (typeof TAB_ROUTES)[keyof typeof TAB_ROUTES];
 
 export const SEARCH_TAB_ROUTE: TabRouteName = "(search)";
 
-const BADGE_CAP = 99;
-
-export const formatTabBadge = (count: number) => {
-  if (count <= 0) return undefined;
-  return count > BADGE_CAP ? `${BADGE_CAP}+` : String(count);
-};
-
 export const isMenuRouteKey = (key: TabDestinationKey): key is TabMenuRouteKey =>
   key in TAB_MENU_ROUTES;
 

@@ -14,16 +14,11 @@ interface Surface {
 
 const goHome = async (page: Page) => {
   await page.getByRole("link", { name: "Home" }).click();
-  await waitForRealRows(page);
+  await page.locator('[data-home-v2="ready"]').waitFor();
 };
 
 const getCircleSidebarLink = (page: Page, href: string) =>
   page.getByTestId("circlesSidebar").locator(`a[href="${href}"]`);
-
-const goFrens = async (page: Page) => {
-  await getCircleSidebarLink(page, "/circles/frens").click();
-  await waitForRealRows(page);
-};
 
 const goAllHands = async (page: Page) => {
   await getCircleSidebarLink(page, "/circles/all-hands").click();
@@ -71,20 +66,6 @@ const SURFACES: Surface[] = [
     },
     go: (page) => page.locator(DISCUSSION_LINK).first().dispatchEvent("click"),
     rowsCeilingMs: 1500,
-    fillCeilingMs: 900,
-  },
-  {
-    name: "dm thread",
-    prepare: goHome,
-    go: (page) => page.getByRole("button", { name: "Austin Powers" }).click(),
-    rowsCeilingMs: 1500,
-    fillCeilingMs: 1200,
-  },
-  {
-    name: "notifications",
-    prepare: goFrens,
-    go: (page) => page.getByRole("link", { name: "Home" }).click(),
-    rowsCeilingMs: 1200,
     fillCeilingMs: 900,
   },
 ];
@@ -185,7 +166,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 
 test("warm surface mounts stay within budget", async ({ virtualPage }, testInfo) => {
   test.setTimeout(600_000);
-  await settleSurface(virtualPage);
+  await virtualPage.locator('[data-home-v2="ready"]').waitFor();
 
   for (const surface of SURFACES) {
     await surface.prepare(virtualPage);

@@ -217,66 +217,6 @@ test("thread: deleting an own reply removes its whole block including subreplies
   await expectNoBoundary(virtualPage);
 });
 
-test("notifications: archiving deep in the list removes the row under the active filter", async ({
-  virtualPage,
-}) => {
-  test.setTimeout(180_000);
-  await virtualPage.goto("/", { waitUntil: "load" });
-  await settleSurface(virtualPage);
-
-  await smoothScrollMainTo(virtualPage, 0.6);
-  await virtualPage.waitForTimeout(2000);
-  await settleSurface(virtualPage);
-
-  const key = await virtualPage
-    .waitForFunction(
-      () => {
-        const main = document.getElementById("main-content");
-        if (!main) return null;
-        const bounds = main.getBoundingClientRect();
-        for (const wrapper of document.querySelectorAll("[data-vrow-key]")) {
-          const rect = wrapper.getBoundingClientRect();
-          if (rect.top >= bounds.top + 60 && rect.bottom <= bounds.bottom - 60) {
-            return wrapper.getAttribute("data-vrow-key");
-          }
-        }
-        return null;
-      },
-      undefined,
-      { timeout: 20_000 },
-    )
-    .then((handle) => handle.jsonValue() as Promise<string>);
-
-  const row = virtualPage.locator(`[data-vrow-key="${key}"]`);
-  await row.hover();
-  await row
-    .locator("button", { has: virtualPage.locator(".lucide-ellipsis") })
-    .first()
-    .click();
-  await virtualPage.getByRole("menuitem", { name: "Archive" }).click();
-
-  await expect(virtualPage.locator(`[data-vrow-key="${key}"]`)).toHaveCount(0, {
-    timeout: 10_000,
-  });
-
-  await virtualPage.goto("/?archived=true", { waitUntil: "load" });
-  await settleSurface(virtualPage, 1);
-
-  const archivedRow = virtualPage.locator(`[data-vrow-key="${key}"]`);
-  await expect(archivedRow).toBeVisible({ timeout: 15_000 });
-  await archivedRow.hover();
-  await archivedRow
-    .locator("button", { has: virtualPage.locator(".lucide-ellipsis") })
-    .first()
-    .click();
-  await virtualPage.getByRole("menuitem", { name: "Unarchive" }).click();
-
-  await expect(virtualPage.locator(`[data-vrow-key="${key}"]`)).toHaveCount(0, {
-    timeout: 10_000,
-  });
-  await expectNoBoundary(virtualPage);
-});
-
 test("feed: deleting an own post removes its conversation everywhere", async ({ virtualPage }) => {
   test.setTimeout(180_000);
   const failures: string[] = [];

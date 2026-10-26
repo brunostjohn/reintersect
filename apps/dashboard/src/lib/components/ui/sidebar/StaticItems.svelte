@@ -14,11 +14,9 @@
   import SidebarLinkMenu from "$lib/components/ui/sidebar/SidebarLinkMenu.svelte";
   import { useSettingsSidebarArm } from "$lib/components/ui/sidebar/sidebarSwapContext.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
   import { useStartupIdle } from "$lib/hooks/useStartupIdle.svelte";
   import ActivityPrefetch from "$lib/prefetches/ActivityPrefetch.svelte";
   import HomePrefetch from "$lib/prefetches/HomePrefetch.svelte";
-  import NotificationsPrefetch from "$lib/prefetches/NotificationsPrefetch.svelte";
   import SettingsPrefetch from "$lib/prefetches/SettingsPrefetch.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
@@ -32,26 +30,17 @@
     readonly intent?: Attachment<HTMLElement>;
   }
 
-  const flag = useCircleChatFlag();
   const startupIdle = useStartupIdle();
-  const activityOn = $derived(flag.flagValue === true);
-  const notificationsQuery = useZeroQuery(() =>
-    activityOn ? undefined : queries.notifications.badge({ isArchived: false }),
-  );
   const unreadQuery = useZeroQuery(() =>
-    activityOn && startupIdle.current ? queries.activity.unreadCount() : undefined,
+    startupIdle.current ? queries.activity.unreadCount() : undefined,
   );
   const unreadCount = $derived(unreadQuery.current?.length ?? 0);
   const unreadLabel = $derived(
     unreadCount > NEEDS_YOU_BADGE_CAP ? m.activity_badge_cap() : String(unreadCount),
   );
-  const notificationCount = $derived(notificationsQuery.current?.length ?? 0);
   const homeIntent = usePrefetchIntent();
   const activityIntent = usePrefetchIntent();
   const settingsIntent = usePrefetchIntent();
-  const unreadNotificationLabel = $derived(
-    notificationCount >= 100 ? "99+" : String(notificationCount),
-  );
   const draftsQuery = useZeroQuery(() => queries.postDrafts.mine());
   const draftCount = $derived(draftsQuery.current?.length ?? 0);
   const sidebar = Sidebar.useSidebar();
@@ -78,21 +67,17 @@
       url: "/",
       href: "/",
       icon: House,
-      badge: !activityOn && notificationCount > 0 ? unreadNotificationLabel : undefined,
+      badge: undefined,
       intent: homeIntent.attach,
     },
-    ...(activityOn
-      ? [
-          {
-            title: m.activity_title(),
-            url: "/activity",
-            href: "/activity?from=sidebar",
-            icon: Bell,
-            badge: unreadCount > 0 ? unreadLabel : undefined,
-            intent: activityIntent.attach,
-          },
-        ]
-      : []),
+    {
+      title: m.activity_title(),
+      url: "/activity",
+      href: "/activity?from=sidebar",
+      icon: Bell,
+      badge: unreadCount > 0 ? unreadLabel : undefined,
+      intent: activityIntent.attach,
+    },
     ...(draftCount > 0
       ? [
           {
@@ -115,13 +100,11 @@
   ]);
 </script>
 
-{#if homeIntent.active && activityOn}
+{#if homeIntent.active}
   <HomePrefetch />
-{:else if homeIntent.active}
-  <NotificationsPrefetch />
 {/if}
 
-{#if activityIntent.active && activityOn}
+{#if activityIntent.active}
   <ActivityPrefetch />
 {/if}
 

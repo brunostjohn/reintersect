@@ -5,7 +5,6 @@
     storyExportPart,
     storyImportRow,
   } from "$lib/components/chatImport/story/slackStoryFixtures";
-  import NoPermission from "$lib/components/notifications/NoPermission.svelte";
   import HomeSetupPlayground from "./HomeSetupPlayground.svelte";
   import HomeSetupStory from "./HomeSetupStory.svelte";
 
@@ -15,7 +14,6 @@
   });
 
   const FRAME = "mx-auto flex w-full max-w-[704px] flex-col gap-6 px-4 py-10 sm:px-10";
-  const noop = () => undefined;
   const phoneViewport = { viewport: { value: "mobile1", isRotated: false } };
 
   const sayHiStep = () => document.body.querySelector('[data-setup-item="first-post"]');
@@ -166,16 +164,6 @@
   <HomeSetupPlayground scenario="dismissed">
     <div class={FRAME}>
       <HomeSetupStory />
-      {@render inboxStart()}
-    </div>
-  </HomeSetupPlayground>
-</Story>
-
-<Story name="Checklist and notification prompt">
-  <HomeSetupPlayground scenario="incomplete">
-    <div class={FRAME}>
-      <HomeSetupStory />
-      <NoPermission dismiss={noop} enable={noop} isPending={false} />
       {@render inboxStart()}
     </div>
   </HomeSetupPlayground>

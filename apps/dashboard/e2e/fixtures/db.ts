@@ -703,6 +703,7 @@ export const createPostNotification = ({ memberId, post, circle }: CreatePostNot
     });
 
     return {
+      id: notification.id,
       deleteNotification: () =>
         db.notification.deleteMany({ where: { id: notification.id } }).pipe(TestRuntime.runPromise),
       getReadState: () =>
