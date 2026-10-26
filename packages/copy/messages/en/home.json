@@ -23,7 +23,7 @@
   "home_load_failed": "Couldn't load Home. Try again.",
   "home_brief_messages": "{count, plural, one {{count} message} other {{count} messages}}",
   "home_brief_sources_failed": "Couldn't load these messages. Try again.",
-  "home_brief_sources_empty": "These messages aren't available any more.",
+  "home_brief_sources_empty": "These messages aren't available anymore.",
   "home_brief_source_failed": "{agent} couldn't finish.",
   "home_brief_source_agent": "Your agent"
 }

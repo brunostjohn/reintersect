@@ -1,15 +1,18 @@
 <script lang="ts">
   import type { ActivityEntry, HeaderSlots } from "./types";
+  import Lock from "@lucide/svelte/icons/lock";
   import { m } from "@reintersect/copy/messages";
-  import { cn, Timestamp } from "@reintersect/ui";
+  import { Button, cn, Timestamp } from "@reintersect/ui";
+  import ActivityPaneState from "./ActivityPaneState.svelte";
   import { untitledLabel } from "./activityReasons";
 
   interface Props {
     entry: ActivityEntry;
     slots: HeaderSlots;
+    ondelete: () => void;
   }
 
-  const { entry, slots }: Props = $props();
+  const { entry, slots, ondelete }: Props = $props();
 </script>
 
 <header
@@ -31,20 +34,40 @@
   {@render slots.actions()}
 </header>
 
-<article class="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-activity-preview={entry.id}>
-  <div
-    class="mx-auto flex w-full max-w-2xl flex-col gap-1 px-4 py-5 text-[13px] text-muted-foreground [@container_activity_(min-width:48rem)]:px-6"
-  >
-    <p class="tabular-nums">
-      <Timestamp size="xs" time={entry.lastEventAt} live={false} />
-    </p>
-    {#if entry.summary}
-      <p class="text-pretty text-foreground/85" data-activity-preview-summary="">{entry.summary}</p>
-    {/if}
-    {#if entry.unavailable}
-      <p role="status" data-activity-unavailable="">{m.activity_unavailable()}</p>
-    {:else}
+<article
+  class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+  data-activity-preview={entry.id}
+>
+  {#if entry.unavailable}
+    <ActivityPaneState
+      icon={Lock}
+      title={m.activity_unavailable_title()}
+      body={entry.circle
+        ? m.activity_unavailable_body_circle({ circle: entry.circle.name })
+        : m.activity_unavailable_body()}
+      data-activity-unavailable=""
+    >
+      {#snippet action()}
+        {#if !entry.deleted}
+          <Button variant="outline" size="sm" class="h-8 px-3 text-[13px]" onclick={ondelete}>
+            {m.activity_remove_from_activity()}
+          </Button>
+        {/if}
+      {/snippet}
+    </ActivityPaneState>
+  {:else}
+    <div
+      class="flex w-full max-w-2xl flex-col gap-1 px-3 py-5 text-[13px] text-muted-foreground [@container_activity_(min-width:48rem)]:px-4"
+    >
+      <p class="tabular-nums">
+        <Timestamp size="xs" time={entry.lastEventAt} live={false} />
+      </p>
+      {#if entry.summary}
+        <p class="text-pretty text-foreground/85" data-activity-preview-summary="">
+          {entry.summary}
+        </p>
+      {/if}
       <p>{m.activity_preview_hint()}</p>
-    {/if}
-  </div>
+    </div>
+  {/if}
 </article>

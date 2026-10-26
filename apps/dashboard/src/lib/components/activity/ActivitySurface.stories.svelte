@@ -9,6 +9,7 @@
     ACTIVITY_LIST_WIDTH_MIN_PX,
     ACTIVITY_LIST_WIDTH_STEP_PX,
   } from "./activityListWidth";
+  import { ACTIVITY_SNOOZE_PRESETS } from "./activityReasons";
   import {
     CHAT_REPLY_ID,
     CHAT_REPLY_MESSAGE_ID,
@@ -79,6 +80,77 @@
 
       return row as HTMLElement;
     }, SETTLE);
+
+  const rightClick = (row: HTMLElement) => {
+    const { left, top } = row.getBoundingClientRect();
+
+    row.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+        clientX: left + 24,
+        clientY: top + 12,
+      }),
+    );
+  };
+
+  const rowMenuItem = (label: string) =>
+    within(document.body).findByRole("menuitem", { name: label }, SETTLE);
+
+  const isUnread = (row: HTMLElement) =>
+    row.querySelector("[data-row-title][data-unread]") !== null;
+
+  const unreadRowMenuLeavesItUnread = async ({ canvasElement }: PlayContext) => {
+    const row = await rowOf(canvasElement, RATE_LIMITS_ID);
+
+    rightClick(row);
+
+    expect(await rowMenuItem(m.activity_mark_read())).toBeTruthy();
+    expect(
+      within(document.body).queryByRole("menuitem", { name: m.activity_mark_unread() }),
+    ).toBeNull();
+    expect(row.getAttribute("aria-current")).toBeNull();
+    expect(isUnread(row)).toBe(true);
+    await AFTER_MENU.click(await rowMenuItem(m.activity_mark_read()));
+    await waitFor(() => expect(isUnread(row)).toBe(false), SETTLE);
+    expect(row.getAttribute("aria-current")).toBeNull();
+  };
+
+  const readRowMenuMarksItUnread = async ({ canvasElement }: PlayContext) => {
+    const row = await rowOf(canvasElement, "activity-decided");
+
+    expect(isUnread(row)).toBe(false);
+    rightClick(row);
+    await AFTER_MENU.click(await rowMenuItem(m.activity_mark_unread()));
+    await waitFor(() => expect(isUnread(row)).toBe(true), SETTLE);
+    expect(row.getAttribute("aria-current")).toBeNull();
+  };
+
+  const rowMenuSnoozesThenUndoes = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+    const row = await rowOf(canvasElement, RATE_LIMITS_ID);
+    const selectedBefore = canvasElement.querySelector('[data-activity-row][aria-current="true"]');
+
+    rightClick(row);
+    await AFTER_MENU.click(await rowMenuItem(m.activity_snooze_conversation()));
+    await AFTER_MENU.click(await rowMenuItem(ACTIVITY_SNOOZE_PRESETS[0]?.label() ?? ""));
+    await waitFor(
+      () =>
+        expect(canvasElement.querySelector(`[data-activity-row="${RATE_LIMITS_ID}"]`)).toBeNull(),
+      SETTLE,
+    );
+    expect(canvasElement.querySelector('[data-activity-row][aria-current="true"]')).toBe(
+      selectedBefore,
+    );
+    await AFTER_MENU.click(await canvas.findByRole("button", { name: m.common_actions_undo() }));
+    await rowOf(canvasElement, RATE_LIMITS_ID);
+    expect(
+      canvasElement
+        .querySelector('[data-activity-row][aria-current="true"]')
+        ?.getAttribute("data-activity-row"),
+    ).toBe(selectedBefore?.getAttribute("data-activity-row"));
+  };
 
   const barKeepsResourcesBesideTheReason = async ({ canvasElement }: PlayContext) => {
     const scroll = await waitFor(() => {
@@ -214,14 +286,86 @@
     expect(row.querySelector('[data-row-status="waiting"]')).not.toBeNull();
   };
 
-  const unavailableKeepsItsSummary = async ({ canvasElement }: PlayContext) => {
+  const centredIn = (state: HTMLElement, frame: HTMLElement) => {
+    const inner = state.getBoundingClientRect();
+    const outer = frame.getBoundingClientRect();
+
+    expect(Math.abs(inner.left + inner.width / 2 - (outer.left + outer.width / 2))).toBeLessThan(4);
+    expect(Math.abs(inner.top + inner.height / 2 - (outer.top + outer.height / 2))).toBeLessThan(4);
+  };
+
+  const paneStateOf = (canvasElement: HTMLElement, selector: string) =>
+    waitFor(() => {
+      const state = canvasElement.querySelector<HTMLElement>(selector);
+
+      expect(state?.dataset.activityPaneState).toBe("pane");
+
+      return state as HTMLElement;
+    }, SETTLE);
+
+  const unavailableIsASticker = async ({ canvasElement }: PlayContext) => {
+    const state = await paneStateOf(canvasElement, "[data-activity-unavailable]");
+
+    expect(state.querySelector("[data-pane-state-title]")?.textContent?.trim()).toBe(
+      m.activity_unavailable_title(),
+    );
+    centredIn(state, state.parentElement as HTMLElement);
+    expect(
+      within(state).getByRole("button", { name: m.activity_remove_from_activity() }),
+    ).toBeTruthy();
+  };
+
+  const unavailableKeepsItsSummary = async (context: PlayContext) => {
+    const { canvasElement } = context;
+    const canvas = within(canvasElement);
     const row = await rowOf(canvasElement, UNAVAILABLE_ID);
 
     expect(row.querySelector("[data-row-summary]")).not.toBeNull();
+    await unavailableIsASticker(context);
+    await userEvent.click(
+      within(canvasElement.querySelector("[data-activity-unavailable]") as HTMLElement).getByRole(
+        "button",
+        { name: m.activity_remove_from_activity() },
+      ),
+    );
     await waitFor(
-      () => expect(canvasElement.querySelector("[data-activity-unavailable]")).not.toBeNull(),
+      () =>
+        expect(canvasElement.querySelector(`[data-activity-row="${UNAVAILABLE_ID}"]`)).toBeNull(),
       SETTLE,
     );
+    await canvas.findByRole("button", { name: m.common_actions_undo() }, SETTLE);
+  };
+
+  const emptyIsASticker =
+    (title: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      const state = await waitFor(() => {
+        const found = [
+          ...canvasElement.querySelectorAll<HTMLElement>('[data-activity-pane-state="pane"]'),
+        ].find((element) => element.getClientRects().length > 0);
+
+        expect(found?.querySelector("[data-pane-state-title]")?.textContent?.trim()).toBe(title);
+
+        return found as HTMLElement;
+      }, SETTLE);
+
+      centredIn(state, state.parentElement as HTMLElement);
+    };
+
+  const ctaBodySitsAtTheGutter = async ({ canvasElement }: PlayContext) => {
+    const pane = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>(
+        '[data-activity-live][data-activity-cta="ready"]',
+      );
+
+      expect(found).not.toBeNull();
+
+      return found as HTMLElement;
+    }, SETTLE);
+    const title = pane.querySelector("h2")?.getBoundingClientRect();
+    const bar = pane.querySelector("[data-cta-bar]")?.getBoundingClientRect();
+
+    expect(title && bar && Math.abs(bar.left - title.left)).toBeLessThan(2);
   };
 
   const markUnreadKeepsTheSelection = async ({ canvasElement }: PlayContext) => {
@@ -737,6 +881,23 @@
   name="Unread filter, nothing unread"
   args={{ state: "empty", theme: "dark" }}
   parameters={atUrl("?filter=unread")}
+  play={emptyIsASticker(m.activity_unread_empty_title())}
+/>
+
+<Story
+  name="Phone, unavailable source"
+  args={{ theme: "light" }}
+  parameters={atUrl(`?item=${UNAVAILABLE_ID}`)}
+  globals={PHONE}
+  play={unavailableIsASticker}
+/>
+
+<Story
+  name="Wide pane, the action bar sits at the gutter"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atUrl("?item=activity-circle-added")}
+  globals={DESKTOP}
+  play={ctaBodySitsAtTheGutter}
 />
 
 <Story
@@ -745,7 +906,12 @@
   parameters={atUrl("?subject=conversation%3Apost-sdk-release&from=home_brief")}
 />
 
-<Story name="Empty" args={{ state: "empty", theme: "dark" }} parameters={atUrl("")} />
+<Story
+  name="Empty"
+  args={{ state: "empty", theme: "dark" }}
+  parameters={atUrl("")}
+  play={emptyIsASticker(m.activity_empty_title())}
+/>
 
 <Story name="Loading" args={{ state: "loading", theme: "dark" }} parameters={atUrl("")} />
 
@@ -781,6 +947,27 @@
   parameters={atUrl("")}
   play={arrivalAtTheTopMovesAtOnce}
   globals={DESKTOP}
+/>
+
+<Story
+  name="Row menu, an unread row"
+  args={{ theme: "dark" }}
+  globals={DESKTOP}
+  play={unreadRowMenuLeavesItUnread}
+/>
+
+<Story
+  name="Row menu, a read row"
+  args={{ theme: "light" }}
+  globals={DESKTOP}
+  play={readRowMenuMarksItUnread}
+/>
+
+<Story
+  name="Row menu, snoozed from the menu then undone"
+  args={{ theme: "dark" }}
+  globals={DESKTOP}
+  play={rowMenuSnoozesThenUndoes}
 />
 
 <Story

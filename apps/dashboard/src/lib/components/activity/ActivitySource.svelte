@@ -4,8 +4,11 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import Inbox from "@lucide/svelte/icons/inbox";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import { m } from "@reintersect/copy/messages";
   import { Skeleton } from "@reintersect/ui";
+  import ActivityPaneState from "./ActivityPaneState.svelte";
 
   interface Props {
     state: ActivitySourceState;
@@ -30,8 +33,12 @@
       <Skeleton class="h-3.5 w-1/2" />
     </div>
   {:else}
-    <p class="text-[13px] leading-5 text-muted-foreground" role="status" data-cta-source-note="">
-      {note}
-    </p>
+    <ActivityPaneState
+      icon={state === "unavailable" ? Trash2 : Inbox}
+      title={note ?? ""}
+      size="section"
+      class="border border-dashed border-border/70"
+      data-cta-source-note=""
+    />
   {/if}
 </section>

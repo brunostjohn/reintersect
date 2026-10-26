@@ -60,15 +60,13 @@ export const activityRowMenu = ({
         },
       ]
     : []),
-  ...(entry.unread
-    ? []
-    : [
-        {
-          label: m.activity_mark_unread(),
-          icon: "circle-dot" as const,
-          onPress: () => actions.markUnread(entry),
-        },
-      ]),
+  entry.unread
+    ? { label: m.activity_mark_read(), icon: "mail-open", onPress: () => actions.open(entry) }
+    : {
+        label: m.activity_mark_unread(),
+        icon: "circle-dot",
+        onPress: () => actions.markUnread(entry),
+      },
   {
     label: m.activity_snooze_conversation(),
     icon: "alarm-clock",

@@ -131,7 +131,7 @@
       inert={live}
       aria-hidden={live ? "true" : undefined}
     >
-      <ActivityPreview {entry} {slots} />
+      <ActivityPreview {entry} {slots} {ondelete} />
     </div>
     {#if live}
       <div class="absolute inset-0 z-[1] flex bg-background" in:settle={{ rise: 2 }}>

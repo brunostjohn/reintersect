@@ -50,10 +50,12 @@
   } from "./activityPublishStoryFixtures";
   import {
     MOVE_DELETED_ID,
+    MOVE_EMPTY_ID,
     MOVE_FAILED_ID,
     MOVE_LOADING_ID,
     MOVE_MISSING_ID,
     MOVE_MOVED_ID,
+    MOVE_PARTIAL_ID,
     MOVE_REQUEST_ID,
     PROMISE_DONE_ID,
     PROMISE_OPEN_ID,
@@ -254,7 +256,42 @@
         expect(open?.getAttribute("aria-label")).toBe(label);
         expect(open?.getAttribute("href")).toContain(href);
       }, SETTLE);
+
+      const group = pane.querySelector<HTMLElement>("[data-activity-actions]");
+      const labels = [...(group?.querySelectorAll<HTMLElement>("a, button") ?? [])].map((action) =>
+        action.getAttribute("aria-label"),
+      );
+
+      expect(labels[0]).toBe(label);
+      expect(labels.at(-1)).toBe(m.activity_delete());
       expect(pane.querySelector("[data-cta-source] a[data-cta-source-open]")).toBeNull();
+    };
+
+  const moveSourceIs =
+    (
+      state: string,
+      { count, text, shows }: { count: number | null; text: string; shows?: string },
+    ) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, "moveRequest", "ready");
+
+      await waitFor(() => {
+        const source = pane.querySelector<HTMLElement>(`[data-cta-source="${state}"]`);
+
+        expect(source?.textContent).toContain(text);
+        if (state !== "unavailable") {
+          expect(source?.textContent).not.toContain(m.activity_source_deleted());
+        }
+        if (shows === "thread")
+          expect(source?.querySelector("[data-cta-source-messages]")).toBeTruthy();
+        if (shows === "preview") {
+          expect(source?.querySelector("[data-cta-move-preview]")).toBeTruthy();
+          expect(source?.querySelector("[data-cta-source-messages]")).toBeNull();
+        }
+      }, SETTLE);
+      expect(pane.querySelector("[data-move-count]")?.getAttribute("data-move-count")).toBe(
+        count === null ? undefined : String(count),
+      );
     };
 
   const promiseShowsWhereItWasMade = async ({ canvasElement }: PlayContext) => {
@@ -773,11 +810,43 @@
 />
 
 <Story
+  name="Source: move request, the messages being moved"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(MOVE_REQUEST_ID)}
+  globals={DESKTOP}
+  play={moveSourceIs("ready", {
+    count: 3,
+    text: "Let's take it to Backend so Theo sees it.",
+    shows: "thread",
+  })}
+/>
+
+<Story
+  name="Source: move request, partly loaded falls back to the preview"
+  args={{ state: "details", theme: "light" }}
+  parameters={atItem(MOVE_PARTIAL_ID)}
+  globals={DESKTOP}
+  play={moveSourceIs("ready", {
+    count: 2,
+    text: "Happy to, if Theo agrees the pool is the problem.",
+    shows: "preview",
+  })}
+/>
+
+<Story
+  name="Source: move request with no messages"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(MOVE_EMPTY_ID)}
+  globals={DESKTOP}
+  play={moveSourceIs("empty", { count: null, text: m.activity_move_no_messages() })}
+/>
+
+<Story
   name="Source: move request, messages deleted"
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(MOVE_DELETED_ID)}
   globals={DESKTOP}
-  play={sourceIs("moveRequest", "ready", m.activity_source_deleted())}
+  play={sourceIs("moveRequest", "unavailable", m.activity_source_deleted())}
 />
 
 <Story

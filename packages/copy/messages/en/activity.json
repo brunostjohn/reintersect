@@ -40,7 +40,7 @@
   "activity_promise_probably_to": "You probably promised {names}",
   "activity_promise_probably_yours": "You probably promised this",
   "activity_promise_probably_by": "Probably promised by {name}",
-  "activity_promise_missing": "This promise isn't available any more.",
+  "activity_promise_missing": "This promise isn't available anymore.",
   "activity_promise_load_failed": "Couldn't load this promise. Try again.",
   "activity_snooze": "Snooze",
   "activity_snooze_later_today": "Later today",
@@ -128,7 +128,7 @@
   "activity_deleted_all_read": "Deleted read activity",
   "activity_bulk_count": "{count, plural, one {{count} item} other {{count} items}}",
   "activity_bulk_count_kept": "{count, plural, one {{count} item} other {{count} items}}, {kept, plural, one {kept {kept} that still needs you} other {kept {kept} that still need you}}",
-  "activity_unavailable": "You don't have access to this any more.",
+  "activity_unavailable": "You don't have access to this anymore.",
   "activity_removed_note": "You deleted this from Activity. It comes back when something new happens.",
   "activity_model_account_title": "{provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription",
   "activity_reason_waiting_on_you": "{name} is waiting on you",
@@ -208,5 +208,13 @@
   "activity_open_recap": "Open recap",
   "activity_open_settings": "Open settings",
   "activity_source_call": "Set up a call",
-  "activity_source_call_titled": "Set up a call: {title}"
+  "activity_source_call_titled": "Set up a call: {title}",
+  "activity_mark_read": "Mark read",
+  "activity_row_actions": "Activity actions",
+  "activity_move_to_circle": "Move to {circle}",
+  "activity_move_no_messages": "This request doesn't include any messages.",
+  "activity_unavailable_title": "You don't have access anymore",
+  "activity_unavailable_body_circle": "You left {circle}, or it was made private. What you saw before stays in Activity.",
+  "activity_unavailable_body": "It was deleted, or you lost access to it. What you saw before stays in Activity.",
+  "activity_remove_from_activity": "Remove from Activity"
 }

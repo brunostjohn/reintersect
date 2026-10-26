@@ -240,6 +240,18 @@ description and new access, an integration's connection facts, and an app stream
 one-line note instead of hiding the section. Calls hosted in a non-chat conversation have no
 scheduling marker to show, only the `callStarted` and `callEnded` events.
 
+Error, unavailable, deleted and empty states render `ActivityPaneState`, centred in the pane (or
+in the source section at section size): an icon tile, a short title, one line, and an optional
+action, such as "Remove from Activity" on an unavailable row, which deletes it with undo. Normal
+pane content is not centred; it starts at the header's gutter with a 42rem reading width.
+
+Right-clicking a row, or the Menu key and Shift+F10 on the focused row, opens `ActivityRowMenu`
+for that row without selecting it: Mark read or Mark unread, Snooze conversation with the same
+presets as the header, and Delete. Each item calls the same `ActivityActions` method as the header
+controls, so the server mutators own the analytics, and Delete and Snooze show the same undo line.
+Undoing a row that was not selected restores it without selecting it. Native shows the same items
+on a long press.
+
 Every pane's header carries one Open button (`activityOpenTarget` in `activityHref.ts`, or the
 promise's source link), with a label naming the destination ("Open DM", "Open call", "Open
 settings"). The source section has no link of its own. Native shows the same action in the item

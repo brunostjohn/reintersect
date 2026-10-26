@@ -91,6 +91,32 @@
     <Button size="sm" class="{VERB} me-0.5" href={fullHref}>{VERB_LABELS[verb]()}</Button>
   {/if}
 
+  {#if open}
+    <Tooltip.Root disabled={phone.current}>
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            variant="ghost"
+            size="icon"
+            class={iconClass}
+            href={open.href}
+            aria-label={open.label}
+            data-activity-open=""
+          >
+            <SquareArrowOutUpRight class="size-4" />
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      {@render iconTip(open.label)}
+    </Tooltip.Root>
+    <span
+      class="mx-1 h-4 w-px shrink-0 bg-border"
+      aria-hidden="true"
+      data-activity-open-divider=""
+    ></span>
+  {/if}
+
   {@render iconButton({
     label: m.activity_mark_unread(),
     icon: Mail,
@@ -161,25 +187,4 @@
     disabled: entry.deleted,
     onclick: ondelete,
   })}
-
-  {#if open}
-    <Tooltip.Root disabled={phone.current}>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            variant="ghost"
-            size="icon"
-            class={iconClass}
-            href={open.href}
-            aria-label={open.label}
-            data-activity-open=""
-          >
-            <SquareArrowOutUpRight class="size-4" />
-          </Button>
-        {/snippet}
-      </Tooltip.Trigger>
-      {@render iconTip(open.label)}
-    </Tooltip.Root>
-  {/if}
 </div>

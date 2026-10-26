@@ -19,7 +19,14 @@
 <script lang="ts">
   import type { ActivityItemRow } from "@reintersect/zero";
   import type { InputModality } from "$lib/composerAutofocus";
-  import type { ActivityEntry, ActivityFilter, ActivityMode, ActivitySnoozeChoice } from "./types";
+  import type {
+    ActivityEntry,
+    ActivityFilter,
+    ActivityMode,
+    ActivityRowActions,
+    ActivitySnoozeChoice,
+  } from "./types";
+  import Ghost from "@lucide/svelte/icons/ghost";
   import { cn, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
@@ -35,6 +42,7 @@
   import ActivityList from "./ActivityList.svelte";
   import ActivityListSkeleton from "./ActivityListSkeleton.svelte";
   import ActivityPaneLayout from "./ActivityPaneLayout.svelte";
+  import ActivityPaneState from "./ActivityPaneState.svelte";
   import ActivityUndoLine from "./ActivityUndoLine.svelte";
   import { useActivityActions } from "./activityActions.svelte";
   import { activityEntryOf, isOwnPromiseItem } from "./activityEntry";
@@ -255,6 +263,33 @@
     leave(selected);
   };
 
+  let quietUndo = $state<string | null>(null);
+
+  const dropRow = (entry: ActivityEntry) => {
+    if (entry.id === selectedId) {
+      quietUndo = null;
+      leave(entry);
+      return;
+    }
+
+    visit.dismiss(entry.id);
+    controller?.remove([entry.id]);
+    quietUndo = entry.id;
+  };
+
+  const rowActions: ActivityRowActions = {
+    onmarkread: (entry) => actions.open(entry),
+    onmarkunread: (entry) => actions.markUnread(entry),
+    onsnooze: (entry, choice) => {
+      actions.snooze(entry, choice);
+      dropRow(entry);
+    },
+    ondelete: (entry) => {
+      actions.remove(entry);
+      dropRow(entry);
+    },
+  };
+
   const undo = () => {
     const last = actions.undo();
 
@@ -267,6 +302,11 @@
 
     visit.restore(last.id);
     controller?.refresh(last.id, { allowInsert: true });
+    if (last.id === quietUndo) {
+      quietUndo = null;
+      return;
+    }
+
     chosenId = last.id;
     land({ id: last.id });
   };
@@ -426,6 +466,7 @@
     headerActions={bulkMenu}
     onpick={pick}
     {onkeydown}
+    {rowActions}
   />
   {#if actions.last}
     {#key actions.last.id}
@@ -468,9 +509,7 @@
         onescape={focusSelected}
       />
     {:else if selectedMissing}
-      <p class="m-auto px-6 text-center text-[13px] text-muted-foreground" role="status">
-        {m.activity_item_missing()}
-      </p>
+      <ActivityPaneState icon={Ghost} title={m.activity_item_missing()} />
     {:else if controller?.complete && rows.length === 0}
       {@render allDone()}
     {/if}

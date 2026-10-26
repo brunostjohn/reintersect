@@ -2,7 +2,7 @@
   import type { ActivityEntry } from "./types";
   import Hand from "@lucide/svelte/icons/hand";
   import { m } from "@reintersect/copy/messages";
-  import { cn, Timestamp, Tooltip } from "@reintersect/ui";
+  import { cn, mergeProps, Timestamp, Tooltip } from "@reintersect/ui";
   import CircleHoverCard from "$lib/components/circleAbout/CircleHoverCard.svelte";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import { useRowInteractive } from "$lib/hooks";
@@ -22,9 +22,18 @@
     href?: string;
     onselect?: (event: MouseEvent) => void;
     onkeydown?: (event: KeyboardEvent) => void;
+    menuProps?: Record<string, unknown>;
   }
 
-  const { entry: source, selected = false, tabbable, href, onselect, onkeydown }: Props = $props();
+  const {
+    entry: source,
+    selected = false,
+    tabbable,
+    href,
+    onselect,
+    onkeydown,
+    menuProps = {},
+  }: Props = $props();
 
   const partner = useDmPartner(() => source);
   const named = useNamedActivityEntry(() => source);
@@ -43,7 +52,9 @@
   const rowClass = $derived(
     cn(
       "@container/activityrow grid w-full grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-2.5 py-2 text-start transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-      selected ? "bg-muted/70 dark:bg-muted/60" : "hover:bg-muted/40",
+      selected
+        ? "bg-muted/70 dark:bg-muted/60"
+        : "hover:bg-muted/40 data-[row-menu=open]:bg-muted/40",
     ),
   );
 </script>
@@ -160,14 +171,13 @@
   </a>
 {:else}
   <button
+    {...mergeProps(menuProps, { onclick: onselect, onkeydown })}
     bind:this={rowElement}
     type="button"
     class={rowClass}
     aria-current={selected ? "true" : undefined}
     tabindex={focusable ? 0 : -1}
     data-activity-row={entry.id}
-    onclick={onselect}
-    {onkeydown}
     {@attach intent.attach}
   >
     {@render content()}

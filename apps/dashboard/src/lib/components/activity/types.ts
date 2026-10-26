@@ -66,3 +66,10 @@ export interface HeaderSlots {
   readonly actions: Snippet;
   readonly leading: Snippet;
 }
+
+export interface ActivityRowActions {
+  readonly onmarkread: (entry: ActivityEntry) => void;
+  readonly onmarkunread: (entry: ActivityEntry) => void;
+  readonly onsnooze: (entry: ActivityEntry, choice: ActivitySnoozeChoice) => void;
+  readonly ondelete: (entry: ActivityEntry) => void;
+}

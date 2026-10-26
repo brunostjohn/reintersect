@@ -70,6 +70,10 @@ export const MOVE_MISSING_ID = "activity-move-missing";
 
 export const MOVE_DELETED_ID = "activity-move-deleted";
 
+export const MOVE_PARTIAL_ID = "activity-move-partial";
+
+export const MOVE_EMPTY_ID = "activity-move-empty";
+
 export const PROMISE_OPEN_HREF = "/people/member-fabia#message-dm-pricing-copy";
 
 export const PROMISE_LOADING_TITLE = "Draft the scorecard for the design lead loop";
@@ -322,7 +326,28 @@ const MOVE_REQUESTS = new Map([
   ["move-request-moved", { ...MOVE_REQUEST, id: "move-request-moved", status: "approved" }],
   [
     "move-request-deleted",
-    { ...MOVE_REQUEST, id: "move-request-deleted", messageIds: ["dm-gone"] },
+    { ...MOVE_REQUEST, id: "move-request-deleted", messageIds: ["dm-gone"], preview: [] },
+  ],
+  [
+    "move-request-partial",
+    {
+      ...MOVE_REQUEST,
+      id: "move-request-partial",
+      messageIds: ["dm-pool-1", "dm-pool-gone"],
+      preview: [
+        ...MOVE_REQUEST.preview.slice(0, 1),
+        {
+          messageId: "dm-pool-gone",
+          authorMemberId: KAI.id,
+          createdAt: STORY_NOW - 3 * HOUR + 60_000,
+          text: "Happy to, if Theo agrees the pool is the problem.",
+        },
+      ],
+    },
+  ],
+  [
+    "move-request-empty",
+    { ...MOVE_REQUEST, id: "move-request-empty", messageIds: [], preview: [] },
   ],
 ]);
 
@@ -350,6 +375,8 @@ export const MOVE_ROWS: ReadonlyArray<ActivityItemSource> = [
   moveItem(MOVE_FAILED_ID, "move-request-broken"),
   moveItem(MOVE_MISSING_ID, "move-request-gone"),
   moveItem(MOVE_DELETED_ID, "move-request-deleted"),
+  moveItem(MOVE_PARTIAL_ID, "move-request-partial"),
+  moveItem(MOVE_EMPTY_ID, "move-request-empty"),
 ];
 
 const moveView = (id: string | undefined) => {

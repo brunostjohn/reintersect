@@ -64,20 +64,32 @@
       ? request.partnerMemberId
       : request.requesterMemberId;
   });
+  const messageIds = $derived(request?.messageIds ?? []);
+  const malformed = $derived(request !== undefined && messageIds.length === 0);
   const messagesQuery = useZeroQuery(() =>
-    request && partnerId
-      ? queries.people.messagesByIds({ personId: partnerId, messageIds: [...request.messageIds] })
+    partnerId && messageIds.length > 0
+      ? queries.people.messagesByIds({ personId: partnerId, messageIds: [...messageIds] })
       : undefined,
   );
   const messages = $derived(
     sourceMessagesOfRows(dmChatRows(messagesQuery.current ?? [], { viewerId: auth.memberId })),
   );
-  const sourceState = $derived.by(() => {
-    if (messages.length > 0 || lines.length > 0) return "ready";
+  const messagesSettled = $derived(messagesQuery.complete || messagesQuery.error !== undefined);
+  const shown = $derived.by(() => {
+    if (malformed) return "malformed";
+    if (messages.length > 0 && messages.length >= messageIds.length) return "thread";
+    if (!messagesSettled) return "loading";
+    if (lines.length > 0) return "preview";
 
-    return messagesQuery.complete ? "unavailable" : "loading";
+    return messages.length > 0 ? "thread" : "deleted";
   });
-  const count = $derived(request?.messageIds.length ?? 0);
+  const sourceState = $derived.by(() => {
+    if (shown === "thread" || shown === "preview") return "ready";
+    if (shown === "malformed") return "empty";
+
+    return shown === "loading" ? "loading" : "unavailable";
+  });
+  const count = $derived(messageIds.length);
   const status = $derived.by(() => {
     if (request) return "ready";
     if (requestQuery.error !== undefined) return "failed";
@@ -114,7 +126,7 @@
   {slots}
   {status}
   missing={m.dm_extras_move_request_unavailable()}
-  context={state === "needsYou" ? m.activity_move_context() : null}
+  context={state === "needsYou" && !malformed ? m.activity_move_context() : null}
   {handled}
   onretry={requestQuery.refetch}
 >
@@ -127,24 +139,33 @@
         {m.activity_move_asked_by({ name: asker.firstName })}
       </ActivityCtaFact>
     {/if}
-    <ActivityCtaFact>
-      {#snippet lead()}
-        <FolderInput class="size-3.5" aria-hidden="true" />
-      {/snippet}
-      {request?.team
-        ? m.dm_extras_move_request_title({ count, circle: circleLabel(request.team) })
-        : m.dm_extras_move_request_title_unknown({ count })}
-    </ActivityCtaFact>
+    {#if !malformed}
+      <ActivityCtaFact data-move-count={count}>
+        {#snippet lead()}
+          <FolderInput class="size-3.5" aria-hidden="true" />
+        {/snippet}
+        {request?.team
+          ? m.dm_extras_move_request_title({ count, circle: circleLabel(request.team) })
+          : m.dm_extras_move_request_title_unknown({ count })}
+      </ActivityCtaFact>
+    {:else if request?.team}
+      <ActivityCtaFact>
+        {#snippet lead()}
+          <FolderInput class="size-3.5" aria-hidden="true" />
+        {/snippet}
+        {m.activity_move_to_circle({ circle: circleLabel(request.team) })}
+      </ActivityCtaFact>
+    {/if}
   {/snippet}
 
   {#snippet source()}
-    <ActivitySource state={sourceState} note={m.activity_source_deleted()}>
-      {#if messages.length > 0}
+    <ActivitySource
+      state={sourceState}
+      note={malformed ? m.activity_move_no_messages() : m.activity_source_deleted()}
+    >
+      {#if shown === "thread"}
         <ActivitySourceMessages {messages} />
       {:else}
-        <p class="text-[13px] leading-5 text-muted-foreground" role="status">
-          {m.activity_source_deleted()}
-        </p>
         <div class="rounded-lg border border-border/60 px-3 py-2.5" data-cta-move-preview="">
           <MovePreviewList
             {lines}
@@ -160,14 +181,16 @@
 
   {#snippet actions()}
     {#if state === "needsYou"}
-      <Button
-        size="sm"
-        class="h-8 px-3 text-[13px]"
-        disabled={resolve.isPending}
-        onclick={() => answer(true)}
-      >
-        {m.dm_extras_move_approve()}
-      </Button>
+      {#if !malformed}
+        <Button
+          size="sm"
+          class="h-8 px-3 text-[13px]"
+          disabled={resolve.isPending}
+          onclick={() => answer(true)}
+        >
+          {m.dm_extras_move_approve()}
+        </Button>
+      {/if}
       <Button
         variant="ghost"
         size="sm"

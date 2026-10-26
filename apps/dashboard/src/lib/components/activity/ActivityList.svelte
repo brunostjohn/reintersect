@@ -13,7 +13,7 @@
 <script lang="ts">
   import type { ActivityItemRow } from "@reintersect/zero";
   import type { Snippet } from "svelte";
-  import type { ActivityEntry, ActivityFilter } from "./types";
+  import type { ActivityEntry, ActivityFilter, ActivityRowActions } from "./types";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import { m } from "@reintersect/copy/messages";
   import { ACTIVITY_PAGE_SIZE, getActivityListPageQuery, queries } from "@reintersect/zero";
@@ -21,6 +21,7 @@
   import { type ZeroVirtualListController, ZeroVirtualListTailed } from "$lib/components/zero";
   import ActivityHeader from "./ActivityHeader.svelte";
   import ActivityRow from "./ActivityRow.svelte";
+  import ActivityRowMenu from "./ActivityRowMenu.svelte";
   import { activityEntryOf } from "./activityEntry";
 
   type HeldRow = ActivityItemRow & { readonly heldKey?: string };
@@ -42,6 +43,7 @@
     onshownew: () => void;
     onpick: (entry: ActivityEntry, event: MouseEvent) => void;
     onkeydown: (event: KeyboardEvent) => void;
+    rowActions: ActivityRowActions;
   }
 
   let {
@@ -61,6 +63,7 @@
     onshownew,
     onpick,
     onkeydown,
+    rowActions,
   }: Props = $props();
 
   let scroller = $state<HTMLDivElement | null>(null);
@@ -148,13 +151,18 @@
       {#snippet children(row, index)}
         {@const entry = activityEntryOf(row)}
         <div class="pb-0.5">
-          <ActivityRow
-            {entry}
-            selected={entry.id === selectedId}
-            tabbable={entry.id === selectedId || (selectedId === null && index === 0)}
-            onselect={(event) => onpick(entry, event)}
-            {onkeydown}
-          />
+          <ActivityRowMenu {entry} {...rowActions}>
+            {#snippet row(menuProps)}
+              <ActivityRow
+                {entry}
+                {menuProps}
+                selected={entry.id === selectedId}
+                tabbable={entry.id === selectedId || (selectedId === null && index === 0)}
+                onselect={(event) => onpick(entry, event)}
+                {onkeydown}
+              />
+            {/snippet}
+          </ActivityRowMenu>
         </div>
       {/snippet}
       {#snippet listSkeleton()}

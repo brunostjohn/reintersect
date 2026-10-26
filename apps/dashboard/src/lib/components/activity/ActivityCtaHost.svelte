@@ -6,8 +6,11 @@
   import type { ActivitySubjectKind } from "@reintersect/effect/schema";
   import type { Snippet } from "svelte";
   import type { HeaderSlots } from "./types";
+  import CloudOff from "@lucide/svelte/icons/cloud-off";
+  import Ghost from "@lucide/svelte/icons/ghost";
   import { m } from "@reintersect/copy/messages";
   import { Button, Skeleton } from "@reintersect/ui";
+  import ActivityPaneState from "./ActivityPaneState.svelte";
 
   interface Props {
     kind: ActivitySubjectKind;
@@ -54,56 +57,63 @@
     {@render slots.actions()}
   </header>
 
-  <article class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-    <div
-      class="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-4 [@container_activity_(min-width:48rem)]:px-6"
-    >
-      {#if status === "ready"}
-        <section
-          class="flex flex-col gap-2.5 rounded-lg border border-border/60 px-3 py-2.5"
-          data-cta-bar=""
-        >
-          <ul
-            class="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[13px] leading-5 text-muted-foreground"
-            data-cta-facts=""
-          >
-            {@render facts()}
-          </ul>
-          {#if context}
-            <p class="text-pretty text-[13px] leading-5 text-muted-foreground" data-cta-context="">
-              {context}
-            </p>
-          {/if}
-          {#if handled}
-            <p class="text-[13px] leading-5 text-foreground/85" role="status" data-cta-handled="">
-              {handled}
-            </p>
-          {:else if actions}
-            <div class="flex flex-wrap items-center gap-2" data-cta-actions="">
-              {@render actions()}
-            </div>
-          {/if}
-        </section>
-        {@render source?.()}
-      {:else if status === "failed"}
-        <div class="flex items-center gap-2 text-[13px] text-muted-foreground" role="alert">
-          <p class="min-w-0 flex-1">{m.activity_detail_load_failed()}</p>
+  <article class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+    {#if status === "failed"}
+      <ActivityPaneState icon={CloudOff} title={m.activity_detail_load_failed()} role="alert">
+        {#snippet action()}
           {#if onretry}
-            <Button variant="ghost" size="sm" class="h-7 px-2 text-[13px]" onclick={onretry}>
+            <Button variant="outline" size="sm" class="h-8 px-3 text-[13px]" onclick={onretry}>
               {m.common_actions_try_again()}
             </Button>
           {/if}
-        </div>
-      {:else if status === "missing"}
-        <p class="text-[13px] text-muted-foreground" role="status" data-cta-missing="">{missing}</p>
-      {:else}
-        <div class="flex flex-col gap-3" aria-hidden="true">
-          <Skeleton class="h-3.5 w-48" />
-          <Skeleton class="h-3.5 w-36" />
-          <Skeleton class="h-3.5 w-40" />
-          <Skeleton class="mt-1 h-8 w-28 rounded-md" />
-        </div>
-      {/if}
-    </div>
+        {/snippet}
+      </ActivityPaneState>
+    {:else if status === "missing"}
+      <ActivityPaneState icon={Ghost} title={missing} data-cta-missing="" />
+    {:else}
+      <div
+        class="flex w-full max-w-2xl flex-col gap-5 px-3 py-4 [@container_activity_(min-width:48rem)]:px-4"
+        data-cta-body=""
+      >
+        {#if status === "ready"}
+          <section
+            class="flex flex-col gap-2.5 rounded-lg border border-border/60 px-3 py-2.5"
+            data-cta-bar=""
+          >
+            <ul
+              class="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[13px] leading-5 text-muted-foreground"
+              data-cta-facts=""
+            >
+              {@render facts()}
+            </ul>
+            {#if context}
+              <p
+                class="text-pretty text-[13px] leading-5 text-muted-foreground"
+                data-cta-context=""
+              >
+                {context}
+              </p>
+            {/if}
+            {#if handled}
+              <p class="text-[13px] leading-5 text-foreground/85" role="status" data-cta-handled="">
+                {handled}
+              </p>
+            {:else if actions}
+              <div class="flex flex-wrap items-center gap-2" data-cta-actions="">
+                {@render actions()}
+              </div>
+            {/if}
+          </section>
+          {@render source?.()}
+        {:else}
+          <div class="flex flex-col gap-3" aria-hidden="true">
+            <Skeleton class="h-3.5 w-48" />
+            <Skeleton class="h-3.5 w-36" />
+            <Skeleton class="h-3.5 w-40" />
+            <Skeleton class="mt-1 h-8 w-28 rounded-md" />
+          </div>
+        {/if}
+      </div>
+    {/if}
   </article>
 </div>
