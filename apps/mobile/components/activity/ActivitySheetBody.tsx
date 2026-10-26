@@ -5,9 +5,11 @@ import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { View } from "react-native";
 import { Timestamp } from "@/components/Timestamp";
+import { ActivityAppStreamBody } from "./ActivityAppStreamBody";
 import { ActivityCallBody } from "./ActivityCallBody";
 import { ActivityCircleBody } from "./ActivityCircleBody";
 import { ActivityIntegrationBody } from "./ActivityIntegrationBody";
+import { ActivityMoveRequestBody } from "./ActivityMoveRequestBody";
 import { ActivityPromiseBody } from "./ActivityPromiseBody";
 import { ActivityPublishRequestBody } from "./ActivityPublishRequestBody";
 
@@ -22,8 +24,10 @@ export interface ActivitySheetBodyProps extends ActivityDetailBodyProps {
 const ActivityDetailBody = (props: ActivityDetailBodyProps) => {
   if (props.entry.subjectKind === "call") return <ActivityCallBody {...props} />;
   if (props.entry.subjectKind === "circle") return <ActivityCircleBody {...props} />;
+  if (props.entry.subjectKind === "moveRequest") return <ActivityMoveRequestBody {...props} />;
+  if (props.entry.subjectKind === "integration") return <ActivityIntegrationBody {...props} />;
 
-  return <ActivityIntegrationBody {...props} />;
+  return <ActivityAppStreamBody {...props} />;
 };
 
 export const ActivitySheetBody = ({ request, promise, ...detail }: ActivitySheetBodyProps) => {

@@ -161,11 +161,18 @@ describe("activityEntryPrefetchJob", () => {
     expect(sheetQueries({ ...ENTRY, subjectKind: "integration" })).toEqual([
       "integrations.workspaceIntegrations",
     ]);
+    expect(sheetQueries({ ...ENTRY, subjectKind: "appStream", subjectId: "stream-1" })).toEqual([
+      "appStreams.forCircle",
+      "appStreams.conversations",
+    ]);
     expect(sheetQueries({ ...ENTRY, subjectKind: "circle", subjectId: "circle-2" })).toEqual([
       "circles.byId",
       "circleChat.conversations",
       "circleChat.conversations",
       "circles.memberPage",
+    ]);
+    expect(sheetQueries({ ...ENTRY, subjectKind: "moveRequest", subjectId: "move-1" })).toEqual([
+      "dmExtras.moveRequest",
     ]);
   });
 

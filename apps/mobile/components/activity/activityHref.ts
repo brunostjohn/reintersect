@@ -149,7 +149,9 @@ export const focusedActivityEntry = (
 const DETAIL_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
   "call",
   "integration",
+  "appStream",
   "circle",
+  "moveRequest",
 ]);
 
 export const opensDetailSheet = ({
