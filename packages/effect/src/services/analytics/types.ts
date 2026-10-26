@@ -5,7 +5,12 @@ import type { AIProviderCause, ModelOauthError } from "#errors/index";
 import type { RasterImageMimeType } from "#imageVariants/index";
 import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
-import type { ActivityDoneVia, ActivityReason, ActivitySnoozePreset } from "#schema/activity";
+import type {
+  ActivityDoneVia,
+  ActivityReason,
+  ActivitySnoozePreset,
+  ActivitySubjectKind,
+} from "#schema/activity";
 import type { CallLiveItemKind } from "#schema/callLive";
 import type { ProactiveLane } from "#schema/circleAgent";
 import type { CircleAgentLevel } from "#schema/circleAgentLevel";
@@ -2223,6 +2228,19 @@ export interface BackendAnalyticsEventProperties {
   activity_item_snoozed: {
     preset: ActivitySnoozePreset | null;
     source: TimeInputSource;
+  };
+  activity_item_read: {
+    subject_kind: ActivitySubjectKind;
+    reason: ActivityReason;
+    has_open_request: boolean;
+  };
+  activity_item_marked_unread: {
+    subject_kind: ActivitySubjectKind;
+  };
+  activity_item_deleted: {
+    subject_kind: ActivitySubjectKind;
+    reason: ActivityReason;
+    had_open_request: boolean;
   };
   home_brief_feedback: {
     useful: boolean;

@@ -18,6 +18,8 @@ const WorthKnowingCursor = Schema.NullOr(
   Schema.Struct({ id: Schema.String, lastEventAt: Schema.Number }),
 );
 
+const ListCursor = WorthKnowingCursor;
+
 const pageArgs = <A, I>(cursor: Schema.Schema<A, I>) =>
   Schema.Struct({
     limit: Schema.Number,
@@ -31,7 +33,36 @@ const myItems = (ctx: SessionCtx) =>
     .where("memberId", "=", ctx.memberId)
     .where("subjectKind", "NOT IN", [...UNRENDERED_ACTIVITY_SUBJECT_KINDS]);
 
+const myListedItems = (ctx: SessionCtx) =>
+  myItems(ctx)
+    .where("deletedAt", "IS", null)
+    .where("snoozedUntil", "IS", null)
+    .where("snoozeUntilReply", "=", false);
+
 export const activityQueries = {
+  list: defineQuery(
+    Schema.Struct({
+      limit: Schema.Number,
+      dir: PaginationDir,
+      start: Schema.optional(ListCursor),
+      unread: Schema.optional(Schema.Boolean),
+    }),
+    ({ args: { limit, dir, start, unread }, ctx }) => {
+      const order = dir === "forward" ? "asc" : "desc";
+      const listed = unread ? myListedItems(ctx).where("unread", "=", true) : myListedItems(ctx);
+      const ordered = withActivityItemContext(ctx)(
+        listed.orderBy("lastEventAt", order).orderBy("id", order).limit(limit),
+      );
+
+      return start ? ordered.start(start) : ordered;
+    },
+  ),
+  unreadCount: defineQuery(Schema.Undefined, ({ ctx }) =>
+    myListedItems(ctx)
+      .where("unread", "=", true)
+      .orderBy("lastEventAt", "desc")
+      .limit(NEEDS_YOU_COUNT_CAP),
+  ),
   needsYou: defineQuery(
     pageArgs(NeedsYouCursor),
     ({ args: { limit, dir, start, excludeIds }, ctx }) => {
@@ -97,7 +128,7 @@ export const activityQueries = {
   ),
 };
 
-export type ActivityItemRow = QueryResultType<typeof activityQueries.needsYou>[number];
+export type ActivityItemRow = QueryResultType<typeof activityQueries.list>[number];
 export type ActivityItemByIdRow = NonNullable<QueryResultType<typeof activityQueries.byId>>;
 export type ActivityNeedsYouCountRow = QueryResultType<
   typeof activityQueries.needsYouCount

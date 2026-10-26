@@ -32,6 +32,16 @@ const AWAY_FROM = Date.UTC(2020, 0, 6, 8);
 
 const seedItem = Effect.gen(function* () {
   const db = yield* PrismaService;
+
+  const id = yield* seedRow;
+
+  yield* db.activityItem.update({ where: { id }, data: { unread: false } });
+
+  return id;
+});
+
+const seedRow = Effect.gen(function* () {
+  const db = yield* PrismaService;
   const id = createId();
 
   yield* db.activityItem.create({
@@ -45,6 +55,7 @@ const seedItem = Effect.gen(function* () {
       reason: "agentApproval",
       reasonAt: new Date(MONDAY),
       lastEventAt: new Date(MONDAY),
+      unread: true,
     },
   });
 
@@ -101,6 +112,45 @@ describe("[zero.server] activity", () => {
         expect(Exit.isFailure(tooFar)).toBe(true);
         expect(captures.map(({ event }) => event)).toEqual(["activity_item_snoozed"]);
         expect(captures[0]?.properties).toMatchObject({ preset: null, source: "typed" });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] activity read and delete outcomes", () => {
+  it.effect(
+    "captures read, marked unread and deleted only when each one changes the row",
+    Effect.fn(
+      function* () {
+        const posthog = yield* PosthogTest;
+
+        const id = yield* seedRow;
+        const twice = (mutator: typeof activityServerMutators.open) =>
+          Effect.repeatN(runMutator(mutator, { args: { id }, ctx }), 1);
+
+        yield* twice(activityServerMutators.open);
+        yield* twice(activityServerMutators.markUnread);
+        yield* twice(activityServerMutators.remove);
+
+        const captures = yield* posthog.getCapturedEvents;
+
+        expect(captures.map(({ event }) => event)).toEqual([
+          "activity_item_read",
+          "activity_item_marked_unread",
+          "activity_item_deleted",
+        ]);
+        expect(captures[0]?.properties).toMatchObject({
+          subject_kind: "agentChat",
+          reason: "agentApproval",
+          has_open_request: false,
+        });
+        expect(captures[1]?.properties).toMatchObject({ subject_kind: "agentChat" });
+        expect(captures[2]?.properties).toMatchObject({
+          subject_kind: "agentChat",
+          had_open_request: false,
+        });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

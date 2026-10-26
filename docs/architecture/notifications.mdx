@@ -799,10 +799,13 @@ service-worker messages preserve `web_push` just like newly opened windows. Miss
 or invalid channels do not produce an open event. Notification content and target URLs are excluded
 from analytics.
 
-Activity owns four outcomes. The backend captures `activity_item_done` (`reason`, `via`),
+Activity owns these outcomes. The backend captures `activity_item_read` (`subject_kind`, `reason`,
+`has_open_request`) when an open turns an unread row read, `activity_item_marked_unread`
+(`subject_kind`), `activity_item_deleted` (`subject_kind`, `reason`, `had_open_request`),
+`activity_item_done` (`reason`, `via`, the deployed mobile builds' delete),
 `activity_item_snoozed` (`preset`, null for a typed time, and `source`: `preset` or `typed`) and
-`home_brief_feedback` (`useful`) after the Zero mutation
-commits. The dashboard captures `activity_opened` (`from`) and `home_brief_shown` (`away_hours`,
+`home_brief_feedback` (`useful`) after the Zero mutation commits. A repeated open, mark unread or
+delete that changes nothing captures nothing. The dashboard captures `activity_opened` (`from`) and `home_brief_shown` (`away_hours`,
 `sentences`, `fallback`), once per brief, when the brief is on screen. Clears caused by acting on
 the thing are not Done and capture nothing. The brief model call is traced as AI generation with
 `task: "home_brief"`, so its cost appears with the other AI cost events.

@@ -193,6 +193,16 @@ boolean, not a changing wall-clock query argument.
 
 ### Activity and Home
 
+`activity.list` pages the one Activity list: the member's rows with `deletedAt` and `snoozedUntil`
+both null and `snoozeUntilReply` false, ordered by `lastEventAt` then `id` in the list direction with a `{ id, lastEventAt }`
+cursor, so it pages both ways (index `(memberId, deletedAt, lastEventAt desc, id)`). `unread: true`
+narrows it to the stored `unread` column, the Unread filter. `activity.unreadCount` returns at most
+`NEEDS_YOU_COUNT_CAP` unread, visible rows for the Activity badge. The snooze sweep clears
+`snoozedUntil` at expiry, so neither query takes a clock argument. Every page and the sidebar
+intent go through `getActivityListPageQuery` / `getInitialActivityListQuery`.
+
+The older tier queries below stay until the minimum supported mobile build no longer calls them.
+
 `activity.needsYou` and `activity.worthKnowing` page the member's `ActivityItem` rows for the
 Activity tabs. Needs you sorts by `urgency`, `reasonAt` and `id`, all in the list direction, with a
 `{ id, urgency, reasonAt }` cursor; Worth knowing sorts by `lastEventAt` and `id` with a

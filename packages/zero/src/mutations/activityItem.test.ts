@@ -11,7 +11,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { Array, Effect, Exit, Option } from "effect";
+import { Array, Effect, Exit, Option, TestClock } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import {
   createAllDbsLayer,
@@ -302,6 +302,93 @@ describe("[zero.client] activity mutators", () => {
             tier: "needsYou",
             newCount: 0,
           });
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "opens, marks unread and opens again while the request stays open",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+          const open = runMutator(activityItemClientMutators.open, {
+            args: { id },
+            ctx: BRUNO_CTX,
+          });
+
+          yield* open;
+          const opened = yield* itemById(id);
+          expect(opened).toMatchObject({
+            unread: false,
+            manualUnread: false,
+            hasOpenRequest: true,
+          });
+          yield* TestClock.adjust("1 minute");
+          yield* open;
+          expect((yield* itemById(id)).updatedAt).toStrictEqual(opened.updatedAt);
+
+          yield* runMutator(activityItemClientMutators.markUnread, {
+            args: { id },
+            ctx: BRUNO_CTX,
+          });
+          expect(yield* itemById(id)).toMatchObject({ unread: true, manualUnread: true });
+
+          yield* open;
+          expect(yield* itemById(id)).toMatchObject({
+            unread: false,
+            manualUnread: false,
+            hasOpenRequest: true,
+          });
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "deletes once, dismissing the request until undone",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+          const remove = runMutator(activityItemClientMutators.remove, {
+            args: { id },
+            ctx: BRUNO_CTX,
+          });
+
+          yield* remove;
+          const deleted = yield* itemById(id);
+          expect(deleted).toMatchObject({ hasOpenRequest: false });
+          expect(deleted.deletedAt).not.toBeNull();
+          yield* TestClock.adjust("1 minute");
+          yield* remove;
+          expect((yield* itemById(id)).deletedAt).toStrictEqual(deleted.deletedAt);
+
+          yield* runMutator(activityItemClientMutators.undone, { args: { id }, ctx: BRUNO_CTX });
+          expect(yield* itemById(id)).toMatchObject({ deletedAt: null, hasOpenRequest: true });
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "refuses to open, mark unread or delete another member's item",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+
+          const refused = { args: { id }, ctx: FABIA_CTX };
+          const results = [
+            yield* runMutator(activityItemClientMutators.open, refused).pipe(Effect.exit),
+            yield* runMutator(activityItemClientMutators.markUnread, refused).pipe(Effect.exit),
+            yield* runMutator(activityItemClientMutators.remove, refused).pipe(Effect.exit),
+          ];
+
+          expect(results).toStrictEqual(
+            Array.makeBy(3, () => Exit.fail(new NoSuchElementException())),
+          );
         }),
       ),
     { timeout: 30_000 },

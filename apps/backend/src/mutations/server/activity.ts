@@ -7,6 +7,7 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
   ActivityDoneArgsSchema,
+  ActivityItemArgsSchema,
   ActivitySnoozeArgsSchema,
   activityItemClientMutators,
   BriefFeedbackArgsSchema,
@@ -67,6 +68,58 @@ const queueAwayBrief = Effect.fn("home.queueAwayBrief.server")(function* (ctx: S
 });
 
 export const activityServerMutators = {
+  open: defineServerEffectMutator(
+    ActivityItemArgsSchema,
+    Effect.fn("activity.open.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { activity, opened } = yield* activityItemClientMutators.open.effect({ args, ctx });
+
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("activity_item_read", {
+          subject_kind: activity.row.subject.kind,
+          reason: activity.placement.reason,
+          has_open_request: activity.row.hasOpenRequest,
+        }),
+      ).pipe(Effect.when(() => opened));
+    }),
+  ),
+  markUnread: defineServerEffectMutator(
+    ActivityItemArgsSchema,
+    Effect.fn("activity.markUnread.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { activity, changed } = yield* activityItemClientMutators.markUnread.effect({
+        args,
+        ctx,
+      });
+
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("activity_item_marked_unread", {
+          subject_kind: activity.row.subject.kind,
+        }),
+      ).pipe(Effect.when(() => changed));
+    }),
+  ),
+  remove: defineServerEffectMutator(
+    ActivityItemArgsSchema,
+    Effect.fn("activity.remove.server")(function* ({ args, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { activity, removed } = yield* activityItemClientMutators.remove.effect({
+        args,
+        ctx,
+      });
+
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("activity_item_deleted", {
+          subject_kind: activity.row.subject.kind,
+          reason: activity.placement.reason,
+          had_open_request: activity.row.hasOpenRequest,
+        }),
+      ).pipe(Effect.when(() => removed));
+    }),
+  ),
   done: defineServerEffectMutator(
     ActivityDoneArgsSchema,
     Effect.fn("activity.done.server")(function* ({ args: { id, via, ...restArgs }, ctx }) {

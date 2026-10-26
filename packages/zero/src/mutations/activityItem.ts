@@ -57,34 +57,67 @@ const loadMyActivity = Effect.fn("activity.loadMyActivity")(function* (
   return yield* toActivity(yield* tx.run(query).pipe(Effect.andThen(Option.fromNullable)));
 });
 
+const deleteMyActivity = Effect.fn("activity.deleteMine")(function* (ctx: SessionCtx, id: string) {
+  const now = yield* Clock.currentTimeMillis;
+  const activity = yield* loadMyActivity(ctx, id);
+
+  if (activity.row.deletedAt !== null) return { activity, removed: false };
+
+  const records = yield* activityRequestRecordsFor(
+    ctx.memberId,
+    Array.map(activity.row.openRequests, ({ identity }) => identity),
+  );
+  const transition = applyActivityControl({
+    control: { _tag: "delete" },
+    row: activity.row,
+    records,
+    now,
+  });
+
+  yield* Effect.transposeMapOption(transition.row, (row) =>
+    writeActivity({
+      ...activity,
+      row: { ...row, snoozedUntil: null, snoozeUntilReply: false },
+      snoozedReason: null,
+    }),
+  );
+  yield* upsertActivityRequestRecords(transition.records);
+
+  return { activity, removed: true };
+});
+
+const openMyActivity = Effect.fn("activity.openMine")(function* (ctx: SessionCtx, id: string) {
+  const now = yield* Clock.currentTimeMillis;
+  const activity = yield* loadMyActivity(ctx, id);
+
+  const opened = activity.row.unread && activity.row.deletedAt === null;
+  const transition = applyActivityControl({
+    control: { _tag: "open" },
+    row: activity.row,
+    records: [],
+    now,
+  });
+
+  yield* Effect.transposeMapOption(transition.row, (row) =>
+    writeActivity({ ...activity, row }),
+  ).pipe(Effect.when(() => opened));
+
+  return { activity, opened };
+});
+
 export const activityItemClientMutators = {
   done: defineEffectMutator(
     ActivityDoneArgsSchema,
     Effect.fn("activity.done.client")(function* ({ args: { id }, ctx }) {
-      const now = yield* Clock.currentTimeMillis;
-      const activity = yield* loadMyActivity(ctx, id);
-
-      const records = yield* activityRequestRecordsFor(
-        ctx.memberId,
-        Array.map(activity.row.openRequests, ({ identity }) => identity),
-      );
-      const transition = applyActivityControl({
-        control: { _tag: "delete" },
-        row: activity.row,
-        records,
-        now,
-      });
-
-      yield* Effect.transposeMapOption(transition.row, (row) =>
-        writeActivity({
-          ...activity,
-          row: { ...row, snoozedUntil: null, snoozeUntilReply: false },
-          snoozedReason: null,
-        }),
-      );
-      yield* upsertActivityRequestRecords(transition.records);
+      const { activity } = yield* deleteMyActivity(ctx, id);
 
       return { reason: activity.placement.reason };
+    }),
+  ),
+  remove: defineEffectMutator(
+    ActivityItemArgsSchema,
+    Effect.fn("activity.remove.client")(function* ({ args: { id }, ctx }) {
+      return yield* deleteMyActivity(ctx, id);
     }),
   ),
   undone: defineEffectMutator(
@@ -150,13 +183,24 @@ export const activityItemClientMutators = {
   markSeen: defineEffectMutator(
     ActivityItemArgsSchema,
     Effect.fn("activity.markSeen.client")(function* ({ args: { id }, ctx }) {
+      yield* openMyActivity(ctx, id);
+    }),
+  ),
+  open: defineEffectMutator(
+    ActivityItemArgsSchema,
+    Effect.fn("activity.open.client")(function* ({ args: { id }, ctx }) {
+      return yield* openMyActivity(ctx, id);
+    }),
+  ),
+  markUnread: defineEffectMutator(
+    ActivityItemArgsSchema,
+    Effect.fn("activity.markUnread.client")(function* ({ args: { id }, ctx }) {
       const now = yield* Clock.currentTimeMillis;
       const activity = yield* loadMyActivity(ctx, id);
 
-      if (!activity.row.unread || activity.row.deletedAt !== null) return;
-
+      const changed = activity.row.deletedAt === null && !activity.row.manualUnread;
       const transition = applyActivityControl({
-        control: { _tag: "open" },
+        control: { _tag: "markUnread" },
         row: activity.row,
         records: [],
         now,
@@ -164,7 +208,9 @@ export const activityItemClientMutators = {
 
       yield* Effect.transposeMapOption(transition.row, (row) =>
         writeActivity({ ...activity, row }),
-      );
+      ).pipe(Effect.when(() => changed));
+
+      return { activity, changed };
     }),
   ),
 };

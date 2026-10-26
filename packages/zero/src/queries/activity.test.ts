@@ -28,6 +28,10 @@ interface ItemSeed {
   readonly urgency?: number;
   readonly minutes: number;
   readonly seenAt?: Date;
+  readonly unread?: boolean;
+  readonly deletedAt?: Date;
+  readonly snoozedUntil?: Date;
+  readonly id?: string;
 }
 
 const seedItem = Effect.fn("test.seedActivityItem")(function* ({
@@ -38,9 +42,12 @@ const seedItem = Effect.fn("test.seedActivityItem")(function* ({
   urgency = 0,
   minutes,
   seenAt,
+  unread = false,
+  deletedAt,
+  snoozedUntil,
+  id = createId(),
 }: ItemSeed) {
   const db = yield* PrismaService;
-  const id = createId();
   const at = new Date(BASE_AT + minutes * 60_000);
 
   yield* db.activityItem.create({
@@ -58,6 +65,9 @@ const seedItem = Effect.fn("test.seedActivityItem")(function* ({
       urgency,
       state,
       seenAt: seenAt ?? null,
+      unread,
+      deletedAt: deletedAt ?? null,
+      snoozedUntil: snoozedUntil ?? null,
     },
   });
 
@@ -135,6 +145,137 @@ describe("activity.needsYou", () => {
             }),
           );
           expect(withoutOpened.map(({ id }) => id)).toEqual([urgent, older]);
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+const listIds = (args: Partial<Parameters<typeof activityQueries.list.fn>[0]["args"]> = {}) =>
+  runZQL(
+    activityQueries.list.fn({ args: { limit: 30, dir: "backward", ...args }, ctx: BRUNO_CTX }),
+  ).pipe(Effect.map((rows) => rows.map(({ id }) => id)));
+
+describe("activity.list", () => {
+  it.effect(
+    "lists the member's visible rows by latest activity and filters to unread",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const read = yield* seedItem({ subjectId: "read", tier: "needsYou", minutes: 5 });
+          const unread = yield* seedItem({
+            subjectId: "unread",
+            tier: "worthKnowing",
+            unread: true,
+            minutes: 3,
+          });
+          const older = yield* seedItem({ subjectId: "older", tier: "worthKnowing", minutes: 1 });
+          yield* seedItem({
+            subjectId: "deleted",
+            tier: "worthKnowing",
+            unread: true,
+            deletedAt: new Date(BASE_AT),
+            minutes: 9,
+          });
+          yield* seedItem({
+            subjectId: "snoozed",
+            tier: "needsYou",
+            unread: true,
+            snoozedUntil: new Date(BASE_AT + 86_400_000),
+            minutes: 9,
+          });
+          const untilReply = yield* seedItem({
+            subjectId: "until-reply",
+            tier: "needsYou",
+            unread: true,
+            minutes: 9,
+          });
+          yield* Effect.flatMap(PrismaService, (db) =>
+            db.activityItem.update({ where: { id: untilReply }, data: { snoozeUntilReply: true } }),
+          );
+          yield* seedItem({
+            memberId: FABIA_MEMBER_ID,
+            subjectId: "fabia",
+            tier: "needsYou",
+            unread: true,
+            minutes: 9,
+          });
+
+          expect(yield* listIds()).toStrictEqual([read, unread, older]);
+          expect(yield* listIds({ unread: true })).toStrictEqual([unread]);
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "pages both ways through rows that share a timestamp",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const ids = ["a", "b", "c", "d"].map((letter) => `activity${letter}`);
+          yield* Effect.forEach(ids, (id) =>
+            seedItem({ id, subjectId: id, tier: "worthKnowing", minutes: 2 }),
+          );
+          const lastEventAt = BASE_AT + 2 * 60_000;
+
+          const first = yield* listIds({ limit: 2 });
+          const second = yield* listIds({ limit: 2, start: { id: "activityc", lastEventAt } });
+          const back = yield* listIds({
+            limit: 2,
+            dir: "forward",
+            start: { id: "activityb", lastEventAt },
+          });
+
+          expect(first).toStrictEqual(["activityd", "activityc"]);
+          expect(second).toStrictEqual(["activityb", "activitya"]);
+          expect(back).toStrictEqual(["activityc", "activityd"]);
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("activity.unreadCount", () => {
+  it.effect(
+    "counts only the member's unread rows that are neither deleted nor snoozed",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const unread = yield* seedItem({
+            subjectId: "unread",
+            tier: "worthKnowing",
+            unread: true,
+            minutes: 1,
+          });
+          yield* seedItem({ subjectId: "read", tier: "needsYou", minutes: 2 });
+          yield* seedItem({
+            subjectId: "deleted",
+            tier: "needsYou",
+            unread: true,
+            deletedAt: new Date(BASE_AT),
+            minutes: 3,
+          });
+          yield* seedItem({
+            subjectId: "snoozed",
+            tier: "needsYou",
+            unread: true,
+            snoozedUntil: new Date(BASE_AT + 86_400_000),
+            minutes: 4,
+          });
+          yield* seedItem({
+            memberId: FABIA_MEMBER_ID,
+            subjectId: "fabia",
+            tier: "needsYou",
+            unread: true,
+            minutes: 5,
+          });
+
+          const rows = yield* runZQL(
+            activityQueries.unreadCount.fn({ args: undefined, ctx: BRUNO_CTX }),
+          );
+
+          expect(rows.map(({ id }) => id)).toStrictEqual([unread]);
         }),
       ),
     { timeout: 30_000 },

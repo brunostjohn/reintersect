@@ -784,6 +784,17 @@ export const getActivityNeedsYouPageQuery = ({
 export const getInitialActivityNeedsYouQuery = () =>
   getActivityNeedsYouPageQuery({ limit: ACTIVITY_PAGE_SIZE, dir: "backward", start: null });
 
+export const getActivityListPageQuery = ({
+  limit,
+  dir,
+  start,
+  unread,
+}: Parameters<typeof queries.activity.list>[0]) =>
+  queries.activity.list({ limit, dir, start, ...(unread ? { unread } : {}) });
+
+export const getInitialActivityListQuery = () =>
+  getActivityListPageQuery({ limit: ACTIVITY_PAGE_SIZE, dir: "backward", start: null });
+
 export const getDmMessagesPageQuery = ({
   personId,
   dir,
