@@ -217,7 +217,13 @@ Retained content is queried live rather than copied into a visit cache.
 sidebar shows `9+` from the row count. `home.state` is the member's `MemberActivityState`,
 `home.brief` the brief for one away window (or the latest), and `home.riverItems`,
 `home.riverStatusChanges`, `home.riverAgentRuns` and `home.aroundCircles` feed the river and
-Around your circles with capped row sets the dashboard groups client-side.
+Around your circles with capped row sets the dashboard groups client-side. The river and since
+queries take the visit window `{ since, until }` (`homeWindowFor`); `until` is optional so older
+clients keep the open-ended window. `home.riverItems` returns unread, undeleted, unsnoozed rows
+without an open request whose latest activity is after `since`, and ignores `until`: a row's
+`lastEventAt` moves when its subject gets new activity, so an upper bound would drop a row from the
+visit it is shown in. Holding the visit's row set steady is the client's job. Requests are the Needs
+you list's job.
 
 The Needs you list builds every page with `getActivityNeedsYouPageQuery`, and the sidebar's
 Activity intent warms `getInitialActivityNeedsYouQuery()` (`ACTIVITY_PAGE_SIZE`, backward,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { homeWindowFor } from "@reintersect/effect/schema";
 import { Effect, Schema, TestClock } from "effect";
 import { BRUNO_CTX, createAllDbsLayer, runTransaction } from "#__test__/index";
 import { homeClientMutators } from "#mutations/activityHome";
@@ -30,6 +31,7 @@ const seedLookedAtHome = Effect.gen(function* () {
     awayEndedAt: null,
     homeLookedAt: new Date(LOOKED_AT),
     homeSinceAt: new Date(VISIT_STARTED_AT),
+    homeVisitStartedAt: new Date(LOOKED_AT),
     caughtUpAt: null,
   };
 
@@ -82,6 +84,32 @@ describe("[zero.client] home.lookedAt", () => {
 
         expect(state.homeLookedAt?.getTime()).toBe(LOOKED_AT + 60_000);
         expect(state.homeSinceAt?.getTime()).toBe(VISIT_STARTED_AT);
+        expect(state.homeVisitStartedAt?.getTime()).toBe(LOOKED_AT);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "gives another device the same Home window while the visit lasts",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedLookedAtHome;
+        yield* lookAtHomeAt(LOOKED_AT + 60_000);
+
+        const state = yield* db.memberActivityState.findUniqueOrThrow({
+          where: { memberId: BRUNO_MEMBER_ID },
+        });
+        const fields = {
+          homeSinceAt: state.homeSinceAt?.getTime() ?? null,
+          homeVisitStartedAt: state.homeVisitStartedAt?.getTime() ?? null,
+        };
+        const window = { since: VISIT_STARTED_AT, until: LOOKED_AT };
+
+        expect(homeWindowFor(fields, LOOKED_AT + 60_000)).toEqual(window);
+        expect(homeWindowFor(fields, LOOKED_AT + 120_000)).toEqual(window);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

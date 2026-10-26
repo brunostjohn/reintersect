@@ -10,6 +10,7 @@ import {
   homeArrivalChangesAt,
   homeOnArrival,
   homeSinceFor,
+  homeWindowFor,
   lookAtHome,
   type MemberActivityStateFields,
   markHomeCaughtUp,
@@ -157,6 +158,37 @@ describe("home watermarks", () => {
     expect(lookAtHome(first, later)).toMatchObject({
       homeLookedAt: later,
       homeSinceAt: MONDAY_9AM_DUBLIN,
+    });
+  });
+
+  it("captures the visit's window once and starts the next visit where it stopped", () => {
+    const first = lookAtHome(freshMemberActivityState(MONDAY_9AM_DUBLIN), MONDAY_9AM_DUBLIN);
+    const visitAt = MONDAY_9AM_DUBLIN + 2 * HOUR;
+    const visit = lookAtHome(first, visitAt);
+    const ping = lookAtHome(visit, visitAt + 4 * MINUTE);
+    const nextVisit = lookAtHome(
+      ping,
+      visitAt + 4 * MINUTE + Duration.toMillis(HOME_VISIT_GAP) + 1,
+    );
+
+    expect(homeWindowFor(visit, visitAt)).toEqual({ since: MONDAY_9AM_DUBLIN, until: visitAt });
+    expect(homeWindowFor(ping, visitAt + 4 * MINUTE)).toEqual({
+      since: MONDAY_9AM_DUBLIN,
+      until: visitAt,
+    });
+    expect(homeWindowFor(nextVisit, visitAt + HOUR)).toEqual({
+      since: visitAt,
+      until: visitAt + 4 * MINUTE + Duration.toMillis(HOME_VISIT_GAP) + 1,
+    });
+  });
+
+  it("empties the window when the member catches up", () => {
+    const visit = lookAtHome(freshMemberActivityState(MONDAY_9AM_DUBLIN), MONDAY_9AM_DUBLIN);
+    const caughtUp = markHomeCaughtUp(visit, MONDAY_9AM_DUBLIN + MINUTE);
+
+    expect(homeWindowFor(caughtUp, MONDAY_9AM_DUBLIN + MINUTE)).toEqual({
+      since: MONDAY_9AM_DUBLIN + MINUTE,
+      until: MONDAY_9AM_DUBLIN + MINUTE,
     });
   });
 

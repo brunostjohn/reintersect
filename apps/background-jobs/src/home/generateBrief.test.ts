@@ -18,6 +18,7 @@ import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Option, Ref } from "effect";
 import { seedChatCircle, seedChatConversation } from "#ai/tools/circleChat/testFixtures";
+import { loadHomeBriefEvents } from "#home/briefEvents";
 import { HomeBriefModel, HomeBriefModelError } from "#home/briefModel";
 import { HOME_BRIEF_PROMPT_VERSION, homeBriefPrompt } from "#home/briefPrompt";
 import { citedSentences, generateHomeBrief } from "#home/generateBrief";
@@ -301,6 +302,50 @@ describe("citedSentences", () => {
       agentKind: null,
     });
   });
+});
+
+describe("loadHomeBriefEvents", () => {
+  it.effect(
+    "never recaps a conversation going quiet",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const teamId = yield* seedChatCircle({ slug: "brief-quiet" });
+        const agreedThenQuiet = `${teamId}-agreed`;
+        const onlyQuiet = `${teamId}-quiet`;
+        yield* seedChatConversation({ teamId, id: agreedThenQuiet, title: "Pricing", minute: 0 });
+        yield* seedChatConversation({ teamId, id: onlyQuiet, title: "Offsite", minute: 1 });
+        yield* db.conversationStatusChange.createMany({
+          data: [
+            { postId: agreedThenQuiet, toPhase: "agreed", minutes: 0 },
+            { postId: agreedThenQuiet, toPhase: "quiet", minutes: 30 },
+            { postId: onlyQuiet, toPhase: "quiet", minutes: 30 },
+          ].map(({ postId, toPhase, minutes }) => ({
+            teamId,
+            postId,
+            toPhase: toPhase as "agreed" | "quiet",
+            source: "machine" as const,
+            evidenceAt: new Date(RAN_AT.getTime() + minutes * 60_000),
+            createdAt: new Date(RAN_AT.getTime() + minutes * 60_000),
+          })),
+        });
+
+        const events = yield* loadHomeBriefEvents({
+          memberId: BRUNO_MEMBER_ID,
+          startedAt: WINDOW_START,
+          endedAt: WINDOW_END,
+        });
+        const conversations = events.filter(
+          (event) => "postId" in event && [agreedThenQuiet, onlyQuiet].includes(event.postId),
+        );
+
+        expect(conversations).toEqual([
+          expect.objectContaining({ _tag: "agreed", postId: agreedThenQuiet }),
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
 });
 
 describe("generateHomeBrief", () => {

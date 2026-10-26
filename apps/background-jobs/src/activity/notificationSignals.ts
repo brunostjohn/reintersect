@@ -4,6 +4,7 @@ import type { CreateNotificationContext } from "#lib/notifications/types";
 import { memberSignalsOf } from "@reintersect/effect/schema";
 import { Array, Effect, Option } from "effect";
 import { advanceActivitySummaries } from "#activity/summary/window";
+import { NO_ACTIVITY_PUSHES } from "#lib/notifications/activityPush";
 import { interruptibleMembers, recordActivityMemberSignals } from "./recordSignals";
 
 export interface ActivitySignalBuilderInput<Payload> {
@@ -17,7 +18,7 @@ export type ActivitySignalBuilder<Payload, Dependencies> = (
 ) => Effect.Effect<ReadonlyArray<ActivitySignal>, unknown, Dependencies>;
 
 interface BuildNotificationSignalsOptions<Payload, Dependencies> {
-  readonly build: ActivitySignalBuilder<Payload, Dependencies> | undefined;
+  readonly build: ActivitySignalBuilder<Payload, Dependencies>;
   readonly payload: Payload;
   readonly context: CreateNotificationContext;
   readonly memberIds: ReadonlyArray<string>;
@@ -27,8 +28,6 @@ export const buildNotificationSignals = Effect.fn("activity.buildNotificationSig
   Payload,
   Dependencies,
 >({ build, payload, context, memberIds }: BuildNotificationSignalsOptions<Payload, Dependencies>) {
-  if (build === undefined) return Option.none<ReadonlyArray<ActivitySignal>>();
-
   if (Array.isEmptyReadonlyArray(memberIds)) return Option.some<ReadonlyArray<ActivitySignal>>([]);
 
   return Option.some(yield* build({ payload, context, memberIds }));
@@ -38,6 +37,8 @@ export const recordNotificationSignals = Effect.fn("activity.recordNotificationS
   signals: ReadonlyArray<ActivitySignal>,
   deleteKeys: ReadonlyArray<string> = [],
 ) {
+  if (Array.isEmptyReadonlyArray(signals)) return NO_ACTIVITY_PUSHES;
+
   const recorded = yield* recordActivityMemberSignals(
     Array.flatMap(signals, (signal) =>
       Array.map(memberSignalsOf(signal), (member) => ({

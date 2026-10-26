@@ -32,7 +32,9 @@ export const HOME_SINCE_STATUS_CHANGES_LIMIT = 20;
 
 export const HOME_SINCE_AGENT_RUNS_LIMIT = 12;
 
-const SinceArgs = Schema.Struct({ since: Schema.Number });
+const SinceArgs = Schema.Struct({ since: Schema.Number, until: Schema.optional(Schema.Number) });
+
+const upTo = (until: number | undefined) => until ?? Number.MAX_SAFE_INTEGER;
 
 const SourceMessagesArgs = Schema.Struct({
   messageIds: Schema.Array(Schema.String).pipe(Schema.maxItems(HOME_BRIEF_MESSAGE_IDS_MAX)),
@@ -78,9 +80,11 @@ export const homeQueries = {
       .related("assistantMessage")
       .orderBy("id", "asc"),
   ),
-  sinceStatusChanges: defineQuery(SinceArgs, ({ args: { since }, ctx }) =>
+  sinceStatusChanges: defineQuery(SinceArgs, ({ args: { since, until }, ctx }) =>
     builder.conversationStatusChange
       .where("createdAt", ">", since)
+      .where("createdAt", "<=", upTo(until))
+      .where("toPhase", "!=", "quiet")
       .where(({ cmp, or }) =>
         or(
           cmp("source", "=", "machine"),
@@ -112,13 +116,14 @@ export const homeQueries = {
       .orderBy("createdAt", "desc")
       .limit(HOME_SINCE_STATUS_CHANGES_LIMIT),
   ),
-  sinceAgentRuns: defineQuery(SinceArgs, ({ args: { since }, ctx }) =>
+  sinceAgentRuns: defineQuery(SinceArgs, ({ args: { since, until }, ctx }) =>
     builder.memberAgentConversation
       .where("memberId", "=", ctx.memberId)
       .where("organizationId", "=", ctx.orgId)
       .where("deletedAt", "IS", null)
       .where("parentId", "IS", null)
       .where("lastRespondedAt", ">", since)
+      .where("lastRespondedAt", "<=", upTo(until))
       .related("events", (event) =>
         event
           .where("parentId", "IS", null)
@@ -138,16 +143,21 @@ export const homeQueries = {
       builder.activityItem
         .where("memberId", "=", ctx.memberId)
         .where("subjectKind", "NOT IN", [...UNRENDERED_ACTIVITY_SUBJECT_KINDS])
-        .where("tier", "=", "worthKnowing")
-        .where("state", "!=", "snoozed")
-        .where("lastEventAt", ">=", since),
+        .where("deletedAt", "IS", null)
+        .where("snoozedUntil", "IS", null)
+        .where("snoozeUntilReply", "=", false)
+        .where("hasOpenRequest", "=", false)
+        .where("unread", "=", true)
+        .where("lastEventAt", ">", since),
     )
       .orderBy("lastEventAt", "desc")
       .limit(HOME_RIVER_ITEMS_LIMIT),
   ),
-  riverStatusChanges: defineQuery(SinceArgs, ({ args: { since }, ctx }) =>
+  riverStatusChanges: defineQuery(SinceArgs, ({ args: { since, until }, ctx }) =>
     builder.conversationStatusChange
-      .where("createdAt", ">=", since)
+      .where("createdAt", ">", since)
+      .where("createdAt", "<=", upTo(until))
+      .where("toPhase", "!=", "quiet")
       .whereExists("team", hasAccess(ctx))
       .whereExists("card")
       .related("team")
@@ -157,13 +167,14 @@ export const homeQueries = {
       .orderBy("createdAt", "desc")
       .limit(HOME_RIVER_STATUS_CHANGES_LIMIT),
   ),
-  riverAgentRuns: defineQuery(SinceArgs, ({ args: { since }, ctx }) =>
+  riverAgentRuns: defineQuery(SinceArgs, ({ args: { since, until }, ctx }) =>
     builder.memberAgentConversation
       .where("memberId", "=", ctx.memberId)
       .where("organizationId", "=", ctx.orgId)
       .where("deletedAt", "IS", null)
       .where("parentId", "IS", null)
-      .where("lastRespondedAt", ">=", since)
+      .where("lastRespondedAt", ">", since)
+      .where("lastRespondedAt", "<=", upTo(until))
       .orderBy("lastRespondedAt", "desc")
       .limit(HOME_RIVER_AGENT_RUNS_LIMIT),
   ),

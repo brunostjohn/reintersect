@@ -57,6 +57,7 @@ const statusChangeEvents = Effect.fn("home.brief.statusChangeEvents")(function* 
       createdAt: { gte: startedAt, lte: endedAt },
       team: readableCircle(memberId),
       postId: { not: null },
+      toPhase: { not: "quiet" },
     },
     orderBy: { createdAt: "desc" },
     take: BRIEF_STATUS_CHANGES_LIMIT,
@@ -263,7 +264,7 @@ const needsYouSubjectKeys = Effect.fn("home.brief.needsYouSubjects")(function* (
   const db = yield* PrismaService;
 
   const items = yield* db.activityItem.findMany({
-    where: { memberId, tier: "needsYou", state: { in: ["new", "seen", "snoozed"] } },
+    where: { memberId, hasOpenRequest: true, deletedAt: null },
     select: { subjectKey: true },
   });
 

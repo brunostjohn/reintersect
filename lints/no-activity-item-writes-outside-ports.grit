@@ -1,0 +1,62 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Activity rows, request records and bulk actions change only through the signal and act ports.
+// Tests, seeds, fixtures and the one-off legacy backfill are exempt.
+// Suppress per-line with: // biome-ignore plugin/no-activity-item-writes-outside-ports: <reason>
+
+or {
+  `$client.activityItem.$method($arguments)` as $write where {
+    $method <: or {
+      `create`,
+      `createMany`,
+      `createManyAndReturn`,
+      `insert`,
+      `update`,
+      `updateMany`,
+      `updateManyAndReturn`,
+      `upsert`,
+      `delete`,
+      `deleteMany`
+    },
+    $filename <: not r".*(?:\.test\.ts|/e2e/.*|/testFixtures/.*|/seed/.*)$",
+    $filename <: not r".*/(?:packages/zero/src/mutations/activityRow|apps/background-jobs/src/activity/writeRows|apps/background-jobs/src/activity/summary/write|apps/background-jobs/src/backfills/central/activityItemsProcessing)\.ts$",
+    register_diagnostic(span=$write, message="Write ActivityItem rows through the Activity signal or act ports so the row reducer owns every transition.", severity="error")
+  },
+  `$client.activityRequestRecord.$method($arguments)` as $write where {
+    $method <: or {
+      `create`,
+      `createMany`,
+      `insert`,
+      `update`,
+      `updateMany`,
+      `upsert`,
+      `delete`,
+      `deleteMany`
+    },
+    $filename <: not r".*(?:\.test\.ts|/e2e/.*|/testFixtures/.*|/seed/.*)$",
+    $filename <: not r".*/packages/zero/src/mutations/activityRow\.ts$",
+    register_diagnostic(span=$write, message="Write Activity request records through the Activity act ports so the row reducer owns every settlement.", severity="error")
+  },
+  `$client.activityBulkAction.$method($arguments)` as $write where {
+    $method <: or {
+      `create`,
+      `createMany`,
+      `insert`,
+      `update`,
+      `updateMany`,
+      `upsert`,
+      `delete`,
+      `deleteMany`
+    },
+    $filename <: not r".*(?:\.test\.ts|/e2e/.*|/testFixtures/.*|/seed/.*)$",
+    $filename <: not r".*/packages/zero/src/mutations/activityBulk\.ts$",
+    register_diagnostic(span=$write, message="Write Activity bulk actions through the bulk Activity mutators so undo stays exact.", severity="error")
+  },
+  JsTemplateExpression() as $sql where {
+    $sql <: r"(?s).*(?:INSERT INTO|UPDATE|DELETE FROM)\s+\"Activity(?:Item|RequestRecord|BulkAction)\".*",
+    $filename <: not r".*(?:\.test\.ts|/e2e/.*|/testFixtures/.*|/seed/.*)$",
+    $filename <: not r".*/(?:apps/background-jobs/src/activity/writeRows|apps/background-jobs/src/activity/summary/write|apps/background-jobs/src/activity/requestRecords)\.ts$",
+    register_diagnostic(span=$sql, message="Write ActivityItem rows through the Activity signal or act ports so the row reducer owns every transition.", severity="error")
+  }
+}

@@ -123,12 +123,10 @@ const makeDefinition = ({
 }: MakeDefinitionOptions = {}) =>
   createNotificationEpisode({
     ...(onAfterCreate ? { afterCreate: onAfterCreate } : {}),
-    ...(activityCircleId === undefined
-      ? {}
-      : {
-          activity: ({ payload }: { payload: { eventAt: number } }) =>
-            Effect.succeed([circleNotice(activityCircleId, payload.eventAt)]),
-        }),
+    activity: ({ payload }: { payload: { eventAt: number } }) =>
+      Effect.succeed(
+        activityCircleId === undefined ? [] : [circleNotice(activityCircleId, payload.eventAt)],
+      ),
     id: "episode-test",
     payload: Schema.Struct({
       eventAt: Schema.Number,

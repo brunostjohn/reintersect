@@ -52,7 +52,7 @@ interface CreateNotificationEpisodeOptions<
   Fields extends Schema.Struct.Fields,
   AfterCreateDependencies,
 > {
-  activity?: ActivitySignalBuilder<
+  activity: ActivitySignalBuilder<
     Schema.Schema.Type<Schema.Struct<Fields>>,
     LayersProvidedByMainLive
   >;

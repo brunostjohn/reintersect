@@ -211,7 +211,8 @@
         "./lints/no-export-let.grit",
         "./lints/no-inline-object-types.grit",
         "./lints/no-let.grit",
-        "./lints/no-unbounded-effect-retry.grit"
+        "./lints/no-unbounded-effect-retry.grit",
+        "./lints/no-activity-item-writes-outside-ports.grit"
       ]
     },
     {

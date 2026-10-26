@@ -104,7 +104,7 @@ export interface CreateNotificationJobOptions<
   /** Fan out through the realtime stream and Web Push without persisting an inbox row. */
   ephemeral?: boolean;
   badge?: PushBadgeDefinition;
-  activity?: ActivitySignalBuilder<Schema.Schema.Type<Schema.Struct<Fields>>, ActivityDependencies>;
+  activity: ActivitySignalBuilder<Schema.Schema.Type<Schema.Struct<Fields>>, ActivityDependencies>;
   /** Optional last-moment recipient gate for realtime and Web Push delivery. */
   filterAlertRecipients?: (
     memberIds: string[],

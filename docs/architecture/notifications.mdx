@@ -132,7 +132,12 @@ after them. Exact requests settle only through their owning action, as typed act
 retried signal for the same identity arrives settled: client tool answers, approval decisions and
 MCP input answers (`resolveActivityRequest`, every holder plus the actor), joins
 (`resolveMemberActivityRequest`, the joining member only), recap sends, promise close, move
-responses, follow-up cancellation, integration reconnects. Reopening a promise deletes its record.
+responses, follow-up cancellation, integration reconnects. Once a row exists, a settled exact
+identity is terminal: a signal that carries it again is a replay and changes nothing, even after an
+open dropped its reason, so an exact ask that has to recur needs a discriminator in its identity
+(`integration:{id}:{failedAt}`, or `memory:{id}:nudge:{dueAt}` for a counterpart's overdue promise,
+which a nudge or the promise being kept settles by that prefix). Reopening a promise deletes its
+record.
 When a subject ends without the member acting, its producer cancels the requests
 (`requestCancelled`, `activity/cancelRequests.ts`): a call's end or cancellation and a Connect
 mirror's removal schedule `cancel-activity-requests` for the join identity, a new agent run cancels
@@ -204,7 +209,7 @@ the row reducer and both writers leave it alone. Synthetic cases live in
 call `touchMemberActivity` (throttled to one write per five minutes in SQL); a gap of eight hours
 or more records an away window. A first open after a weekend is always more than eight hours away,
 so it needs no separate rule. `home.lookedAt` records the visit (`homeSinceAt` is the previous
-visit, or a day back from the start of the hour on a member's first visit, held steady for ten minutes of pings) and, when an away window isn't caught up, inserts a
+visit, or a day back from the start of the hour on a member's first visit, held steady for ten minutes of pings; `homeVisitStartedAt` is when the visit began, so the visit's window `(homeSinceAt, homeVisitStartedAt]` from `homeWindowFor` can't move while it is open, and the next visit's `homeSinceAt` is this one's `homeVisitStartedAt`, so activity during the visit shows on the next one) and, when an away window isn't caught up, inserts a
 pending `MemberBrief` and queues `generate-home-brief`. The job loads what the member can read in
 the window (status changes in their circles, their agent runs, call recaps), leaves out anything in
 Needs you, and asks `openai/gpt-6-luna` at low reasoning for 5 to 12 cited sentences. The prompt
@@ -684,6 +689,50 @@ returned to BullMQ. Events include the configured attempt count, current attempt
 status, and stable notification type; digested jobs also include their group ID. Successful retries
 do not emit another error event. Keep per-recipient and idempotency-bearing BullMQ job names in event
 context rather than tags or fingerprints so Sentry's default stack-based grouping remains useful.
+
+## Retiring the legacy Activity columns
+
+`ActivityItem.state` and `ActivityItem.tier` (with `reason`, `reasonActorId`, `reasonAt`,
+`primaryVerb`, `target`, `urgency`, `sourceKeys`, `seenAt`, `doneAt`, `newCount` and
+`snoozedReason`) are written only as values derived from the row by `legacyActivityColumns`
+(`@reintersect/effect/schema`). New code reads `unread`, `hasOpenRequest`, `deletedAt`,
+`snoozedUntil` and `openRequests`, and never branches on `state` or `tier`.
+
+Writers that derive them: `writeActivity` (`packages/zero/src/mutations/activityRow.ts`),
+`writeActivityRows` (`apps/background-jobs/src/activity/writeRows.ts`) and the Central backfill's
+`activityItemsProcessing.ts`.
+
+Readers that block removal:
+- `activity.needsYou`, `activity.worthKnowing`, `activity.needsYouCount` and `activity.snoozed`
+  (`packages/zero/src/queries/activity.ts`) filter on `tier` and `state`, and the list tabs and
+  badge of every deployed web and mobile client call them.
+- Dashboard Activity components (`ActivitySurface`, `activityVisit`, `activityActions`,
+  `ActivityRow`, `activityEntry`) and mobile (`ActivityRow`, `useSeenAfterDelay`, `activityMenu`,
+  `activityEntry`, `useActivityLanding`).
+- The `activity-rows-catch-up` Central backfill reads `state` to find unconverted rows; it retires
+  with the backfill once every environment reports it complete.
+- The Zero mutators `done`, `undone`, `snooze`, `unsnooze` and `markSeen` keep their argument
+  shapes for the same deployed clients.
+
+The mobile app has no minimum supported version and does not handle Zero's `onUpdateNeeded`, so a
+deployed bundle whose Zero schema still lists a column fails to sync once the server stops
+publishing it. Remove the columns only when:
+1. Web and mobile ship list, filter and badge reads on new named queries over `unread`,
+   `hasOpenRequest`, `deletedAt` and `snoozedUntil`, and no client code reads the legacy columns.
+2. Every mobile runtime still in use runs that bundle (an EAS update on the current
+   `runtimeVersion`, or a store build), shown by no sessions on an older bundle in PostHog for 14
+   days.
+3. The catch-up backfill has completed in every environment.
+
+Then, in order, each step deployed to every environment before the next:
+1. A migration gives `tier`, `reason` and `reasonAt` defaults (or drops their `NOT NULL`) so rows
+   can be inserted without them, and drops the indexes that lead with `tier` or `state`.
+2. A code PR stops writing the columns, deletes the four legacy named queries and
+   `legacyActivityColumns`, and marks the columns Prisma `@ignore`, so the generated Prisma and Zero
+   clients omit them.
+3. A separate migration drops the columns, following
+   [Compatibility cleanup deployment](#compatibility-cleanup-deployment): never release it together
+   with the code PR to an environment still running the old readers or writers.
 
 ## Compatibility cleanup deployment
 

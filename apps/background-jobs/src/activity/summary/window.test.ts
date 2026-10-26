@@ -297,7 +297,7 @@ describe("Activity summary window", () => {
     }),
   );
 
-  it.effect("keeps the reason but stops summarising at the cap", () =>
+  it.effect("keeps admitting new activity but stops summarising at the cap", () =>
     Effect.gen(function* () {
       const probe = yield* harness;
 
@@ -311,9 +311,18 @@ describe("Activity summary window", () => {
         });
         yield* advanceTo();
         yield* dueFlush;
+        yield* fabiaSays("Ping again", 2000);
+        yield* advanceTo();
+        yield* dueFlush;
+
+        const row = yield* db.activityItem.findUniqueOrThrow({
+          where: { memberId_subjectKey: TARGET },
+          select: { summary: true, summaryGenerationCount: true, lastEventAt: true, unread: true },
+        });
 
         expect(yield* Ref.get(probe.inputs)).toEqual([]);
-        expect(yield* rowOf).toMatchObject({ summary: null, summaryGenerationCount: 5 });
+        expect(row).toMatchObject({ summary: null, summaryGenerationCount: 5, unread: true });
+        expect(row.lastEventAt.getTime()).toBe(2000);
       }).pipe(Effect.provide(layerFor(probe, () => Effect.succeed("unused"))));
     }),
   );

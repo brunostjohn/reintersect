@@ -117,6 +117,7 @@ const makeDefinition = ({
   lateActivityDuringDigest = false,
 }: MakeDefinitionOptions = {}) =>
   createNotificationEpisode({
+    activity: () => Effect.succeed([]),
     id: "episode-digest-test",
     payload: Schema.Struct({
       delivery: Schema.Literal("digest", "instant"),

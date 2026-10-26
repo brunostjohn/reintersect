@@ -18,6 +18,7 @@ describe("createNotification", () => {
     Effect.gen(function* () {
       const notification = createNotification({
         id: "ephemeral-without-id",
+        activity: () => Effect.succeed([]),
         payload: Schema.Struct({}),
         ephemeral: true,
         membersToNotify: () => Effect.succeed(["member-id"]),
@@ -68,6 +69,7 @@ describe("createNotification", () => {
     } as never);
     const notification = createNotification({
       id: "durable-filtered-alert",
+      activity: () => Effect.succeed([]),
       payload: Schema.Struct({}),
       membersToNotify: () => Effect.succeed(["muted-member"]),
       filterAlertRecipients,
@@ -116,6 +118,7 @@ describe("createNotification", () => {
     } as never);
     const notification = createNotification({
       id: "durable-after-create",
+      activity: () => Effect.succeed([]),
       payload: Schema.Struct({}),
       membersToNotify: () => Effect.succeed(["reader-member"]),
       filterAlertRecipients: () => Effect.succeed([]),

@@ -22,6 +22,7 @@ export interface MemberActivityStateFields {
   readonly awayEndedAt: number | null;
   readonly homeLookedAt: number | null;
   readonly homeSinceAt: number | null;
+  readonly homeVisitStartedAt?: number | null;
   readonly caughtUpAt: number | null;
 }
 
@@ -39,6 +40,7 @@ export const freshMemberActivityState = (now: number): MemberActivityStateFields
   awayEndedAt: null,
   homeLookedAt: null,
   homeSinceAt: null,
+  homeVisitStartedAt: null,
   caughtUpAt: null,
 });
 
@@ -81,20 +83,39 @@ export const lookAtHome = (
     ...current,
     homeLookedAt: now,
     homeSinceAt: visitStarts
-      ? (current.homeLookedAt ?? firstVisitSinceAt(now))
+      ? (current.homeVisitStartedAt ?? current.homeLookedAt ?? firstVisitSinceAt(now))
       : (current.homeSinceAt ?? current.homeLookedAt),
+    homeVisitStartedAt: visitStarts ? now : (current.homeVisitStartedAt ?? now),
   };
 };
 
 export const markHomeCaughtUp = (
   current: MemberActivityStateFields,
   now: number,
-): MemberActivityStateFields => ({ ...current, caughtUpAt: now, homeSinceAt: now });
+): MemberActivityStateFields => ({
+  ...current,
+  caughtUpAt: now,
+  homeSinceAt: now,
+  homeVisitStartedAt: now,
+});
 
 export const homeSinceFor = (
   state: Pick<MemberActivityStateFields, "homeSinceAt"> | null,
   now: number,
 ) => state?.homeSinceAt ?? firstVisitSinceAt(now);
+
+export interface HomeWindow {
+  readonly since: number;
+  readonly until: number;
+}
+
+export const homeWindowFor = (
+  state: Pick<MemberActivityStateFields, "homeSinceAt" | "homeVisitStartedAt"> | null,
+  now: number,
+): HomeWindow => ({
+  since: homeSinceFor(state, now),
+  until: state?.homeVisitStartedAt ?? now,
+});
 
 export const homeOnArrival = (state: MemberActivityStateFields | null, now: number) => {
   const current = Option.fromNullable(state);

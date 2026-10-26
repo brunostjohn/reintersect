@@ -293,6 +293,44 @@ const seedStatusChange = Effect.fn("test.seedStatusChange")(function* (
   return change.id;
 });
 
+describe("home status changes and quiet", () => {
+  it.effect(
+    "never surfaces a conversation going quiet on Home",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const db = yield* PrismaService;
+
+          const agreed = yield* seedStatusChange(
+            yield* seedPost(ALL_HANDS_TEAM_ID),
+            ALL_HANDS_TEAM_ID,
+          );
+          const quiet = yield* seedStatusChange(
+            yield* seedPost(ALL_HANDS_TEAM_ID),
+            ALL_HANDS_TEAM_ID,
+          );
+          yield* db.conversationStatusChange.update({
+            where: { id: quiet },
+            data: { fromPhase: "discussing", toPhase: "quiet" },
+          });
+
+          const since = yield* runZQL(
+            homeQueries.sinceStatusChanges.fn({ args: { since: SINCE }, ctx: brunoContext }),
+          );
+          const river = yield* runZQL(
+            homeQueries.riverStatusChanges.fn({ args: { since: SINCE }, ctx: brunoContext }),
+          );
+
+          for (const ids of [since.map(({ id }) => id), river.map(({ id }) => id)]) {
+            expect(ids).toContain(agreed);
+            expect(ids).not.toContain(quiet);
+          }
+        }),
+      ),
+    { timeout: 60_000 },
+  );
+});
+
 describe("home.sinceStatusChanges", () => {
   it.effect(
     "returns readable changes with the messages said since the visit",

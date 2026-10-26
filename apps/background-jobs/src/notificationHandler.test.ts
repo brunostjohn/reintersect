@@ -139,6 +139,7 @@ describe("registered notification jobs", () => {
     const create = vi.fn(() => Effect.die("notification content should not be created"));
     const notification = createNotification({
       id: "no-recipients-test",
+      activity: () => Effect.succeed([]),
       payload: Schema.Struct({ sourceId: Schema.String }),
       membersToNotify: Effect.fn(() => Effect.succeed([])),
       create,

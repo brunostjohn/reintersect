@@ -25,6 +25,7 @@ interface MemberActivityStateRow {
   readonly awayEndedAt?: number | null | undefined;
   readonly homeLookedAt?: number | null | undefined;
   readonly homeSinceAt?: number | null | undefined;
+  readonly homeVisitStartedAt?: number | null | undefined;
   readonly caughtUpAt?: number | null | undefined;
 }
 
@@ -34,6 +35,7 @@ const stateFields = (row: MemberActivityStateRow): MemberActivityStateFields => 
   awayEndedAt: row.awayEndedAt ?? null,
   homeLookedAt: row.homeLookedAt ?? null,
   homeSinceAt: row.homeSinceAt ?? null,
+  homeVisitStartedAt: row.homeVisitStartedAt ?? null,
   caughtUpAt: row.caughtUpAt ?? null,
 });
 

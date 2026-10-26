@@ -308,6 +308,73 @@ describe("[zero.client] activity mutators", () => {
   );
 });
 
+interface StoredRowFlags {
+  readonly unread: boolean;
+  readonly deletedAt: Date | null;
+  readonly snoozedUntil: Date | null;
+  readonly snoozeUntilReply: boolean;
+}
+
+const stateOfRow = ({ unread, deletedAt, snoozedUntil, snoozeUntilReply }: StoredRowFlags) => {
+  if (deletedAt !== null) return "done";
+
+  if (snoozedUntil !== null || snoozeUntilReply) return "snoozed";
+
+  return unread ? "new" : "seen";
+};
+
+const derivedLegacyColumns = (id: string) =>
+  Effect.map(itemById(id), (row) => ({
+    state: row.state,
+    tier: row.tier,
+    derived: {
+      state: stateOfRow(row),
+      tier: row.hasOpenRequest ? "needsYou" : "worthKnowing",
+    },
+  }));
+
+describe("[zero.client] activity mutators for deployed clients", () => {
+  it.effect(
+    "accept the args deployed builds send and keep state and tier derived from the row",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const id = yield* seedItem;
+          const steps = [
+            () => runMutator(activityItemClientMutators.markSeen, { args: { id }, ctx: BRUNO_CTX }),
+            () =>
+              runMutator(activityItemClientMutators.snooze, {
+                args: { id, preset: "untilReply", until: null },
+                ctx: BRUNO_CTX,
+              }),
+            () => runMutator(activityItemClientMutators.unsnooze, { args: { id }, ctx: BRUNO_CTX }),
+            () =>
+              runMutator(activityItemClientMutators.done, {
+                args: { id, via: "button" },
+                ctx: BRUNO_CTX,
+              }),
+            () => runMutator(activityItemClientMutators.undone, { args: { id }, ctx: BRUNO_CTX }),
+          ];
+          const states = yield* Effect.forEach(steps, (step) =>
+            Effect.flatMap(step(), () => derivedLegacyColumns(id)),
+          );
+
+          expect(Array.map(states, ({ state }) => state)).toEqual([
+            "seen",
+            "snoozed",
+            "seen",
+            "done",
+            "seen",
+          ]);
+          expect(Array.map(states, ({ state, tier }) => ({ state, tier }))).toEqual(
+            Array.map(states, ({ derived }) => derived),
+          );
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
 const DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
 const REPLIED: ActivityReasonEntry = {

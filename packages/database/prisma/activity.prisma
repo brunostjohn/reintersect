@@ -178,16 +178,17 @@ model ActivityRequestRecord {
 }
 
 model MemberActivityState {
-  memberId      String    @id
-  member        Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  lastActiveAt  DateTime
-  awayStartedAt DateTime?
-  awayEndedAt   DateTime?
-  homeLookedAt  DateTime?
-  homeSinceAt   DateTime?
-  caughtUpAt    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  memberId           String    @id
+  member             Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  lastActiveAt       DateTime
+  awayStartedAt      DateTime?
+  awayEndedAt        DateTime?
+  homeLookedAt       DateTime?
+  homeSinceAt        DateTime?
+  homeVisitStartedAt DateTime?
+  caughtUpAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 }
 
 model MemberBrief {
