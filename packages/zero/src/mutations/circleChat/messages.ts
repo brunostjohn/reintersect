@@ -6,7 +6,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { type SessionCtx, teamHead, teamMemberReadState } from "#helpers/index";
 import { maxActivityId } from "#mutations/activity";
-import { clearActivityOnConversationOpen } from "#mutations/activityItem";
+import { readActivityForReadKey } from "#mutations/activityItem";
 import { clearChatActivityReadThrough } from "#mutations/activityRead";
 import { callClientMutators } from "#mutations/calls";
 import { lockWritableCircle } from "#mutations/circleChat/access";
@@ -79,7 +79,7 @@ const markConversationsReadThrough = Effect.fn("circleChat.markConversationsRead
 
         const read = yield* markNotificationsReadByReadKey({ ctx, readKey });
 
-        yield* clearActivityOnConversationOpen({ memberId: ctx.memberId, readKey });
+        yield* readActivityForReadKey({ memberId: ctx.memberId, readKey });
 
         return read;
       }),

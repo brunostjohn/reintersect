@@ -4,6 +4,7 @@ import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { accessibleAgentConversationById } from "#helpers/index";
+import { applyActivityActs } from "#mutations/activityActs";
 
 interface FindAccessibleConversationOptions {
   memberId: string;
@@ -68,6 +69,15 @@ export const aiReadStateClientMutators = {
             lastReadAt,
           }),
       });
+      yield* applyActivityActs([
+        {
+          _tag: "readThrough",
+          memberId,
+          subject: { kind: "agentChat", id: conversationId },
+          position: null,
+          at: Math.min(lastReadAt, yield* Clock.currentTimeMillis),
+        },
+      ]);
     }),
   ),
 

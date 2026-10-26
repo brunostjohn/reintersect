@@ -4,7 +4,7 @@ import { type NotificationKey, NotificationKeySchema } from "@reintersect/effect
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { clearActivityOnConversationOpen } from "#mutations/activityItem";
+import { readActivityForReadKey } from "#mutations/activityItem";
 import { markChatConversationOpened } from "#mutations/postSubscriberRead";
 
 interface MarkNotificationsReadByReadKeyOptions {
@@ -135,7 +135,7 @@ export const notificationsClientMutators = {
     }) {
       const read = yield* markNotificationsReadByReadKey({ ctx, readKey });
 
-      yield* clearActivityOnConversationOpen({ memberId: ctx.memberId, readKey });
+      yield* readActivityForReadKey({ memberId: ctx.memberId, readKey });
       yield* markChatConversationOpened({ ctx, readKey });
 
       return read;

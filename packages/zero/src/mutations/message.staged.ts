@@ -110,6 +110,7 @@ export const messageStagedClientMutators = {
       });
       yield* deliverDirectMessage({
         ctx,
+        messageId,
         toMemberId: message.toMemberId,
         conversationId,
         reverseConversationId,

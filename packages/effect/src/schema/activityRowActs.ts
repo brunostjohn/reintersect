@@ -1,26 +1,31 @@
 import type { ActivityDeleteUndo, ActivityOpenRequest, ActivityReasonEntry } from "./activity";
 import type { ActivityDomainAct } from "./activityDomainAct";
 import type { ActivityRequestRecord, ActivityRow } from "./activityRow";
-import { Array, Match, Option, Order } from "effect";
+import { Array, Match, Option, Order, Schema } from "effect";
+import { ActivityDeleteUndoSchema, ActivityReasonEntriesSchema } from "./activity";
 import {
   isActivityRowVisible,
   latestActivityKey,
   latestActivityTime,
   withOpenRequests,
 } from "./activityRow";
+import { settlesLegacyRequest } from "./activityRowLegacy";
 
-export type ActivityUndo =
-  | {
-      readonly _tag: "read";
-      readonly rowId: string;
-      readonly unread: boolean;
-      readonly manualUnread: boolean;
-      readonly readAt: number | null;
-      readonly reasons: ReadonlyArray<ActivityReasonEntry>;
-      readonly summaryGenerationCount: number;
-      readonly lastSummaryAt: number | null;
-    }
-  | ({ readonly _tag: "delete"; readonly rowId: string } & ActivityDeleteUndo);
+export const ActivityUndoSchema = Schema.Union(
+  Schema.TaggedStruct("read", {
+    rowId: Schema.String,
+    unread: Schema.Boolean,
+    manualUnread: Schema.Boolean,
+    readThroughKey: Schema.NullOr(Schema.String),
+    readAt: Schema.NullOr(Schema.Number),
+    reasons: ActivityReasonEntriesSchema,
+    summaryGenerationCount: Schema.Number,
+    lastSummaryAt: Schema.NullOr(Schema.Number),
+  }),
+  Schema.TaggedStruct("delete", { rowId: Schema.String, ...ActivityDeleteUndoSchema.fields }),
+);
+
+export type ActivityUndo = typeof ActivityUndoSchema.Type;
 
 export type ActivityControl =
   | { readonly _tag: "open" }
@@ -78,7 +83,12 @@ const settleExactly = (
 ): ActivityTransition => ({
   ...UNCHANGED,
   row: Option.map(row, (current) =>
-    withoutRequests(current, ({ identity }) => identity === act.requestIdentity),
+    withoutRequests(
+      current,
+      (request) =>
+        request.identity === act.requestIdentity ||
+        settlesLegacyRequest(act.requestIdentity, request),
+    ),
   ),
   records: [
     { memberId: act.memberId, requestIdentity: act.requestIdentity, kind: "settled", at: act.at },
@@ -112,15 +122,24 @@ export const applyActivityDomainAct = ({ act, row }: ApplyActivityActOptions): A
     }),
     readThrough: (readThrough) => ({
       ...UNCHANGED,
-      row: Option.map(row, (current) => ({
-        ...current,
-        readThroughKey: latestActivityKey(
-          current.readThroughKey,
-          readThrough.position?.key ?? null,
-        ),
-        readAt: latestActivityTime(current.readAt, readThrough.at),
-        unread: current.unread && (current.manualUnread || !isReadThrough(current, readThrough)),
-      })),
+      row: Option.map(row, (current) => {
+        const unread =
+          current.unread && (current.manualUnread || !isReadThrough(current, readThrough));
+        const nowRead = current.unread && !unread;
+
+        return {
+          ...current,
+          readThroughKey: latestActivityKey(
+            current.readThroughKey,
+            readThrough.position?.key ??
+              (current.lastEventAt <= readThrough.at ? current.lastStreamKey : null),
+          ),
+          readAt: latestActivityTime(current.readAt, readThrough.at),
+          unread,
+          summaryGenerationCount: nowRead ? 0 : current.summaryGenerationCount,
+          lastSummaryAt: nowRead ? null : current.lastSummaryAt,
+        };
+      }),
     }),
     requestResolved: (resolved) => settleExactly(row, resolved),
     requestCancelled: (cancelled) => settleExactly(row, cancelled),
@@ -162,6 +181,7 @@ const open = (row: ActivityRow, now: number): ActivityTransition => ({
     rowId: row.id,
     unread: row.unread,
     manualUnread: row.manualUnread,
+    readThroughKey: row.readThroughKey,
     readAt: row.readAt,
     reasons: row.reasons,
     summaryGenerationCount: row.summaryGenerationCount,
@@ -176,11 +196,9 @@ const recordOf =
       (record) => record.memberId === row.memberId && record.requestIdentity === identity,
     );
 
-const remove = (
-  row: ActivityRow,
-  records: ReadonlyArray<ActivityRequestRecord>,
-  now: number,
-): ActivityTransition => {
+type RemoveOptions = Omit<ApplyActivityControlOptions, "control">;
+
+const remove = ({ row, records, now }: RemoveOptions): ActivityTransition => {
   if (row.deletedAt !== null) return { ...UNCHANGED, row: Option.none() };
 
   const held = recordOf(row, records);
@@ -209,11 +227,13 @@ const remove = (
   };
 };
 
-const undo = (
-  row: ActivityRow,
-  records: ReadonlyArray<ActivityRequestRecord>,
-  previous: ActivityUndo,
-): ActivityTransition =>
+interface UndoOptions {
+  readonly row: ActivityRow;
+  readonly records: ReadonlyArray<ActivityRequestRecord>;
+  readonly previous: ActivityUndo;
+}
+
+const undo = ({ row, records, previous }: UndoOptions): ActivityTransition =>
   Match.valueTags(previous, {
     read: (restored) => ({
       ...UNCHANGED,
@@ -221,7 +241,8 @@ const undo = (
         ...row,
         unread: restored.unread || row.unread,
         manualUnread: restored.manualUnread || row.manualUnread,
-        readAt: latestActivityTime(row.readAt, restored.readAt),
+        readThroughKey: restored.readThroughKey,
+        readAt: restored.readAt,
         reasons: Array.unionWith(
           restored.reasons,
           row.reasons,
@@ -277,8 +298,8 @@ export const applyActivityControl = ({
       ...UNCHANGED,
       row: Option.some({ ...row, snoozedUntil: null, snoozeUntilReply: false }),
     }),
-    delete: () => remove(row, records, now),
-    undo: ({ undo: previous }) => undo(row, records, previous),
+    delete: () => remove({ row, records, now }),
+    undo: ({ undo: previous }) => undo({ row, records, previous }),
   });
 
 export const isActivityRowSnoozeDue = (row: ActivityRow, now: number) =>
@@ -300,14 +321,14 @@ export const deleteActivityRows = ({ rows, records, now }: BulkActivityOptions) 
   Array.reduce(rows, Array.empty<ActivityTransition>(), (transitions, row) =>
     Array.append(
       transitions,
-      remove(
+      remove({
         row,
-        Array.appendAll(
+        records: Array.appendAll(
           records,
           Array.flatMap(transitions, (transition) => transition.records),
         ),
         now,
-      ),
+      }),
     ),
   );
 

@@ -1,11 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { activitySubjectKey } from "@reintersect/effect/schema";
-import { Array, Effect, Option } from "effect";
+import { dmStreamKey } from "@reintersect/effect/schema";
+import { Array, Clock, Effect, Option } from "effect";
 import { builder } from "#builder";
 import { NotAllowedException } from "#effect/errors";
 import { hasName, isMemberFull, type SessionCtx } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { applyActivityActs } from "#mutations/activityActs";
 import { lockConversationPair } from "#mutations/locking";
 import { outsidePairMentionIds, scopeDirectMessageMentions } from "#mutations/message.mentions";
 
@@ -118,6 +118,7 @@ export const scopeDirectMessage = Effect.fn("message.scopeDirectMessage.client")
 
 interface DeliverDirectMessageOptions {
   readonly ctx: SessionCtx;
+  readonly messageId: string;
   readonly toMemberId: string;
   readonly conversationId: string;
   readonly reverseConversationId: string;
@@ -126,16 +127,27 @@ interface DeliverDirectMessageOptions {
 
 export const deliverDirectMessage = Effect.fn("message.deliverDirectMessage.client")(function* ({
   ctx,
+  messageId,
   toMemberId,
   conversationId,
   reverseConversationId,
   createdAt,
 }: DeliverDirectMessageOptions) {
-  yield* clearActivityItemOnAct({
+  const sent = {
     memberId: ctx.memberId,
-    subjectKey: activitySubjectKey("dm", toMemberId),
-    act: "reply",
-  });
+    subject: { kind: "dm" as const, id: toMemberId },
+    position: {
+      streamKind: "dm" as const,
+      streamId: toMemberId,
+      key: dmStreamKey(createdAt, messageId),
+    },
+    at: yield* Clock.currentTimeMillis,
+  };
+
+  yield* applyActivityActs([
+    { _tag: "replied", ...sent },
+    { _tag: "readThrough", ...sent },
+  ]);
 
   if (toMemberId === ctx.memberId) {
     yield* touchSenderConversation({

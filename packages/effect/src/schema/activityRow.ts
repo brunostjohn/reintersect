@@ -45,6 +45,7 @@ export interface ActivityRequestRecord {
 export type ActivityAdmissionOutcome =
   | "applied"
   | "alreadyRead"
+  | "replayed"
   | "belowDeleteBoundary"
   | "unavailable";
 
@@ -176,6 +177,27 @@ const requestAdmissionOf = ({
   return recorded || replied ? "settledOnArrival" : "open";
 };
 
+interface ReplayOptions {
+  readonly existing: Option.Option<ActivityRow>;
+  readonly signal: ActivityMemberSignal;
+  readonly records: ReadonlyArray<ActivityRequestRecord>;
+}
+
+const isReplayedSignal = ({ existing, signal, records }: ReplayOptions) =>
+  Option.exists(
+    existing,
+    ({ reasons }) =>
+      Array.some(reasons, ({ sourceKey }) => sourceKey === signal.occurrenceKey) ||
+      (signal.request?.mode === "exact" &&
+        Array.some(
+          records,
+          ({ memberId, requestIdentity, kind }) =>
+            kind === "settled" &&
+            memberId === signal.memberId &&
+            requestIdentity === signal.request?.identity,
+        )),
+  );
+
 const entryOf = (signal: ActivityMemberSignal): ActivityReasonEntry => ({
   reason: signal.reason,
   tier: signal.tier,
@@ -270,20 +292,39 @@ interface MergedReadSnapshotOptions {
   readonly lastEventAt: number;
 }
 
-const mergedReadSnapshot = ({
+interface SnapshotCoverageOptions extends MergedReadSnapshotOptions {
+  readonly readThroughKey: string | null;
+  readonly readAt: number | null;
+}
+
+const snapshotCoversRow = ({
   row,
   signal,
   lastStreamKey,
   lastEventAt,
-}: MergedReadSnapshotOptions) => {
-  const readThroughKey = latestActivityKey(row.readThroughKey, signal.readThroughKey);
-  const readAt = latestActivityTime(row.readAt, signal.readAt);
-  const covered =
-    lastStreamKey === null
-      ? readAt !== null && lastEventAt <= readAt
-      : readThroughKey !== null && lastStreamKey <= readThroughKey;
+  readThroughKey,
+  readAt,
+}: SnapshotCoverageOptions) => {
+  const readSince = (at: number) => readAt !== null && at <= readAt;
 
-  return { readThroughKey, readAt, coversRow: covered && !row.manualUnread };
+  if (lastStreamKey === null) return readSince(lastEventAt);
+
+  const streamCovered = readThroughKey !== null && lastStreamKey <= readThroughKey;
+
+  if (signal.position === null) return streamCovered && readSince(signal.occurredAt);
+
+  return streamCovered && (!row.unread || readAt === null || readSince(row.lastEventAt));
+};
+
+const mergedReadSnapshot = (options: MergedReadSnapshotOptions) => {
+  const readThroughKey = latestActivityKey(
+    options.row.readThroughKey,
+    options.signal.readThroughKey,
+  );
+  const readAt = latestActivityTime(options.row.readAt, options.signal.readAt);
+  const covered = snapshotCoversRow({ ...options, readThroughKey, readAt });
+
+  return { readThroughKey, readAt, coversRow: covered && !options.row.manualUnread };
 };
 
 export const admitActivitySignal = ({
@@ -306,6 +347,8 @@ export const admitActivitySignal = ({
 
   if (isBelowDeleteBoundary(row, signal)) return unchanged("belowDeleteBoundary");
 
+  if (isReplayedSignal({ existing, signal, records })) return unchanged("replayed");
+
   const read = isAlreadyRead(row, signal);
   const quiet = read || signal.watching;
   const request = requestAdmissionOf({ row, signal, records });
@@ -317,9 +360,7 @@ export const admitActivitySignal = ({
         !Array.some(row.openRequests, (current) => current.identity === identity),
     ),
   );
-  const freshReason = !(
-    quiet || Array.some(row.reasons, ({ sourceKey }) => sourceKey === signal.occurrenceKey)
-  );
+  const freshReason = !quiet;
   const wokeReplySnooze = row.snoozeUntilReply && (signal.actorId !== null || request === "open");
   const wokeSnooze = (Option.isSome(newRequest) && row.snoozedUntil !== null) || wokeReplySnooze;
   const openRequests =

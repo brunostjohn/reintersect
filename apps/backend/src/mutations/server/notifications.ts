@@ -3,9 +3,9 @@ import { PrismaService } from "@reintersect/database";
 import { NotificationKeySchema } from "@reintersect/effect/schema";
 import { defer } from "@reintersect/effect/utils";
 import {
-  clearActivityOnConversationOpen,
   markChatConversationOpened,
   notificationsClientMutators,
+  readActivityForReadKey,
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, pipe, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
@@ -72,7 +72,7 @@ export const notificationsServerMutators = {
         select: { id: true },
       });
 
-      yield* clearActivityOnConversationOpen({ memberId: ctx.memberId, readKey });
+      yield* readActivityForReadKey({ memberId: ctx.memberId, readKey });
       yield* markChatConversationOpened({ ctx, readKey });
       yield* schedule("queue-push-notification-dismissals", {
         payload: {

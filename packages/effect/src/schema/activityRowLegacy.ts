@@ -209,3 +209,45 @@ export const asMirrorJoinRequest = (
   request.identity === `call:${mirrorId}:join`
     ? { ...request, identity: `mirror:${mirrorId}:join` }
     : request;
+
+interface LegacyRequestFamily {
+  readonly matches: (identity: string) => boolean;
+  readonly reasons: ReadonlyArray<ActivityReason>;
+}
+
+const AGENT_REQUEST_REASONS: ReadonlyArray<ActivityReason> = [
+  "agentApproval",
+  "agentQuestion",
+  "agentNeedsInput",
+];
+
+const prefixed = (prefix: string) => (identity: string) => identity.startsWith(prefix);
+
+const LEGACY_REQUEST_FAMILIES: ReadonlyArray<LegacyRequestFamily> = [
+  { matches: prefixed("toolCall:"), reasons: AGENT_REQUEST_REASONS },
+  { matches: prefixed("approval:"), reasons: AGENT_REQUEST_REASONS },
+  { matches: prefixed("input:"), reasons: AGENT_REQUEST_REASONS },
+  {
+    matches: (identity) => identity.startsWith("run:") && identity.endsWith(":review"),
+    reasons: ["agentChanges"],
+  },
+  { matches: prefixed("run:"), reasons: ["agentFailed"] },
+  { matches: prefixed("integration:"), reasons: ["integrationLost"] },
+  { matches: prefixed("status:"), reasons: ["agreed", "decisionReview", "waitingOnYou"] },
+  {
+    matches: (identity) => identity.startsWith("call:") && identity.endsWith(":recap"),
+    reasons: ["callRecapToSend"],
+  },
+  {
+    matches: (identity) => identity.startsWith("call:") && identity.endsWith(":join"),
+    reasons: ["callSoon", "callLive"],
+  },
+  { matches: prefixed("followUp:"), reasons: ["followUp"] },
+];
+
+export const settlesLegacyRequest = (identity: string, request: ActivityOpenRequest) =>
+  request.identity.startsWith("legacy:") &&
+  Option.exists(
+    Array.findFirst(LEGACY_REQUEST_FAMILIES, ({ matches }) => matches(identity)),
+    ({ reasons }) => Array.contains(reasons, request.reason),
+  );

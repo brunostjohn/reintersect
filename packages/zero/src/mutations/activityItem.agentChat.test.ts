@@ -220,7 +220,7 @@ const seedLatestReply = Effect.fn("test.seedLatestReply")(function* (
 
 describe("[zero.client] opening an agent chat", () => {
   it.effect(
-    "settles every informational request on the chat the person opens and reads it",
+    "reads the chat the person opens and keeps each request until its own action settles it",
     Effect.fn(
       function* () {
         const opened = createId();
@@ -236,9 +236,9 @@ describe("[zero.client] opening an agent chat", () => {
 
         expect(yield* chatItem({ conversationId: opened })).toStrictEqual({
           state: "seen",
-          tier: "worthKnowing",
-          reason: "agentDone",
-          open: [],
+          tier: "needsYou",
+          reason: "agentChanges",
+          open: ["agentAnswered", "agentFailed", "agentChanges"],
         });
         expect(yield* chatItem({ conversationId: elsewhere })).toStrictEqual({
           state: "new",
@@ -253,7 +253,7 @@ describe("[zero.client] opening an agent chat", () => {
   );
 
   it.effect(
-    "keeps a question, input or approval the agent is still waiting on",
+    "keeps a failed run, changes, question, input or approval open after opening the chat",
     Effect.fn(
       function* () {
         const needsInput = createId();
@@ -274,15 +274,71 @@ describe("[zero.client] opening an agent chat", () => {
         expect(yield* chatItem({ conversationId: needsInput })).toStrictEqual({
           state: "seen",
           tier: "needsYou",
-          reason: "agentNeedsInput",
-          open: ["agentNeedsInput"],
+          reason: "agentFailed",
+          open: ["agentFailed", "agentNeedsInput"],
         });
         expect(yield* chatItem({ conversationId: waiting })).toStrictEqual({
           state: "seen",
           tier: "needsYou",
-          reason: "agentApproval",
-          open: ["agentQuestion", "agentApproval"],
+          reason: "agentChanges",
+          open: ["agentChanges", "agentQuestion", "agentApproval"],
         });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "reads the chat through the agent read marker and keeps its requests",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* brunoChat;
+
+        yield* seedChatItem({ conversationId, reasons: [SHARED, FAILED] });
+
+        yield* runMutator(aiClientMutators.markConversationRead, {
+          args: { conversationId, readStateId: createId(), lastReadAt: AT + 10_000 },
+          ctx: brunoContext,
+        });
+
+        expect(yield* chatItem({ conversationId })).toStrictEqual({
+          state: "seen",
+          tier: "needsYou",
+          reason: "agentFailed",
+          open: ["agentFailed"],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "never reads the chat later than the server's clock",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* brunoChat;
+        const before = Date.now();
+
+        yield* seedChatItem({ conversationId, reasons: [SHARED] });
+
+        yield* runMutator(aiClientMutators.markConversationRead, {
+          args: {
+            conversationId,
+            readStateId: createId(),
+            lastReadAt: before + 365 * 24 * 3_600_000,
+          },
+          ctx: brunoContext,
+        });
+
+        const { readAt } = yield* db.activityItem.findFirstOrThrow({
+          where: { memberId: BRUNO_MEMBER_ID, subjectId: conversationId },
+          select: { readAt: true },
+        });
+
+        expect(readAt?.getTime()).toBeLessThanOrEqual(Date.now());
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

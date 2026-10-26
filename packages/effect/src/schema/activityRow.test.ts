@@ -269,6 +269,24 @@ describe("activity row read state", () => {
     expect(openIdentities(read)).toEqual([`mention:${KEY_2}`]);
   });
 
+  it("resets the summary budget when a read elsewhere covers the row", () => {
+    const first = admit(EMPTY, progress(KEY_1)).state;
+    const withBudget = {
+      ...first,
+      row: Option.map(first.row, (row) => ({
+        ...row,
+        summaryGenerationCount: 5,
+        lastSummaryAt: T0 + 2,
+      })),
+    };
+
+    expect(rowOf(act(withBudget, readThrough(KEY_1, T0 + 5)))).toMatchObject({
+      unread: false,
+      summaryGenerationCount: 0,
+      lastSummaryAt: null,
+    });
+  });
+
   it("keeps a partially read row unread", () => {
     const first = admit(EMPTY, progress(KEY_1));
     const second = admit(first.state, progress(KEY_3));
@@ -282,6 +300,16 @@ describe("activity row read state", () => {
     const read = act(first.state, readThrough(KEY_1, T0 + 5));
 
     expect(rowOf(read)).toMatchObject({ unread: false, readAt: T0 + 5 });
+  });
+
+  it("advances readThroughKey to lastStreamKey when a positionless readThrough covers the row", () => {
+    const first = admit(EMPTY, progress(KEY_1));
+    const read = act(first.state, readThrough(null, T0 + 5));
+    const retried = admit(read, progress(KEY_1));
+
+    expect(rowOf(read)).toMatchObject({ unread: false, readThroughKey: KEY_1 });
+    expect(retried.admission.outcome).toBe("replayed");
+    expect(rowOf(retried.state)).toEqual(rowOf(read));
   });
 
   it("keeps a manually unread row unread through readThrough until it is opened again", () => {
@@ -302,6 +330,88 @@ describe("activity row read state", () => {
 
     expect(rowOf(client).readAt).toBe(T0 + 60_000);
     expect(rowOf(server).readAt).toBe(T0 + 5);
+  });
+});
+
+describe("activity row discrete events on a read stream", () => {
+  const readStream = () => act(admit(EMPTY, progress(KEY_1)).state, readThrough(KEY_1, T0 + 10));
+
+  it("makes the row unread when a discrete event arrives after the read", () => {
+    const decided = admit(readStream(), pollClosed("poll:1:1", { occurredAt: T0 + 20 }));
+
+    expect(decided.admission.outcome).toBe("applied");
+    expect(rowOf(decided.state).unread).toBe(true);
+  });
+
+  it("keeps it read when the discrete event happened before the read", () => {
+    const decided = admit(readStream(), pollClosed("poll:1:1", { occurredAt: T0 + 5 }));
+
+    expect(decided.admission.outcome).toBe("alreadyRead");
+    expect(rowOf(decided.state).unread).toBe(false);
+  });
+
+  it("keeps the discrete event unread through a replayed stream signal", () => {
+    const decided = admit(readStream(), pollClosed("poll:1:1", { occurredAt: T0 + 20 })).state;
+    const replayed = admit(decided, progress(KEY_1, { readThroughKey: KEY_1, readAt: T0 + 10 }));
+
+    expect(rowOf(replayed.state).unread).toBe(true);
+  });
+
+  it("reads it once the member reads the stream again", () => {
+    const decided = admit(readStream(), pollClosed("poll:1:1", { occurredAt: T0 + 20 })).state;
+
+    expect(rowOf(act(decided, readThrough(KEY_1, T0 + 30))).unread).toBe(false);
+  });
+});
+
+describe("activity row retried occurrences", () => {
+  const ringing = (occurredAt: number) =>
+    pollClosed("call:1:ringing", {
+      occurredAt,
+      request: { identity: "call:1:join", mode: "exact" },
+    });
+
+  it("leaves an opened row read when a retry carries a later time", () => {
+    const read = opened(admit(EMPTY, ringing(T0)).state, T0 + 10);
+    const retried = admit(read, ringing(T0 + 60_000));
+
+    expect(retried.admission).toMatchObject({ outcome: "replayed", request: "none" });
+    expect(rowOf(retried.state)).toEqual(rowOf(read));
+  });
+
+  it("leaves an opened row read when a settled ask retries after open dropped its reason", () => {
+    const recap = (occurredAt: number) =>
+      pollClosed("call:1:recap", {
+        occurredAt,
+        request: { identity: "call:1:recap", mode: "exact" },
+      });
+    const asked = admit(
+      admit(EMPTY, recap(T0)).state,
+      pollClosed("call:1:summary:1", {
+        occurredAt: T0 + 1,
+      }),
+    ).state;
+    const settled = act(asked, {
+      _tag: "requestResolved",
+      memberId: "ada",
+      subject: SUBJECT,
+      requestIdentity: "call:1:recap",
+      at: T0 + 2,
+    });
+    const read = opened(settled, T0 + 3);
+    const retried = admit(read, recap(T0 + 60_000));
+
+    expect(rowOf(read).reasons.map(({ sourceKey }) => sourceKey)).toEqual(["call:1:summary:1"]);
+    expect(retried.admission).toMatchObject({ outcome: "replayed", request: "none" });
+    expect(rowOf(retried.state)).toEqual(rowOf(read));
+  });
+
+  it("leaves a deleted row deleted when a retry carries a later time", () => {
+    const removed = control(admit(EMPTY, ringing(T0)).state, { _tag: "delete" }, T0 + 10).state;
+    const retried = admit(removed, ringing(T0 + 60_000));
+
+    expect(retried.admission.outcome).toBe("replayed");
+    expect(rowOf(retried.state).deletedAt).toBe(T0 + 10);
   });
 });
 
@@ -347,6 +457,24 @@ describe("activity row requests", () => {
     expect(resolved.records).toEqual([
       { memberId: "ada", requestIdentity: "toolCall:m-1:t-1", kind: "settled", at: T0 + 5 },
     ]);
+  });
+
+  it("settles a migrated request of the same family through a typed exact act", () => {
+    const migrated = (identity: string, reason: ActivityMemberSignal["reason"]) =>
+      approval(identity, { occurrenceKey: identity, reason });
+    const asked = admit(
+      admit(EMPTY, migrated("legacy:notification-1", "agentApproval")).state,
+      migrated("legacy:notification-2", "agentChanges"),
+    );
+    const resolved = act(asked.state, {
+      _tag: "requestResolved",
+      memberId: "ada",
+      subject: { kind: "agentChat", id: "chat-1" },
+      requestIdentity: "toolCall:m-1:t-1",
+      at: T0 + 5,
+    });
+
+    expect(openIdentities(resolved)).toEqual(["legacy:notification-2"]);
   });
 
   it("records a settlement that lands before any row and admits the request settled", () => {
@@ -661,12 +789,28 @@ describe("activity row read undo", () => {
       T0 + 21,
     ).state;
 
-    expect(rowOf(undone)).toMatchObject({ unread: true, readAt: T0 + 10 });
+    expect(rowOf(undone)).toMatchObject({ unread: true, readAt: null, readThroughKey: null });
     expect(Array.map(rowOf(undone).reasons, ({ sourceKey }) => sourceKey)).toEqual([
       KEY_1,
       KEY_2,
       KEY_3,
     ]);
+  });
+});
+
+describe("activity row read undo and late signals", () => {
+  it("keeps the row unread when a signal from before the open lands after the undo", () => {
+    const asked = admit(EMPTY, pollClosed("poll:1:1")).state;
+    const openRead = control(asked, { _tag: "open" }, T0 + 10);
+    const undone = control(
+      openRead.state,
+      { _tag: "undo", undo: Option.getOrThrow(openRead.transition.undo) },
+      T0 + 11,
+    ).state;
+    const late = admit(undone, pollClosed("poll:1:2", { occurredAt: T0 + 5 }));
+
+    expect(late.admission.outcome).toBe("applied");
+    expect(rowOf(late.state).unread).toBe(true);
   });
 });
 
@@ -800,7 +944,7 @@ describe("bulk activity actions", () => {
     ]);
     expect(Option.getOrThrow(undone[0]?.row ?? Option.none())).toMatchObject({
       unread: true,
-      readAt: T0 + 10,
+      readAt: null,
     });
   });
 

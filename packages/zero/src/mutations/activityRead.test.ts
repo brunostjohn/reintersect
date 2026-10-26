@@ -8,7 +8,7 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { activitySubjectKey } from "@reintersect/effect/schema";
+import { activitySubjectKey, dmStreamKey } from "@reintersect/effect/schema";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect } from "effect";
 import {
@@ -234,7 +234,7 @@ describe("[zero.client] circleChat.markRead clears what the reader has seen", ()
 
 describe("[zero.client] message.readMessages clears what the reader has seen", () => {
   it.effect(
-    "settles the direct message and keeps what DM structuring says is waiting on them",
+    "reads a direct message and keeps what is waiting on the reader until they reply",
     Effect.fn(
       function* () {
         yield* seedItem({
@@ -251,8 +251,8 @@ describe("[zero.client] message.readMessages clears what the reader has seen", (
 
         expect(yield* itemOf("dm", FABIA_MEMBER_ID)).toMatchObject({
           state: "seen",
-          reason: "waitingOnYou",
           tier: "needsYou",
+          hasOpenRequest: true,
         });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -261,18 +261,81 @@ describe("[zero.client] message.readMessages clears what the reader has seen", (
   );
 
   it.effect(
-    "reads a direct message item and settles it once it's read",
+    "reads a direct message row whose newest event is the reader's own agent reply",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const partnerId = createId();
+        const agentReplyId = createId();
+        yield* db.memberChatMessage.createMany({
+          data: [
+            {
+              id: partnerId,
+              content: textDocument("can you check the invoice?"),
+              fromMemberId: FABIA_MEMBER_ID,
+              toMemberId: BRUNO_MEMBER_ID,
+              createdAt: new Date(AT),
+              updatedAt: new Date(AT),
+            },
+            {
+              id: agentReplyId,
+              content: textDocument("The invoice was paid on Monday."),
+              fromMemberId: BRUNO_MEMBER_ID,
+              toMemberId: FABIA_MEMBER_ID,
+              createdAt: new Date(AT + 60_000),
+              updatedAt: new Date(AT + 60_000),
+            },
+          ],
+        });
+        yield* seedItem({
+          subjectKind: "dm",
+          subjectId: FABIA_MEMBER_ID,
+          circleId: null,
+          reasons: [entry("direct", partnerId)],
+        });
+        yield* db.activityItem.update({
+          where: {
+            memberId_subjectKey: {
+              memberId: BRUNO_MEMBER_ID,
+              subjectKey: activitySubjectKey("dm", FABIA_MEMBER_ID),
+            },
+          },
+          data: { lastStreamKey: dmStreamKey(AT + 60_000, agentReplyId), unread: true },
+        });
+
+        yield* runMutator(messageClientMutators.readMessages, {
+          args: { fromMemberId: FABIA_MEMBER_ID },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(yield* itemOf("dm", FABIA_MEMBER_ID)).toMatchObject({ state: "seen" });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "settles and reads a direct message once the reader replies",
     Effect.fn(
       function* () {
         yield* seedItem({
           subjectKind: "dm",
           subjectId: FABIA_MEMBER_ID,
           circleId: null,
-          reasons: [entry("direct", "dm-message-1")],
+          reasons: [entry("direct", "dm-message-1"), entry("waitingOnYou", "dm-message-1")],
         });
 
-        yield* runMutator(messageClientMutators.readMessages, {
-          args: { fromMemberId: FABIA_MEMBER_ID },
+        yield* runMutator(messageClientMutators.create, {
+          args: {
+            id: createId(),
+            content: textDocument("on it"),
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: AT + 1000,
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
           ctx: BRUNO_CTX,
         });
 

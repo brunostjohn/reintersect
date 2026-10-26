@@ -5,6 +5,7 @@ import {
   type ActivityAct,
   ActivityDoneViaSchema,
   ActivitySnoozePresetSchema,
+  type ActivitySubjectRef,
   activitySubjectKey,
   applyActivityControl,
   isFutureWithin,
@@ -15,6 +16,7 @@ import {
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+import { applyActivityActs } from "#mutations/activityActs";
 import {
   deleteActivityRequestRecords,
   dismissedActivityRecords,
@@ -235,34 +237,41 @@ const subjectIdAfter = (readKey: string, prefix: string) =>
 
 const subjectOpenedBy = (readKey: string) =>
   Option.firstSomeOf([
-    Option.map(subjectIdAfter(readKey, POST_READ_KEY_PREFIX), (id) =>
-      activitySubjectKey("conversation", id),
+    Option.map(
+      subjectIdAfter(readKey, POST_READ_KEY_PREFIX),
+      (id): ActivitySubjectRef => ({
+        kind: "conversation",
+        id,
+      }),
     ),
-    Option.map(subjectIdAfter(readKey, AGENT_CHAT_READ_KEY_PREFIX), (id) =>
-      activitySubjectKey("agentChat", id),
+    Option.map(
+      subjectIdAfter(readKey, AGENT_CHAT_READ_KEY_PREFIX),
+      (id): ActivitySubjectRef => ({
+        kind: "agentChat",
+        id,
+      }),
     ),
   ]);
 
-export interface ClearActivityOnConversationOpenOptions {
+export interface ReadActivityForReadKeyOptions {
   readonly memberId: string;
   readonly readKey: string;
 }
 
-export const clearActivityOnConversationOpen = Effect.fn("activity.clearOnConversationOpen")(
-  function* ({ memberId, readKey }: ClearActivityOnConversationOpenOptions) {
-    const subjectKey = subjectOpenedBy(readKey);
-    if (Option.isNone(subjectKey)) return;
+export const readActivityForReadKey = Effect.fn("activity.readForReadKey")(function* ({
+  memberId,
+  readKey,
+}: ReadActivityForReadKeyOptions) {
+  const subject = subjectOpenedBy(readKey);
+  if (Option.isNone(subject)) return;
 
-    const now = yield* Clock.currentTimeMillis;
-    const activity = yield* loadActivityBySubject(memberId, subjectKey.value);
-
-    yield* Effect.transposeMapOption(
-      Option.filter(activity, ({ row }) => row.deletedAt === null),
-      (current) =>
-        writeActivityIfChanged(current, {
-          ...current,
-          row: settleLegacyActivityAct({ row: current.row, act: "open", now }),
-        }),
-    );
-  },
-);
+  yield* applyActivityActs([
+    {
+      _tag: "readThrough",
+      memberId,
+      subject: subject.value,
+      position: null,
+      at: yield* Clock.currentTimeMillis,
+    },
+  ]);
+});

@@ -1,12 +1,11 @@
 import { StagedUploadsSchema } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { activitySubjectKey, Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema, dmStreamKey } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
-import { hasName, isMemberFull } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
-import { clearDmActivityOnRead } from "#mutations/activityRead";
+import { hasName, isMemberFull, visibleDirectMessage } from "#helpers/index";
+import { applyActivityActs } from "#mutations/activityActs";
 import { lockConversationPair } from "#mutations/locking";
 import { validateMemberDocument } from "#mutations/memberDocument";
 import { requireDirectQueueHead } from "#mutations/message.staged";
@@ -108,6 +107,7 @@ export const messageCoreClientMutators = {
 
       yield* deliverDirectMessage({
         ctx,
+        messageId: id,
         toMemberId,
         conversationId,
         reverseConversationId,
@@ -122,13 +122,19 @@ export const messageCoreClientMutators = {
     Effect.fn("message.readAllMessages.client")(function* ({ args: { fromMemberId }, ctx }) {
       const tx = yield* TransactionService;
 
-      yield* clearActivityItemOnAct({
-        memberId: ctx.memberId,
-        subjectKey: activitySubjectKey("dm", fromMemberId),
-        act: "open",
-      });
-      yield* clearDmActivityOnRead({ memberId: ctx.memberId, partnerMemberId: fromMemberId });
-
+      const now = yield* Clock.currentTimeMillis;
+      const newestIncomingQuery = builder.memberChatMessage
+        .where("fromMemberId", "=", fromMemberId)
+        .where("toMemberId", "=", ctx.memberId)
+        .where("uploadStaged", "=", false)
+        .orderBy("createdAt", "desc")
+        .one();
+      const newestInThreadQuery = visibleDirectMessage(ctx)(
+        directMessagesBetween({ memberId: ctx.memberId, partnerId: fromMemberId }),
+      )
+        .orderBy("createdAt", "desc")
+        .orderBy("id", "desc")
+        .one();
       const conversationQuery = builder.memberChatConversation
         .where("fromMemberId", "=", fromMemberId)
         .where("toMemberId", "=", ctx.memberId)
@@ -140,27 +146,38 @@ export const messageCoreClientMutators = {
         )
         .whereExists("toMember", isMemberFull(ctx))
         .one();
-      const candidate = yield* tx.run(conversationQuery);
+      const candidate = yield* tx.run(conversationQuery).pipe(Effect.map(Option.fromNullable));
 
-      if (!candidate) return;
+      yield* Effect.transposeMapOption(candidate, (found) =>
+        lockConversationPair({ fromMemberId: found.fromMemberId, toMemberId: found.toMemberId }),
+      );
 
-      yield* lockConversationPair({
-        fromMemberId: candidate.fromMemberId,
-        toMemberId: candidate.toMemberId,
-      });
-
-      const conversation = yield* tx.run(conversationQuery).pipe(Effect.map(Option.fromNullable));
       const newestMessage = yield* tx
-        .run(
-          builder.memberChatMessage
-            .where("fromMemberId", "=", fromMemberId)
-            .where("toMemberId", "=", ctx.memberId)
-            .where("uploadStaged", "=", false)
-            .orderBy("createdAt", "desc")
-            .one(),
-        )
+        .run(newestIncomingQuery)
+        .pipe(Effect.map(Option.fromNullable));
+      const newestInThread = yield* tx
+        .run(newestInThreadQuery)
         .pipe(Effect.map(Option.fromNullable));
 
+      yield* applyActivityActs([
+        {
+          _tag: "readThrough",
+          memberId: ctx.memberId,
+          subject: { kind: "dm", id: fromMemberId },
+          position: Option.getOrNull(
+            Option.map(newestInThread, (newest) => ({
+              streamKind: "dm" as const,
+              streamId: fromMemberId,
+              key: dmStreamKey(newest.createdAt, newest.id),
+            })),
+          ),
+          at: now,
+        },
+      ]);
+
+      if (Option.isNone(candidate)) return;
+
+      const conversation = yield* tx.run(conversationQuery).pipe(Effect.map(Option.fromNullable));
       const unread = Option.filter(
         conversation,
         (row) =>

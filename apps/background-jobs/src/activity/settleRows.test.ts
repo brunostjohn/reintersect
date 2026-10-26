@@ -109,7 +109,10 @@ describe("activity settlement helpers", () => {
             { signal: waiting(BRUNO_MEMBER_ID), context: CONTEXT, deleteKeys: [] },
           ]);
 
-          expect(Array.map(replay, ({ request }) => request)).toEqual(["settledOnArrival"]);
+          expect(Array.map(replay, ({ outcome, request }) => ({ outcome, request }))).toEqual([
+            { outcome: "replayed", request: "none" },
+          ]);
+          expect(yield* itemOf(BRUNO_MEMBER_ID)).toMatchObject({ hasOpenRequest: false });
         }),
       ),
     { timeout: 60_000 },

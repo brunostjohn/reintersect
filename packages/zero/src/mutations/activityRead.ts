@@ -2,21 +2,17 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import {
   type ActivityReason,
   type ActivityReasonEntry,
-  activitySubjectKey,
   readActivityRow,
-  withoutActivityRequestReasons,
   withoutActivitySources,
 } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashSet, Option } from "effect";
 import { builder } from "#builder";
-import { loadActivityBySubject, toActivity, writeActivityIfChanged } from "#mutations/activityRow";
+import { toActivity, writeActivityIfChanged } from "#mutations/activityRow";
 
 export const CHAT_MESSAGE_READ_REASONS: ReadonlyArray<ActivityReason> = [
   "mentioned",
   "repliedToYou",
 ];
-
-export const DM_READ_REASONS: ReadonlyArray<ActivityReason> = ["direct"];
 
 const messageReadTarget = ({ reason, target }: ActivityReasonEntry) =>
   Array.contains(CHAT_MESSAGE_READ_REASONS, reason) ? Option.fromNullable(target) : Option.none();
@@ -135,29 +131,5 @@ export const clearChatActivityReadThrough = Effect.fn("activity.read.chatThrough
       });
     }),
     { discard: true },
-  );
-});
-
-export interface ClearDmActivityOnReadOptions {
-  readonly memberId: string;
-  readonly partnerMemberId: string;
-}
-
-export const clearDmActivityOnRead = Effect.fn("activity.read.dm")(function* ({
-  memberId,
-  partnerMemberId,
-}: ClearDmActivityOnReadOptions) {
-  const activity = yield* loadActivityBySubject(
-    memberId,
-    activitySubjectKey("dm", partnerMemberId),
-  );
-
-  yield* Effect.transposeMapOption(
-    Option.filter(activity, ({ row }) => row.deletedAt === null),
-    (current) =>
-      writeActivityIfChanged(current, {
-        ...current,
-        row: withoutActivityRequestReasons(current.row, DM_READ_REASONS),
-      }),
   );
 });
