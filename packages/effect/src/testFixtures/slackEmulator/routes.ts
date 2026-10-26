@@ -2,6 +2,7 @@ import type { AppEnv, Hono, TokenMap } from "@emulators/core";
 import type { SlackStore } from "@emulators/slack";
 import type { EmulatedSlackResponse } from "#testFixtures/slackEmulator/types";
 import { Array, Effect, Option, Ref } from "effect";
+import { SLACK_EMULATOR_USER_GROUPS } from "#testFixtures/slackEmulator/seed";
 
 export const SLACK_EMULATOR_RESPONSE_PATH = "/response-url";
 
@@ -29,6 +30,19 @@ export const addSlackEmulatorRoutes = ({
       },
     }),
   );
+
+  app.post("/api/usergroups.list", (c) => {
+    const scopes = c.get("authScopes") ?? c.get("authUser")?.scopes ?? [];
+
+    if (!Array.contains(scopes, "usergroups:read")) {
+      return c.json({ ok: false, error: "missing_scope", needed: "usergroups:read" });
+    }
+
+    return c.json({
+      ok: true,
+      usergroups: Array.map(SLACK_EMULATOR_USER_GROUPS, (group) => ({ ...group, date_delete: 0 })),
+    });
+  });
 
   app.post(`${SLACK_EMULATOR_RESPONSE_PATH}/:id`, async (c) => {
     const body: unknown = await c.req.json();

@@ -29,6 +29,8 @@ const clipStart = <A>(remaining: number): Clipped<A> => ({ items: [], remaining 
 
 const USER_MENTION_CHARS = 3;
 
+const USERGROUP_MENTION_CHARS = 11;
+
 const inlineLength = (element: SlackInlineElement) =>
   Match.value(element).pipe(
     Match.discriminatorsExhaustive("type")({
@@ -36,6 +38,7 @@ const inlineLength = (element: SlackInlineElement) =>
       link: ({ text }) => text.length,
       emoji: () => 1,
       user: ({ user_id }) => user_id.length + USER_MENTION_CHARS,
+      usergroup: ({ usergroup_id }) => usergroup_id.length + USERGROUP_MENTION_CHARS,
     }),
   );
 
@@ -93,6 +96,10 @@ const clipInlines = (
       Match.when({ type: "user" }, (user) => ({
         items: [...acc.items, user],
         remaining: acc.remaining - inlineLength(user),
+      })),
+      Match.when({ type: "usergroup" }, (usergroup) => ({
+        items: [...acc.items, usergroup],
+        remaining: acc.remaining - inlineLength(usergroup),
       })),
       Match.orElse((textual) => ({
         items: [...acc.items, { ...textual, text: clipText(textual.text, acc.remaining) }],

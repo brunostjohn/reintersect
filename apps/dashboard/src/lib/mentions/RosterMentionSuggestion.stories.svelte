@@ -28,6 +28,10 @@
 
 <Story name="Roster beside members, Discord" args={{ mode: "populated", provider: "discord" }} />
 <Story name="Roster beside members, Slack" args={{ mode: "populated", provider: "slack" }} />
+<Story
+  name="Apps and user groups, Slack"
+  args={{ mode: "populated", provider: "slack", query: "al" }}
+/>
 <Story name="Roster arrives after members" args={{ mode: "slow" }} />
 <Story name="Long roster names" args={{ mode: "long-names", query: "o" }} />
 <Story name="No match anywhere" args={{ mode: "populated", query: "zzzz" }} />

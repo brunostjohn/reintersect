@@ -24,6 +24,8 @@
   "connect_roster_channel": "#{name}",
   "connect_roster_mention_label_discord": "{place} on Discord",
   "connect_roster_mention_label_slack": "{place} on Slack",
+  "connect_roster_mention_app": "App · {place}",
+  "connect_roster_mention_group_slack": "{name} · User group on Slack",
   "connect_roster_mention_failed": "Couldn't mention {name}. Try again.",
   "connect_roster_sidebar_show_all": "{count, plural, one {Show {count} person} other {Show all {count} people}}"
 }

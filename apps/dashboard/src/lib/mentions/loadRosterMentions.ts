@@ -6,7 +6,11 @@ import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
 import { Array, Effect } from "effect";
 import { chatRosterPeers } from "$lib/components/connect/roster/rosterPeers";
 import { MENTION_FEDERATION_LIMIT } from "$lib/search/meiliQueries";
-import { rosterMentionCandidates, rosterMentionId } from "./rosterMentions";
+import {
+  rosterMentionCandidates,
+  rosterMentionId,
+  userGroupMentionCandidates,
+} from "./rosterMentions";
 
 const ROSTER_SEARCH_TTL = "10s";
 
@@ -75,13 +79,13 @@ export const loadRosterMentions = async ({
   const peerResults = await Promise.all([
     ...chatPeers
       .map(async (peer) => {
-        const request = queries.connect.roster({
+        const request = queries.connect.mentionRoster({
           teamId: circleId,
           peerId: peer.id,
           search: query,
           limit: MENTION_FEDERATION_LIMIT,
         });
-        const pool = queries.connect.roster({
+        const pool = queries.connect.mentionRoster({
           teamId: circleId,
           peerId: peer.id,
           limit: ROSTER_POOL_LIMIT,
@@ -111,6 +115,24 @@ export const loadRosterMentions = async ({
 
         if (syncedRows !== rows) await publish(peer.id, syncedCandidates);
         return syncedCandidates;
+      })
+      .map((request) => request.catch(() => [])),
+    ...chatPeers
+      .filter(({ provider }) => provider === "slack")
+      .map(async (peer) => {
+        const groups = await client.run(
+          queries.connect.userGroups({
+            teamId: circleId,
+            peerId: peer.id,
+            search: query,
+            limit: MENTION_FEDERATION_LIMIT,
+          }),
+          { type: "complete", ttl: ROSTER_SEARCH_TTL },
+        );
+        const candidates = userGroupMentionCandidates({ peer, groups });
+
+        await publish(`${peer.id}:groups`, candidates);
+        return candidates;
       })
       .map((request) => request.catch(() => [])),
     ...reiPeers

@@ -214,3 +214,55 @@ describe("convertReactions", () => {
     ]);
   });
 });
+
+describe("convertMessage user groups", () => {
+  const groupContext: ConvertContext = {
+    ...context,
+    people: new Map([
+      ...context.people,
+      ["S0ONCALL", { memberId: "actor_oncall", displayName: "acme-oncall" }],
+    ]),
+  };
+
+  it.effect.each([
+    {
+      name: "mrkdwn",
+      message: { ts: "1.0", text: "Paging <!subteam^S0ONCALL> and <!subteam^S0OTHER|@design>" },
+    },
+    {
+      name: "rich text",
+      message: {
+        ts: "1.0",
+        text: "Paging <!subteam^S0ONCALL> and <!subteam^S0OTHER|@design>",
+        blocks: [
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [
+                  { type: "text", text: "Paging " },
+                  { type: "usergroup", usergroup_id: "S0ONCALL" },
+                  { type: "text", text: " and " },
+                  { type: "usergroup", usergroup_id: "S0OTHER" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ])("mentions a known user group and keeps an unknown one as text in $name", ({ message }) =>
+    Effect.gen(function* () {
+      const decoded = yield* Schema.decodeUnknown(SlackExportMessageSchema)(message);
+
+      const converted = yield* convertMessage(decoded, groupContext);
+      const serialized = JSON.stringify(Option.getOrNull(converted.content));
+
+      expect(serialized).toContain('"itemType":"person"');
+      expect(serialized).toContain('"id":"actor_oncall"');
+      expect(serialized).toContain("@design");
+      expect(serialized).not.toContain("S0OTHER");
+    }),
+  );
+});

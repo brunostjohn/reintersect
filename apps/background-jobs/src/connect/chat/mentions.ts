@@ -142,16 +142,12 @@ export const mentionedChatPeople = Effect.fn("connect.chat.mentionedPeople")(fun
           displayName: true,
           avatarUrl: true,
           state: true,
-          isBot: true,
           peer: { select: { displayName: true } },
         },
       }),
     onFalse: () => Effect.succeed([]),
   });
-  const [named, mentionable] = Array.partition(
-    roster,
-    ({ state, isBot }) => state === "present" && !isBot,
-  );
+  const [named, mentionable] = Array.partition(roster, ({ state }) => state === "present");
   const linked = yield* Effect.forEach(mentionable, (member) =>
     Effect.map(
       ensureRosterActor(chatPeerId, member),

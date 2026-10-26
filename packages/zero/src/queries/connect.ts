@@ -1,4 +1,4 @@
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/zero";
 import type { SessionCtx } from "#helpers/index";
 import { CONNECT_RECEIVING_PEER_STATUSES } from "@reintersect/effect/schema";
 import { Schema } from "effect";
@@ -54,11 +54,21 @@ const ReintersectRosterPageArgs = Schema.extend(
   }),
 );
 
-const rosterMembers = (ctx: SessionCtx, { teamId, peerId, search }: RosterFilter) => {
+const reachedFromTeam =
+  (ctx: SessionCtx, teamId: string) =>
+  <TReturn, TPinned extends string = never>(
+    connection: Query<"teamConnection", LiveSchema, TReturn, TPinned>,
+  ) =>
+    connection.whereExists("peers", (own) =>
+      peerForTeam(teamId)(own)
+        .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
+        .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+    );
+
+const channelRoster = (ctx: SessionCtx, { teamId, peerId, search }: RosterFilter) => {
   const members = builder.connectChannelMember
     .where("peerId", "=", peerId)
     .where("state", "=", "present")
-    .where("isBot", "=", false)
     .where("forgottenAt", "IS", null)
     .whereExists("peer", (peer) =>
       peer
@@ -69,18 +79,35 @@ const rosterMembers = (ctx: SessionCtx, { teamId, peerId, search }: RosterFilter
             cmp("rosterFrozenAt", "IS NOT", null),
           ),
         )
-        .whereExists("connection", (connection) =>
-          connection.whereExists("peers", (own) =>
-            peerForTeam(teamId)(own)
-              .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
-              .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-          ),
-        ),
+        .whereExists("connection", reachedFromTeam(ctx, teamId)),
     );
 
   return search === undefined
     ? members
     : members.where("displayName", "ILIKE", ilikeContains(search));
+};
+
+const rosterMembers = (ctx: SessionCtx, filter: RosterFilter) =>
+  channelRoster(ctx, filter).where("isBot", "=", false);
+
+const chatUserGroups = (ctx: SessionCtx, { teamId, peerId, search }: RosterFilter) => {
+  const groups = builder.connectChatUserGroup
+    .where("peerId", "=", peerId)
+    .whereExists("peer", (peer) =>
+      peer
+        .where("id", "=", peerId)
+        .where("status", "IN", CONNECT_RECEIVING_PEER_STATUSES)
+        .whereExists("connection", reachedFromTeam(ctx, teamId)),
+    );
+
+  return search === undefined
+    ? groups
+    : groups.where(({ or, cmp }) =>
+        or(
+          cmp("handle", "ILIKE", ilikeContains(search)),
+          cmp("displayName", "ILIKE", ilikeContains(search)),
+        ),
+      );
 };
 
 interface ReintersectRosterFilter {
@@ -194,6 +221,12 @@ export const connectQueries = {
   ),
   rosterMember: defineQuery(RosterMemberArgs, ({ args: { id, ...filter }, ctx }) =>
     rosterMembers(ctx, filter).where("id", "=", id).one(),
+  ),
+  mentionRoster: defineQuery(RosterArgs, ({ args: { limit, ...filter }, ctx }) =>
+    channelRoster(ctx, filter).orderBy("displayName", "asc").limit(limit),
+  ),
+  userGroups: defineQuery(RosterArgs, ({ args: { limit, ...filter }, ctx }) =>
+    chatUserGroups(ctx, filter).orderBy("handle", "asc").limit(limit),
   ),
 };
 

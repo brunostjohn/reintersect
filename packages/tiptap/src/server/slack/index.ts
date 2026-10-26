@@ -27,6 +27,7 @@ export type {
   SlackTextElement,
   SlackTextStyle,
   SlackUserElement,
+  SlackUsergroupElement,
   TiptapToSlackOptions,
 } from "./types.ts";
 export { SLACK_GLYPH_NAMES, slackGlyphUrl } from "./glyphs.ts";

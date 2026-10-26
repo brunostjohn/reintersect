@@ -5,6 +5,7 @@ import type {
   SlackReplyBlock,
   TeamKind,
 } from "@reintersect/effect/schema";
+import type { ConnectRosterTargetKindSchema } from "./rpc";
 
 export interface OwnPeer {
   readonly id: string;
@@ -16,6 +17,8 @@ export interface OwnPeer {
 }
 
 export type ConnectActingSide = "host" | "peer";
+
+export type ConnectRosterTargetKind = typeof ConnectRosterTargetKindSchema.Type;
 
 export interface CircleKindChange {
   readonly teamId: string;

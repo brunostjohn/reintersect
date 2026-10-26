@@ -14,7 +14,8 @@ vi.mock("@reintersect/zero", () => ({
   queries: {
     connect: {
       forCircle: (args: unknown) => ({ name: "forCircle", args }),
-      roster: (args: unknown) => ({ name: "roster", args }),
+      mentionRoster: (args: unknown) => ({ name: "mentionRoster", args }),
+      userGroups: (args: unknown) => ({ name: "userGroups", args }),
       reintersectRoster: (args: unknown) => ({ name: "reintersectRoster", args }),
     },
   },
@@ -34,7 +35,10 @@ vi.mock("$lib/components/connect/connectRpc", async () => {
     {
       readonly EnsureRosterActor: (
         payload: unknown,
-      ) => Effect.Effect<{ actorId: string }, ConnectPeerNotFoundError>;
+      ) => Effect.Effect<
+        { actorId: string; kind: "person" | "app" | "group" },
+        ConnectPeerNotFoundError
+      >;
     }
   >() {
     static readonly Default = Layer.succeed(ConnectRPCClient, {
@@ -46,7 +50,7 @@ vi.mock("$lib/components/connect/connectRpc", async () => {
 });
 
 interface FakeQuery {
-  readonly name: "forCircle" | "roster" | "reintersectRoster";
+  readonly name: "forCircle" | "mentionRoster" | "userGroups" | "reintersectRoster";
   readonly args: { readonly teamId: string; readonly peerId?: string; readonly search?: string };
 }
 
@@ -114,7 +118,25 @@ const ROSTERS: Record<string, ReadonlyArray<{ externalUserId: string; displayNam
 const rosterRows = (peerId: string, search: string) =>
   (ROSTERS[peerId] ?? [])
     .filter(({ displayName }) => displayName.toLowerCase().includes(search.toLowerCase()))
-    .map((row) => ({ ...row, id: `row-${row.externalUserId}`, avatarUrl: null, actorId: null }));
+    .map((row) => ({
+      ...row,
+      id: `row-${row.externalUserId}`,
+      avatarUrl: null,
+      actorId: null,
+      isBot: false,
+    }));
+
+const USER_GROUPS: Record<string, ReadonlyArray<{ externalGroupId: string; handle: string }>> = {
+  "peer-slack": [{ externalGroupId: "S0ONCALL", handle: "rocicorp-oncall" }],
+};
+
+const userGroupRows = (peerId: string, search: string) =>
+  (USER_GROUPS[peerId] ?? [])
+    .filter(({ handle }) => handle.includes(search.toLowerCase()))
+    .map((group) => ({ ...group, displayName: "Rocicorp on-call", actorId: null }));
+
+const userGroupsFor = ({ args: { peerId = "", search = "" } }: FakeQuery) =>
+  Promise.resolve(userGroupRows(peerId, search));
 
 interface FakeRunOptions {
   readonly type: "unknown" | "complete";
@@ -129,7 +151,7 @@ interface FakeZeroOptions {
 }
 
 const fakeZero = ({ synced, reiSynced, local, circlesOnDevice = true }: FakeZeroOptions = {}) => {
-  const run = vi.fn((query: FakeQuery, options: FakeRunOptions) => {
+  const runRoster = (query: FakeQuery, options: FakeRunOptions) => {
     if (query.name === "forCircle") {
       const cold = !circlesOnDevice && options.type === "unknown";
 
@@ -146,7 +168,10 @@ const fakeZero = ({ synced, reiSynced, local, circlesOnDevice = true }: FakeZero
       synced?.(query) ??
       Promise.resolve(rosterRows(query.args.peerId ?? "", query.args.search ?? ""))
     );
-  });
+  };
+  const run = vi.fn((query: FakeQuery, options: FakeRunOptions) =>
+    query.name === "userGroups" ? userGroupsFor(query) : runRoster(query, options),
+  );
   const preload = vi.fn(() => ({ cleanup: vi.fn(), complete: Promise.resolve() }));
 
   return { run, preload };
@@ -214,7 +239,7 @@ describe("rosterMentionAdapter", () => {
     target.teamId = undefined;
 
     expect(ids(await adapter.search("ada"))).toEqual(["member-ada"]);
-    expect(zero.run.mock.calls.some(([query]) => query.name === "roster")).toBe(false);
+    expect(zero.run.mock.calls.some(([query]) => query.name === "mentionRoster")).toBe(false);
   });
 
   it("drops roster rows when the target circle changes during the search", async () => {
@@ -276,16 +301,22 @@ describe("rosterMentionAdapter", () => {
     expect(zero.run).toHaveBeenCalledWith(expect.objectContaining({ name: "forCircle" }), {
       type: "unknown",
     });
-    expect(zero.run).toHaveBeenCalledWith(expect.objectContaining({ name: "roster" }), {
+    expect(zero.run).toHaveBeenCalledWith(expect.objectContaining({ name: "mentionRoster" }), {
       type: "complete",
       ttl: "10s",
     });
     expect(zero.run).toHaveBeenCalledWith(
-      { name: "roster", args: { teamId: "team-discord", peerId: "peer-discord", limit: 200 } },
+      {
+        name: "mentionRoster",
+        args: { teamId: "team-discord", peerId: "peer-discord", limit: 200 },
+      },
       { type: "unknown" },
     );
     expect(zero.preload).toHaveBeenCalledWith(
-      { name: "roster", args: { teamId: "team-discord", peerId: "peer-discord", limit: 200 } },
+      {
+        name: "mentionRoster",
+        args: { teamId: "team-discord", peerId: "peer-discord", limit: 200 },
+      },
       { ttl: "5m" },
     );
   });
@@ -418,7 +449,7 @@ describe("rosterMentionAdapter", () => {
     const searching = adapter.search("ada", { signal: inFlight.signal });
 
     await vi.waitFor(() =>
-      expect(zero.run).toHaveBeenCalledWith(expect.objectContaining({ name: "roster" }), {
+      expect(zero.run).toHaveBeenCalledWith(expect.objectContaining({ name: "mentionRoster" }), {
         type: "complete",
         ttl: "10s",
       }),
@@ -436,7 +467,9 @@ describe("rosterMentionAdapter", () => {
     const [, ada] = await adapter.search("ada");
 
     zero.run.mockClear();
-    mocks.ensureRosterActor.mockReturnValue(Effect.succeed({ actorId: "actor-ada" }));
+    mocks.ensureRosterActor.mockReturnValue(
+      Effect.succeed({ actorId: "actor-ada", kind: "person" }),
+    );
 
     expect(ada && (await adapter.resolveItem?.(ada))).toMatchObject({
       id: "actor-ada",
@@ -450,6 +483,7 @@ describe("rosterMentionAdapter", () => {
     expect(mocks.capture).toHaveBeenCalledWith("connect_roster_mention_picked", {
       provider: "discord",
       target_peer_id: "peer-discord",
+      target_kind: "person",
     });
     expect(zero.run).not.toHaveBeenCalled();
 
@@ -459,7 +493,9 @@ describe("rosterMentionAdapter", () => {
   });
 
   it("resolves a REI roster pick to its external actor and records the provider", async () => {
-    mocks.ensureRosterActor.mockReturnValue(Effect.succeed({ actorId: "external-partner" }));
+    mocks.ensureRosterActor.mockReturnValue(
+      Effect.succeed({ actorId: "external-partner", kind: "person" }),
+    );
     const adapter = adapterFor({ target: { teamId: "team-mixed" }, zero: fakeZero() });
     const items = await adapter.search("ada");
     const item = items.find(({ id }) => id === "roster:reintersect:peer-rei:member-partner");
@@ -476,6 +512,32 @@ describe("rosterMentionAdapter", () => {
     expect(mocks.capture).toHaveBeenCalledWith("connect_roster_mention_picked", {
       provider: "reintersect",
       target_peer_id: "peer-rei",
+      target_kind: "person",
+    });
+  });
+
+  it("offers a Slack user group and records a group pick", async () => {
+    mocks.ensureRosterActor.mockReturnValue(
+      Effect.succeed({ actorId: "actor-oncall", kind: "group" }),
+    );
+    const adapter = adapterFor({ target: { teamId: "team-slack" }, zero: fakeZero() });
+    const items = await adapter.search("oncall");
+    const oncall = items.find(({ id }) => id === "roster:slack:peer-slack:S0ONCALL");
+
+    assert(oncall);
+    expect(oncall).toMatchObject({
+      text: "rocicorp-oncall",
+      subtitle: "Rocicorp on-call · User group on Slack",
+    });
+    expect(await adapter.resolveItem?.(oncall)).toMatchObject({ id: "actor-oncall" });
+    expect(mocks.ensureRosterActor).toHaveBeenCalledWith({
+      peerId: "peer-slack",
+      externalUserId: "S0ONCALL",
+    });
+    expect(mocks.capture).toHaveBeenCalledWith("connect_roster_mention_picked", {
+      provider: "slack",
+      target_peer_id: "peer-slack",
+      target_kind: "group",
     });
   });
 

@@ -28,6 +28,7 @@ export interface ChatRosterChannel {
   readonly peerId: string;
   readonly installationId: string;
   readonly channelId: string;
+  readonly connectBotUserId: string;
 }
 
 export interface SyncChatChannelRosterOptions extends ChatRosterChannel {

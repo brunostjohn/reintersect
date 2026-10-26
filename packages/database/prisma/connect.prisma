@@ -151,6 +151,7 @@ model TeamConnectionPeer {
   originCallMirrors ConnectCallMirror[]    @relation("ConnectCallMirrorOrigin")
   chatSecret        ConnectChatPeerSecret?
   rosterMembers     ConnectChannelMember[]
+  userGroups        ConnectChatUserGroup[]
   viewerSessions    ConnectViewerSession[]
 
   @@index([chatInstallationId, chatChannelId])
@@ -318,6 +319,23 @@ model ConnectChannelMember {
 
   @@unique([peerId, externalUserId])
   @@index([peerId, state, displayName])
+  @@index([actorId])
+}
+
+model ConnectChatUserGroup {
+  id              String             @id @default(cuid())
+  peerId          String
+  peer            TeamConnectionPeer @relation(fields: [peerId], references: [id], onDelete: Cascade)
+  externalGroupId String
+  handle          String
+  displayName     String
+  actorId         String?
+  actor           Actor?             @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@unique([peerId, externalGroupId])
+  @@index([peerId, handle])
   @@index([actorId])
 }
 

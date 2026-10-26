@@ -30,6 +30,11 @@ const canView =
       DiscordApi.PermissionFlagsBits.ViewChannel,
     );
 
+const onRoster =
+  ({ access, connectBotUserId }: Pick<DiscordRosterTarget, "access" | "connectBotUserId">) =>
+  (member: DiscordMember) =>
+    member.user.id !== connectBotUserId && canView(access)(member);
+
 const toRosterMember =
   (cdnBaseUrl: string, guildId: string) =>
   ({ user, nick, avatar }: DiscordMember) =>
@@ -71,25 +76,25 @@ const loadChannelAccess = Effect.fn("connect.chat.roster.discordAccess")(functio
   } satisfies DiscordChannelAccess;
 });
 
-const snapshotDiscordRoster = Effect.fn("connect.chat.roster.discordSnapshot")(function* ({
-  peerId,
-  access,
-  at,
-}: DiscordRosterTarget) {
+const snapshotDiscordRoster = Effect.fn("connect.chat.roster.discordSnapshot")(function* (
+  target: DiscordRosterTarget,
+) {
   const discord = yield* DiscordConnect;
 
+  const { peerId, access, connectBotUserId, at } = target;
   const visible = yield* discord
     .guildMembers(access.guildId)
-    .pipe(
-      Stream.filter(canView(access)),
-      Stream.map(toRosterMember(discord.cdnBaseUrl, access.guildId)),
-      Stream.runCollect,
-    );
-  const members = Chunk.toReadonlyArray(visible);
+    .pipe(Stream.filter(canView(access)), Stream.runCollect, Effect.map(Chunk.toReadonlyArray));
+  const members = Array.filterMap(visible, (member) =>
+    Option.map(
+      Option.liftPredicate(member, ({ user }) => user.id !== connectBotUserId),
+      toRosterMember(discord.cdnBaseUrl, access.guildId),
+    ),
+  );
 
-  yield* Effect.annotateCurrentSpan("connect.roster.visible", members.length);
+  yield* Effect.annotateCurrentSpan("connect.roster.visible", visible.length);
 
-  if (!Array.isNonEmptyReadonlyArray(members)) {
+  if (!Array.isNonEmptyReadonlyArray(visible)) {
     yield* Effect.logWarning("Discord listed nobody who can see a connected channel");
 
     return ChatRosterSyncOutcome.Skipped({ reason: "empty_roster" });
@@ -101,15 +106,16 @@ const snapshotDiscordRoster = Effect.fn("connect.chat.roster.discordSnapshot")(f
 });
 
 const refreshDiscordMembers = Effect.fn("connect.chat.roster.discordRefresh")(function* (
-  { peerId, access, at }: DiscordRosterTarget,
+  target: DiscordRosterTarget,
   externalUserIds: ReadonlyArray<string>,
 ) {
   const discord = yield* DiscordConnect;
 
+  const { peerId, access, at } = target;
   const looked = yield* Effect.forEach(Array.dedupe(externalUserIds), (userId) =>
     discord.guildMember(access.guildId, userId).pipe(
       Effect.map((member) =>
-        Either.fromOption(Option.liftPredicate(member, canView(access)), () => userId),
+        Either.fromOption(Option.liftPredicate(member, onRoster(target)), () => userId),
       ),
       Effect.catchIf(isNotInGuild, () => Effect.succeed(Either.left(userId))),
     ),
@@ -139,7 +145,13 @@ const skipWhenUnavailable = (error: DiscordError) =>
   );
 
 export const syncDiscordRoster = Effect.fn("connect.chat.roster.syncDiscord")(
-  function* ({ peerId, installationId, channelId, externalUserIds }: SyncChatChannelRosterOptions) {
+  function* ({
+    peerId,
+    installationId,
+    channelId,
+    connectBotUserId,
+    externalUserIds,
+  }: SyncChatChannelRosterOptions) {
     const db = yield* PrismaService;
 
     const at = new Date(yield* Clock.currentTimeMillis);
@@ -156,7 +168,7 @@ export const syncDiscordRoster = Effect.fn("connect.chat.roster.syncDiscord")(
     yield* Effect.annotateCurrentSpan("discord.guild_id", guildId);
 
     const access = yield* loadChannelAccess(guildId, channelId);
-    const target = { peerId, access, at };
+    const target = { peerId, access, connectBotUserId, at };
 
     return yield* Option.match(externalUserIds, {
       onNone: () => snapshotDiscordRoster(target),

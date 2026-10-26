@@ -444,6 +444,48 @@ describe("tiptapToSlack", () => {
     );
   });
 
+  it("renders a Slack user group as a user group mention and an app as a user mention", () => {
+    const content = documentNode([
+      paragraphNode([
+        personMentionNode("actor_oncall", "acme-oncall"),
+        textNode(" and "),
+        personMentionNode("actor_pager", "Pager"),
+        textNode(", the site is down. cc "),
+        personMentionNode("actor_forged", "Mallory"),
+      ]),
+    ]);
+    const slackIds: Record<string, string> = {
+      actor_oncall: "S0ONCALL",
+      actor_pager: "U0PAGERBOT",
+      actor_forged: "S0oops",
+    };
+    const result = tiptapToSlack({
+      type: "comments",
+      content,
+      viewUrl: VIEW_URL,
+      mentionUser: ({ id }) => Option.fromNullable(slackIds[id]),
+    });
+
+    expect(result.blocks[0]).toEqual({
+      type: "rich_text",
+      elements: [
+        {
+          type: "rich_text_section",
+          elements: [
+            { type: "usergroup", usergroup_id: "S0ONCALL" },
+            text(" and "),
+            { type: "user", user_id: "U0PAGERBOT" },
+            text(", the site is down. cc "),
+            text("@Mallory"),
+          ],
+        },
+      ],
+    });
+    expect(result.text).toBe(
+      "<!subteam^S0ONCALL> and <@U0PAGERBOT>, the site is down. cc @Mallory",
+    );
+  });
+
   it("keeps a Slack mention bold in a title and never splits it when clipping the fallback", () => {
     const content = documentNode([
       paragraphNode([

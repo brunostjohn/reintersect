@@ -57,6 +57,7 @@ model Actor {
   postEvents             TeamMessageBoardPostEvent[]           @relation("PostEventActor")
   createdCallMirrors     ConnectCallMirror[]                   @relation("ConnectCallMirrorCreatedBy")
   rosterMembers          ConnectChannelMember[]
+  chatUserGroups         ConnectChatUserGroup[]
   placementLogs          MessagePlacementLog[]
   correctionsMade        ConversationCorrection[]
 

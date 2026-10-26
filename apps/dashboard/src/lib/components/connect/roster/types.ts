@@ -30,6 +30,17 @@ export interface ChatRosterMember {
   readonly actorId: string | null;
 }
 
+export interface MentionRosterMember extends ChatRosterMember {
+  readonly isBot: boolean;
+}
+
+export interface ChatUserGroup {
+  readonly externalGroupId: string;
+  readonly handle: string;
+  readonly displayName: string;
+  readonly actorId: string | null;
+}
+
 export interface ChatRosterStartRow {
   readonly id: string;
   readonly displayName: string;

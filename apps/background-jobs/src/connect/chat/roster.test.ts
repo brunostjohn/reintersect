@@ -1,4 +1,4 @@
-import type { SlackBotUser, SlackUser } from "@reintersect/effect/services";
+import type { SlackBotUser, SlackUser, SlackUserGroup } from "@reintersect/effect/services";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -48,6 +48,8 @@ interface SlackWorld {
   readonly listed: ReadonlyArray<string>;
   readonly membersFailure: Option.Option<SlackApiError>;
   readonly rateLimits: number;
+  readonly userGroups: ReadonlyArray<SlackUserGroup>;
+  readonly userGroupsFailure: Option.Option<SlackApiError>;
 }
 
 class World extends Context.Tag("test/roster/World")<World, Ref.Ref<SlackWorld>>() {}
@@ -148,7 +150,24 @@ const SlackStubLayer = Layer.effect(
         ),
       );
 
-    return Slack.make({ ...makeSlackStub(), listConversationMembers, listUsers, userInfo });
+    const listUserGroups: SlackService["listUserGroups"] = () =>
+      record("usergroups.list").pipe(
+        Effect.zipRight(Ref.get(world)),
+        Effect.flatMap(({ userGroups, userGroupsFailure }) =>
+          Option.match(userGroupsFailure, {
+            onNone: () => Effect.succeed([...userGroups]),
+            onSome: Effect.fail,
+          }),
+        ),
+      );
+
+    return Slack.make({
+      ...makeSlackStub(),
+      listConversationMembers,
+      listUsers,
+      userInfo,
+      listUserGroups,
+    });
   }),
 );
 
@@ -168,6 +187,8 @@ const EMPTY_WORLD: SlackWorld = {
   listed: [],
   membersFailure: Option.none(),
   rateLimits: 0,
+  userGroups: [],
+  userGroupsFailure: Option.none(),
 };
 
 const testLayer = Layer.mergeAll(SlackStubLayer, EncryptionLayer, DiscordConnect.Default).pipe(
@@ -249,12 +270,12 @@ const skipped = (reason: Parameters<typeof ChatRosterSyncOutcome.Skipped>[0]["re
   ChatRosterSyncOutcome.Skipped({ reason });
 
 describe("syncChatRoster for a Slack channel", () => {
-  it.effect("writes the channel's people from users.info and leaves bots out of the count", () =>
+  it.effect("writes the channel's people and apps from users.info, without the Connect bot", () =>
     Effect.gen(function* () {
       yield* setup;
       yield* inSlack({
-        channel: ["U1", "U2", "BOT"],
-        names: { U1: "Ada", U2: "Grace", BOT: "Reintersect" },
+        channel: ["U1", "U2", "BOT", "B0PAGER"],
+        names: { U1: "Ada", U2: "Grace", BOT: "Reintersect", B0PAGER: "Pager" },
       });
 
       const outcome = yield* sync();
@@ -263,7 +284,7 @@ describe("syncChatRoster for a Slack channel", () => {
         ChatRosterSyncOutcome.Synced({ present: 3, joined: 3, left: 0 }),
       );
       expect(yield* roster).toStrictEqual([
-        "BOT:Reintersect:present:bot",
+        "B0PAGER:Pager:present:bot",
         "U1:Ada:present",
         "U2:Grace:present",
       ]);
@@ -271,7 +292,8 @@ describe("syncChatRoster for a Slack channel", () => {
         `members:${CHANNEL_ID}`,
         "users.info:U1",
         "users.info:U2",
-        "users.info:BOT",
+        "users.info:B0PAGER",
+        "usergroups.list",
       ]);
       expect(yield* loadPeer(SLACK_PEER_ID)).toMatchObject({
         rosterCount: 2,
@@ -294,7 +316,11 @@ describe("syncChatRoster for a Slack channel", () => {
         ChatRosterSyncOutcome.Synced({ present: 2, joined: 1, left: 1 }),
       );
       expect(yield* roster).toStrictEqual(["U1:Ada:present", "U2:Grace:left", "U3:Linus:present"]);
-      expect(yield* slackCalls).toStrictEqual([`members:${CHANNEL_ID}`, "users.info:U3"]);
+      expect(yield* slackCalls).toStrictEqual([
+        `members:${CHANNEL_ID}`,
+        "users.info:U3",
+        "usergroups.list",
+      ]);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -311,7 +337,11 @@ describe("syncChatRoster for a Slack channel", () => {
       yield* sync();
 
       expect(yield* roster).toStrictEqual(["U1:Ada:present", "U9:Margaret:present"]);
-      expect(yield* slackCalls).toStrictEqual([`members:${CHANNEL_ID}`, "users.info:U9"]);
+      expect(yield* slackCalls).toStrictEqual([
+        `members:${CHANNEL_ID}`,
+        "users.info:U9",
+        "usergroups.list",
+      ]);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -342,6 +372,7 @@ describe("syncChatRoster for a Slack channel", () => {
         `members:${CHANNEL_ID}`,
         "users.list",
         "users.info:UGUEST",
+        "usergroups.list",
       ]);
       expect((yield* loadPeer(SLACK_PEER_ID)).rosterCount).toBe(colleagues.length + 1);
     }).pipe(Effect.provide(testLayer)),
@@ -363,7 +394,7 @@ describe("syncChatRoster for a Slack channel", () => {
       yield* sync();
 
       expect(yield* roster).toStrictEqual(["U1:Ada:present", "U2:U2:present"]);
-      expect(yield* slackCalls).toStrictEqual([`members:${CHANNEL_ID}`]);
+      expect(yield* slackCalls).toStrictEqual([`members:${CHANNEL_ID}`, "usergroups.list"]);
       expect((yield* loadPeer(SLACK_PEER_ID)).rosterCount).toBe(1);
 
       yield* TestClock.adjust("1 day");
@@ -401,6 +432,125 @@ describe("syncChatRoster for a Slack channel", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("keeps the Connect bot off the roster when a join event names it", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* inSlack({ channel: ["U1", "BOT"], names: { U1: "Ada", BOT: "Reintersect" } });
+
+      const outcome = yield* sync(["BOT", "U1"]);
+
+      expect(outcome).toStrictEqual(ChatRosterSyncOutcome.Refreshed({ present: 1, absent: 1 }));
+      expect(yield* roster).toStrictEqual(["U1:Ada:present"]);
+      expect(yield* slackCalls).toStrictEqual([`members:${CHANNEL_ID}`, "users.info:U1"]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("marks everyone left once only the Connect bot is still in the channel", () =>
+    Effect.gen(function* () {
+      yield* setup;
+      yield* inSlack({ channel: ["U1", "U2", "BOT"], names: { U1: "Ada", U2: "Grace" } });
+      yield* sync();
+      yield* TestClock.adjust("1 hour");
+      yield* inSlack({ channel: ["BOT"] });
+
+      const outcome = yield* sync();
+
+      expect(outcome).toStrictEqual(
+        ChatRosterSyncOutcome.Synced({ present: 0, joined: 0, left: 2 }),
+      );
+      expect(yield* roster).toStrictEqual(["U1:Ada:left", "U2:Grace:left"]);
+      expect((yield* loadPeer(SLACK_PEER_ID)).rosterCount).toBe(0);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("syncs the workspace's user groups with a full sync and drops deleted ones", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const userGroups = Effect.map(
+        db.connectChatUserGroup.findMany({
+          where: { peerId: SLACK_PEER_ID },
+          orderBy: { handle: "asc" },
+          select: { externalGroupId: true, handle: true, displayName: true },
+        }),
+        Array.map(({ externalGroupId, handle, displayName }) =>
+          [externalGroupId, handle, displayName].join(":"),
+        ),
+      );
+
+      yield* setup;
+      yield* inSlack({
+        channel: ["U1"],
+        names: { U1: "Ada" },
+        userGroups: [
+          { id: "S0ONCALL", handle: "acme-oncall", name: "Acme on-call" },
+          { id: "S0DESIGN", handle: "design", name: "Design" },
+        ],
+      });
+      yield* sync();
+
+      expect(yield* userGroups).toStrictEqual([
+        "S0ONCALL:acme-oncall:Acme on-call",
+        "S0DESIGN:design:Design",
+      ]);
+
+      const actor = yield* db.actor.create({
+        data: {
+          kind: "external",
+          sourcePeerId: SLACK_PEER_ID,
+          externalUserId: "S0ONCALL",
+          displayName: "acme-oncall",
+        },
+        select: { id: true },
+      });
+
+      yield* TestClock.adjust("1 day");
+      yield* inSlack({ userGroups: [{ id: "S0ONCALL", handle: "oncall", name: "On-call" }] });
+      yield* sync();
+      yield* sync(["U1"]);
+
+      expect(yield* userGroups).toStrictEqual(["S0ONCALL:oncall:On-call"]);
+      expect(
+        yield* db.actor.findUniqueOrThrow({
+          where: { id: actor.id },
+          select: { displayName: true },
+        }),
+      ).toStrictEqual({ displayName: "oncall" });
+      expect(yield* slackCalls).toStrictEqual([
+        `members:${CHANNEL_ID}`,
+        "usergroups.list",
+        `members:${CHANNEL_ID}`,
+        "users.info:U1",
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect.each(["missing_scope", "paid_teams_only", "ratelimited"])(
+    "keeps the roster sync when Slack answers the user group list with %s",
+    (code) =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* setup;
+        yield* inSlack({
+          channel: ["U1"],
+          names: { U1: "Ada" },
+          userGroupsFailure: Option.some(
+            new SlackApiError({
+              operation: "usergroupsList",
+              cause: new SlackPlatformCause({ code }),
+            }),
+          ),
+        });
+
+        expect(yield* sync()).toStrictEqual(
+          ChatRosterSyncOutcome.Synced({ present: 1, joined: 1, left: 0 }),
+        );
+        expect(yield* roster).toStrictEqual(["U1:Ada:present"]);
+        expect(yield* db.connectChatUserGroup.count({ where: { peerId: SLACK_PEER_ID } })).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("waits out a users.info rate limit instead of failing the sync", () =>
     Effect.gen(function* () {
       yield* setup;
@@ -422,6 +572,7 @@ describe("syncChatRoster for a Slack channel", () => {
         "users.info:U1",
         "users.info:U1",
         "users.info:U1",
+        "usergroups.list",
       ]);
     }).pipe(Effect.provide(testLayer)),
   );

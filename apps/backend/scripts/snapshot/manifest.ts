@@ -176,6 +176,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "ConnectChatPeerSecret",
   "ConnectViewerSession",
   "ConnectChannelMember",
+  "ConnectChatUserGroup",
   "ConnectLaneLease",
   "PublicLink",
   "PublicLinkSnapshot",

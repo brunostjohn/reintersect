@@ -473,6 +473,108 @@ const seedTiedRoster = Effect.fn("seedTiedRoster")(function* () {
   return seeded;
 });
 
+const mentionNames = ({ limit = 50, ...args }: RosterArgs, ctx: typeof BRUNO_CTX) =>
+  runZQL(connectQueries.mentionRoster.fn({ args: { ...args, limit }, ctx })).pipe(
+    Effect.map(
+      Array.map(({ displayName, isBot }) => (isBot ? `${displayName} (app)` : displayName)),
+    ),
+  );
+
+describe("connect.mentionRoster", () => {
+  it.effect("offers the apps in the channel alongside its people", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedRoster();
+
+      const host = yield* mentionNames(ALL_HANDS_SLACK, BRUNO_CTX);
+      const search = yield* mentionNames({ ...ALL_HANDS_SLACK, search: "adab" }, BRUNO_CTX);
+      const outsider = yield* mentionNames(ALL_HANDS_SLACK, sandbox);
+
+      expect(host).toEqual(["100% Ada_L", "Ada Lovelace", "Adabot (app)", "Grace Hopper"]);
+      expect(search).toEqual(["Adabot (app)"]);
+      expect(outsider).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+const seedUserGroups = Effect.fn("seedUserGroups")(function* () {
+  const db = yield* PrismaService;
+
+  const seeded = yield* seedRoster();
+
+  yield* db.connectChatUserGroup.createMany({
+    data: [
+      {
+        peerId: SLACK_PEER_ID,
+        externalGroupId: "S0ONCALL",
+        handle: "rocicorp-oncall",
+        displayName: "Rocicorp on-call",
+      },
+      {
+        peerId: SLACK_PEER_ID,
+        externalGroupId: "S0DESIGN",
+        handle: "design",
+        displayName: "Design team",
+      },
+      {
+        peerId: OTHER_SLACK_PEER_ID,
+        externalGroupId: "S0PRIVATE",
+        handle: "partners",
+        displayName: "Partners",
+      },
+    ],
+  });
+
+  return seeded;
+});
+
+const groupHandles = ({ limit = 50, ...args }: RosterArgs, ctx: typeof BRUNO_CTX) =>
+  runZQL(connectQueries.userGroups.fn({ args: { ...args, limit }, ctx })).pipe(
+    Effect.map(Array.map(({ handle }) => handle)),
+  );
+
+describe("connect.userGroups", () => {
+  it.effect("lists a live Slack peer's user groups by handle and searches handle and name", () =>
+    Effect.gen(function* () {
+      const { sandbox } = yield* seedUserGroups();
+
+      const host = yield* groupHandles(ALL_HANDS_SLACK, BRUNO_CTX);
+      const peer = yield* groupHandles({ teamId: SANDBOX_TEAM_ID, peerId: SLACK_PEER_ID }, sandbox);
+      const byHandle = yield* groupHandles({ ...ALL_HANDS_SLACK, search: "oncall" }, BRUNO_CTX);
+      const byName = yield* groupHandles({ ...ALL_HANDS_SLACK, search: "team" }, BRUNO_CTX);
+
+      expect(host).toEqual(["design", "rocicorp-oncall"]);
+      expect(peer).toEqual(host);
+      expect(byHandle).toEqual(["rocicorp-oncall"]);
+      expect(byName).toEqual(["design"]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("shows user groups only through a live circle on the same connection", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { sandbox } = yield* seedUserGroups();
+
+      const otherConnection = yield* groupHandles(
+        { teamId: ALL_HANDS_TEAM_ID, peerId: OTHER_SLACK_PEER_ID },
+        BRUNO_CTX,
+      );
+      const otherWorkspace = yield* groupHandles(ALL_HANDS_SLACK, sandbox);
+
+      yield* db.teamConnectionPeer.update({
+        where: { id: SLACK_PEER_ID },
+        data: { status: "disconnected", rosterFrozenAt: new Date("2026-10-01T10:00:00.000Z") },
+      });
+
+      const ended = yield* groupHandles(ALL_HANDS_SLACK, BRUNO_CTX);
+
+      expect(otherConnection).toEqual([]);
+      expect(otherWorkspace).toEqual([]);
+      expect(ended).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
 type RosterPageArgs = Parameters<typeof connectQueries.rosterPage.fn>[0]["args"];
 
 interface RosterRow {

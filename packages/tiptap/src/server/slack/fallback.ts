@@ -8,11 +8,20 @@ const LIST_INDENT = "  ";
 interface FallbackFormat {
   readonly text: (text: string) => string;
   readonly user: (userId: string) => string;
+  readonly usergroup: (usergroupId: string) => string;
 }
 
-const PLAIN_TEXT: FallbackFormat = { text: (text) => text, user: (userId) => `@${userId}` };
+const PLAIN_TEXT: FallbackFormat = {
+  text: (text) => text,
+  user: (userId) => `@${userId}`,
+  usergroup: (usergroupId) => `@${usergroupId}`,
+};
 
-const MRKDWN: FallbackFormat = { text: escapeMrkdwn, user: (userId) => `<@${userId}>` };
+const MRKDWN: FallbackFormat = {
+  text: escapeMrkdwn,
+  user: (userId) => `<@${userId}>`,
+  usergroup: (usergroupId) => `<!subteam^${usergroupId}>`,
+};
 
 const inlineText = (format: FallbackFormat) => (element: SlackInlineElement) =>
   Match.value(element).pipe(
@@ -22,6 +31,7 @@ const inlineText = (format: FallbackFormat) => (element: SlackInlineElement) =>
       emoji: ({ name }) =>
         format.text(Option.getOrElse(standardEmojiCharacter(name), () => `:${name}:`)),
       user: ({ user_id }) => format.user(user_id),
+      usergroup: ({ usergroup_id }) => format.usergroup(usergroup_id),
     }),
   );
 

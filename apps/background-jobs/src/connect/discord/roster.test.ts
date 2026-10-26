@@ -121,14 +121,9 @@ describe("syncChatRoster for a Discord channel", () => {
       const outcome = yield* sync();
 
       expect(outcome).toStrictEqual(
-        ChatRosterSyncOutcome.Synced({ present: 4, joined: 4, left: 0 }),
+        ChatRosterSyncOutcome.Synced({ present: 3, joined: 3, left: 0 }),
       );
-      expect(yield* roster).toStrictEqual([
-        "Ada Lovelace:present",
-        "Reintersect:present:bot",
-        "linus:present",
-        "mae:present",
-      ]);
+      expect(yield* roster).toStrictEqual(["Ada Lovelace:present", "linus:present", "mae:present"]);
       expect(yield* rosterPeer).toStrictEqual({ rosterCount: 3, rosterSyncedAt: new Date(NOW) });
     }).pipe(Effect.provide(testLayer)),
   );
@@ -147,11 +142,10 @@ describe("syncChatRoster for a Discord channel", () => {
       const outcome = yield* sync();
 
       expect(outcome).toStrictEqual(
-        ChatRosterSyncOutcome.Synced({ present: 4, joined: 1, left: 1 }),
+        ChatRosterSyncOutcome.Synced({ present: 3, joined: 1, left: 1 }),
       );
       expect(yield* roster).toStrictEqual([
         "Ada Lovelace:present",
-        "Reintersect:present:bot",
         "hedy:present",
         "linus:present",
         "mae:left",
@@ -174,7 +168,7 @@ describe("syncChatRoster for a Discord channel", () => {
       const outcome = yield* sync();
 
       expect(outcome).toStrictEqual(
-        ChatRosterSyncOutcome.Synced({ present: 1004, joined: 1004, left: 0 }),
+        ChatRosterSyncOutcome.Synced({ present: 1003, joined: 1003, left: 0 }),
       );
       expect((yield* rosterPeer).rosterCount).toBe(1003);
     }).pipe(Effect.provide(testLayer)),
@@ -205,7 +199,6 @@ describe("syncChatRoster for a Discord channel", () => {
         "Ada Lovelace:present",
         "Amazing:present",
         "Katherine Johnson:present",
-        "Reintersect:present:bot",
         "linus:left",
       ]);
       expect((yield* rosterPeer).rosterCount).toBe(3);

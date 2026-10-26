@@ -1,6 +1,11 @@
 import type { ConnectPeerKind } from "@reintersect/effect/schema";
 import type { MentionSuggestionItem } from "@reintersect/tiptap-svelte";
-import type { ChatRosterMember, ChatRosterPeer } from "$lib/components/connect/roster/types";
+import type {
+  ChatRosterPeer,
+  ChatUserGroup,
+  MentionRosterMember,
+} from "$lib/components/connect/roster/types";
+import { m } from "@reintersect/copy/messages";
 import { ConnectPeerKindSchema } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 import { rosterMentionLabel } from "$lib/components/connect/roster/rosterPeers";
@@ -31,7 +36,12 @@ export interface RosterMentionCandidate {
 
 interface RosterMentionCandidatesOptions {
   readonly peer: ChatRosterPeer;
-  readonly rows: ReadonlyArray<ChatRosterMember>;
+  readonly rows: ReadonlyArray<MentionRosterMember>;
+}
+
+interface UserGroupMentionCandidatesOptions {
+  readonly peer: ChatRosterPeer;
+  readonly groups: ReadonlyArray<ChatUserGroup>;
 }
 
 export const rosterMentionId = ({ provider, peerId, externalUserId }: RosterMention) =>
@@ -52,7 +62,8 @@ export const isRosterMention = (item: MentionSuggestionItem) =>
   item.type === "person" && Option.isSome(parseRosterMentionId(item.id));
 
 export const rosterMentionCandidates = ({ peer, rows }: RosterMentionCandidatesOptions) => {
-  const subtitle = rosterMentionLabel(peer);
+  const place = rosterMentionLabel(peer);
+  const appPlace = m.connect_roster_mention_app({ place });
 
   return rows.map(
     (row): RosterMentionCandidate => ({
@@ -66,11 +77,29 @@ export const rosterMentionCandidates = ({ peer, rows }: RosterMentionCandidatesO
         type: "person",
         text: row.displayName,
         imageUrl: row.avatarUrl,
-        subtitle,
+        subtitle: row.isBot ? appPlace : place,
       },
     }),
   );
 };
+
+export const userGroupMentionCandidates = ({ peer, groups }: UserGroupMentionCandidatesOptions) =>
+  groups.map(
+    (group): RosterMentionCandidate => ({
+      actorId: group.actorId,
+      item: {
+        id: rosterMentionId({
+          provider: peer.provider,
+          peerId: peer.id,
+          externalUserId: group.externalGroupId,
+        }),
+        type: "person",
+        text: group.handle,
+        imageUrl: null,
+        subtitle: m.connect_roster_mention_group_slack({ name: group.displayName }),
+      },
+    }),
+  );
 
 interface MergeRosterMentionsOptions {
   readonly items: ReadonlyArray<MentionSuggestionItem>;

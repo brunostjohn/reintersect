@@ -36,6 +36,7 @@ const SLACK_CONNECT_BOT_SCOPES = [
   "chat:write.customize",
   "users:read",
   "users:read.email",
+  "usergroups:read",
   "files:read",
   "reactions:read",
   "reactions:write",

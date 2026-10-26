@@ -39,6 +39,7 @@ export const makeSlackStub = (overrides: Partial<SlackService> = {}) =>
     conversationInfo: unexpected("conversationInfo"),
     listBotConversations: unexpectedStream("listBotConversations"),
     userInfo: unexpected("userInfo"),
+    listUserGroups: unexpected("listUserGroups"),
     pinMessage: unexpected("pinMessage"),
     unpinMessage: unexpected("unpinMessage"),
     reactionsAdd: unexpected("reactionsAdd"),

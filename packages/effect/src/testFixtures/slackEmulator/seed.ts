@@ -68,6 +68,10 @@ export const SLACK_EMULATOR_CHANNELS: Record.ReadonlyRecord<
   secret: { isPrivate: true },
 };
 
+export const SLACK_EMULATOR_USER_GROUPS = [
+  { id: "S0ONCALL", handle: "acme-oncall", name: "Acme on-call" },
+] as const;
+
 export const slackEmulatorPersonToken = (name: SlackEmulatorPersonName) => `xoxp-emulated-${name}`;
 
 interface OAuthAppSeedOptions {

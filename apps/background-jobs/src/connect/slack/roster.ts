@@ -30,6 +30,7 @@ import {
 } from "effect";
 import { ChatRosterSyncOutcome } from "#connect/chat/rosterTypes";
 import { slackBotToken } from "#connect/slack/token";
+import { syncSlackUserGroups } from "#connect/slack/userGroups";
 
 export const SLACK_ROSTER_LIST_USERS_THRESHOLD = 200;
 
@@ -134,13 +135,22 @@ const fetchSlackProfiles = Effect.fn("connect.chat.roster.slackProfiles")(functi
 const snapshotSlackRoster = Effect.fn("connect.chat.roster.slackSnapshot")(function* ({
   peerId,
   channelId,
+  connectBotUserId,
   token,
 }: SlackRosterTarget) {
   const db = yield* PrismaService;
   const client = yield* Slack;
 
   const syncedAt = new Date(yield* Clock.currentTimeMillis);
-  const memberIds = yield* client.listConversationMembers({ token, channelId });
+  const listed = yield* client.listConversationMembers({ token, channelId });
+
+  if (!Array.isNonEmptyReadonlyArray(listed)) {
+    yield* Effect.logWarning("Slack listed nobody in a connected channel");
+
+    return ChatRosterSyncOutcome.Skipped({ reason: "empty_roster" });
+  }
+
+  const memberIds = Array.filter(listed, (id) => id !== connectBotUserId);
   const known = yield* db.connectChannelMember.findMany({
     where: { peerId },
     select: {
@@ -168,25 +178,20 @@ const snapshotSlackRoster = Effect.fn("connect.chat.roster.slackSnapshot")(funct
     Option.orElse(HashMap.get(fetched, id), () => HashMap.get(settled, id)),
   );
 
-  if (!Array.isNonEmptyReadonlyArray(members)) {
-    yield* Effect.logWarning("Slack listed nobody in a connected channel");
-
-    return ChatRosterSyncOutcome.Skipped({ reason: "empty_roster" });
-  }
-
   return ChatRosterSyncOutcome.Synced(yield* applyRosterSnapshot({ peerId, members, syncedAt }));
 });
 
 const refreshSlackMembers = Effect.fn("connect.chat.roster.slackRefresh")(function* (
-  { peerId, channelId, token }: SlackRosterTarget,
+  { peerId, channelId, connectBotUserId, token }: SlackRosterTarget,
   externalUserIds: ReadonlyArray<string>,
 ) {
   const db = yield* PrismaService;
   const client = yield* Slack;
 
   const at = new Date(yield* Clock.currentTimeMillis);
-  const channelMembers = HashSet.fromIterable(
-    yield* client.listConversationMembers({ token, channelId }),
+  const channelMembers = HashSet.remove(
+    HashSet.fromIterable(yield* client.listConversationMembers({ token, channelId })),
+    connectBotUserId,
   );
   const [absent, present] = Array.partition(Array.dedupe(externalUserIds), (id) =>
     HashSet.has(channelMembers, id),
@@ -225,12 +230,12 @@ const skipWhenUnavailable = (error: SlackApiError | SlackTokenInvalidError) =>
   );
 
 export const syncSlackRoster = Effect.fn("connect.chat.roster.syncSlack")(
-  function* ({ peerId, installationId, channelId, externalUserIds }: SyncChatChannelRosterOptions) {
+  function* ({ installationId, externalUserIds, ...channel }: SyncChatChannelRosterOptions) {
     const token = yield* slackBotToken(installationId);
-    const target = { peerId, channelId, token };
+    const target = { ...channel, token };
 
     return yield* Option.match(externalUserIds, {
-      onNone: () => snapshotSlackRoster(target),
+      onNone: () => Effect.zipLeft(snapshotSlackRoster(target), syncSlackUserGroups(target)),
       onSome: (ids) => refreshSlackMembers(target, ids),
     });
   },

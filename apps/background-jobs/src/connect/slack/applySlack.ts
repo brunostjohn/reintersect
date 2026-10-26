@@ -33,11 +33,17 @@ import { skipped } from "#connect/reintersect/mirror";
 import { applyDelete } from "#connect/reintersect/retract";
 import { refreshSlackActor, resolveSlackActor } from "#connect/slack/actors";
 import { runSlackBurstFollowUp } from "#connect/slack/burstFollowUp";
-import { convertInbound, mentionedUserIds, slackInboundLines } from "#connect/slack/content";
+import {
+  convertInbound,
+  mentionedUserGroupIds,
+  mentionedUserIds,
+  slackInboundLines,
+} from "#connect/slack/content";
 import { classifyEvent, loadSlackEvent } from "#connect/slack/event";
 import { stageFiles } from "#connect/slack/files";
 import { prepareSlackReaction, writeSlackReaction } from "#connect/slack/reactions";
 import { slackBotToken } from "#connect/slack/token";
+import { mentionedUserGroups } from "#connect/slack/userGroups";
 import { ApplyOutcome, ConnectApplyRowTerminalError } from "#connect/types";
 
 const loadOrigin = Effect.fn("connect.slack.loadOrigin")(function* (
@@ -82,10 +88,14 @@ const convertFor = Effect.fn("connect.slack.convertFor")(function* (
     chatPeerId: sourcePeer.id,
     externalUserIds: mentionedUserIds(message),
   });
+  const groups = yield* mentionedUserGroups({
+    chatPeerId: sourcePeer.id,
+    externalGroupIds: mentionedUserGroupIds(message),
+  });
 
   return yield* convertInbound({
     message,
-    people,
+    people: new Map([...people, ...groups]),
     channel: { id: slack.channelId, name: sourcePeer.chatChannelName ?? slack.channelId },
   });
 });

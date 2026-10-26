@@ -1130,6 +1130,7 @@ export interface FrontendAnalyticsEventProperties {
   connect_roster_mention_picked: {
     provider: ConnectPeerKind;
     target_peer_id: string;
+    target_kind: "person" | "app" | "group";
   };
   referral_link_copied: {
     copied: "link" | "code";

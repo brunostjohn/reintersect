@@ -40,6 +40,8 @@ import {
   toConversationInfo,
   toFileInfo,
   toMessageReactions,
+  toUserGroups,
+  UsergroupsListResponse,
   UsersInfoResponse,
 } from "./schema";
 
@@ -53,6 +55,7 @@ export const SLACK_CONNECT_BOT_SCOPES = [
   "chat:write.customize",
   "users:read",
   "users:read.email",
+  "usergroups:read",
   "files:read",
   "reactions:read",
   "reactions:write",
@@ -337,6 +340,13 @@ export const makeSlackBot = ({ client, baseUrl }: SlackBotOptions) =>
           schema: UsersInfoResponse,
           run: () => client.users.info({ token: Redacted.value(token), user: userId }),
         }).pipe(Effect.map(toBotUser)),
+      listUserGroups: (token: SlackToken) =>
+        read({
+          operation: "usergroupsList",
+          schema: UsergroupsListResponse,
+          run: () =>
+            client.usergroups.list({ token: Redacted.value(token), include_disabled: false }),
+        }).pipe(Effect.map(toUserGroups)),
       pinMessage: ({ token, channelId, ts }: SlackMessageRefOptions) =>
         call({
           operation: "pinsAdd",

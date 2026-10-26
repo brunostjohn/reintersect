@@ -7,6 +7,7 @@ import {
   parseRosterMentionId,
   rosterMentionCandidates,
   rosterMentionId,
+  userGroupMentionCandidates,
 } from "./rosterMentions";
 
 const PEER: ChatRosterPeer = {
@@ -27,6 +28,7 @@ const ROWS = [
     displayName: "Ada Lovelace",
     avatarUrl: "https://cdn.example/ada.png",
     actorId: "actor-ada",
+    isBot: false,
   },
   {
     id: "row-grace",
@@ -34,6 +36,7 @@ const ROWS = [
     displayName: "Grace Hopper",
     avatarUrl: null,
     actorId: null,
+    isBot: false,
   },
 ];
 
@@ -60,6 +63,64 @@ describe("roster mention ids", () => {
         text: "x",
       }),
     ).toBe(false);
+  });
+});
+
+describe("apps and user groups", () => {
+  const SLACK_PEER: ChatRosterPeer = { ...PEER, id: "peerslack01", provider: "slack" };
+
+  it("labels an app in the channel as an app", () => {
+    const [pager] = rosterMentionCandidates({
+      peer: SLACK_PEER,
+      rows: [
+        {
+          id: "row-pager",
+          externalUserId: "U0PAGER",
+          displayName: "Pager",
+          avatarUrl: null,
+          actorId: null,
+          isBot: true,
+        },
+      ],
+    });
+
+    expect(pager?.item).toEqual({
+      id: `roster:slack:${SLACK_PEER.id}:U0PAGER`,
+      type: "person",
+      text: "Pager",
+      imageUrl: null,
+      subtitle: "App · #general on Slack",
+    });
+  });
+
+  it("offers a Slack user group by its handle and resolves through the roster id", () => {
+    const [oncall] = userGroupMentionCandidates({
+      peer: SLACK_PEER,
+      groups: [
+        {
+          externalGroupId: "S0ONCALL",
+          handle: "rocicorp-oncall",
+          displayName: "Rocicorp on-call",
+          actorId: "actor-oncall",
+        },
+      ],
+    });
+
+    expect(oncall).toEqual({
+      actorId: "actor-oncall",
+      item: {
+        id: `roster:slack:${SLACK_PEER.id}:S0ONCALL`,
+        type: "person",
+        text: "rocicorp-oncall",
+        imageUrl: null,
+        subtitle: "Rocicorp on-call · User group on Slack",
+      },
+    });
+    expect(Option.getOrNull(parseRosterMentionId(oncall?.item.id ?? ""))).toEqual({
+      provider: "slack",
+      peerId: SLACK_PEER.id,
+      externalUserId: "S0ONCALL",
+    });
   });
 });
 

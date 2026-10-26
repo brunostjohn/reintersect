@@ -55,6 +55,7 @@ export interface SlackDeliveryContext {
 export interface SlackRosterTarget {
   readonly peerId: string;
   readonly channelId: string;
+  readonly connectBotUserId: string;
   readonly token: SlackToken;
 }
 

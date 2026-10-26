@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Array, Chunk, Effect, Exit, Option, Stream } from "effect";
+import { Array, Chunk, Effect, Exit, Option, Redacted, Stream } from "effect";
 import { SlackApiError, SlackPlatformCause } from "#errors/slack";
 import { Slack } from "#services/slack/index";
 import {
@@ -7,6 +7,7 @@ import {
   SLACK_EMULATOR_CONNECT_APP,
   SLACK_EMULATOR_IMPORT_REDIRECT_URI,
   SLACK_EMULATOR_TEAM,
+  SLACK_EMULATOR_USER_GROUPS,
   SlackEmulator,
   SlackEmulatorTestLayer,
 } from "#testFixtures/slackEmulator";
@@ -108,6 +109,31 @@ describe("Slack conversations against the emulator", () => {
       });
       expect(grace).toMatchObject({ isAdmin: false, email: Option.some("grace@acme.test") });
     }).pipe(Effect.provide(SlackEmulatorTestLayer)),
+  );
+
+  it.live(
+    "lists the workspace's user groups for the bot and refuses a token without the scope",
+    () =>
+      Effect.gen(function* () {
+        const slack = yield* Slack;
+        const emulator = yield* SlackEmulator;
+
+        const { accessToken: token } = yield* installSlackEmulatorBot("ada");
+
+        expect(yield* slack.listUserGroups(token)).toStrictEqual(
+          Array.map(SLACK_EMULATOR_USER_GROUPS, ({ id, handle, name }) => ({ id, handle, name })),
+        );
+        expect(
+          yield* Effect.exit(slack.listUserGroups(Redacted.make(emulator.people.grace.token))),
+        ).toStrictEqual(
+          Exit.fail(
+            new SlackApiError({
+              operation: "usergroupsList",
+              cause: new SlackPlatformCause({ code: "missing_scope" }),
+            }),
+          ),
+        );
+      }).pipe(Effect.provide(SlackEmulatorTestLayer)),
   );
 
   it.live("reports a person who does not exist", () =>

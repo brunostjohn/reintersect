@@ -24,6 +24,7 @@ export const SlackOperation = Schema.Literal(
   "conversationsInfo",
   "conversationsHistory",
   "usersInfo",
+  "usergroupsList",
   "pinsAdd",
   "pinsRemove",
   "reactionsAdd",

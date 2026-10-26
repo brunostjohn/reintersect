@@ -48,7 +48,9 @@ export const channelNodes = ({ id, scope, label }: EntityNodesOptions) =>
   circleMentionNodes({ sourceId: id, scope, label: label ?? scope.labels.channels.get(id) });
 
 export const usergroupNodes = ({ id, scope, label }: EntityNodesOptions) =>
-  textNodes(atLabel(label ?? scope.labels.usergroups.get(id) ?? "group"), scope.marks);
+  scope.context.people.has(id)
+    ? personMentionNodes({ sourceId: id, scope, label })
+    : textNodes(atLabel(label ?? scope.labels.usergroups.get(id) ?? "group"), scope.marks);
 
 export const resolveEntity = (body: string, scope: EntityScope) => {
   const [head = "", ...rest] = body.split("|");

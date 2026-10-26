@@ -80,7 +80,12 @@ export const EnsureRosterActorPayload = Schema.Struct({
   externalUserId: ConnectIdSchema,
 });
 
-export const EnsureRosterActorSuccess = Schema.Struct({ actorId: Schema.String });
+export const ConnectRosterTargetKindSchema = Schema.Literal("person", "app", "group");
+
+export const EnsureRosterActorSuccess = Schema.Struct({
+  actorId: Schema.String,
+  kind: ConnectRosterTargetKindSchema,
+});
 
 const CONNECT_ACCESS_ERRORS = [
   ConnectDisabledError,

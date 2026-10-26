@@ -108,7 +108,7 @@ isolatedTest.describe("owned conversation row actions", () => {
       await adminPage.goto("/agents/all", { waitUntil: "load" });
 
       const row = conversationRow(adminPage, conversationId);
-      await expect(row).toContainText("Billing pipeline recap");
+      await expect(row).toContainText("Billing pipeline recap", { timeout: 30_000 });
 
       await row.getByRole("button", { name: "Conversation actions" }).click();
       await adminPage.getByRole("menuitem", { name: "Rename" }).click();

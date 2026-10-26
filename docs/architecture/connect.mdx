@@ -1484,9 +1484,15 @@ failures map exactly as they do for Reintersect apply.
   of that person's external actor (`mentionedChatPeople` in `chat/mentions.ts`, shared with
   Discord): an existing actor is used, someone present on the channel roster gets their actor
   created and linked to the roster row (the same row `EnsureRosterActor` links), someone who left
-  the roster is their `@Name` as text, and anyone else falls back to the converter's label. User
-  groups, `@channel` and `@here` stay plain text. Outbound, a person mention of one of the peer's
-  actors renders as a real Slack mention (`loadChatUserIds` feeds `mentionUser`). A new
+  the roster is their `@Name` as text, and anyone else falls back to the converter's label. Apps
+  in the channel (roster rows with `isBot`) are linked the same way, so `<@app>` becomes a mention
+  of the app's actor. A user group the peer has synced (see [Rosters](#rosters)) becomes a
+  person mention of the group's external actor, created and linked on first sight
+  (`mentionedUserGroups` in `slack/userGroups.ts`, from `<!subteam^…>` text and `usergroup`
+  elements); an unknown group, `@channel` and `@here` stay plain text. Outbound, a person mention
+  of one of the peer's actors renders as a real Slack mention (`loadChatUserIds` feeds
+  `mentionUser`): a `user` element for a person or an app, and a `usergroup` element with
+  `<!subteam^S…>` in the fallback text when the actor's external id is a user group's `S…` id. A new
   conversation starts with a provisional title through `provisionalChatTitle` (the rule the Slack
   import uses for promoted threads), so nothing waits for a model. The title job may replace it
   later (see [Chat titles](#chat-titles)).
@@ -2194,7 +2200,7 @@ which go through the same delivery policy.
 | Replies | Under the anchor with `thread_ts`, never broadcast | In a thread the bot starts on the anchor at the first reply; inside the post in a forum |
 | Long posts | Block Kit cards, clipped at 40 blocks or 12,000 characters | One markdown message under about 1,850 characters, cut between blocks |
 | References and cards | Block Kit cards with glyphs | One line each; decision and call cards are embeds with link buttons |
-| Pings | `user` elements for mentioned Slack people | `<@id>` with explicit `allowed_mentions`; the first reply pings the anchor's author |
+| Pings | `user` elements for mentioned Slack people and apps, `usergroup` elements for user groups | `<@id>` with explicit `allowed_mentions`; the first reply pings the anchor's author |
 | Retry echoes | The `rei_mirror_<deliveryId>` block marker in stored events | Recent messages matched by webhook, username and content |
 | Pacing | Slack's 429 answers: the lane pauses for `Retry-After` and wakes itself when it ends | `@discordjs/rest` reads `X-RateLimit-*` and `Retry-After` per webhook, queues that webhook's calls in order and waits inside the call for up to a minute; a longer wait pauses the lane like Slack's. The lane adds no spacing of its own |
 | Titles | Generated for every burst conversation | Generated for text-channel bursts; forum posts and standalone threads keep their name |
@@ -2218,7 +2224,9 @@ advisory lock per peer (`connect-roster:<peerId>`) and does nothing once `roster
   `forgottenAt`, ignores a snapshot older than `rosterSyncedAt`, and sets `rosterCount` (present
   people who are neither bots nor forgotten) and
   `rosterSyncedAt`. Rosters can hold tens of thousands of rows, so no work grows with the row count
-  inside an interactive transaction.
+  inside an interactive transaction. An empty list marks everyone left; it happens when only the
+  Connect bot is still in the channel, since the provider syncs skip a channel that lists nobody
+  at all before they drop the bot.
 - `applyRosterJoin`, `applyRosterLeave` and `applyRosterProfile` (name and avatar only) change one
   person and refresh the count when a row changed. `freezeRoster({ peerId, at })` sets
   `rosterFrozenAt` once. `isOnRoster({ peerId, externalUserId })` is true for `present` rows,
@@ -2230,7 +2238,23 @@ profiles it does not already hold: `users.list` when more than 200 are missing (
 targeted sync reads the members again and joins or leaves just the given ids. The backend applies
 Slack's events after the ingest (`slackRoster.ts`): `member_joined_channel` schedules a targeted
 sync, while `member_left_channel` and `user_change` (a deactivated user leaves) update the row
-inline. Bots are stored with `isBot` and hidden.
+inline. Apps are stored with `isBot`: the count, the members list and the viewer gate leave them
+out, and only the mention menu offers them. The Connect bot itself is never stored: both providers
+drop the installation's `botUserId` (`connectBotUserId`) from full and targeted syncs, and a
+targeted sync that names it marks its row `left`.
+
+**User groups** (`connect/slack/userGroups.ts`). A full Slack sync also reads `usergroups.list`
+(enabled groups only) and brings the peer's `ConnectChatUserGroup` rows (`externalGroupId`, the
+`handle` Slack mentions by, the group's `displayName`) in line, writing only what changed: new
+groups (`createMany`, skipping duplicates), renamed ones (and the linked actor's `displayName`),
+and deletions for groups Slack no longer lists. A row keeps the `actorId` of the external actor
+made the first time someone mentions or picks the group (keyed `(sourcePeerId, externalUserId =
+S…)`, so a group that comes back reuses it). The group list is best effort: any Slack failure
+(`missing_scope` from an installation that predates `usergroups:read`, a plan restriction, a rate
+limit, an invalid token) is logged and leaves the roster sync's outcome alone, so the job never
+retries for it. Targeted syncs and Discord peers never touch user groups. Every Reintersect circle
+live on the connection can list and mention the Slack workspace's groups, since groups are
+workspace-wide rather than per channel.
 
 **Discord** (`connect/discord/roster.ts`). The roster is everyone whose roles and overwrites give
 View Channel on the connected channel (the forum itself for a forum). A full sync pages
@@ -2279,8 +2303,10 @@ channel keep reading the link until the host rotates it.
   from `peer.rosterCount`, since Zero has no aggregates.
 - Every composer that writes into a circle (a new conversation, a reply and the post and reply edit
   editors) adds the circle's roster to its mention menu with `provideRosterMentions`
-  (`src/lib/mentions/loadRosterMentions.ts`): up to 20 matches per live peer from `connect.roster`
-  or `connect.reintersectRoster`. Normal search results appear first; each ready roster adds a
+  (`src/lib/mentions/loadRosterMentions.ts`): up to 20 matches per live peer from
+  `connect.mentionRoster` (people and apps, an app subtitled "App · #channel on Slack"),
+  `connect.userGroups` for a Slack peer (by handle, subtitled with the group's name), or
+  `connect.reintersectRoster`. Normal search results appear first; each ready roster adds a
   snapshot without waiting for slower peers. Aborting releases the pending roster search and
   prevents late snapshots from updating the picker. Results exclude people whose
   actor is already listed, ranked exact, then prefix, then the rest. Picking one calls
@@ -2288,7 +2314,10 @@ channel keep reading the link until the host rotates it.
   actor (`kind: external`, the peer's name as their workspace) for a member who can reach the
   circle, links the roster row, and inserts an ordinary person mention, which renders through the
   `connect.externalPerson` fallback; the dashboard captures `connect_roster_mention_picked`.
-  Outbound, the renderers turn that actor into a real Slack mention or a Discord `<@id>` ping.
+  A user group's id is its `S…` id, and the same RPC finds it in `ConnectChatUserGroup` when no
+  roster row matches; the RPC answers `kind` (`person`, `app` or `group`) for the analytics
+  event. Outbound, the renderers turn that actor into a real Slack mention (a user group as
+  `<!subteam^S…>`) or a Discord `<@id>` ping.
   REI peers expose only projected actor names for active circle members, never remote member or
   user rows. Their pick uses the same RPC and creates an external actor keyed by the origin
   actor ID. A cold chat roster search waits for its complete result instead of returning an
@@ -3911,7 +3940,7 @@ names or tokens are captured.
 | `connect_view_opened` | `recordViewOpened`, the viewer's post-hydration `POST .../opened` beacon; anonymous per key | `target_connection_id`, `kind` (`circle`, `conversation`, `call`), `opened_from` (`slack_card` or `discord_card`, only when a chat card link opened the page) |
 | `connect_view_gate_shown` | `loadViewGate`, when the share app renders the sign-in gate for a current key (`purpose=page`); anonymous per key | `target_connection_id`, `provider` |
 | `connect_view_signed_in` | `completeViewerSignIn`, once a sign-in is decided; anonymous per key | `target_connection_id`, `provider`, `result` (`granted`, `not_member`, `failed`) |
-| `connect_roster_mention_picked` | Dashboard composers, when a roster person is picked in the mention menu and their actor is ensured | `provider`, `target_peer_id` |
+| `connect_roster_mention_picked` | Dashboard composers, when a roster person, app or Slack user group is picked in the mention menu and its actor is ensured | `provider`, `target_peer_id`, `target_kind` (`person`, `app`, `group`) |
 | `connect_invite_link_copied` | Dashboard connect dialog, reconnect banner | `target_connection_id` |
 | `connect_join_opened` | Dashboard Slack and Discord channel pickers | `target_connection_id`, `path` (`picker`), `provider` (`slack`, `discord`) |
 | `connect_join_path_chosen` | `beginSlackInstall` for `slack` and `beginDiscordInstall` for `discord`, anonymous per invite (`connect-join:` plus the SHA-256 of the token, grouped under the host workspace); the dashboard's `/connect/join/<token>/reintersect` for `reintersect`, once per page | `target_connection_id`, `path` (`slack`, `discord`, `reintersect`) |
@@ -4063,11 +4092,12 @@ token rotation off, not in the Slack Marketplace.
 
 - Bot scopes (`SLACK_CONNECT_BOT_SCOPES`): `channels:history`, `groups:history`, `channels:read`,
   `groups:read`, `channels:join`, `chat:write`, `chat:write.customize`, `users:read`,
-  `users:read.email`, `files:read`, `reactions:read`, `reactions:write`, `pins:write`, `team:read`,
-  `commands`. An installation made before `users:read.email`, `reactions:write` and `commands`
-  were added lacks them until the Slack side adds the app again, so calls that need them fail
-  soft: `users.info` returns no email (`SlackBotUser.email` is `None`), the slash command does not
-  exist in that workspace, and a `missing_scope` answer is treated as unavailable instead of
+  `users:read.email`, `usergroups:read`, `files:read`, `reactions:read`, `reactions:write`,
+  `pins:write`, `team:read`, `commands`. An installation made before `users:read.email`,
+  `usergroups:read`, `reactions:write` and `commands` were added lacks them until the Slack side
+  adds the app again, so calls that need them fail soft: `users.info` returns no email
+  (`SlackBotUser.email` is `None`), `usergroups.list` syncs no user groups, the slash command does
+  not exist in that workspace, and a `missing_scope` answer is treated as unavailable instead of
   pausing the peer.
 - Slash command `/reintersect` (usage hint `help · status · link · disconnect · forget-me`, not escaped) with
   request URL `{backend}/connect/slack/commands`, and interactivity on with request URL

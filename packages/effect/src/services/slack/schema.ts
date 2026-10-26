@@ -9,6 +9,7 @@ import type {
   SlackSearchMatch,
   SlackTeamInfo,
   SlackUser,
+  SlackUserGroup,
 } from "./types";
 import { Array, Option, Order, pipe, Schema } from "effect";
 
@@ -391,6 +392,24 @@ export const toBotUser = ({ user }: Schema.Schema.Type<typeof UsersInfoResponse>
     isOwner: flag(user.is_owner),
     isPrimaryOwner: flag(user.is_primary_owner),
   }) satisfies SlackBotUser;
+
+export const UsergroupsListResponse = Schema.Struct({
+  usergroups: Schema.Array(
+    Schema.Struct({ id: Schema.String, handle: Schema.String, name: OptionalString }),
+  ),
+});
+
+export const toUserGroups = ({ usergroups }: Schema.Schema.Type<typeof UsergroupsListResponse>) =>
+  Array.filterMap(usergroups, ({ id, handle, name }) =>
+    Option.map(
+      nonEmpty(handle),
+      (found): SlackUserGroup => ({
+        id,
+        handle: found,
+        name: Option.getOrElse(nonEmpty(name), () => found),
+      }),
+    ),
+  );
 
 export const ReactionsGetResponse = Schema.Struct({
   message: Schema.optional(

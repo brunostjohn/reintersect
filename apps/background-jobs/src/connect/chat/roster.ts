@@ -25,6 +25,7 @@ export const syncChatRoster = Effect.fn("connect.chat.roster.sync")(function* ({
       chatInstallationId: true,
       chatChannelId: true,
       rosterFrozenAt: true,
+      chatInstallation: { select: { botUserId: true } },
     },
   });
 
@@ -37,6 +38,7 @@ export const syncChatRoster = Effect.fn("connect.chat.roster.sync")(function* ({
   const channel = Option.all({
     installationId: Option.fromNullable(peer.chatInstallationId),
     channelId: Option.fromNullable(peer.chatChannelId),
+    connectBotUserId: Option.fromNullable(peer.chatInstallation?.botUserId),
   });
   const syncChannel = <E, R>(
     sync: (options: SyncChatChannelRosterOptions) => Effect.Effect<ChatRosterSyncOutcome, E, R>,

@@ -223,6 +223,12 @@ export interface SlackBotUser {
   readonly isPrimaryOwner: boolean;
 }
 
+export interface SlackUserGroup {
+  readonly id: string;
+  readonly handle: string;
+  readonly name: string;
+}
+
 export interface SlackResponseMessage {
   readonly text: string;
   readonly blocks: ReadonlyArray<SlackBlock>;

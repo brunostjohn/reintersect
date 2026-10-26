@@ -101,6 +101,7 @@ describe("ConnectRPC EnsureRosterActor", () => {
       const first = yield* ensureAs(BRUNO_PAID, peerId);
       const second = yield* ensureAs(BRUNO_PAID, peerId);
 
+      expect(first.kind).toBe("person");
       expect(second).toStrictEqual(first);
       expect(yield* actorsFor(peerId)).toStrictEqual([
         {
@@ -133,7 +134,7 @@ describe("ConnectRPC EnsureRosterActor", () => {
 
       const ensured = yield* ensureAs(BRUNO_PAID, peerId);
 
-      expect(ensured).toStrictEqual({ actorId: mirrored.id });
+      expect(ensured).toStrictEqual({ actorId: mirrored.id, kind: "person" });
       expect(yield* actorsFor(peerId)).toMatchObject([
         { id: mirrored.id, displayName: "Ada Lovelace", externalWorkspaceName: "Acme" },
       ]);
@@ -165,6 +166,7 @@ describe("ConnectRPC EnsureRosterActor", () => {
       const peer = yield* joinAsReintersectPeer({ token: inviteToken, paid });
       const ensured = yield* ensureAs(BRUNO_PAID, peer.peerId, paid.member.id);
 
+      expect(ensured.kind).toBe("person");
       expect(yield* actorsFor(peer.peerId)).toMatchObject([
         { id: ensured.actorId, kind: "external", externalUserId: paid.member.id },
       ]);
@@ -213,13 +215,63 @@ describe("ConnectRPC EnsureRosterActor", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("refuses bots, leavers, strangers and people on an ended channel", () =>
+  it.effect("links an app in the channel and a Slack user group as mention targets", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { peerId } = yield* seedRoster;
+      const group = yield* db.connectChatUserGroup.create({
+        data: {
+          peerId,
+          externalGroupId: "S0ONCALL",
+          handle: "rocicorp-oncall",
+          displayName: "Rocicorp on-call",
+        },
+      });
+
+      const app = yield* ensureAs(BRUNO_PAID, peerId, "B0BOT");
+      const oncall = yield* ensureAs(BRUNO_PAID, peerId, "S0ONCALL");
+
+      expect(app.kind).toBe("app");
+      expect(oncall.kind).toBe("group");
+      expect(yield* ensureAs(BRUNO_PAID, peerId, "S0ONCALL")).toStrictEqual(oncall);
+      expect(yield* actorsFor(peerId)).toStrictEqual(
+        expect.arrayContaining([
+          {
+            id: app.actorId,
+            kind: "external",
+            externalUserId: "B0BOT",
+            displayName: "Helper",
+            avatarUrl: null,
+            externalWorkspaceName: "Rocicorp",
+          },
+          {
+            id: oncall.actorId,
+            kind: "external",
+            externalUserId: "S0ONCALL",
+            displayName: "rocicorp-oncall",
+            avatarUrl: null,
+            externalWorkspaceName: "Rocicorp",
+          },
+        ]),
+      );
+      expect(
+        yield* db.connectChatUserGroup.findUniqueOrThrow({
+          where: { id: group.id },
+          select: { actorId: true },
+        }),
+      ).toStrictEqual({ actorId: oncall.actorId });
+      expect(yield* Effect.exit(ensureAs(FABIA_PAID, peerId, "S0ONCALL"))).toStrictEqual(notFound);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("refuses leavers, strangers, unknown groups and people on an ended channel", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
       const { peerId } = yield* seedRoster;
 
-      expect(yield* Effect.exit(ensureAs(BRUNO_PAID, peerId, "B0BOT"))).toStrictEqual(notFound);
+      expect(yield* Effect.exit(ensureAs(BRUNO_PAID, peerId, "S0UNKNOWN"))).toStrictEqual(notFound);
       expect(yield* Effect.exit(ensureAs(BRUNO_PAID, peerId, "U0NOBODY"))).toStrictEqual(notFound);
 
       yield* freezeRoster({ peerId, at: JOINED_AT });

@@ -19,9 +19,13 @@ const pickRosterMention = Effect.fn("mentions.pickRosterMention")(function* ({
 }: RosterMention) {
   const client = yield* ConnectRPCClient;
 
-  const { actorId } = yield* client.EnsureRosterActor({ peerId, externalUserId });
+  const { actorId, kind } = yield* client.EnsureRosterActor({ peerId, externalUserId });
 
-  analytics.capture("connect_roster_mention_picked", { provider, target_peer_id: peerId });
+  analytics.capture("connect_roster_mention_picked", {
+    provider,
+    target_peer_id: peerId,
+    target_kind: kind,
+  });
 
   return actorId;
 });

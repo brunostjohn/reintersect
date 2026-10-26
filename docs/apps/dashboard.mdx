@@ -1566,9 +1566,12 @@ for rosters).
   `CreateNewPostReply`, `EditPostEditor` and `EditCommentEditor`) call `provideRosterMentions`
   (`src/lib/mentions/rosterMentions.ts`), which adds up to 20 roster matches to the mention menu
   (ids `roster:<provider>:<peerId>:<externalUserId>`, minus people whose actor the menu already
-  lists, ranked by `matchPriority`) and, through the adapter's `resolveItem`, calls
+  lists, ranked by `matchPriority`): the channel's people and apps from `connect.mentionRoster`,
+  and a Slack peer's user groups from `connect.userGroups` under their handle (the group's `S…`
+  id stands in for the user id). Through the adapter's `resolveItem` it calls
   `ConnectRPC.EnsureRosterActor` before inserting an ordinary person mention and captures
-  `connect_roster_mention_picked` with the provider from the id; a failure shows a toast. DM and agent composers
+  `connect_roster_mention_picked` with the provider from the id and the `kind` the RPC answers; a
+  failure shows a toast. DM and agent composers
   never add it.
 - **Read-only viewer.** The viewer itself (circle index and conversation behind the read-only
   link) lives in `@reintersect/connect-svelte` and is served by the share app at
@@ -1846,8 +1849,8 @@ for rosters).
 - **Analytics.** `connect_invite_link_copied`, `connect_join_opened` (the Slack or Discord channel
   picker, told apart by `provider`),
   `connect_join_path_chosen` (the Reintersect path; the backend captures the Slack and Discord
-  paths), `connect_roster_mention_picked { provider, target_peer_id }`
-  (a roster person picked in a composer) and `empty_state_shown { kind: "connections" }` are registered in
+  paths), `connect_roster_mention_picked { provider, target_peer_id, target_kind }`
+  (a roster person, app or Slack user group picked in a composer) and `empty_state_shown { kind: "connections" }` are registered in
   `src/lib/analytics/types.ts`. The invite path through onboarding completes the funnel with the
   existing `onboarding_step_completed` and `onboarding_completed` events.
 

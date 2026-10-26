@@ -19,6 +19,8 @@ const MAILTO_URL = /^mailto:[^\s@<>|]+@[^\s@<>|]+$/u;
 
 const SLACK_USER_ID = /^[UW][A-Z0-9]+$/u;
 
+const SLACK_USERGROUP_ID = /^S[A-Z0-9]+$/u;
+
 export const rendered = <A>(
   items: ReadonlyArray<A>,
   unsupported: ReadonlyArray<string> = [],
@@ -108,13 +110,22 @@ const emojiElement = (node: JSONContent) =>
     }),
   );
 
-const userElement = (userId: string): SlackInlineElement => ({ type: "user", user_id: userId });
-
-const slackUserOf = (attrs: MentionAttrs, context: SlackRenderContext) =>
+const slackMentionOf = (attrs: MentionAttrs, context: SlackRenderContext) =>
   pipe(
     Option.liftPredicate(attrs, ({ itemType }) => itemType === "person"),
     Option.flatMap(context.mentionUser),
-    Option.filter((userId) => SLACK_USER_ID.test(userId)),
+    Option.flatMap((id) =>
+      Option.firstSomeOf([
+        Option.map(
+          Option.liftPredicate(id, (userId) => SLACK_USER_ID.test(userId)),
+          (userId): SlackInlineElement => ({ type: "user", user_id: userId }),
+        ),
+        Option.map(
+          Option.liftPredicate(id, (groupId) => SLACK_USERGROUP_ID.test(groupId)),
+          (groupId): SlackInlineElement => ({ type: "usergroup", usergroup_id: groupId }),
+        ),
+      ]),
+    ),
   );
 
 const mentionElement = (node: JSONContent, context: SlackRenderContext) =>
@@ -122,10 +133,9 @@ const mentionElement = (node: JSONContent, context: SlackRenderContext) =>
     onNone: () => collapsedInline("mention"),
     onSome: (attrs) =>
       rendered([
-        Option.match(slackUserOf(attrs, context), {
-          onNone: () => textElement(context.mentionLabel(attrs)),
-          onSome: userElement,
-        }),
+        Option.getOrElse(slackMentionOf(attrs, context), () =>
+          textElement(context.mentionLabel(attrs)),
+        ),
       ]),
   });
 

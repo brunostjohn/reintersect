@@ -1,5 +1,3 @@
-import type { Array } from "effect";
-
 export interface RosterMember {
   readonly externalUserId: string;
   readonly displayName: string;
@@ -16,7 +14,7 @@ export interface RosterMemberKey {
 
 export interface ApplyRosterSnapshotOptions {
   readonly peerId: string;
-  readonly members: Array.NonEmptyReadonlyArray<RosterMember>;
+  readonly members: ReadonlyArray<RosterMember>;
   readonly syncedAt: Date;
 }
 

@@ -1906,11 +1906,13 @@ columns `rosterCount`, `rosterSyncedAt` and `rosterFrozenAt`. Three tables hang 
 `ConnectChannelMember` (the channel roster: `externalUserId` unique per peer, `displayName`,
 `avatarUrl`, `isBot`, `state` of `ConnectChannelMemberState` `present`, `left` or `forgotten`,
 `joinedAt`, `leftAt`, `syncedAt` and an optional `actorId`, `SetNull`; indexed on
-`(peerId, state, displayName)` and `actorId`), and `ConnectViewerSession` (a read-only link sign-in:
+`(peerId, state, displayName)` and `actorId`), `ConnectChatUserGroup` (a Slack peer's user groups:
+`externalGroupId` unique per peer, `handle`, `displayName` and an optional `actorId`, `SetNull`;
+indexed on `(peerId, handle)` and `actorId`), and `ConnectViewerSession` (a read-only link sign-in:
 `tokenHash` unique, `connectionId`, `peerId`, `provider`, `externalUserId`, `displayName`,
 `avatarUrl`, `linkNonceHash`, `checkedAt`, `expiresAt`, `revokedAt`; indexed on `connectionId`,
 `(peerId, externalUserId)` and `expiresAt`). `Organization.connectChatInstallations` and
-`Actor.rosterMembers` are the back relations.
+`Actor.rosterMembers` and `Actor.chatUserGroups` are the back relations.
 
 `Actor` gains the `external` kind for people on the other side of a connection: `sourcePeerId` plus
 `externalUserId` is unique, and `claimedByMemberId` links an external actor a member has claimed.
@@ -1950,10 +1952,10 @@ nullable `payload` (`/// [ConnectChatEventPayload]`), kept only for events in a 
 `ConnectChatPeerSecret`, `ConnectViewerSession`, `ConnectLaneLease` and `ProspectCircle` are in `excludeTables`
 (`packages/zero/src/schema.test.ts` asserts the chat tables stay out), so webhook tokens and session
 hashes never reach a browser; `TeamConnection`, `TeamConnectionPeer`, `ConnectReplica`,
-`ConnectCallMirror` and `ConnectChannelMember` sync through Zero. The production snapshot exports the connections a workspace's circles belong to with active
+`ConnectCallMirror`, `ConnectChannelMember` and `ConnectChatUserGroup` sync through Zero. The production snapshot exports the connections a workspace's circles belong to with active
 links paused, foreign team and workspace ids nulled (`chatInstallationId` too), and
 `TeamConnectionSecret`, the chat installation tables, `ConnectChatEvent`, `ConnectChatPeerSecret`,
-`ConnectViewerSession`, `ConnectChannelMember` and `ConnectLaneLease` excluded. It exports the call mirrors in the
+`ConnectViewerSession`, `ConnectChannelMember`, `ConnectChatUserGroup` and `ConnectLaneLease` excluded. It exports the call mirrors in the
 workspace's circles, and a replica keeps its `callMirrorId` only when that mirror is exported.
 
 The capture functions and triggers that fill `ConnectDelivery`, the live Slack channel index and
@@ -1975,6 +1977,7 @@ lifecycle rules are in [Connect](/architecture/connect). Migrations:
 | `20261114120000_connect_chat_messages` | Connect 1:1: `ConnectObjectKind.message`, the `connect_messages` registry markers and the replaced `connect_capture_reply_reaction`, whose `message` literal is used only inside function bodies |
 | `20261121120000_connect_chat_structure_kinds` | `ConnectObjectKind` `card`, `filing` and `circleStatus`, for the shared structure of a chat circle shared with another workspace; nothing else in the migration uses them |
 | `20261122120000_connect_chat_structure_capture` | The replaced `connect_enqueue_chat_message` and `connect_capture_message` (chat messages reach Reintersect peers too) and the `connect_structure` registry markers |
+| `20261218120000_connect_chat_user_groups` | The `ConnectChatUserGroup` table (a Slack peer's user groups, linked to an external actor once mentioned), and the Connect bot's own `present` roster rows on unfrozen peers marked `left`, since roster syncs no longer store the installation's `botUserId` |
 | `20261222101200_prospect_circle` | `ProspectCircle` (`prospect_circle`): a home workspace circle linked to a prospect's email (unique) and company domain (indexed) with the `ConnectBackfill` the [home connection](/architecture/connect#home-connection) uses; one per circle, cascading with it, excluded from Zero and from workspace snapshots |
 | `20261222110650_connect_capture_upload_staged` | The replaced `connect_capture_reply` and `connect_capture_message`, which skip staged rows, and `connect_capture_reply_published` with its `connect_capture_reply_publish` trigger (see [Staged messages](#staged-messages)) |
 

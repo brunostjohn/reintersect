@@ -12,25 +12,41 @@ import { ConnectApplyRowTerminalError } from "#connect/types";
 
 const USER_MENTION = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
 
+const USER_GROUP_MENTION = /<!subteam\^(S[A-Z0-9]+)(?:\|[^>]*)?>/g;
+
 const decodeExportMessage = Schema.decodeUnknown(SlackExportMessageSchema);
 
-const blockUserIds = (value: unknown): ReadonlyArray<string> =>
-  Match.value(value).pipe(
-    Match.withReturnType<ReadonlyArray<string>>(),
-    Match.when(Array.isArray, Array.flatMap(blockUserIds)),
-    Match.when(Predicate.isRecord, (record) => [
-      ...(record.type === "user" && Predicate.isString(record.user_id) ? [record.user_id] : []),
-      ...Array.flatMap(Object.values(record), blockUserIds),
-    ]),
-    Match.orElse(() => []),
-  );
+interface BlockMention {
+  readonly type: string;
+  readonly key: string;
+}
+
+const blockIds =
+  ({ type, key }: BlockMention) =>
+  (value: unknown): ReadonlyArray<string> =>
+    Match.value(value).pipe(
+      Match.withReturnType<ReadonlyArray<string>>(),
+      Match.when(Array.isArray, Array.flatMap(blockIds({ type, key }))),
+      Match.when(Predicate.isRecord, (record) => [
+        ...(record.type === type && Predicate.isString(record[key]) ? [record[key]] : []),
+        ...Array.flatMap(Object.values(record), blockIds({ type, key })),
+      ]),
+      Match.orElse(() => []),
+    );
+
+const textIds = (text: string, pattern: RegExp) =>
+  Array.filterMap(Array.fromIterable(text.matchAll(pattern)), ([, id]) => Option.fromNullable(id));
 
 export const mentionedUserIds = ({ text, blocks }: InboundMessage) =>
   Array.dedupe([
-    ...Array.filterMap(Array.fromIterable(text.matchAll(USER_MENTION)), ([, id]) =>
-      Option.fromNullable(id),
-    ),
-    ...blockUserIds(blocks),
+    ...textIds(text, USER_MENTION),
+    ...blockIds({ type: "user", key: "user_id" })(blocks),
+  ]);
+
+export const mentionedUserGroupIds = ({ text, blocks }: InboundMessage) =>
+  Array.dedupe([
+    ...textIds(text, USER_GROUP_MENTION),
+    ...blockIds({ type: "usergroup", key: "usergroup_id" })(blocks),
   ]);
 
 export interface ConvertInboundOptions {

@@ -9,7 +9,12 @@
   import { Toaster, toast } from "svelte-sonner";
   import { COMPLETE, setStoryZero } from "$lib/components/agents/storyZero";
   import { STORY_LONG_NAME_MEMBERS } from "$lib/components/connect/roster/rosterStoryFixtures";
-  import { isRosterMention, mergeRosterMentions, rosterMentionCandidates } from "./rosterMentions";
+  import {
+    isRosterMention,
+    mergeRosterMentions,
+    rosterMentionCandidates,
+    userGroupMentionCandidates,
+  } from "./rosterMentions";
   import { createMentionSearch } from "./searchMentions";
 
   type RosterMentionStoryMode = "populated" | "long-names" | "slow" | "held" | "resolves" | "fails";
@@ -36,6 +41,7 @@
       displayName: "Ada Lovelace",
       avatarUrl: "https://picsum.photos/seed/roster-ada/96/96",
       actorId: null,
+      isBot: false,
     },
     {
       id: "row-alan",
@@ -43,12 +49,30 @@
       displayName: "Alan Turing",
       avatarUrl: null,
       actorId: null,
+      isBot: false,
     },
     {
       id: "row-annie",
       externalUserId: "1105",
       displayName: "Annie Easley",
       avatarUrl: null,
+      actorId: null,
+      isBot: false,
+    },
+    {
+      id: "row-alertbot",
+      externalUserId: "1106",
+      displayName: "Alertbot",
+      avatarUrl: null,
+      actorId: null,
+      isBot: true,
+    },
+  ];
+  const USER_GROUPS = [
+    {
+      externalGroupId: "S0ONCALL",
+      handle: "alerts-oncall",
+      displayName: "Alerts on-call",
       actorId: null,
     },
   ];
@@ -63,14 +87,24 @@
     frozenAt: null,
     live: true,
   });
-  const rows = $derived(mode === "long-names" ? STORY_LONG_NAME_MEMBERS : ROSTER_ROWS);
+  const rows = $derived(
+    mode === "long-names"
+      ? STORY_LONG_NAME_MEMBERS.map((member) => ({ ...member, isBot: false }))
+      : ROSTER_ROWS,
+  );
 
   const roster = (search: string) => {
     const lower = search.toLocaleLowerCase();
     const matching = rows.filter(({ displayName }) =>
       displayName.toLocaleLowerCase().includes(lower),
     );
-    const candidates = rosterMentionCandidates({ peer, rows: matching });
+    const groups = USER_GROUPS.filter(
+      ({ handle }) => provider === "slack" && handle.includes(lower),
+    );
+    const candidates = [
+      ...rosterMentionCandidates({ peer, rows: matching }),
+      ...userGroupMentionCandidates({ peer, groups }),
+    ];
 
     if (mode !== "slow") return Promise.resolve(candidates);
 

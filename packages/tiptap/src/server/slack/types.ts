@@ -34,11 +34,18 @@ export interface SlackUserElement {
   readonly style?: SlackTextStyle;
 }
 
+export interface SlackUsergroupElement {
+  readonly type: "usergroup";
+  readonly usergroup_id: string;
+  readonly style?: SlackTextStyle;
+}
+
 export type SlackInlineElement =
   | SlackTextElement
   | SlackLinkElement
   | SlackEmojiElement
-  | SlackUserElement;
+  | SlackUserElement
+  | SlackUsergroupElement;
 
 export interface SlackRichTextSection {
   readonly type: "rich_text_section";

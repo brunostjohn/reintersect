@@ -103,5 +103,6 @@ export type DiscordChannelAccess = Omit<DiscordChannelPermissionsOptions, "membe
 export interface DiscordRosterTarget {
   readonly peerId: string;
   readonly access: DiscordChannelAccess;
+  readonly connectBotUserId: string;
   readonly at: Date;
 }
