@@ -5,7 +5,12 @@ import type { ActivityItemSource } from "./activityEntry";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Predicate } from "effect";
 import { STORY_NOW, STORY_VIEWER } from "$lib/components/circleChat/pane/paneStorySpecs";
-import { circleRow, LOADING_ONE, view } from "$lib/components/circleChat/pane/paneStoryViews";
+import {
+  circleRow,
+  FAILED,
+  LOADING_ONE,
+  view,
+} from "$lib/components/circleChat/pane/paneStoryViews";
 
 const NOW = Date.now();
 
@@ -51,6 +56,14 @@ export const PROMISE_THEIRS_ID = "activity-promise-theirs";
 export const PROMISE_PROBABLE_ID = "activity-promise-probable";
 
 export const MOVE_REQUEST_ID = "activity-move-request";
+
+export const MOVE_MOVED_ID = "activity-move-moved";
+
+export const MOVE_LOADING_ID = "activity-move-loading";
+
+export const MOVE_FAILED_ID = "activity-move-failed";
+
+export const MOVE_MISSING_ID = "activity-move-missing";
 
 export const PROMISE_OPEN_HREF = "/people/member-fabia#message-dm-pricing-copy";
 
@@ -261,6 +274,66 @@ const MOVE_REQUEST = {
   status: "pending",
   team: CIRCLE,
   requester: FABIA,
+  requesterMemberId: FABIA.id,
+  partnerMemberId: KAI.id,
+  messageIds: ["dm-pool-1", "dm-pool-2", "dm-pool-3"],
+  preview: [
+    {
+      messageId: "dm-pool-1",
+      authorMemberId: FABIA.id,
+      createdAt: STORY_NOW - 3 * HOUR,
+      text: "The digest workers keep exhausting the pool around 9am.",
+    },
+    {
+      messageId: "dm-pool-2",
+      authorMemberId: KAI.id,
+      createdAt: STORY_NOW - 3 * HOUR + 60_000,
+      text: "Could we size it per worker instead of per host?",
+    },
+    {
+      messageId: "dm-pool-3",
+      authorMemberId: FABIA.id,
+      createdAt: STORY_NOW - 3 * HOUR + 120_000,
+      text: "Let's take it to Backend so Theo sees it.",
+    },
+  ],
+};
+
+const MOVE_REQUESTS = new Map([
+  [MOVE_REQUEST.id, MOVE_REQUEST],
+  ["move-request-moved", { ...MOVE_REQUEST, id: "move-request-moved", status: "approved" }],
+]);
+
+const moveItem = (id: string, subjectId: string): ActivityItemSource => ({
+  id,
+  subjectKind: "moveRequest",
+  subjectId,
+  hasOpenRequest: subjectId !== "move-request-moved",
+  reason: "moveRequested",
+  postId: null,
+  title: MOVE_REQUEST_TITLE,
+  titleByMachine: false,
+  primaryVerb: "approve",
+  target: null,
+  unread: true,
+  lastEventAt: STORY_NOW - 5 * HOUR,
+  reasonActor: FABIA,
+  circle: null,
+  card: null,
+});
+
+export const MOVE_ROWS: ReadonlyArray<ActivityItemSource> = [
+  moveItem(MOVE_MOVED_ID, "move-request-moved"),
+  moveItem(MOVE_LOADING_ID, "move-request-slow"),
+  moveItem(MOVE_FAILED_ID, "move-request-broken"),
+  moveItem(MOVE_MISSING_ID, "move-request-gone"),
+];
+
+const moveView = (id: string | undefined) => {
+  if (id === "move-request-slow") return LOADING_ONE;
+  if (id === "move-request-broken") return FAILED;
+
+  return view(MOVE_REQUESTS.get(id ?? ""));
 };
 
 export const SUBJECT_VIEWS: Readonly<Record<string, (args: unknown) => StoryZeroView>> = {
@@ -268,5 +341,5 @@ export const SUBJECT_VIEWS: Readonly<Record<string, (args: unknown) => StoryZero
     idOf(args) === SLOW_PROMISE_ID
       ? LOADING_ONE
       : view(PROMISES.find((promise) => promise.id === idOf(args))),
-  "dmExtras.moveRequest": (args) => view(idOf(args) === MOVE_REQUEST.id ? MOVE_REQUEST : undefined),
+  "dmExtras.moveRequest": (args) => moveView(idOf(args)),
 };

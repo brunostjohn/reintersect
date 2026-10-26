@@ -2,12 +2,16 @@
   import type { ActivityEntry, HeaderSlots } from "./types";
   import { untrack } from "svelte";
   import ActivityAgentHost from "./ActivityAgentHost.svelte";
+  import ActivityAppStreamHost from "./ActivityAppStreamHost.svelte";
   import ActivityCallHost from "./ActivityCallHost.svelte";
   import ActivityChatMessageHost from "./ActivityChatMessageHost.svelte";
   import ActivityCircleHost from "./ActivityCircleHost.svelte";
   import ActivityConversationHost from "./ActivityConversationHost.svelte";
   import ActivityDmHost from "./ActivityDmHost.svelte";
+  import ActivityIntegrationHost from "./ActivityIntegrationHost.svelte";
+  import ActivityMoveRequestHost from "./ActivityMoveRequestHost.svelte";
   import ActivityPromiseHost from "./ActivityPromiseHost.svelte";
+  import ActivityPublishRequestHost from "./ActivityPublishRequestHost.svelte";
   import { isOwnPromiseItem } from "./activityEntry";
 
   interface Props {
@@ -47,6 +51,14 @@
   <ActivityDmHost {entry} {autofocus} {focusRequest} {slots} />
 {:else if entry.subjectKind === "call"}
   <ActivityCallHost {entry} {slots} />
+{:else if entry.subjectKind === "moveRequest"}
+  <ActivityMoveRequestHost {entry} {slots} />
+{:else if entry.subjectKind === "appPublishRequest"}
+  <ActivityPublishRequestHost {entry} {slots} />
+{:else if entry.subjectKind === "integration"}
+  <ActivityIntegrationHost {entry} {slots} />
+{:else if entry.subjectKind === "appStream"}
+  <ActivityAppStreamHost {entry} {slots} />
 {:else if entry.subjectKind === "circle"}
   <ActivityCircleHost {entry} {slots} />
 {:else if entry.subjectKind === "agentChat"}

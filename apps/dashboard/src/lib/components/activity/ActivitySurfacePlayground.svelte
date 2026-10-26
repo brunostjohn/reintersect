@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import type { ActivityStoryState } from "./activityStoryFixtures";
+  import { AppPublishRequestsRPC } from "@reintersect/backend/client";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { onDestroy, untrack } from "svelte";
@@ -24,9 +25,15 @@
   } from "$lib/components/circleChat/pane/paneStoryViews";
   import { installFakeBackend } from "$lib/story/fakeBackend";
   import { Pace } from "$lib/story/fakeBackend/pace.svelte";
+  import { rpcRoute } from "$lib/story/fakeBackend/rpcFraming";
   import ActivitySurface from "./ActivitySurface.svelte";
+  import {
+    type ActivityDetailState,
+    integrationViewsFor,
+  } from "./activityIntegrationStoryFixtures";
   import { ACTIVITY_LIST_WIDTH_DEFAULT_PX } from "./activityListWidth";
   import { activityListWidthStorageKey } from "./activityListWidth.svelte";
+  import { PUBLISH_RPC } from "./activityPublishStoryFixtures";
   import {
     type ActivityStoryBulk,
     type ActivityStoryEdit,
@@ -41,6 +48,7 @@
     theme?: StoryTheme;
     listWidth?: number;
     arrivalAfterMs?: number;
+    detailState?: ActivityDetailState;
   }
 
   const {
@@ -48,6 +56,7 @@
     theme,
     listWidth = ACTIVITY_LIST_WIDTH_DEFAULT_PX,
     arrivalAfterMs,
+    detailState,
   }: Props = $props();
 
   localStorage.setItem(
@@ -77,8 +86,12 @@
   const mutate = async (mutation: { mutatorName: string; args: unknown }) =>
     applyActivityMutation(store, mutation);
 
+  const detailViews = integrationViewsFor(untrack(() => detailState));
+
   const viewFor = (queryName: string | undefined, args: unknown) =>
-    activityViews(queryName, args) ?? paneViews(queryName, args);
+    detailViews[queryName ?? ""]?.(args) ??
+    activityViews(queryName, args) ??
+    paneViews(queryName, args);
 
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: "static", refetchOnWindowFocus: false } },
@@ -92,7 +105,7 @@
   const pace = new Pace("instant");
   const uninstall = installFakeBackend({
     pace,
-    rpc: {},
+    rpc: { "/rpc/app-publish-requests": rpcRoute(AppPublishRequestsRPC)(PUBLISH_RPC) },
     http: [
       {
         base: "api",

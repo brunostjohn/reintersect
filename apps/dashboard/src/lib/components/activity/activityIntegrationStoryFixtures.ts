@@ -1,0 +1,144 @@
+// i18n-ignore-file: storybook fixtures for integration and app stream rows in Activity
+
+import type { StoryZeroView } from "$lib/components/agents/storyZero";
+import type { ActivityItemSource } from "./activityEntry";
+import { STORY_NOW } from "$lib/components/circleChat/pane/paneStorySpecs";
+import {
+  circleRow,
+  FAILED,
+  LOADING_MANY,
+  view,
+} from "$lib/components/circleChat/pane/paneStoryViews";
+
+export type ActivityDetailState = "loading" | "failed";
+
+export const INTEGRATION_LOST_ID = "activity-integration-lost";
+
+export const INTEGRATION_KEY_ID = "activity-integration-key";
+
+export const INTEGRATION_BACK_ID = "activity-integration-back";
+
+export const INTEGRATION_GONE_ID = "activity-integration-gone";
+
+export const APP_STREAM_ID = "activity-app-stream";
+
+export const APP_STREAM_REVOKED_ID = "activity-app-stream-revoked";
+
+export const APP_STREAM_GONE_ID = "activity-app-stream-gone";
+
+export const APP_STREAM_NAME = "Launchpad";
+
+export const APP_CONVERSATION_TITLE = "Launch checklist for Thursday";
+
+const HOUR = 3_600_000;
+
+const CIRCLE = {
+  id: circleRow.id,
+  name: circleRow.name,
+  emoji: circleRow.emoji,
+  slug: circleRow.slug,
+  kind: circleRow.kind,
+};
+
+const integration = (id: string, provider: "Linear" | "Granola", lost: boolean) => ({
+  id,
+  organizationId: "organization-story",
+  provider,
+  status: "Active",
+  accountLabel: "Acme",
+  refreshFailedAt: lost ? STORY_NOW - 6 * HOUR : null,
+  createdAt: STORY_NOW - 90 * 24 * HOUR,
+  updatedAt: STORY_NOW - 6 * HOUR,
+  metadata: null,
+  installedByMember: { user: { name: "Kai Lindqvist" } },
+});
+
+const INTEGRATIONS = [
+  integration("integration-linear", "Linear", true),
+  integration("integration-granola", "Granola", true),
+  integration("integration-back", "Linear", false),
+];
+
+const integrationItem = (id: string, subjectId: string): ActivityItemSource => ({
+  id,
+  subjectKind: "integration",
+  subjectId,
+  hasOpenRequest: subjectId !== "integration-back",
+  reason: "integrationLost",
+  postId: null,
+  title: null,
+  titleByMachine: false,
+  primaryVerb: "reconnect",
+  target: null,
+  unread: true,
+  lastEventAt: STORY_NOW - 6 * HOUR,
+  reasonActor: null,
+  circle: null,
+  card: null,
+});
+
+const stream = (id: string, revoked: boolean) => ({
+  id,
+  teamId: circleRow.id,
+  name: APP_STREAM_NAME,
+  revokedAt: revoked ? STORY_NOW - HOUR : null,
+  createdAt: STORY_NOW - 30 * 24 * HOUR,
+  subscriptions: [],
+});
+
+const appStreamItem = (id: string, subjectId: string): ActivityItemSource => ({
+  id,
+  subjectKind: "appStream",
+  subjectId,
+  hasOpenRequest: false,
+  reason: "appActivity",
+  postId: null,
+  title: APP_STREAM_NAME,
+  titleByMachine: false,
+  primaryVerb: "openApp",
+  target: null,
+  unread: true,
+  lastEventAt: STORY_NOW - 2 * HOUR,
+  reasonActor: null,
+  circle: CIRCLE,
+  card: null,
+});
+
+export const INTEGRATION_ROWS: ReadonlyArray<ActivityItemSource> = [
+  integrationItem(INTEGRATION_LOST_ID, "integration-linear"),
+  integrationItem(INTEGRATION_KEY_ID, "integration-granola"),
+  integrationItem(INTEGRATION_BACK_ID, "integration-back"),
+  integrationItem(INTEGRATION_GONE_ID, "integration-gone"),
+  appStreamItem(APP_STREAM_ID, "stream-launchpad"),
+  appStreamItem(APP_STREAM_REVOKED_ID, "stream-revoked"),
+  appStreamItem(APP_STREAM_GONE_ID, "stream-gone"),
+];
+
+const conversation = (id: string, aiGeneratedTitle: string, hoursAgo: number) => ({
+  id,
+  title: null,
+  aiGeneratedTitle,
+  lastAppActivityAt: STORY_NOW - hoursAgo * HOUR,
+});
+
+export const integrationViewsFor = (
+  detail: ActivityDetailState | undefined,
+): Readonly<Record<string, (args: unknown) => StoryZeroView>> => {
+  const or = (ready: StoryZeroView) => {
+    if (detail === "loading") return LOADING_MANY;
+    if (detail === "failed") return FAILED;
+
+    return ready;
+  };
+
+  return {
+    "integrations.workspaceIntegrations": () => or(view(INTEGRATIONS)),
+    "appStreams.forCircle": () =>
+      or(view([stream("stream-launchpad", false), stream("stream-revoked", true)])),
+    "appStreams.conversations": () =>
+      view([
+        conversation("post-launch-checklist", APP_CONVERSATION_TITLE, 2),
+        conversation("post-launch-metrics", "Signups since the launch email", 5),
+      ]),
+  };
+};

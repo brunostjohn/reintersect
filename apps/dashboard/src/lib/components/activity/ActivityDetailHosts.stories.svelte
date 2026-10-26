@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, waitFor } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import { circleRow } from "$lib/components/circleChat/pane/paneStoryViews";
   import ActivitySurfacePlayground from "./ActivitySurfacePlayground.svelte";
   import {
@@ -20,6 +20,33 @@
     CIRCLE_LOADING_ID,
     CIRCLE_MISSING_ID,
   } from "./activityCtaStoryFixtures";
+  import {
+    APP_CONVERSATION_TITLE,
+    APP_STREAM_GONE_ID,
+    APP_STREAM_ID,
+    APP_STREAM_REVOKED_ID,
+    INTEGRATION_BACK_ID,
+    INTEGRATION_GONE_ID,
+    INTEGRATION_KEY_ID,
+    INTEGRATION_LOST_ID,
+  } from "./activityIntegrationStoryFixtures";
+  import {
+    PUBLISH_APP_NAME,
+    PUBLISH_DECIDED_ID,
+    PUBLISH_FAILED_ID,
+    PUBLISH_LOADING_ID,
+    PUBLISH_MISSING_ID,
+    PUBLISH_READY_ID,
+    PUBLISH_REVIEW_ID,
+    PUBLISH_WAITING_ID,
+  } from "./activityPublishStoryFixtures";
+  import {
+    MOVE_FAILED_ID,
+    MOVE_LOADING_ID,
+    MOVE_MISSING_ID,
+    MOVE_MOVED_ID,
+    MOVE_REQUEST_ID,
+  } from "./activitySubjectStoryFixtures";
 
   const { Story } = defineMeta({
     title: "Dashboard/Activity/Detail hosts",
@@ -99,6 +126,71 @@
       expect(actionsOf(pane)).toEqual(labels);
       if (fact) expect(pane.querySelector("[data-cta-facts]")?.textContent).toContain(fact);
     };
+
+  const offers =
+    (kind: string, labels: ReadonlyArray<string>) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, kind, "ready");
+
+      await waitFor(() => expect(actionsOf(pane)).toEqual(labels), SETTLE);
+    };
+
+  const handledAs =
+    (kind: string, note: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, kind, "ready");
+
+      await waitFor(
+        () => expect(pane.querySelector("[data-cta-handled]")?.textContent).toContain(note),
+        SETTLE,
+      );
+    };
+
+  const moveShowsTheMessages = async ({ canvasElement }: PlayContext) => {
+    const pane = await paneOf(canvasElement, "moveRequest", "ready");
+
+    expect(actionsOf(pane)).toEqual([m.dm_extras_move_approve(), m.dm_extras_move_decline()]);
+    expect(pane.querySelector("[data-cta-move-preview]")?.textContent).toContain(
+      "exhausting the pool",
+    );
+  };
+
+  const publishApprovesInPlace = async ({ canvasElement }: PlayContext) => {
+    const pane = await paneOf(canvasElement, "appPublishRequest", "ready");
+
+    await userEvent.click(
+      await within(pane).findByRole("button", { name: m.apps_install_publish_approve() }),
+    );
+    await waitFor(
+      () =>
+        expect(pane.querySelector("[data-cta-handled]")?.textContent).toContain(
+          m.apps_install_publish_approved_title({ app: PUBLISH_APP_NAME }),
+        ),
+      SETTLE,
+    );
+  };
+
+  const reconnectIsALink = async ({ canvasElement }: PlayContext) => {
+    const pane = await paneOf(canvasElement, "integration", "ready");
+    const reconnect = within(pane).getByRole("link", { name: m.activity_integration_reconnect() });
+
+    expect(reconnect.getAttribute("href")).toBe("/settings/workspace/integrations/granola");
+  };
+
+  const appShowsItsLatest = async ({ canvasElement }: PlayContext) => {
+    const pane = await paneOf(canvasElement, "appStream", "ready");
+
+    await waitFor(
+      () =>
+        expect(pane.querySelector("[data-cta-app-latest]")?.textContent).toContain(
+          APP_CONVERSATION_TITLE,
+        ),
+      SETTLE,
+    );
+    expect(
+      within(pane).getByRole("link", { name: m.activity_open_app() }).getAttribute("href"),
+    ).toContain("app-streams?stream=stream-launchpad");
+  };
 
   const callIsHandled =
     (note: string) =>
@@ -228,4 +320,207 @@
   parameters={atItem(CALL_MISSING_ID)}
   globals={DESKTOP}
   play={statusIs("call", "missing")}
+/>
+
+<Story
+  name="Move request: approve or decline"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(MOVE_REQUEST_ID)}
+  globals={DESKTOP}
+  play={moveShowsTheMessages}
+/>
+
+<Story
+  name="Move request: already moved"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(MOVE_MOVED_ID)}
+  globals={DESKTOP}
+  play={handledAs("moveRequest", m.dm_extras_move_request_moved())}
+/>
+
+<Story
+  name="Move request: phone"
+  args={{ state: "subjects", theme: "light" }}
+  parameters={atItem(MOVE_REQUEST_ID)}
+  globals={PHONE}
+  play={moveShowsTheMessages}
+/>
+
+<Story
+  name="Move request: loading"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(MOVE_LOADING_ID)}
+  globals={DESKTOP}
+  play={statusIs("moveRequest", "loading")}
+/>
+
+<Story
+  name="Move request: couldn't load"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(MOVE_FAILED_ID)}
+  globals={DESKTOP}
+  play={statusIs("moveRequest", "failed")}
+/>
+
+<Story
+  name="Move request: no longer available"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(MOVE_MISSING_ID)}
+  globals={DESKTOP}
+  play={statusIs("moveRequest", "missing")}
+/>
+
+<Story
+  name="Publish request: publish in place"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(PUBLISH_READY_ID)}
+  globals={DESKTOP}
+  play={publishApprovesInPlace}
+/>
+
+<Story
+  name="Publish request: new access needs a review"
+  args={{ state: "subjects", theme: "light" }}
+  parameters={atItem(PUBLISH_REVIEW_ID)}
+  globals={DESKTOP}
+  play={offers("appPublishRequest", [m.activity_publish_review()])}
+/>
+
+<Story
+  name="Publish request: another admin published it"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(PUBLISH_DECIDED_ID)}
+  globals={DESKTOP}
+  play={handledAs(
+    "appPublishRequest",
+    m.apps_install_publish_approved_title({ app: PUBLISH_APP_NAME }),
+  )}
+/>
+
+<Story
+  name="Publish request: waiting for an admin"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(PUBLISH_WAITING_ID)}
+  globals={DESKTOP}
+  play={handledAs("appPublishRequest", m.activity_publish_waiting())}
+/>
+
+<Story
+  name="Publish request: loading"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(PUBLISH_LOADING_ID)}
+  globals={DESKTOP}
+  play={statusIs("appPublishRequest", "loading")}
+/>
+
+<Story
+  name="Publish request: couldn't load"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(PUBLISH_FAILED_ID)}
+  globals={DESKTOP}
+  play={statusIs("appPublishRequest", "failed")}
+/>
+
+<Story
+  name="Publish request: no longer available"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(PUBLISH_MISSING_ID)}
+  globals={DESKTOP}
+  play={statusIs("appPublishRequest", "missing")}
+/>
+
+<Story
+  name="Integration: reconnect"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(INTEGRATION_LOST_ID)}
+  globals={DESKTOP}
+  play={offers("integration", [m.activity_integration_reconnect(), m.activity_integration_settings()])}
+/>
+
+<Story
+  name="Integration: reconnect with an API key"
+  args={{ state: "subjects", theme: "light" }}
+  parameters={atItem(INTEGRATION_KEY_ID)}
+  globals={DESKTOP}
+  play={reconnectIsALink}
+/>
+
+<Story
+  name="Integration: already reconnected"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(INTEGRATION_BACK_ID)}
+  globals={DESKTOP}
+  play={handledAs("integration", m.activity_integration_reconnected())}
+/>
+
+<Story
+  name="Integration: loading"
+  args={{ state: "subjects", theme: "dark", detailState: "loading" }}
+  parameters={atItem(INTEGRATION_LOST_ID)}
+  globals={DESKTOP}
+  play={statusIs("integration", "loading")}
+/>
+
+<Story
+  name="Integration: couldn't load"
+  args={{ state: "subjects", theme: "dark", detailState: "failed" }}
+  parameters={atItem(INTEGRATION_LOST_ID)}
+  globals={DESKTOP}
+  play={statusIs("integration", "failed")}
+/>
+
+<Story
+  name="Integration: no longer connected"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(INTEGRATION_GONE_ID)}
+  globals={DESKTOP}
+  play={statusIs("integration", "missing")}
+/>
+
+<Story
+  name="App: latest activity"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(APP_STREAM_ID)}
+  globals={DESKTOP}
+  play={appShowsItsLatest}
+/>
+
+<Story
+  name="App: phone"
+  args={{ state: "subjects", theme: "light" }}
+  parameters={atItem(APP_STREAM_ID)}
+  globals={PHONE}
+  play={appShowsItsLatest}
+/>
+
+<Story
+  name="App: disconnected"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(APP_STREAM_REVOKED_ID)}
+  globals={DESKTOP}
+  play={handledAs("appStream", m.activity_app_stream_revoked())}
+/>
+
+<Story
+  name="App: loading"
+  args={{ state: "subjects", theme: "dark", detailState: "loading" }}
+  parameters={atItem(APP_STREAM_ID)}
+  globals={DESKTOP}
+  play={statusIs("appStream", "loading")}
+/>
+
+<Story
+  name="App: couldn't load"
+  args={{ state: "subjects", theme: "dark", detailState: "failed" }}
+  parameters={atItem(APP_STREAM_ID)}
+  globals={DESKTOP}
+  play={statusIs("appStream", "failed")}
+/>
+
+<Story
+  name="App: no longer available"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atItem(APP_STREAM_GONE_ID)}
+  globals={DESKTOP}
+  play={statusIs("appStream", "missing")}
 />

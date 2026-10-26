@@ -9,7 +9,7 @@
   import { ACTIVITY_SNOOZE_MAX_MS } from "@reintersect/effect/schema";
   import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import WhenField from "$lib/components/time/WhenField.svelte";
-  import { activityFullHref } from "./activityHref";
+  import { activityFullHref, hasDetailPaneAction } from "./activityHref";
   import { ACTIVITY_SNOOZE_PRESETS, VERB_LABELS } from "./activityReasons";
 
   interface Props {
@@ -50,7 +50,12 @@
   const iconClass = $derived(`${compact ? "size-7" : "size-8"} ${ICON_BASE}`);
   const fullHref = $derived(activityFullHref(entry));
   const verb = $derived(
-    entry.verb !== null && fullHref !== null && PAGE_VERBS.has(entry.verb) ? entry.verb : null,
+    entry.verb !== null &&
+      fullHref !== null &&
+      PAGE_VERBS.has(entry.verb) &&
+      !hasDetailPaneAction(entry)
+      ? entry.verb
+      : null,
   );
 </script>
 

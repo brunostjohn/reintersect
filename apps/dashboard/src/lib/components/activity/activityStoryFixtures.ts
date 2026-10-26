@@ -22,7 +22,10 @@ import {
 } from "$lib/components/circleChat/pane/paneStoryViews";
 import { memberIdOf, postIdOf } from "$lib/story/chatPlayground/chatRowFixtures";
 import { CTA_ROWS, CTA_VIEWS } from "./activityCtaStoryFixtures";
+import { INTEGRATION_ROWS } from "./activityIntegrationStoryFixtures";
+import { PUBLISH_ROWS } from "./activityPublishStoryFixtures";
 import {
+  MOVE_ROWS,
   SUBJECT_NEEDS_YOU,
   SUBJECT_VIEWS,
   SUBJECT_WORTH_KNOWING,
@@ -377,6 +380,9 @@ const ALL = [
   ...SUBJECT_NEEDS_YOU,
   ...SUBJECT_WORTH_KNOWING,
   ...CTA_ROWS,
+  ...PUBLISH_ROWS,
+  ...MOVE_ROWS,
+  ...INTEGRATION_ROWS,
 ];
 
 const byLatest = (rows: ReadonlyArray<ActivityItemSource>) =>
@@ -384,7 +390,14 @@ const byLatest = (rows: ReadonlyArray<ActivityItemSource>) =>
 
 const LISTS: Readonly<Record<"ready" | "subjects", ReadonlyArray<ActivityItemSource>>> = {
   ready: byLatest([...NEEDS_YOU, ...WORTH_KNOWING]),
-  subjects: byLatest([...SUBJECT_NEEDS_YOU, ...SUBJECT_WORTH_KNOWING, ...CTA_ROWS]),
+  subjects: byLatest([
+    ...SUBJECT_NEEDS_YOU,
+    ...SUBJECT_WORTH_KNOWING,
+    ...CTA_ROWS,
+    ...PUBLISH_ROWS,
+    ...MOVE_ROWS,
+    ...INTEGRATION_ROWS,
+  ]),
 };
 
 export type ActivityStoryEdit = Partial<

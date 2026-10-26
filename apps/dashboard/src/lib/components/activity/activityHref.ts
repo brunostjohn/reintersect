@@ -82,7 +82,7 @@ export const activityFullHref = (entry: ActivityEntry): string | null =>
         Option.getOrNull,
       ),
     ),
-    Match.when("integration", () => "/integrations"),
+    Match.when("integration", () => "/settings/workspace/integrations"),
     Match.when("circle", () =>
       pipe(
         Option.fromNullable(entry.circle),
@@ -96,11 +96,22 @@ export const activityFullHref = (entry: ActivityEntry): string | null =>
 
 const inChatCircle = ({ circle }: ActivityEntry) => circle?.chat === true;
 
+const DETAIL_PANE_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
+  "agentChat",
+  "dm",
+  "circle",
+  "call",
+  "moveRequest",
+  "appPublishRequest",
+  "integration",
+  "appStream",
+]);
+
+export const hasDetailPaneAction = ({ subjectKind }: Pick<ActivityEntry, "subjectKind">) =>
+  subjectKind !== "agentChat" && subjectKind !== "dm" && DETAIL_PANE_KINDS.has(subjectKind);
+
 export const hasLiveHost = (entry: ActivityEntry) =>
   (entry.subjectKind === "conversation" && inChatCircle(entry) && entry.postId !== null) ||
   (entry.subjectKind === "chatMessage" && inChatCircle(entry)) ||
   isOwnPromiseItem(entry) ||
-  entry.subjectKind === "dm" ||
-  entry.subjectKind === "agentChat" ||
-  entry.subjectKind === "circle" ||
-  entry.subjectKind === "call";
+  DETAIL_PANE_KINDS.has(entry.subjectKind);
