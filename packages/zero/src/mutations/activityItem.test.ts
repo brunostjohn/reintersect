@@ -11,7 +11,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { Effect, Exit, Option } from "effect";
+import { Array, Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import {
   createAllDbsLayer,
@@ -20,11 +20,7 @@ import {
   runTransaction,
 } from "#__test__/index";
 import { replyActivityFromChat } from "#mutations/activityChat";
-import {
-  ActivitySnoozeInvalidError,
-  activityItemClientMutators,
-  clearActivityItemOnAct,
-} from "#mutations/activityItem";
+import { ActivitySnoozeInvalidError, activityItemClientMutators } from "#mutations/activityItem";
 
 const BRUNO_CTX = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 
@@ -104,6 +100,87 @@ describe("[zero.client] activity mutators", () => {
             tier: "needsYou",
             hasOpenRequest: true,
           });
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "undoes a delete by restoring exactly the requests it dismissed",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const db = yield* PrismaService;
+          const id = createId();
+          const mentions = Array.makeBy(
+            10,
+            (index): ActivityReasonEntry => ({
+              ...WAITING,
+              reason: "mentioned",
+              verb: "reply",
+              at: AT.getTime() + index,
+              sourceKey: `n-mention-${index}`,
+              target: `c-${index}`,
+            }),
+          );
+          const kept = Array.takeRight(mentions, 8);
+
+          yield* db.activityItem.create({
+            data: {
+              id,
+              memberId: BRUNO_MEMBER_ID,
+              subjectKey: SUBJECT_KEY,
+              subjectKind: "conversation",
+              subjectId: ALL_HANDS_DISCUSSION_POST_ID,
+              tier: "needsYou",
+              reason: "mentioned",
+              reasonAt: AT,
+              reasons: [...kept],
+              lastEventAt: AT,
+              ...migratedActivityFields({
+                subject: { kind: "conversation", id: ALL_HANDS_DISCUSSION_POST_ID },
+                reasons: mentions,
+              }),
+            },
+          });
+          yield* db.activityRequestRecord.create({
+            data: {
+              memberId: BRUNO_MEMBER_ID,
+              requestIdentity: "mention:c-0",
+              kind: "settled",
+              at: AT,
+            },
+          });
+
+          yield* runMutator(activityItemClientMutators.done, {
+            args: { id, via: "keyboard" },
+            ctx: BRUNO_CTX,
+          });
+          const records = yield* db.activityRequestRecord.findMany({
+            where: { memberId: BRUNO_MEMBER_ID },
+            select: { requestIdentity: true, kind: true },
+            orderBy: { requestIdentity: "asc" },
+          });
+
+          expect(records).toHaveLength(10);
+          expect(records[0]).toEqual({ requestIdentity: "mention:c-0", kind: "settled" });
+
+          yield* runMutator(activityItemClientMutators.undone, { args: { id }, ctx: BRUNO_CTX });
+          const restored = yield* itemById(id);
+
+          expect(restored).toMatchObject({ state: "new", deletedAt: null, deleteUndo: null });
+          expect(
+            Array.map(
+              restored.openRequests as ReadonlyArray<{ identity: string }>,
+              ({ identity }) => identity,
+            ),
+          ).toEqual(Array.map(Array.drop(mentions, 1), ({ target }) => `mention:${target}`));
+          expect(
+            yield* db.activityRequestRecord.findMany({
+              where: { memberId: BRUNO_MEMBER_ID },
+              select: { requestIdentity: true, kind: true },
+            }),
+          ).toEqual([{ requestIdentity: "mention:c-0", kind: "settled" }]);
         }),
       ),
     { timeout: 30_000 },
@@ -224,33 +301,6 @@ describe("[zero.client] activity mutators", () => {
             state: "seen",
             tier: "needsYou",
             newCount: 0,
-          });
-        }),
-      ),
-    { timeout: 30_000 },
-  );
-});
-
-describe("[zero.client] clearActivityItemOnAct", () => {
-  it.effect(
-    "settles the member's needs-you item and reads it when they reply",
-    () =>
-      withDbs(
-        Effect.gen(function* () {
-          const id = yield* seedItem;
-
-          yield* runTransaction(
-            clearActivityItemOnAct({
-              memberId: BRUNO_MEMBER_ID,
-              subjectKey: SUBJECT_KEY,
-              act: "reply",
-            }),
-          );
-
-          expect(yield* itemById(id)).toMatchObject({
-            state: "seen",
-            tier: "worthKnowing",
-            hasOpenRequest: false,
           });
         }),
       ),

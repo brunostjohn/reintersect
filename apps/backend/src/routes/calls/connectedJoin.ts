@@ -1,5 +1,9 @@
 import type { Paid } from "#middleware/index";
-import { ORIGIN_ACTOR_SELECT, resolveExternalActor } from "@reintersect/background-jobs/services";
+import {
+  ORIGIN_ACTOR_SELECT,
+  resolveExternalActor,
+  resolveMemberActivityRequest,
+} from "@reintersect/background-jobs/services";
 import { PrismaService, PrismaTransactionClientService } from "@reintersect/database";
 import {
   CallSideEffects,
@@ -74,6 +78,11 @@ export const joinCallAsPeer = Effect.fn("calls.joinCallAsPeer")(function* ({
   );
 
   yield* Effect.when(sideEffects.scheduleListen({ callId: call.id }), () => call.status === "live");
+  yield* resolveMemberActivityRequest({
+    memberId: auth.member.id,
+    subjects: [{ kind: "call", id: mirrorId }],
+    requestIdentity: `mirror:${mirrorId}:join`,
+  });
   yield* analytics.sessionFromAuth(auth, { circleId: mirror.teamId }).capture("call_joined", {
     call_id: call.id,
     participant_kind: "external",

@@ -7,10 +7,10 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { NotificationKeys } from "@reintersect/effect/schema";
+import { type ActivityReasonEntry, NotificationKeys } from "@reintersect/effect/schema";
 import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
-import { createAllDbsLayer } from "@reintersect/zero/test";
+import { createAllDbsLayer, migratedActivityFields } from "@reintersect/zero/test";
 import { Effect, Layer, TestClock } from "effect";
 import { clearDmDirect, markDmWaiting } from "#notifications/dmActivity";
 import { clearReconnectedIntegrations } from "#notifications/integrationActivity";
@@ -326,6 +326,16 @@ describe("direct message activity", () => {
   );
 });
 
+const LOST: ActivityReasonEntry = {
+  reason: "integrationLost",
+  tier: "needsYou",
+  actorId: null,
+  at: Date.UTC(2026, 9, 11, 9),
+  sourceKey: "n-lost",
+  target: null,
+  verb: "reconnect",
+};
+
 describe("integration activity", () => {
   it.effect(
     "clears a lost-access item once the integration is no longer failing",
@@ -343,19 +353,13 @@ describe("integration activity", () => {
               tier: "needsYou",
               reason: "integrationLost",
               reasonAt: new Date("2026-10-11T09:00:00.000Z"),
-              reasons: [
-                {
-                  reason: "integrationLost",
-                  tier: "needsYou",
-                  actorId: null,
-                  at: Date.UTC(2026, 9, 11, 9),
-                  sourceKey: "n-lost",
-                  target: null,
-                  verb: "reconnect",
-                },
-              ],
+              reasons: [LOST],
               sourceKeys: ["n-lost"],
               lastEventAt: new Date("2026-10-11T09:00:00.000Z"),
+              ...migratedActivityFields({
+                subject: { kind: "integration", id: "integration-gone" },
+                reasons: [LOST],
+              }),
             },
           });
 

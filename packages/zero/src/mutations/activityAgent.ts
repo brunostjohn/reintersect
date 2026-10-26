@@ -1,65 +1,47 @@
-import type { ActivityReason } from "@reintersect/effect/schema";
-import { activitySubjectKey } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option } from "effect";
-import { applyActivityActs } from "#mutations/activityActs";
-import { loadActivityBySubject } from "#mutations/activityRow";
+import { Clock, Effect } from "effect";
+import { applyActivityActs, dropRowRequests, resolveMemberRequest } from "#mutations/activityActs";
 
 export interface AgentChatActOptions {
   readonly memberId: string;
   readonly conversationId: string;
 }
 
-const subjectOf = (conversationId: string) => ({ kind: "agentChat" as const, id: conversationId });
-
-const readThroughOf = ({ memberId, conversationId }: AgentChatActOptions, at: number) => ({
-  _tag: "readThrough" as const,
+const targetOf = ({ memberId, conversationId }: AgentChatActOptions) => ({
   memberId,
-  subject: subjectOf(conversationId),
-  position: null,
-  at,
+  subject: { kind: "agentChat" as const, id: conversationId },
 });
 
-const resolveOpenRequestsFor = (reasons: ReadonlyArray<ActivityReason>) =>
-  Effect.fn("activity.agent.resolveOpenRequests")(function* ({
-    memberId,
-    conversationId,
-  }: AgentChatActOptions) {
-    const at = yield* Clock.currentTimeMillis;
-    const activity = yield* loadActivityBySubject(
-      memberId,
-      activitySubjectKey("agentChat", conversationId),
-    );
-    const identities = Option.match(activity, {
-      onNone: () => [],
-      onSome: ({ row }) =>
-        Array.filterMap(row.openRequests, ({ identity, reason }) =>
-          Array.contains(reasons, reason) ? Option.some(identity) : Option.none(),
-        ),
-    });
+export const retryAgentChatActivity = (options: AgentChatActOptions) =>
+  dropRowRequests({ ...targetOf(options), reasons: ["agentFailed"] });
 
-    yield* applyActivityActs([
-      ...Array.map(identities, (requestIdentity) => ({
-        _tag: "requestResolved" as const,
-        memberId,
-        subject: subjectOf(conversationId),
-        requestIdentity,
-        at,
-      })),
-      readThroughOf({ memberId, conversationId }, at),
-    ]);
+export const reviewAgentChatActivity = (options: AgentChatActOptions) =>
+  dropRowRequests({ ...targetOf(options), reasons: ["agentChanges"] });
+
+export interface AgentRunActOptions extends AgentChatActOptions {
+  readonly runKey: string;
+}
+
+export const resumeAgentRunActivity = ({ runKey, ...options }: AgentRunActOptions) =>
+  resolveMemberRequest({
+    ...targetOf(options),
+    actorId: options.memberId,
+    requestIdentity: `run:${runKey}`,
+    settledBy: "requestResolved",
   });
 
-export const retryAgentChatActivity = resolveOpenRequestsFor(["agentFailed"]);
+export const replyAgentChatActivity = Effect.fn("activity.agent.reply")(function* (
+  options: AgentChatActOptions,
+) {
+  const read = {
+    ...targetOf(options),
+    position: null,
+    at: yield* Clock.currentTimeMillis,
+  };
 
-export const reviewAgentChatActivity = resolveOpenRequestsFor(["agentChanges"]);
-
-export const replyAgentChatActivity = Effect.fn("activity.agent.reply")(function* ({
-  memberId,
-  conversationId,
-}: AgentChatActOptions) {
-  const read = readThroughOf({ memberId, conversationId }, yield* Clock.currentTimeMillis);
-
-  yield* applyActivityActs([{ ...read, _tag: "replied" }, read]);
+  yield* applyActivityActs([
+    { _tag: "replied", ...read },
+    { _tag: "readThrough", ...read },
+  ]);
 });
 
 export interface AgentToolCallActOptions extends AgentChatActOptions {
@@ -67,22 +49,14 @@ export interface AgentToolCallActOptions extends AgentChatActOptions {
   readonly toolCallId: string;
 }
 
-export const resolveAgentToolCallActivity = Effect.fn("activity.agent.resolveToolCall")(function* ({
-  memberId,
-  conversationId,
+export const resolveAgentToolCallActivity = ({
   messageId,
   toolCallId,
-}: AgentToolCallActOptions) {
-  const at = yield* Clock.currentTimeMillis;
-
-  yield* applyActivityActs([
-    {
-      _tag: "requestResolved",
-      memberId,
-      subject: subjectOf(conversationId),
-      requestIdentity: `toolCall:${messageId}:${toolCallId}`,
-      at,
-    },
-    readThroughOf({ memberId, conversationId }, at),
-  ]);
-});
+  ...options
+}: AgentToolCallActOptions) =>
+  resolveMemberRequest({
+    ...targetOf(options),
+    actorId: options.memberId,
+    requestIdentity: `toolCall:${messageId}:${toolCallId}`,
+    settledBy: "requestResolved",
+  });

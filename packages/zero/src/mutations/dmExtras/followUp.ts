@@ -1,16 +1,13 @@
+import type { ActivitySubjectRef } from "@reintersect/effect/schema";
 import type { SessionCtx } from "#helpers/index";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import {
-  activitySubjectKey,
-  isFutureWithin,
-  TimeInputSourceSchema,
-} from "@reintersect/effect/schema";
+import { isFutureWithin, TimeInputSourceSchema } from "@reintersect/effect/schema";
 import { Clock, Duration, Effect, Match, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { hasActiveTeamMemberBySession, isActive, isMemberFull } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { resolveMemberRequest } from "#mutations/activityActs";
 
 export const FOLLOW_UP_MAX_HORIZON = Duration.days(365);
 
@@ -41,19 +38,30 @@ export interface FollowUpSubjectSource {
   readonly postId: string | null;
 }
 
-export const followUpSubjectKey = ({
+export const followUpSubject = ({
   partnerMemberId,
   chatMessageId,
   postId,
 }: FollowUpSubjectSource) =>
   Option.match(Option.fromNullable(partnerMemberId), {
-    onSome: (partnerId) => Option.some(activitySubjectKey("dm", partnerId)),
+    onSome: (partnerId): Option.Option<ActivitySubjectRef> =>
+      Option.some({ kind: "dm", id: partnerId }),
     onNone: () =>
       Option.orElse(
-        Option.map(Option.fromNullable(postId), (id) => activitySubjectKey("conversation", id)),
+        Option.map(
+          Option.fromNullable(postId),
+          (id): ActivitySubjectRef => ({
+            kind: "conversation",
+            id,
+          }),
+        ),
         () =>
-          Option.map(Option.fromNullable(chatMessageId), (id) =>
-            activitySubjectKey("chatMessage", id),
+          Option.map(
+            Option.fromNullable(chatMessageId),
+            (id): ActivitySubjectRef => ({
+              kind: "chatMessage",
+              id,
+            }),
           ),
       ),
   });
@@ -213,13 +221,19 @@ export const followUpClientMutators = {
 
       yield* tx.mutate.followUp.update({ id, status: "cancelled", closedAt: now, updatedAt: now });
       yield* Effect.transposeMapOption(
-        followUpSubjectKey({
+        followUpSubject({
           partnerMemberId: followUp.partnerMemberId,
           chatMessageId: followUp.chatMessageId,
           postId: followUp.chatMessage?.postId ?? null,
         }),
-        (subjectKey) =>
-          clearActivityItemOnAct({ memberId: ctx.memberId, subjectKey, act: "markDone" }),
+        (subject) =>
+          resolveMemberRequest({
+            actorId: ctx.memberId,
+            memberId: ctx.memberId,
+            subject,
+            requestIdentity: `followUp:${id}`,
+            settledBy: "requestCancelled",
+          }),
       ).pipe(Effect.when(() => followUp.status === "fired"));
 
       return { changed: true };

@@ -3,14 +3,14 @@ import type { SessionCtx } from "#helpers/index";
 import type { DmMovePreview } from "./systemData.ts";
 import { isChatCapableCircle } from "@reintersect/database/circleChat";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { activitySubjectKey, Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { isActive, isActiveTeamMember, isMemberFull, withConnectionPeers } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { resolveMemberRequest } from "#mutations/activityActs";
 import { lockWritableCircle } from "#mutations/circleChat/access";
 import { lockConversationPair } from "#mutations/locking";
 import { directMessagesBetween } from "#mutations/message.utils";
@@ -355,10 +355,12 @@ export const dmClientMutators = {
         });
       }
 
-      yield* clearActivityItemOnAct({
+      yield* resolveMemberRequest({
+        actorId: ctx.memberId,
         memberId: ctx.memberId,
-        subjectKey: activitySubjectKey("moveRequest", id),
-        act: "respond",
+        subject: { kind: "moveRequest", id },
+        requestIdentity: `move:${id}`,
+        settledBy: "requestResolved",
       });
 
       if (!approve) {

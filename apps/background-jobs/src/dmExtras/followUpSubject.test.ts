@@ -1,76 +1,125 @@
-import type { ActivityFacts } from "#lib/notifications/types";
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
 import { activitySubjectKey } from "@reintersect/effect/schema";
-import { type FollowUpSubjectSource, followUpSubjectKey } from "@reintersect/zero/mutations";
-import { Option } from "effect";
-import { ACTIVITY_KINDS } from "#lib/notifications/activityClassifier";
-import { decodeActivityDataFields, EMPTY_ACTIVITY_FACTS } from "#lib/notifications/activityFields";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
+import {
+  circleChatClientMutators,
+  type FollowUpSubjectSource,
+  followUpSubject,
+  postClientMutators,
+} from "@reintersect/zero/mutations";
+import { BRUNO_CTX, createAllDbsLayer, runMutator } from "@reintersect/zero/test";
+import { Array, Effect, Option } from "effect";
+import { followUpDueSignals } from "#activity/signals/dmExtras";
 
-const ME = "member-me";
+const brunoSends = Effect.fn("test.brunoSends")(function* (postId: string | undefined) {
+  const id = createId();
+  const at = Date.now();
 
-const ADA = "member-ada";
-
-interface ParityCase {
-  readonly name: string;
-  readonly source: FollowUpSubjectSource;
-  readonly data: Record<string, unknown>;
-  readonly facts: ActivityFacts;
-  readonly subjectKey: string;
-}
-
-const CASES: ReadonlyArray<ParityCase> = [
-  {
-    name: "a DM follow-up",
-    source: { partnerMemberId: ADA, chatMessageId: null, postId: null },
-    data: { followUpKind: "noReplyBy", partnerMemberId: ADA, messageId: "dm-2" },
-    facts: EMPTY_ACTIVITY_FACTS,
-    subjectKey: `dm:${ADA}`,
-  },
-  {
-    name: "a circle chat follow-up on a message in a conversation",
-    source: { partnerMemberId: null, chatMessageId: "m-8", postId: "post-1" },
-    data: { followUpKind: "remindMe", circleId: "c-1", postId: "post-1", messageId: "m-8" },
-    facts: { ...EMPTY_ACTIVITY_FACTS, postId: Option.some("post-1") },
-    subjectKey: "conversation:post-1",
-  },
-  {
-    name: "a circle chat follow-up on a message filed after the follow-up was set",
-    source: { partnerMemberId: null, chatMessageId: "m-8", postId: "post-2" },
-    data: { followUpKind: "remindMe", circleId: "c-1", postId: null, messageId: "m-8" },
-    facts: { ...EMPTY_ACTIVITY_FACTS, postId: Option.some("post-2") },
-    subjectKey: "conversation:post-2",
-  },
-  {
-    name: "a circle chat follow-up on an unfiled message",
-    source: { partnerMemberId: null, chatMessageId: "m-9", postId: null },
-    data: { followUpKind: "noReplyBy", circleId: "c-1", postId: null, messageId: "m-9" },
-    facts: EMPTY_ACTIVITY_FACTS,
-    subjectKey: "chatMessage:m-9",
-  },
-];
-
-describe("followUpSubjectKey", () => {
-  it.each(CASES)(
-    "names the same Activity subject as the follow-up-due classifier for $name",
-    ({ source, data, facts, subjectKey }) => {
-      const classified = ACTIVITY_KINDS["follow-up-due"].classify({
-        fields: decodeActivityDataFields(data),
-        memberId: ME,
-        facts,
-      });
-
-      expect(
-        Option.map(classified, ({ subjectKind, subjectId }) =>
-          activitySubjectKey(subjectKind, subjectId),
-        ),
-      ).toStrictEqual(Option.some(subjectKey));
-      expect(followUpSubjectKey(source)).toStrictEqual(Option.some(subjectKey));
+  yield* runMutator(circleChatClientMutators.send, {
+    args: {
+      teamId: ALL_HANDS_TEAM_ID,
+      id,
+      eventId: createUlid(at),
+      createdAt: at,
+      content: textDocument("Remind me about the launch copy"),
+      postId,
+      postSubscriberId: postId === undefined ? undefined : createId(),
     },
+    ctx: BRUNO_CTX,
+  });
+
+  return id;
+});
+
+const conversation = Effect.fn("test.conversation")(function* () {
+  const postId = createId();
+  const at = Date.now();
+
+  yield* runMutator(postClientMutators.create, {
+    args: {
+      id: postId,
+      teamSlug: "all-hands",
+      title: textDocument("Launch plan"),
+      content: textDocument("Kick-off notes"),
+      createdAt: at,
+      eventId: createUlid(at),
+    },
+    ctx: BRUNO_CTX,
+  });
+
+  return postId;
+});
+
+const signalSubjectKey = Effect.fn("test.signalSubjectKey")(function* (
+  source: FollowUpSubjectSource,
+) {
+  const db = yield* PrismaService;
+  const id = createId();
+
+  yield* db.followUp.create({
+    data: {
+      id,
+      organizationId: REINTERSECT_ORG_ID,
+      memberId: BRUNO_MEMBER_ID,
+      kind: "remindMe",
+      partnerMemberId: source.partnerMemberId,
+      chatMessageId: source.chatMessageId,
+      dueAt: new Date(),
+    },
+  });
+
+  const signals = yield* followUpDueSignals({
+    payload: { followUpId: id },
+    context: {},
+    memberIds: [BRUNO_MEMBER_ID],
+  });
+
+  return Option.map(Array.head(signals), ({ subject }) =>
+    activitySubjectKey(subject.kind, subject.id),
+  );
+});
+
+const mutatorSubjectKey = (source: FollowUpSubjectSource) =>
+  Option.map(followUpSubject(source), ({ kind, id }) => activitySubjectKey(kind, id));
+
+describe("followUpSubject", () => {
+  it.effect(
+    "names the same Activity subject as the follow-up-due signal",
+    () =>
+      Effect.gen(function* () {
+        const postId = yield* conversation();
+        const filed = yield* brunoSends(postId);
+        const unfiled = yield* brunoSends(undefined);
+        const sources: ReadonlyArray<FollowUpSubjectSource> = [
+          { partnerMemberId: FABIA_MEMBER_ID, chatMessageId: null, postId: null },
+          { partnerMemberId: null, chatMessageId: filed, postId },
+          { partnerMemberId: null, chatMessageId: unfiled, postId: null },
+        ];
+
+        const fromSignals = yield* Effect.forEach(sources, signalSubjectKey);
+
+        expect(fromSignals).toStrictEqual(Array.map(sources, mutatorSubjectKey));
+        expect(fromSignals).toStrictEqual([
+          Option.some(`dm:${FABIA_MEMBER_ID}`),
+          Option.some(`conversation:${postId}`),
+          Option.some(`chatMessage:${unfiled}`),
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
   );
 
   it("has no subject when the follow-up points at nothing", () => {
     expect(
-      followUpSubjectKey({ partnerMemberId: null, chatMessageId: null, postId: null }),
+      followUpSubject({ partnerMemberId: null, chatMessageId: null, postId: null }),
     ).toStrictEqual(Option.none());
   });
 });

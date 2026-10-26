@@ -5,7 +5,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import { writableAgentConversationById } from "#helpers/index";
-import { retryAgentChatActivity } from "#mutations/activityAgent";
+import { resumeAgentRunActivity } from "#mutations/activityAgent";
 import { StoredJsonValue } from "./messageParts.ts";
 
 const RESUME_AFTER_RESET_GRACE_MS = 60_000;
@@ -113,7 +113,11 @@ export const aiLimitResumeClientMutators = {
         part,
         updatedAt: now,
       });
-      yield* retryAgentChatActivity({ memberId, conversationId });
+      yield* resumeAgentRunActivity({
+        memberId,
+        conversationId,
+        runKey: limited.card.data.failedStreamId,
+      });
 
       return Option.some({ failedStreamId: limited.card.data.failedStreamId, resetsAt, resumeAt });
     }),

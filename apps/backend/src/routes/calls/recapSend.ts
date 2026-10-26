@@ -1,6 +1,10 @@
 import type { Paid } from "#middleware/index";
 import { HttpApiError } from "@effect/platform";
-import { CallScheduling, RECAP_GUEST_INVITE_WHERE } from "@reintersect/background-jobs";
+import {
+  CallScheduling,
+  RECAP_GUEST_INVITE_WHERE,
+  resolveActivityRequest,
+} from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { loadCallForMember } from "@reintersect/effect/calls";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -61,6 +65,11 @@ export const sendCallRecapToGuests = Effect.fn("calls.sendRecapToGuests")(
     yield* db.callInvite.updateMany({
       where: { id: { in: requested } },
       data: { recapSentAt: new Date(sentAtMs), recapSentById: auth.member.id },
+    });
+    yield* resolveActivityRequest({
+      subject: { kind: "call", id: callId },
+      requestIdentity: `call:${callId}:recap`,
+      actorId: auth.member.id,
     });
     yield* analytics
       .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })

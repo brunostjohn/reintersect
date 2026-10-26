@@ -14,6 +14,7 @@ import {
 } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
+import { lockActivityItemRow } from "#mutations/locking";
 
 export interface ActivityZeroRow {
   readonly id: string;
@@ -205,17 +206,18 @@ export const deleteActivityRequestRecords = Effect.fn("activity.zero.deleteRecor
   );
 });
 
-export const dismissedActivityRecords = Effect.fn("activity.zero.dismissedRecords")(function* (
+export const activityRequestRecordsFor = Effect.fn("activity.zero.recordsFor")(function* (
   memberId: string,
-  at: number,
+  requestIdentities: ReadonlyArray<string>,
 ) {
   const tx = yield* TransactionService;
+
+  if (Array.isEmptyReadonlyArray(requestIdentities)) return [];
 
   const rows = yield* tx.run(
     builder.activityRequestRecord
       .where("memberId", "=", memberId)
-      .where("kind", "=", "dismissed")
-      .where("at", "=", at),
+      .where("requestIdentity", "IN", [...requestIdentities]),
   );
 
   return Array.map(
@@ -235,12 +237,15 @@ export const loadActivityBySubject = Effect.fn("activity.zero.loadBySubject")(fu
 ) {
   const tx = yield* TransactionService;
 
-  const zeroRow = yield* tx.run(
-    builder.activityItem
-      .where("memberId", "=", memberId)
-      .where("subjectKey", "=", subjectKey)
-      .one(),
-  );
+  const query = builder.activityItem
+    .where("memberId", "=", memberId)
+    .where("subjectKey", "=", subjectKey)
+    .one();
+  const found = yield* tx.run(query);
 
-  return yield* Effect.transposeMapOption(Option.fromNullable(zeroRow), toActivity);
+  if (found === undefined) return Option.none();
+
+  yield* lockActivityItemRow(found.id);
+
+  return yield* Effect.transposeMapOption(Option.fromNullable(yield* tx.run(query)), toActivity);
 });

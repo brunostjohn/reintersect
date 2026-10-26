@@ -11,6 +11,7 @@ import { updateTeamHead } from "@reintersect/database/turnState";
 import { createUlid, deterministicUlid } from "@reintersect/database/ulid";
 import { asQueryInternals } from "@reintersect/database/zero/internals";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { activitySubjectKey } from "@reintersect/effect/schema";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { Array, type Context, Effect, Ref } from "effect";
 import {
@@ -20,6 +21,7 @@ import {
   runTransaction,
   validParagraphContent,
 } from "#__test__/index";
+import { loadActivityBySubject } from "#mutations/activityRow";
 import { removeStreamEntries } from "#mutations/circleChat/surface";
 import {
   advanceReadState,
@@ -90,6 +92,35 @@ const brunoAllHandsMembership = Effect.gen(function* () {
 });
 
 describe("[zero.server] side rows lock before they are read", () => {
+  it.effect("locks an Activity row and reads it again before applying an act to it", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const steps = yield* Ref.make<ReadonlyArray<string>>([]);
+      const subjectKey = activitySubjectKey("conversation", ALL_HANDS_DISCUSSION_POST_ID);
+
+      yield* db.activityItem.create({
+        data: {
+          memberId: BRUNO_MEMBER_ID,
+          subjectKey,
+          subjectKind: "conversation",
+          subjectId: ALL_HANDS_DISCUSSION_POST_ID,
+          tier: "worthKnowing",
+          reason: "inConversation",
+          reasonAt: new Date(0),
+          lastEventAt: new Date(0),
+          unread: true,
+        },
+      });
+      yield* runTransaction(traced(loadActivityBySubject(BRUNO_MEMBER_ID, subjectKey), steps));
+
+      expect(yield* Ref.get(steps)).toStrictEqual([
+        "read:activityItem",
+        "lock:ActivityItem",
+        "read:activityItem",
+      ]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
   it.effect("locks the team head before reading it", () =>
     Effect.gen(function* () {
       const steps = yield* Ref.make<ReadonlyArray<string>>([]);

@@ -1,4 +1,4 @@
-export { resolveActivityRequest } from "#activity/resolveRequest";
+export { resolveActivityRequest, resolveMemberActivityRequest } from "#activity/resolveRequest";
 export {
   AppReferencesLayer,
   IntegrationBlocksLayer,
@@ -56,7 +56,6 @@ export {
   type ScheduleChatConversionNoticeOptions,
   scheduleChatConversionNotice,
 } from "#connect/chat/conversionNotice";
-export { clearActivityForActs } from "#lib/notifications/activityWriter";
 export { refreshProfilesPromptly } from "#memory/followups";
 export { MemorySchedulerLive } from "#memory/scheduler";
 export { MemoryScheduling } from "#memory/scheduling";

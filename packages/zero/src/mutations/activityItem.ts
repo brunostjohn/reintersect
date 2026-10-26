@@ -2,29 +2,25 @@ import type { SessionCtx } from "#helpers/index";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
   ACTIVITY_SNOOZE_MAX_MS,
-  type ActivityAct,
   ActivityDoneViaSchema,
   ActivitySnoozePresetSchema,
   type ActivitySubjectRef,
   applyActivityControl,
   isFutureWithin,
   NotificationKeys,
-  settleLegacyActivityAct,
-  undoLegacyActivityDone,
 } from "@reintersect/effect/schema";
-import { Clock, Effect, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { applyActivityActs } from "#mutations/activityActs";
 import {
+  activityRequestRecordsFor,
   deleteActivityRequestRecords,
-  dismissedActivityRecords,
-  loadActivityBySubject,
   toActivity,
   upsertActivityRequestRecords,
   writeActivity,
-  writeActivityIfChanged,
 } from "#mutations/activityRow";
+import { lockActivityItemRow } from "#mutations/locking";
 
 export class ActivitySnoozeInvalidError extends Schema.TaggedError<ActivitySnoozeInvalidError>()(
   "ActivitySnoozeInvalidError",
@@ -50,35 +46,15 @@ const loadMyActivity = Effect.fn("activity.loadMyActivity")(function* (
 ) {
   const tx = yield* TransactionService;
 
-  const zeroRow = yield* tx
-    .run(builder.activityItem.where("id", "=", id).where("memberId", "=", ctx.memberId).one())
-    .pipe(Effect.andThen(Option.fromNullable));
+  const query = builder.activityItem
+    .where("id", "=", id)
+    .where("memberId", "=", ctx.memberId)
+    .one();
 
-  return yield* toActivity(zeroRow);
-});
+  yield* tx.run(query).pipe(Effect.andThen(Option.fromNullable));
+  yield* lockActivityItemRow(id);
 
-export interface ClearActivityItemOnActOptions {
-  readonly memberId: string;
-  readonly subjectKey: string;
-  readonly act: ActivityAct;
-}
-
-export const clearActivityItemOnAct = Effect.fn("activity.clearItemOnAct")(function* ({
-  memberId,
-  subjectKey,
-  act,
-}: ClearActivityItemOnActOptions) {
-  const now = yield* Clock.currentTimeMillis;
-  const activity = yield* loadActivityBySubject(memberId, subjectKey);
-
-  yield* Effect.transposeMapOption(
-    Option.filter(activity, ({ row }) => row.deletedAt === null),
-    (current) =>
-      writeActivityIfChanged(current, {
-        ...current,
-        row: settleLegacyActivityAct({ row: current.row, act, now }),
-      }),
-  );
+  return yield* toActivity(yield* tx.run(query).pipe(Effect.andThen(Option.fromNullable)));
 });
 
 export const activityItemClientMutators = {
@@ -88,10 +64,14 @@ export const activityItemClientMutators = {
       const now = yield* Clock.currentTimeMillis;
       const activity = yield* loadMyActivity(ctx, id);
 
+      const records = yield* activityRequestRecordsFor(
+        ctx.memberId,
+        Array.map(activity.row.openRequests, ({ identity }) => identity),
+      );
       const transition = applyActivityControl({
         control: { _tag: "delete" },
         row: activity.row,
-        records: [],
+        records,
         now,
       });
 
@@ -110,14 +90,24 @@ export const activityItemClientMutators = {
   undone: defineEffectMutator(
     ActivityItemArgsSchema,
     Effect.fn("activity.undone.client")(function* ({ args: { id }, ctx }) {
+      const now = yield* Clock.currentTimeMillis;
       const activity = yield* loadMyActivity(ctx, id);
+      const { deleteUndo } = activity.row;
 
-      if (activity.row.deletedAt === null) return;
+      if (deleteUndo === null) return;
 
-      const records = yield* dismissedActivityRecords(ctx.memberId, activity.row.deletedAt);
-      const undone = undoLegacyActivityDone({ row: activity.row, records });
+      const records = yield* activityRequestRecordsFor(
+        ctx.memberId,
+        Array.map(deleteUndo.openRequests, ({ identity }) => identity),
+      );
+      const undone = applyActivityControl({
+        control: { _tag: "undo", undo: { _tag: "delete", rowId: id, ...deleteUndo } },
+        row: activity.row,
+        records,
+        now,
+      });
 
-      yield* writeActivity({ ...activity, row: undone.row });
+      yield* Effect.transposeMapOption(undone.row, (row) => writeActivity({ ...activity, row }));
       yield* deleteActivityRequestRecords(ctx.memberId, undone.removedRecordIdentities);
     }),
   ),

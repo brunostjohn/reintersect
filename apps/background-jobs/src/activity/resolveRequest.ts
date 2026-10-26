@@ -9,7 +9,7 @@ import { lockActivitySubjects, selectActivityRowsWhere } from "./rows";
 interface ResolveActivityRequestOptions {
   readonly subject: ActivitySubjectRef;
   readonly requestIdentity: string;
-  readonly actorId: string;
+  readonly actorId?: string;
 }
 
 export const resolveActivityRequest = Effect.fn("activity.resolveRequest")(function* ({
@@ -61,10 +61,11 @@ const resolutionActs = ({ rows, subject, requestIdentity, actorId, at }: Resolut
       ? Option.some(row.memberId)
       : Option.none(),
   );
+  const actor = Option.fromNullable(actorId);
 
   return [
     ...Array.map(
-      Array.dedupe([actorId, ...holders]),
+      Array.dedupe([...Option.toArray(actor), ...holders]),
       (memberId): ActivityDomainAct => ({
         _tag: "requestResolved",
         memberId,
@@ -73,12 +74,41 @@ const resolutionActs = ({ rows, subject, requestIdentity, actorId, at }: Resolut
         at,
       }),
     ),
-    {
-      _tag: "readThrough",
-      memberId: actorId,
-      subject,
-      position: null,
-      at,
-    } satisfies ActivityDomainAct,
+    ...Option.toArray(
+      Option.map(
+        actor,
+        (memberId): ActivityDomainAct => ({
+          _tag: "readThrough",
+          memberId,
+          subject,
+          position: null,
+          at,
+        }),
+      ),
+    ),
   ];
 };
+
+interface ResolveMemberActivityRequestOptions {
+  readonly memberId: string;
+  readonly subjects: ReadonlyArray<ActivitySubjectRef>;
+  readonly requestIdentity: string;
+}
+
+export const resolveMemberActivityRequest = Effect.fn("activity.resolveMemberRequest")(function* ({
+  memberId,
+  subjects,
+  requestIdentity,
+}: ResolveMemberActivityRequestOptions) {
+  const at = yield* Clock.currentTimeMillis;
+
+  yield* applyActivityActs(
+    Array.flatMap(
+      subjects,
+      (subject): ReadonlyArray<ActivityDomainAct> => [
+        { _tag: "requestResolved", memberId, subject, requestIdentity, at },
+        { _tag: "readThrough", memberId, subject, position: null, at },
+      ],
+    ),
+  );
+});

@@ -12,7 +12,12 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, Option } from "effect";
+import {
+  type ActivityReasonEntry,
+  activitySubjectKey,
+  legacyOpenRequest,
+} from "@reintersect/effect/schema";
+import { Array, Effect, Exit, Option } from "effect";
 import { createAllDbsLayer, runMutator, runTransaction } from "#__test__/index";
 import { InvalidArgumentException } from "#effect/errors";
 import { callDmClientMutators } from "#mutations/calls.dm";
@@ -139,6 +144,85 @@ describe("[zero.client] calls.startDm", () => {
 
         expect(Exit.isFailure(exit)).toBe(true);
         expect(calls).toBe(0);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+const seedDmRequests = Effect.fn("test.seedDmRequests")(function* (plannedCallId: string) {
+  const db = yield* PrismaService;
+  const subject = { kind: "dm" as const, id: FABIA_MEMBER_ID };
+  const reasons: ReadonlyArray<ActivityReasonEntry> = [
+    {
+      reason: "callSoon",
+      tier: "needsYou",
+      actorId: FABIA_MEMBER_ID,
+      at: 1000,
+      sourceKey: `call:${plannedCallId}:reminder`,
+      target: plannedCallId,
+      verb: "join",
+      request: { identity: `call:${plannedCallId}:join`, mode: "exact" },
+    },
+    {
+      reason: "callMissed",
+      tier: "needsYou",
+      actorId: FABIA_MEMBER_ID,
+      at: 2000,
+      sourceKey: "call:missed-1:missed",
+      target: "missed-1",
+      verb: "callBack",
+      request: { identity: "call:missed-1:callBack", mode: "conversational" },
+    },
+  ];
+
+  yield* db.activityItem.create({
+    data: {
+      memberId: BRUNO_MEMBER_ID,
+      subjectKey: activitySubjectKey("dm", FABIA_MEMBER_ID),
+      subjectKind: "dm",
+      subjectId: FABIA_MEMBER_ID,
+      tier: "needsYou",
+      reason: "callMissed",
+      reasonAt: new Date(2000),
+      reasons: [...reasons],
+      lastEventAt: new Date(2000),
+      unread: true,
+      hasOpenRequest: true,
+      openRequests: Array.map(reasons, (entry) => ({
+        ...legacyOpenRequest(subject, entry),
+        identity: entry.request?.identity ?? "",
+        mode: entry.request?.mode ?? "exact",
+      })),
+    },
+  });
+});
+
+describe("[zero.client] calls.startDm Activity", () => {
+  it.effect(
+    "settles the pair's missed-call request and keeps a planned call's Join",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedDmRequests("planned-1");
+        yield* startDmCall(createId());
+
+        const item = yield* db.activityItem.findUniqueOrThrow({
+          where: {
+            memberId_subjectKey: {
+              memberId: BRUNO_MEMBER_ID,
+              subjectKey: activitySubjectKey("dm", FABIA_MEMBER_ID),
+            },
+          },
+        });
+        const records = yield* db.activityRequestRecord.findMany({
+          where: { memberId: BRUNO_MEMBER_ID },
+          select: { requestIdentity: true, kind: true },
+        });
+
+        expect(item.openRequests).toMatchObject([{ identity: "call:planned-1:join" }]);
+        expect(records).toEqual([{ requestIdentity: "call:missed-1:callBack", kind: "settled" }]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

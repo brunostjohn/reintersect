@@ -1,12 +1,13 @@
 import type { SessionCtx } from "#helpers/index";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { activitySubjectKey, CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import { isMemberFull } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { resolveMemberRequest } from "#mutations/activityActs";
+import { deleteActivityRequestRecords } from "#mutations/activityRow";
 
 export const PromiseDoneViaSchema = Schema.Literal("button", "activity");
 
@@ -70,10 +71,12 @@ const closePromise = Effect.fn("promise.close")(function* ({
     statusChangedById: ctx.memberId,
     updatedAt: now,
   });
-  yield* clearActivityItemOnAct({
+  yield* resolveMemberRequest({
+    actorId: ctx.memberId,
     memberId: ownerMemberId,
-    subjectKey: activitySubjectKey("promise", id),
-    act: "markDone",
+    subject: { kind: "promise", id },
+    requestIdentity: `promise:${id}`,
+    settledBy: "requestResolved",
   });
 });
 
@@ -147,6 +150,7 @@ export const promiseClientMutators = {
         overdueNotifiedAt: null,
         updatedAt: now,
       });
+      yield* deleteActivityRequestRecords(promise.ownerMemberId, [`promise:${id}`]);
 
       return { changed: true, source: promise.source, closedBy };
     }),

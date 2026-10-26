@@ -1,16 +1,12 @@
 import type { SessionCtx } from "#helpers/index";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import {
-  activitySubjectKey,
-  Cuid2Schema,
-  DM_PLANNED_CALL_JOIN_WINDOW_MS,
-} from "@reintersect/effect/schema";
+import { Cuid2Schema, DM_PLANNED_CALL_JOIN_WINDOW_MS } from "@reintersect/effect/schema";
 import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { hasName, isMemberFull } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { resolveRowRequests } from "#mutations/activityActs";
 import { lockConversationPair } from "#mutations/locking";
 import { insertDmCallMessage } from "#mutations/message.call";
 import { inDmCallPair, sortedCallPair } from "#queries/calls";
@@ -209,10 +205,10 @@ export const callDmClientMutators = {
         joinCount: 0,
         createdAt: now,
       });
-      yield* clearActivityItemOnAct({
+      yield* resolveRowRequests({
         memberId: ctx.memberId,
-        subjectKey: activitySubjectKey("dm", partnerMemberId),
-        act: "join",
+        subject: { kind: "dm", id: partnerMemberId },
+        owns: (identity) => identity.startsWith("call:") && identity.endsWith(":callBack"),
       });
       yield* insertDmCallMessage.effect({
         args: {

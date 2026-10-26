@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, HashSet } from "effect";
+import { resolveActivityRequest } from "#activity/resolveRequest";
 import { activityInstalled } from "#lib/notifications/activityGate";
-import { clearActivityForActs } from "#lib/notifications/activityWriter";
 
 export const RECONNECT_SWEEP_LIMIT = 500;
 
@@ -30,10 +30,15 @@ const clearHealthyIntegrations = Effect.gen(function* () {
   const lost = HashSet.fromIterable(Array.map(stillLost, ({ id }) => id));
   const reconnected = Array.filter(items, ({ subjectId }) => !HashSet.has(lost, subjectId));
 
-  yield* clearActivityForActs({
-    refs: Array.map(reconnected, ({ memberId, subjectKey }) => ({ memberId, subjectKey })),
-    acts: ["reconnect"],
-  });
+  yield* Effect.forEach(
+    Array.dedupe(Array.map(reconnected, ({ subjectId }) => subjectId)),
+    (integrationId) =>
+      resolveActivityRequest({
+        subject: { kind: "integration", id: integrationId },
+        requestIdentity: `integration:${integrationId}`,
+      }),
+    { discard: true },
+  );
 
   return reconnected.length;
 }).pipe(Effect.withSpan("activity.integrations.clearReconnected"));

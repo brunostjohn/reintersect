@@ -1,5 +1,5 @@
 import type { Paid } from "#middleware/index";
-import { clearActivityForActs } from "@reintersect/background-jobs";
+import { resolveMemberActivityRequest } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
   CallSideEffects,
@@ -13,7 +13,6 @@ import {
   mintMemberJoin,
 } from "@reintersect/effect/calls";
 import { CallAccessDeniedError, CallNotJoinableError } from "@reintersect/effect/errors";
-import { activitySubjectKey } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { assertCircleWritableViaPrisma } from "@reintersect/zero/server";
@@ -85,22 +84,23 @@ export const joinCallAsMember = Effect.fn("calls.joinCallAsMember")(function* ({
 
   yield* Effect.when(sideEffects.scheduleListen({ callId }), () => call.status === "live");
   yield* Effect.when(
-    claimDmRingOutcome({ callId, outcome: "answered", nowMs }).pipe(
-      Effect.zipRight(
-        clearActivityForActs({
-          refs: [
-            {
-              memberId: auth.member.id,
-              subjectKey: activitySubjectKey("dm", call.createdById),
-            },
-            { memberId: auth.member.id, subjectKey: activitySubjectKey("call", callId) },
-          ],
-          acts: ["join"],
-        }),
-      ),
-    ),
+    claimDmRingOutcome({ callId, outcome: "answered", nowMs }),
     () => isDmCall(call) && call.createdById !== auth.member.id,
   );
+
+  const dmPartner = Option.filter(
+    Option.fromNullable(call.dmMemberAId === auth.member.id ? call.dmMemberBId : call.dmMemberAId),
+    () => isDmCall(call),
+  );
+
+  yield* resolveMemberActivityRequest({
+    memberId: auth.member.id,
+    subjects: [
+      { kind: "call", id: callId },
+      ...Option.toArray(Option.map(dmPartner, (id) => ({ kind: "dm" as const, id }))),
+    ],
+    requestIdentity: `call:${callId}:join`,
+  });
   yield* analytics
     .sessionFromAuth(auth, { circleId: call.teamId ?? undefined })
     .capture("call_joined", { call_id: callId, participant_kind: "member" });

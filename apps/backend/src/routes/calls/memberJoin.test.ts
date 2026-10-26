@@ -397,6 +397,66 @@ describe("joinCallAsMember", () => {
     }).pipe(Effect.withConfigProvider(CallsConfigProvider), Effect.provide(layer));
   });
 
+  it.live(
+    "settles the joiner's Join request on a circle call",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const callId = createId();
+        const identity = `call:${callId}:join`;
+
+        yield* seedCall({ callId, status: "live", startedAt: new Date(0) });
+        yield* db.activityItem.create({
+          data: {
+            memberId: FABIA_MEMBER_ID,
+            subjectKey: `call:${callId}`,
+            subjectKind: "call",
+            subjectId: callId,
+            tier: "needsYou",
+            reason: "callLive",
+            reasonAt: new Date(0),
+            lastEventAt: new Date(0),
+            unread: true,
+            hasOpenRequest: true,
+            openRequests: [
+              {
+                identity,
+                mode: "exact",
+                reason: "callLive",
+                tier: "needsYou",
+                verb: "join",
+                target: callId,
+                actorId: BRUNO_MEMBER_ID,
+                occurrenceKey: `call:${callId}:live:0`,
+                key: null,
+                occurredAt: 0,
+              },
+            ],
+          },
+        });
+
+        yield* joinCallAsMember({ callId, auth: FABIA_AUTH });
+
+        expect(
+          yield* db.activityItem.findFirstOrThrow({
+            where: { memberId: FABIA_MEMBER_ID, subjectId: callId },
+            select: { hasOpenRequest: true, unread: true },
+          }),
+        ).toEqual({ hasOpenRequest: false, unread: false });
+        expect(
+          yield* db.activityRequestRecord.findUniqueOrThrow({
+            where: {
+              memberId_requestIdentity: { memberId: FABIA_MEMBER_ID, requestIdentity: identity },
+            },
+            select: { kind: true },
+          }),
+        ).toEqual({ kind: "settled" });
+      },
+      Effect.withConfigProvider(CallsConfigProvider),
+      Effect.provide(CallRoutesTestLayer),
+    ),
+  );
+
   it.effect("mints a fifteen minute token", () => {
     const { minted, layer } = recordMints();
 

@@ -142,7 +142,7 @@ describe("[zero.client] promise.markDone", () => {
   );
 
   it.effect(
-    "lets a counterpart close it and settles the owner's activity",
+    "lets a counterpart close it and settles the owner's activity without reading it",
     Effect.fn(
       function* () {
         const id = yield* seedPromise({
@@ -160,7 +160,12 @@ describe("[zero.client] promise.markDone", () => {
           status: "done",
           statusChangedById: FABIA_MEMBER_ID,
         });
-        expect(yield* findActivity(itemId)).toMatchObject({ state: "seen", hasOpenRequest: false });
+        expect(yield* findActivity(itemId)).toMatchObject({
+          state: "new",
+          unread: true,
+          readAt: null,
+          hasOpenRequest: false,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
