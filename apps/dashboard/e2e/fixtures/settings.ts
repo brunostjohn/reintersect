@@ -213,7 +213,7 @@ export const setWorkspaceMemberRole = async ({
   const row = findMemberRow(page, memberText);
   await expect(row).toHaveCount(1, { timeout: 5000 });
 
-  const roleTrigger = row.getByRole("button", { name: /^Role for / });
+  const roleTrigger = row.getByRole("combobox", { name: /^Role for / });
   await roleTrigger.click();
 
   await page.getByRole("option", { name: displayRole }).click();

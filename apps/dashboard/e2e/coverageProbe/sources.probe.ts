@@ -27,7 +27,7 @@ const capture = async ({ context, testInfo, preferences }: CaptureOptions) => {
       await expect(page).toHaveURL("/settings");
       await page.goto("/settings/preferences", { waitUntil: "load" });
       await expect(page.getByRole("heading", { name: "Preferences" })).toBeVisible();
-      await page.getByRole("button", { name: "Interface theme" }).click();
+      await page.getByRole("combobox", { name: "Interface theme" }).click();
       await expect(page.getByRole("option", { name: "Dark", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
     }

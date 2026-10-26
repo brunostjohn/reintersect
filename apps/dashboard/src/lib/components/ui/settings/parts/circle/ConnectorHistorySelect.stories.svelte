@@ -17,7 +17,7 @@
   const openHistory = async (canvasElement: HTMLElement) => {
     const canvas = within(canvasElement);
 
-    await userEvent.click(canvas.getByRole("button", { name: "Import history" }));
+    await userEvent.click(canvas.getByRole("combobox", { name: "Import history" }));
 
     return within(canvasElement.ownerDocument.body);
   };

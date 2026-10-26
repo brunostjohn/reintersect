@@ -269,7 +269,7 @@ test.describe("Slack import wizard", () => {
         timeout: 30_000,
       });
       await expect(page.getByRole("switch", { name: "Custom emoji" })).toBeChecked();
-      const historyWindow = page.getByRole("button", { name: "History to bring" });
+      const historyWindow = page.getByRole("combobox", { name: "History to bring" });
       await expect(historyWindow).toContainText("Last 30 days");
       await historyWindow.click();
       await expect(page.getByRole("option", { name: "Last 90 days" })).toHaveAttribute(

@@ -1152,22 +1152,35 @@ describe("portable Svelte CSF stories", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("changes a role and removes a member through the composed existing-members story", async () => {
+  it("changes a role and removes a member through the composed existing-members story", async ({
+    onTestFinished,
+  }) => {
+    const viewportHeight = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockReturnValue(240);
+    onTestFinished(() => viewportHeight.mockRestore());
+
     const story = composed.existingMembers.Populated;
     render(story.Component, { props: story.props });
     await tick();
 
-    const roleTrigger = screen.getByRole("button", { name: "Member" });
+    const memberRow = screen
+      .getAllByRole("listitem")
+      .find((row) => row.textContent?.includes("Priya Shah"));
+    if (!memberRow) throw new Error("Missing Priya Shah member row");
+
+    const roleTrigger = within(memberRow).getByRole("combobox", { name: "Role for Priya Shah" });
+    expect(roleTrigger.textContent).toContain("Member");
     await fireEvent.keyDown(roleTrigger, { key: "Enter" });
     expect(await screen.findByRole("option", { name: "Admin" })).not.toBeNull();
     await fireEvent.keyDown(roleTrigger, { key: "Home" });
     await fireEvent.keyDown(roleTrigger, { key: "Enter" });
 
-    expect(screen.getByRole("button", { name: "Admin" })).not.toBeNull();
+    expect(roleTrigger.textContent).toContain("Admin");
 
-    await fireEvent.click(screen.getByRole("button", { name: "Remove member" }));
+    await fireEvent.click(within(memberRow).getByRole("button", { name: "Remove member" }));
     await fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
 
-    await waitFor(() => expect(screen.queryByText("Fabia Becaus")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Priya Shah")).toBeNull());
   });
 });

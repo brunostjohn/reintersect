@@ -59,7 +59,7 @@ describe("circle member row", () => {
   it("lets a circle admin change roles and remove people from a private circle", async () => {
     renderRow();
 
-    expect(screen.getByRole("button", { name: "Role for Theo Laurent" })).toBeDefined();
+    expect(screen.getByRole("combobox", { name: "Role for Theo Laurent" })).toBeDefined();
     expect(await menuItems()).toContain("Remove from circle…");
   });
 

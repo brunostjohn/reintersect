@@ -47,7 +47,7 @@ describe("workspace member row", () => {
   it("offers an inline role select for a member an admin can change", () => {
     renderRow();
 
-    expect(screen.getByRole("button", { name: "Role for Ada Lovelace" })).toBeDefined();
+    expect(screen.getByRole("combobox", { name: "Role for Ada Lovelace" })).toBeDefined();
     expect(screen.getByText("ada@example.com")).toBeDefined();
     expect(screen.getByText("Founding engineer")).toBeDefined();
   });

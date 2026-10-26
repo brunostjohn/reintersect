@@ -30,6 +30,9 @@
   let afterClose = $state<(() => void) | undefined>();
 
   setActionSheet({
+    get closing() {
+      return dismissing;
+    },
     close: (callback) => {
       afterClose = callback;
       actionSelected = true;

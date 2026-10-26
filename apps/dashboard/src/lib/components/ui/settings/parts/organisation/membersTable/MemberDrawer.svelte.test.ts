@@ -54,7 +54,7 @@ it("keeps the current member role and removal read-only", () => {
   expect(
     screen.getByRole("button", { name: "Remove from workspace…" }).hasAttribute("disabled"),
   ).toBe(true);
-  expect(screen.getByRole("button", { name: "Role" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("combobox", { name: "Role" }).hasAttribute("disabled")).toBe(true);
 });
 
 it("explains owner restrictions and keeps both controls disabled", () => {
@@ -69,6 +69,6 @@ it("explains owner restrictions and keeps both controls disabled", () => {
   expect(
     screen.getByRole("button", { name: "Remove from workspace…" }).hasAttribute("disabled"),
   ).toBe(true);
-  expect(screen.getByRole("button", { name: "Role" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("combobox", { name: "Role" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("button", { name: "Copy ada@example.com" })).toBeTruthy();
 });

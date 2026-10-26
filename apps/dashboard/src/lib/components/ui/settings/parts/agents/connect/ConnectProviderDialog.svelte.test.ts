@@ -105,6 +105,7 @@ describe("ConnectProviderDialog", () => {
     await waitFor(() => expect(mocks.mutate).toHaveBeenLastCalledWith("Paste", expect.anything()));
 
     await rerender({ provider: "OpenAICodex", open: false });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await rerender({ provider: "OpenAICodex", open: true });
 
     await waitFor(() =>

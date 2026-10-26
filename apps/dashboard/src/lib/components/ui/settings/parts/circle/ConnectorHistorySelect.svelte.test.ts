@@ -17,7 +17,7 @@ const selectProps = (paid: boolean) =>
   }) satisfies ComponentProps<typeof ConnectorHistorySelect>;
 
 const openHistory = async () => {
-  await fireEvent.pointerDown(screen.getByRole("button", { name: "Import history" }), {
+  await fireEvent.pointerDown(screen.getByRole("combobox", { name: "Import history" }), {
     button: 0,
     ctrlKey: false,
     pointerId: 1,

@@ -183,7 +183,10 @@
                   onOpenChange={(open) => trackRoleMenu(teamMember.memberId, open)}
                   onValueChange={(role) => handleRoleChange(teamMember.memberId, role)}
                 >
-                  <Select.Trigger class="h-7 w-24 text-xs disabled:opacity-50">
+                  <Select.Trigger
+                    aria-label={m.settings_workspace_member_row_role_for({ name: userDisplayName(teamMember.member?.user) })}
+                    class="h-7 w-24 text-xs disabled:opacity-50"
+                  >
                     {teamMember.role.charAt(0).toUpperCase() + teamMember.role.slice(1)}
                   </Select.Trigger>
                   <Select.Content>

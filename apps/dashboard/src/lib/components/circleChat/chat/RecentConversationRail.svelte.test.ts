@@ -67,6 +67,33 @@ describe("recent conversation rail", () => {
     expect(onopen).toHaveBeenCalledTimes(1);
   });
 
+  it("removes document pointer handlers after closing and unmounting previews", async () => {
+    const warn = vi.spyOn(console, "warn");
+    const { container, unmount } = render(RecentConversationRail, {
+      cards: SHEET_CARDS,
+      onopen: vi.fn(),
+    });
+    const rail = screen.getByRole("navigation");
+    const markers = container.querySelectorAll("[data-recent-conversation]");
+    for (const marker of markers) {
+      await fireEvent.pointerEnter(rail);
+      await fireEvent.pointerEnter(marker, { pointerType: "mouse" });
+      await fireEvent.pointerLeave(rail, { relatedTarget: document.body });
+    }
+    unmount();
+    vi.useFakeTimers();
+    try {
+      await fireEvent.pointerUp(document.body);
+      await vi.runAllTimersAsync();
+      expect(
+        warn.mock.calls.filter((args) => args.some((arg) => String(arg).includes("derived_inert"))),
+      ).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
+  });
+
   it("tapers widths around the pointer and follows its vertical position", async () => {
     const { container } = render(RecentConversationRail, { cards: SHEET_CARDS, onopen: vi.fn() });
     const rail = screen.getByRole("navigation");

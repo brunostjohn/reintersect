@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CurrentConnections from "$lib/components/ui/settings/parts/agents/CurrentConnections.test.svelte";
@@ -712,7 +712,7 @@ describe("CurrentConnections with several accounts", () => {
     await fireEvent.click(trigger);
 
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByTestId("account-row")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("account-row")).toBeNull());
   });
 
   it("opens from the keyboard", async () => {

@@ -5,6 +5,7 @@ export interface MenuOpenState {
 }
 
 export interface ActionSheetState {
+  readonly closing: boolean;
   close: (afterClose?: () => void) => void;
 }
 

@@ -44,7 +44,7 @@ describe("mobile action sheets", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
 
     expect(onSelect).toHaveBeenCalledOnce();
-    expect(screen.getByTestId("open-state").textContent).toBe("false");
+    await waitFor(() => expect(screen.getByTestId("open-state").textContent).toBe("false"));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -105,7 +105,7 @@ describe("mobile action sheets", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Back to actions" }));
     expect(await screen.findByRole("dialog", { name: "Reply actions" })).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "Notifications" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Notifications" })).toBeNull());
   });
 
   it("uses the sheet for a context invocation too", async () => {
@@ -114,7 +114,7 @@ describe("mobile action sheets", () => {
 
     expect(await screen.findByRole("dialog", { name: "Reply actions" })).toBeTruthy();
     await fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    expect(screen.getByTestId("open-state").textContent).toBe("false");
+    await waitFor(() => expect(screen.getByTestId("open-state").textContent).toBe("false"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await fireEvent.contextMenu(screen.getByRole("button", { name: "More options" }));
     expect(await screen.findByRole("dialog", { name: "Reply actions" })).toBeTruthy();
@@ -141,7 +141,7 @@ it.each(["All activity", "Relevant activity"])(
     await screen.findByRole("dialog", { name: "Notifications" });
     await fireEvent.click(screen.getByRole("radio", { name }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByTestId("open-state").textContent).toBe("false");
+    await waitFor(() => expect(screen.getByTestId("open-state").textContent).toBe("false"));
   },
 );
 
@@ -160,7 +160,10 @@ it("restores focus to the opener after an ordinary action", async () => {
 it("restores focus to the opener after closing nested radio choices", async () => {
   render(ActionSheetTest, { closeRadioOnSelect: true });
   await openSheet();
-  await fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+  const submenu = screen.getByRole("button", { name: "Notifications" });
+
+  submenu.focus();
+  await fireEvent.click(submenu);
   const choice = await screen.findByRole("radio", { name: "Relevant activity" });
   choice.focus();
   await fireEvent.click(choice);

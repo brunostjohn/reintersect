@@ -150,7 +150,7 @@ describe("LimitScheduleSetting", () => {
 
     expect(screen.getByText(`Sends a short message at ${minuteLabel(360)}`, EXACT)).toBeTruthy();
 
-    await fireEvent.keyDown(screen.getByRole("button", { name: "Fresh limits at" }), {
+    await fireEvent.keyDown(screen.getByRole("combobox", { name: "Fresh limits at" }), {
       key: "Enter",
     });
     await fireEvent.pointerUp(await screen.findByRole("option", { name: minuteLabel(540) }));
@@ -262,6 +262,6 @@ describe("LimitScheduleSetting", () => {
     render(LimitScheduleSetting);
 
     expect(screen.queryByTestId("limit-statuses")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Fresh limits at" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Fresh limits at" })).toBeNull();
   });
 });

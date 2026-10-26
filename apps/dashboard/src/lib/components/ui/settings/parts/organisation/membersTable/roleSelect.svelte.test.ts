@@ -30,7 +30,7 @@ describe("workspace member role", () => {
   ])("keeps protected roles read-only and describes why", async (member) => {
     const mutateRaw = vi.fn();
     render(MemberMutationHarness, { member, zero: { mutateRaw }, describedBy: "role-reason" });
-    const select = screen.getByRole("button", { name: "Role" });
+    const select = screen.getByRole("combobox", { name: "Role" });
     expect(select.hasAttribute("disabled")).toBe(true);
     expect(select.getAttribute("aria-describedby")).toBe("role-reason");
     await fireEvent.click(select);
@@ -43,13 +43,13 @@ describe("workspace member role", () => {
       server: Promise.resolve(phase === "server" ? failure : success),
     }));
     render(MemberMutationHarness, { member: { id: "other", role: "member" }, zero: { mutateRaw } });
-    await fireEvent.keyDown(screen.getByRole("button", { name: "Role" }), { key: "Enter" });
+    await fireEvent.keyDown(screen.getByRole("combobox", { name: "Role" }), { key: "Enter" });
     await fireEvent.pointerUp(await screen.findByRole("option", { name: /Admin/ }));
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Couldn't change this role. Try again.",
     );
     await vi.waitFor(() =>
-      expect(screen.getByRole("button", { name: "Role" }).hasAttribute("disabled")).toBe(false),
+      expect(screen.getByRole("combobox", { name: "Role" }).hasAttribute("disabled")).toBe(false),
     );
   });
 
@@ -57,15 +57,15 @@ describe("workspace member role", () => {
     const server = Promise.withResolvers<MutatorResultDetails>();
     const mutateRaw = vi.fn(() => ({ client: Promise.resolve(success), server: server.promise }));
     render(MemberMutationHarness, { member: { id: "other", role: "member" }, zero: { mutateRaw } });
-    await fireEvent.keyDown(screen.getByRole("button", { name: "Role" }), { key: "Enter" });
+    await fireEvent.keyDown(screen.getByRole("combobox", { name: "Role" }), { key: "Enter" });
     await fireEvent.pointerUp(await screen.findByRole("option", { name: /Admin/ }));
     await vi.waitFor(() =>
-      expect(screen.getByRole("button", { name: "Role" }).hasAttribute("disabled")).toBe(true),
+      expect(screen.getByRole("combobox", { name: "Role" }).hasAttribute("disabled")).toBe(true),
     );
     expect(mutateRaw).toHaveBeenCalledOnce();
     server.resolve(success);
     await vi.waitFor(() =>
-      expect(screen.getByRole("button", { name: "Role" }).hasAttribute("disabled")).toBe(false),
+      expect(screen.getByRole("combobox", { name: "Role" }).hasAttribute("disabled")).toBe(false),
     );
     expect(screen.queryByRole("alert")).toBeNull();
   });

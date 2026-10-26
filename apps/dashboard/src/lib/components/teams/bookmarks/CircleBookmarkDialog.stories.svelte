@@ -36,7 +36,7 @@
   const revealNewFolder = async () => {
     const body = within(document.body);
 
-    await userEvent.click(await body.findByRole("button", { name: "Folder" }));
+    await userEvent.click(await body.findByRole("combobox", { name: "Folder" }));
     await userEvent.click(await body.findByRole("option", { name: "New folder…" }));
   };
 </script>

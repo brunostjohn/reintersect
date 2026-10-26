@@ -3,6 +3,8 @@ import { shortId } from "$e2e/fixtures";
 import {
   AGENT_CONVERSATION_URL_PATTERN,
   agentTest,
+  conversationRows,
+  latestTurnRows,
   openAgentComposer,
   pickAgentModel,
   sendAgentPrompt,
@@ -54,11 +56,21 @@ test.describe("agent error states", () => {
     });
     await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 30_000 });
 
+    const previousTurnKey = await conversationRows(adminPage).last().getAttribute("data-vrow-key");
+    expect(previousTurnKey).not.toBeNull();
     await adminPage.getByRole("button", { name: "Regenerate", exact: true }).last().click();
 
-    await expect(adminPage.getByTestId("agent-error-card")).toBeVisible({ timeout: 30_000 });
-    await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 60_000 });
-    await expect(recoveredMarkers.last()).toBeVisible();
-    await expect(recoveredMarkers.last()).toContainText("Anthropic is overloaded. Recovered.");
+    await expect
+      .poll(() => conversationRows(adminPage).last().getAttribute("data-vrow-key"), {
+        timeout: 30_000,
+      })
+      .not.toBe(previousTurnKey);
+    const regeneratedTurn = await latestTurnRows(adminPage);
+    await expect(regeneratedTurn.getByTestId("agent-error-recovered")).toContainText(
+      "Anthropic is overloaded. Recovered.",
+      { timeout: 60_000 },
+    );
+    await expect(regeneratedTurn.getByText("Recovered after the overload.")).toBeVisible();
+    await expect(sendMessageButton(adminPage)).toBeVisible({ timeout: 30_000 });
   });
 });

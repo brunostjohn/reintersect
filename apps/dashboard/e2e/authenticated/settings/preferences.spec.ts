@@ -27,15 +27,15 @@ const openPreferences = async (page: Page) => {
 
 const setSendKey = async (page: Page, control: SendKeyControl, option: string | RegExp) => {
   await openPreferences(page);
-  await page.getByRole("button", { name: control }).click();
+  await page.getByRole("combobox", { name: control }).click();
   await page.getByRole("option", { name: option, exact: typeof option === "string" }).click();
-  await expect(page.getByRole("button", { name: control })).toContainText(
+  await expect(page.getByRole("combobox", { name: control })).toContainText(
     typeof option === "string" ? option : MOD_ENTER_LABEL,
   );
 };
 
 const agentNounTrigger = (page: Page) =>
-  page.getByRole("button", { name: "Assistant terminology" });
+  page.getByRole("combobox", { name: "Assistant terminology" });
 
 const agentsSectionLabel = (page: Page) =>
   page.getByTestId("agentsSidebar").locator('[data-sidebar="group-label"] span').first();
@@ -58,9 +58,9 @@ test.describe("Preferences settings page", () => {
 
     await expect(adminPage.getByRole("heading", { name: "Keyboard" })).toBeVisible();
     await expect(adminPage.getByRole("heading", { name: "Appearance" })).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: "Send messages with" })).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: "Send replies with" })).toBeVisible();
-    await expect(adminPage.getByRole("button", { name: "Interface theme" })).toBeVisible();
+    await expect(adminPage.getByRole("combobox", { name: "Send messages with" })).toBeVisible();
+    await expect(adminPage.getByRole("combobox", { name: "Send replies with" })).toBeVisible();
+    await expect(adminPage.getByRole("combobox", { name: "Interface theme" })).toBeVisible();
   });
 
   test("persists a send key choice across reloads", async ({ adminPage }) => {
@@ -68,14 +68,14 @@ test.describe("Preferences settings page", () => {
 
     await adminPage.reload({ waitUntil: "load" });
 
-    await expect(adminPage.getByRole("button", { name: "Send messages with" })).toContainText(
+    await expect(adminPage.getByRole("combobox", { name: "Send messages with" })).toContainText(
       MOD_ENTER_LABEL,
     );
   });
 
   test("switches the interface theme", async ({ adminPage }) => {
     await openPreferences(adminPage);
-    const themeTrigger = adminPage.getByRole("button", { name: "Interface theme" });
+    const themeTrigger = adminPage.getByRole("combobox", { name: "Interface theme" });
 
     await themeTrigger.click();
     await adminPage.getByRole("option", { name: "Dark" }).click();
@@ -256,7 +256,7 @@ test.describe("Preferences on phones", () => {
   test("hides the keyboard section but keeps appearance", async ({ browser }) => {
     await withPhonePreferencesPage(browser, async (page) => {
       await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Interface theme" })).toBeVisible();
+      await expect(page.getByRole("combobox", { name: "Interface theme" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Keyboard" })).not.toBeVisible();
     });
   });

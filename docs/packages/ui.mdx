@@ -787,6 +787,29 @@ Keep the component mounted and toggle `active`
 rather than wrapping it in `{#if}`: swapping between a wrapped and an unwrapped child remounts that
 whole subtree, which loses the fade and resets any state the child holds.
 
+## Hover-card listener cleanup
+
+`HoverCard` wraps Bits UI's `LinkPreview`. The pinned Bits UI 2.20.2 includes the 2.20.0 fix
+for a document `pointerup` listener leak when a preview opens before its content ref attaches. Older versions could leave
+listeners reading destroyed reactive DOM state after the preview unmounted, emitting
+`derived_inert` warnings on clicks anywhere until a page refresh.
+
+The recent-conversation rail's close/unmount/body-pointer regression test covers this lifecycle.
+The existing tooltip disabled-close and grace-area transit-reset fixes remain in
+`patches/bits-ui.patch`; the listener cleanup uses the upstream implementation.
+The exact-version `minimumReleaseAgeExclude` entry allows this production fix before the
+seven-day window ends; remove it once 2.20.2 is at least seven days old.
+
+Bits UI keeps closing overlay content mounted until its animation completes. Tests must await
+removal; fake-timer tests use `vi.waitFor` so animation frames advance. Select triggers expose
+`role="combobox"`.
+
+Mobile action sheets expose their closing state to nested drawers so their focus scopes close
+with the parent. Leaving a nested drawer open until the parent unmounts can strand focus on the
+page body: the parent sees the portaled child as an external focus destination. The nested-radio
+regression focuses the submenu opener before selecting a choice and checks that focus returns to
+the outer opener after both drawers close.
+
 ## The svelte-sonner patch
 
 `Toaster` wraps `svelte-sonner`, which renders one `<ol data-sonner-toaster>` per distinct toast

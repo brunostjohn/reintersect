@@ -392,6 +392,10 @@ attaches to the worker's resumable stream and replies with SSE. `GET /chat/strea
 whatever generation the conversation's `ongoingStreamId` names. `POST /chat/stream/:id/stop`
 publishes a fiber-interrupt signal to the worker.
 
+All conversation types use the shared bounded generation-lock retry, allowing a new turn or
+regeneration to wait briefly for the previous worker to finish cleanup. A lock that stays busy
+still fails before another job is scheduled.
+
 `POST /chat` starts two different kinds of turn, which is why `eventId` is optional. A new user
 message carries one: it becomes the id and `sortPath` of the event row wrapping that message. A turn
 that only answers a client tool carries `clientToolResult` instead, because resolving a tool revises

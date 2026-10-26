@@ -1,7 +1,7 @@
 import type { ComponentProps } from "svelte";
 import type { MessageFeedbackApi } from "$lib/components/agents/hooks";
 import type MessageFeedbackActions from "$lib/components/agents/messages/MessageFeedbackActions.svelte";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import MessageFeedbackActionsTestHost from "./MessageFeedbackActionsTestHost.svelte";
 
@@ -67,7 +67,7 @@ describe("MessageFeedbackActions vote timing", () => {
       reason: "It missed the deploy step.",
     });
     expect(api.clear).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText("Feedback reason")).toBeNull();
+    await waitFor(() => expect(screen.queryByLabelText("Feedback reason")).toBeNull());
   });
 
   it("records the vote with no reason when the panel is dismissed by clicking outside", async () => {

@@ -33,81 +33,58 @@ const fakeRedis = ({ operations, heldAttempts }: FakeMutexOptions) =>
     } as never);
   });
 
-const HARNESS_TYPES = ["claudeCode", "codex"] as const;
-
 describe("POST /chat generation lock", () => {
-  it.effect.each(HARNESS_TYPES)(
-    "waits for a %s conversation's previous run to release the lock instead of failing",
-    (conversationType) =>
-      Effect.gen(function* () {
-        const operations = yield* Ref.make<ReadonlyArray<MutexOperation>>([]);
-        const redis = yield* fakeRedis({ operations, heldAttempts: 3 });
-
-        const fiber = yield* lockChatGeneration({
-          conversationId: "conversation-1",
-          conversationType,
-        }).pipe(Effect.provide(redis), Effect.fork);
-        yield* TestClock.adjust("5 seconds");
-        const unlockId = yield* Fiber.join(fiber);
-
-        expect(unlockId).toBeTypeOf("string");
-        expect(yield* Ref.get(operations)).toStrictEqual([
-          "lock",
-          "lock",
-          "lock",
-          "lock",
-          "passLock",
-        ]);
-      }),
-  );
-
-  it.effect.each(HARNESS_TYPES)(
-    "answers with the route error once a %s conversation stays busy",
-    (conversationType) =>
-      Effect.gen(function* () {
-        const operations = yield* Ref.make<ReadonlyArray<MutexOperation>>([]);
-        const redis = yield* fakeRedis({ operations, heldAttempts: Number.POSITIVE_INFINITY });
-
-        const fiber = yield* lockChatGeneration({
-          conversationId: "conversation-1",
-          conversationType,
-        }).pipe(Effect.provide(redis), Effect.exit, Effect.fork);
-        yield* TestClock.adjust("1 minute");
-        const exit = yield* Fiber.join(fiber);
-
-        expect(exit).toStrictEqual(
-          Exit.fail(
-            new GenericError({ message: "A generation is already running for this conversation." }),
-          ),
-        );
-        expect((yield* Ref.get(operations)).includes("passLock")).toBe(false);
-      }),
-  );
-
-  it.effect("fails a Reintersect conversation at once while its previous run holds the lock", () =>
+  it.effect("waits for the previous run to release the lock instead of failing", () =>
     Effect.gen(function* () {
       const operations = yield* Ref.make<ReadonlyArray<MutexOperation>>([]);
-      const redis = yield* fakeRedis({ operations, heldAttempts: 1 });
+      const redis = yield* fakeRedis({ operations, heldAttempts: 3 });
 
-      const exit = yield* lockChatGeneration({
-        conversationId: "conversation-1",
-        conversationType: "reintersect",
-      }).pipe(Effect.provide(redis), Effect.exit);
+      const fiber = yield* lockChatGeneration("conversation-1").pipe(
+        Effect.provide(redis),
+        Effect.fork,
+      );
+      yield* TestClock.adjust("5 seconds");
+      const unlockId = yield* Fiber.join(fiber);
 
-      expect(exit).toStrictEqual(Exit.fail(new GenericError({ message: "Failed to lock mutex" })));
-      expect(yield* Ref.get(operations)).toStrictEqual(["lock"]);
+      expect(unlockId).toBeTypeOf("string");
+      expect(yield* Ref.get(operations)).toStrictEqual([
+        "lock",
+        "lock",
+        "lock",
+        "lock",
+        "passLock",
+      ]);
     }),
   );
 
-  it.effect("hands a free Reintersect conversation's lock to the run", () =>
+  it.effect("answers with the route error once a conversation stays busy", () =>
+    Effect.gen(function* () {
+      const operations = yield* Ref.make<ReadonlyArray<MutexOperation>>([]);
+      const redis = yield* fakeRedis({ operations, heldAttempts: Number.POSITIVE_INFINITY });
+
+      const fiber = yield* lockChatGeneration("conversation-1").pipe(
+        Effect.provide(redis),
+        Effect.exit,
+        Effect.fork,
+      );
+      yield* TestClock.adjust("1 minute");
+      const exit = yield* Fiber.join(fiber);
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new GenericError({ message: "A generation is already running for this conversation." }),
+        ),
+      );
+      expect((yield* Ref.get(operations)).includes("passLock")).toBe(false);
+    }),
+  );
+
+  it.effect("hands a free conversation's lock to the run", () =>
     Effect.gen(function* () {
       const operations = yield* Ref.make<ReadonlyArray<MutexOperation>>([]);
       const redis = yield* fakeRedis({ operations, heldAttempts: 0 });
 
-      const unlockId = yield* lockChatGeneration({
-        conversationId: "conversation-1",
-        conversationType: "reintersect",
-      }).pipe(Effect.provide(redis));
+      const unlockId = yield* lockChatGeneration("conversation-1").pipe(Effect.provide(redis));
 
       expect(unlockId).toBeTypeOf("string");
       expect(yield* Ref.get(operations)).toStrictEqual(["lock", "passLock"]);

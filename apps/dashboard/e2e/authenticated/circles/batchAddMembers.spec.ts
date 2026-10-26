@@ -98,7 +98,9 @@ test.describe("Batch add members to circle", () => {
 
     // Wait for Fabia to appear, then change her role to Admin
     await expect(dialog.getByText(workspaceActors.user.name)).toBeVisible({ timeout: 15_000 });
-    await dialog.getByRole("button", { name: "Member", exact: true }).click();
+    await dialog
+      .getByRole("combobox", { name: `Role for ${workspaceActors.user.name}`, exact: true })
+      .click();
     await adminPage.getByRole("option", { name: "Admin" }).click();
 
     // Close the dialog

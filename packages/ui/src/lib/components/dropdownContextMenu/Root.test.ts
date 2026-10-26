@@ -69,7 +69,7 @@ describe("DropdownContextMenu.Root", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Second menu" }));
 
     expect(screen.getByText("Second action")).toBeInstanceOf(HTMLElement);
-    expect(screen.queryByText("First action")).toBeNull();
+    await vi.waitFor(() => expect(screen.queryByText("First action")).toBeNull());
     expect(onFirstContextOpenChange).toHaveBeenCalledWith(false);
   });
 

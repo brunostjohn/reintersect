@@ -25,7 +25,7 @@ const renderRow = (value: "enter" | "mod-enter", onChange = vi.fn()) => {
   return { onChange, view };
 };
 
-const trigger = () => screen.getByRole("button", { name: "Send messages with" });
+const trigger = () => screen.getByRole("combobox", { name: "Send messages with" });
 
 const openSelect = () => fireEvent.keyDown(trigger(), { key: "Enter" });
 

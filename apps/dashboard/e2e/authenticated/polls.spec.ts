@@ -56,7 +56,7 @@ test("publishes polls in posts and replies, synchronizes teammate votes, and clo
 }, testInfo) => {
   test.setTimeout(180_000);
   await adminPage.goto("/settings/preferences", { waitUntil: "load" });
-  await adminPage.getByRole("button", { name: "Interface theme" }).click();
+  await adminPage.getByRole("combobox", { name: "Interface theme" }).click();
   await adminPage.getByRole("option", { name: "System", exact: true }).click();
   await adminPage.emulateMedia({ colorScheme: "light" });
   await expect(adminPage.locator("html")).not.toHaveClass(/dark/);

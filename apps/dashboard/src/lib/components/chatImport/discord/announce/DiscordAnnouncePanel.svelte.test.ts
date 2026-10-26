@@ -101,7 +101,7 @@ describe("DiscordAnnouncePanel", () => {
     });
 
     expect(screen.getByRole("alert").textContent?.trim()).toBe(line);
-    expect(screen.getByRole("button", { name: "Channel" }).getAttribute("aria-invalid")).toBe(
+    expect(screen.getByRole("combobox", { name: "Channel" }).getAttribute("aria-invalid")).toBe(
       "true",
     );
     expect(screen.queryByRole("button", { name: "Send to #general" })).toBeNull();

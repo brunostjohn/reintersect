@@ -8,6 +8,7 @@ import {
   type TestCircle,
   type TestPost,
 } from "$e2e/fixtures";
+import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 import { awaitServerMutations } from "$e2e/fixtures/serverMutations";
 
 const REPLY_COUNT = 24;
@@ -197,6 +198,7 @@ test.describe("post unread replies", () => {
     await expect(userPage.getByTestId("postTitle").getByText(post.title)).toBeVisible({
       timeout: 15_000,
     });
+    await waitForAppStartup(userPage);
     await expectCenteredReply(userPage, targetReply.id);
 
     const initialUrl = userPage.url();

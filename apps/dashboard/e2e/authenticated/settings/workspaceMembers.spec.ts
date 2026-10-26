@@ -88,7 +88,7 @@ test.describe("Settings — Workspace Members", () => {
     const ownRow = findMemberRow(page, "You");
     await expect(ownRow).toBeVisible();
 
-    await expect(ownRow.getByRole("button", { name: /^Role for / })).toHaveCount(0);
+    await expect(ownRow.getByRole("combobox", { name: /^Role for / })).toHaveCount(0);
   });
 
   test("admin cannot remove themselves", async ({ adminPage: page, workspaceActors }) => {

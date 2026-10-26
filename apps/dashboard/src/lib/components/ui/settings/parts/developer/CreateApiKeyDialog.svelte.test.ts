@@ -39,8 +39,8 @@ describe("CreateApiKeyDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Create API key" });
     expect(dialog).toBeDefined();
     expect((screen.getByLabelText("Key name") as HTMLInputElement).value).toBe("");
-    expect(screen.getByRole("button", { name: "Expiry" }).textContent).toContain("90 days");
-    expect(screen.getByRole("button", { name: "Access" }).textContent).toContain("Read only");
+    expect(screen.getByRole("combobox", { name: "Expiry" }).textContent).toContain("90 days");
+    expect(screen.getByRole("combobox", { name: "Access" }).textContent).toContain("Read only");
     expect((screen.getByRole("button", { name: "Create key" }) as HTMLButtonElement).disabled).toBe(
       true,
     );

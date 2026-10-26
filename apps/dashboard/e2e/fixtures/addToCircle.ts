@@ -117,7 +117,7 @@ export const setCircleMemberRole = async ({
   const row = page.locator("[data-member-row]").filter({ hasText: memberEmail });
   await expect(row).toBeVisible({ timeout: 30_000 });
 
-  const roleTrigger = row.getByRole("button", { name: /^Role for / });
+  const roleTrigger = row.getByRole("combobox", { name: /^Role for / });
   await roleTrigger.click();
   await page.getByRole("option", { name: displayRole }).click();
 

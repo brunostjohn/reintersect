@@ -76,7 +76,7 @@ const openMenuWhileHovered = async () => {
   key("Enter", trigger());
   await settle();
   expect(menuOpen()).toBe(true);
-  expect(tooltipOpen()).toBe(false);
+  await vi.waitFor(() => expect(tooltipOpen()).toBe(false));
 
   pointer("pointerleave", trigger());
   await settle();
@@ -100,7 +100,7 @@ describe("TableBarMenu trigger tooltip", () => {
 
     close();
     await settle();
-    expect(menuOpen()).toBe(false);
+    await vi.waitFor(() => expect(menuOpen()).toBe(false));
 
     pointer("pointermove", trigger());
     await settle(1000);

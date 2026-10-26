@@ -155,10 +155,7 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
         });
 
         const oneShot = redis.oneShot(streamId);
-        const unlockId = yield* lockChatGeneration({
-          conversationId: id,
-          conversationType: chat.conversationType,
-        });
+        const unlockId = yield* lockChatGeneration(id);
 
         const stageAndSchedule = Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;

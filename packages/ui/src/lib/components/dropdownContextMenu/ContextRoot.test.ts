@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ContextRootTest from "./ContextRoot.test.svelte";
 
@@ -82,7 +82,7 @@ describe("DropdownContextMenu.ContextRoot", () => {
 
     await fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
-    await waitFor(() => expect(screen.queryByText("Custom action")).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByText("Custom action")).toBeNull());
     expect(invocationState()).toBe("cleared");
   });
 

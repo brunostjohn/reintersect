@@ -41,7 +41,7 @@ test.describe("Settings — API keys", () => {
       const createDialog = page.getByRole("dialog", { name: "Create API key" });
       await expect(createDialog).toBeVisible();
       await createDialog.getByLabel("Key name").fill(keyName);
-      await createDialog.getByRole("button", { name: "Access" }).click();
+      await createDialog.getByRole("combobox", { name: "Access" }).click();
       await page.getByRole("option", { name: "Read and write" }).click();
       await expect(createDialog.getByRole("button", { name: "Create key" })).toBeEnabled();
       await createDialog.getByRole("button", { name: "Create key" }).click();

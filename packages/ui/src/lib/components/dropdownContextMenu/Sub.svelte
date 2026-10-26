@@ -18,11 +18,17 @@
 
   const { children, mobileTitle = m.ui_action_sheet_sub_title(), onOpenChange }: Props = $props();
 
+  let open = $state(false);
+
   setActionSheetSubTitle(() => mobileTitle);
 </script>
 
 {#if sheet}
-  <Drawer.NestedRoot {onOpenChange}>{@render children?.()}</Drawer.NestedRoot>
+  <Drawer.NestedRoot
+    bind:open={() => open && !sheet.closing, (value) => (open = value)}
+    {onOpenChange}
+    >{@render children?.()}</Drawer.NestedRoot
+  >
 {:else if contextOrDropdown === "contextMenu"}
   <ContextMenu.Sub {onOpenChange}> {@render children?.()} </ContextMenu.Sub>
 {:else}

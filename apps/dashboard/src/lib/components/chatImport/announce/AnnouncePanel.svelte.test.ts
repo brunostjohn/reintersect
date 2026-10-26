@@ -91,7 +91,7 @@ describe("AnnouncePanel", () => {
   ] as const)("clears the channel after %s and holds Send", (outcome, line) => {
     render(SlackAnnounceStoryHarness, { row: ROW, seed: seedOutcome(outcome) });
 
-    const trigger = screen.getByRole("button", { name: "Channel" });
+    const trigger = screen.getByRole("combobox", { name: "Channel" });
 
     expect(screen.getByRole("alert").textContent?.trim()).toBe(line);
     expect(trigger.getAttribute("aria-invalid")).toBe("true");
@@ -105,7 +105,7 @@ describe("AnnouncePanel", () => {
   it("takes a new pick after the failure, even the same channel once the admin joined it", async () => {
     render(SlackAnnounceStoryHarness, { row: ROW, seed: seedOutcome("not_in_channel") });
 
-    const trigger = screen.getByRole("button", { name: "Channel" });
+    const trigger = screen.getByRole("combobox", { name: "Channel" });
 
     await fireEvent.keyDown(trigger, { key: "Enter" });
     await fireEvent.pointerUp(await screen.findByRole("option", { name: "#eng" }));
@@ -130,7 +130,9 @@ describe("AnnouncePanel", () => {
     expect(screen.getByRole("alert").textContent?.trim()).toBe(
       "Slack didn't take the message in #general. Try again.",
     );
-    expect(screen.getByRole("button", { name: "Channel" }).getAttribute("aria-invalid")).toBeNull();
+    expect(
+      screen.getByRole("combobox", { name: "Channel" }).getAttribute("aria-invalid"),
+    ).toBeNull();
     expect(screen.getByRole("button", { name: "Send and continue" })).toHaveProperty(
       "disabled",
       false,

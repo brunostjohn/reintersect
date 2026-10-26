@@ -45,7 +45,7 @@ const readableViewportIndexes = (page: Page, advanceToIndex?: number) =>
       .map((wrapper) => Number(wrapper.getAttribute("data-vrow-index")));
 
     if (targetIndex !== undefined && Math.max(-1, ...indexes) < targetIndex) {
-      main.scrollBy({ top: main.clientHeight / 2, behavior: "instant" });
+      main.scrollBy({ top: main.clientHeight, behavior: "instant" });
     }
     return indexes;
   }, advanceToIndex);

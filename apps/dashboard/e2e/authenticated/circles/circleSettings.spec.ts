@@ -23,7 +23,7 @@ test.describe("Circle settings routes", () => {
           workspaceActors.admin.name,
         );
         await expect(page.getByRole("button", { name: "Add members", exact: true })).toHaveCount(0);
-        await expect(page.getByRole("button", { name: /Role for/ })).toHaveCount(0);
+        await expect(page.getByRole("combobox", { name: /Role for/ })).toHaveCount(0);
 
         await page.setViewportSize({ width: 390, height: 844 });
         await page
@@ -33,7 +33,7 @@ test.describe("Circle settings routes", () => {
           .click();
         const drawer = page.getByRole("dialog");
         await expect(drawer).toBeVisible();
-        await expect(drawer.getByRole("button", { name: "Role", exact: true })).toHaveCount(0);
+        await expect(drawer.getByRole("combobox", { name: "Role", exact: true })).toHaveCount(0);
         await expect(drawer.getByRole("button", { name: "Remove from circle…" })).toHaveCount(0);
       } finally {
         await circle.deleteCircle();
@@ -209,7 +209,7 @@ test.describe("Circle settings routes", () => {
     await expect(copyEmailButton.locator(".lucide-check")).toBeVisible();
     await expect(copyEmailButton.getByText("Copied", { exact: true })).toHaveCount(1);
     expect(await adminPage.evaluate(() => navigator.clipboard.readText())).toBe(email);
-    await expect(memberDrawer.getByRole("button", { name: "Role", exact: true })).toContainText(
+    await expect(memberDrawer.getByRole("combobox", { name: "Role", exact: true })).toContainText(
       "Member",
     );
     await expect(memberDrawer.getByRole("button", { name: "Remove from circle…" })).toBeVisible();

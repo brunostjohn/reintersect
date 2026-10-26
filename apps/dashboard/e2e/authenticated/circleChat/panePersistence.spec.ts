@@ -258,6 +258,7 @@ test.describe("Circle chat pane across views and visits", () => {
         url.searchParams.get("q") === "launch" &&
         url.searchParams.get("display") === "board" &&
         url.hash === "#board",
+      SURFACE_TIMEOUT,
     );
     await expect(paneOf(adminPage, conversation)).toBeVisible(SURFACE_TIMEOUT);
     await expect(adminPage.locator("[data-conversations-layout]")).toHaveAttribute(
@@ -276,6 +277,7 @@ test.describe("Circle chat pane across views and visits", () => {
         url.searchParams.get("q") === "launch" &&
         url.searchParams.get("display") === "table" &&
         url.hash === "#table",
+      SURFACE_TIMEOUT,
     );
     await expect(paneOf(adminPage, conversation)).toBeVisible(SURFACE_TIMEOUT);
     await expect(adminPage.locator("[data-conversations-layout]")).toHaveAttribute(

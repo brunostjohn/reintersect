@@ -131,7 +131,7 @@ describe("TableBar", () => {
     key("Escape", document.activeElement ?? document);
     await settle();
 
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
     expect(toolbar()).toBe(before);
     expect(before?.isConnected).toBe(true);
 
