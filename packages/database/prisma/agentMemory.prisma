@@ -122,6 +122,7 @@ model AgentMemory {
   @@index([organizationId, scopeKey, contentHash])
   @@index([organizationId, scopeKey, lastUsedAt])
   @@index([organizationId, dueAt])
+  @@index([organizationId, aboutMemberId, supersededAt, forgottenAt, retiredAt, createdAt(sort: Desc), id], map: "AgentMemory_org_aboutMember_current_createdAt_idx")
   @@index([organizationId, keptAt])
   @@index([organizationId, validUntil])
   @@index([organizationId, scopeKey, tag])

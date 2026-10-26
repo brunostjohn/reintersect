@@ -7,6 +7,10 @@ description: "Reference for @reintersect/zero client mutators, queries, ZQL help
 
 Server mutators stay in `apps/backend/src/mutations/server`, along with `defineServerEffectMutator` (`apps/backend/src/zero/effect/server.ts`) and the server-only file-upload helpers (`apps/backend/src/zero/helpers/files.ts`). The old `@reintersect/backend/zero` subpath no longer exists.
 
+`events.replyReferences` checks reply visibility from the filtered post events with `flip: false`,
+preserving its compact references and access rules. See
+[Choosing a join direction](/architecture/zero#choosing-a-join-direction).
+
 Circle membership mutators initialize new rows with All activity and preserve preferences when
 reactivating existing rows. See [circle membership defaults](/architecture/notifications#circle-membership-defaults).
 
@@ -1418,6 +1422,13 @@ no scalar claim. The rows hold ids only; message text and author names are never
 hint.
 
 ### Execute conversations
+
+The `/agents/all` filter badges use `ai.conversationFilterCount({ filter })` through
+`getAgentConversationsFilterCountQuery`. It returns at most 100 conversation rows for the existing
+`99+` label, without list relations or `lastMessageAt` sorting. `sharedByMe` starts from the caller's
+owned root conversations, then checks for shares; the other filters retain the accessible-conversation
+gate. This preserves badge membership without loading coding repositories, summaries, users, shares,
+read states and approvals just to count results. It still syncs root rows, not a server aggregate.
 
 `queries.ai.conversationsForPost({ postId, teamId })` lists a post's execute conversations for the
 viewer (owner or circle grant), newest first, capped at `EXECUTE_CONVERSATIONS_FOR_POST_LIMIT`, with

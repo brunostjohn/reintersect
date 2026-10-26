@@ -113,8 +113,10 @@ export const eventQueries = {
       builder.teamMessageBoardPostEvent
         .where("rootPostId", "=", postId)
         .where("kind", "=", "reply")
-        .whereExists("reply", (reply) =>
-          visibleComment(ctx)(reply).where("authorId", "!=", ctx.memberId),
+        .whereExists(
+          "reply",
+          (reply) => visibleComment(ctx)(reply).where("authorId", "!=", ctx.memberId),
+          { flip: false },
         )
         .whereExists("rootPost", accessiblePostById({ ctx, postId, teamId }))
         .related("parent")

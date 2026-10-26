@@ -5,6 +5,21 @@ description: "Reference for @reintersect/database exports, Prisma schema, genera
 
 `packages/database` owns the database schema, migrations, generated clients, and database-facing exports.
 
+## Agent query indexes
+
+`20261222120900_agent_query_indexes` adds two indexes in one migration:
+
+- `AgentMemory_org_aboutMember_current_createdAt_idx` narrows member `memories.entityFacts`
+  reads by workspace, subject member and the three current-row tombstones, ordered by
+  `createdAt DESC, id ASC`.
+- `AgentConversation_reply_purpose_parent_deleted_desc_idx` supports circle-chat continued
+  Execute runs by reply with `createdAt DESC, id ASC`. The existing ascending index remains
+  necessary for `ai.threadChat`, which orders both columns ascending.
+
+Both use ordinary `CREATE INDEX`; the migration runner holds their write-blocking locks until
+the folder's transaction commits. After deployment, verify index selection and scan counts in
+Zero Inspector before claiming a production speedup.
+
 ## Audited index removal
 
 `20261217130000_remove_audited_redundant_indexes` removes 21 indexes checked against

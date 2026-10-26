@@ -17,7 +17,7 @@ import {
 import { deterministicUlid, sortPathDepth } from "@reintersect/database/ulid";
 import { asQueryInternals } from "@reintersect/database/zero/internals";
 import { Effect } from "effect";
-import { createAllDbsLayer, runZQL } from "#__test__/index";
+import { createAllDbsLayer, queryJoins, runZQL } from "#__test__/index";
 import { eventQueries } from "#queries/events";
 
 const brunoCtx = {
@@ -650,7 +650,7 @@ describe("events.threadReplyTail", () => {
 });
 
 describe("events.replyReferences", () => {
-  it("requests only compact event references", () => {
+  it("checks replies from the narrowed post events and requests only compact references", () => {
     const query = eventQueries.replyReferences.fn({
       args: { postId: ALL_HANDS_DISCUSSION_POST_ID, teamId: ALL_HANDS_TEAM_ID },
       ctx: brunoCtx,
@@ -658,6 +658,13 @@ describe("events.replyReferences", () => {
     const { ast } = asQueryInternals(query);
 
     expect(ast.related?.map(({ subquery }) => subquery.alias)).toEqual(["parent"]);
+    expect(queryJoins(query)).toContainEqual({
+      path: "teamMessageBoardPostEvent>reply",
+      op: "EXISTS",
+      flip: false,
+      scalar: undefined,
+      pins: [],
+    });
   });
 
   it.effect(

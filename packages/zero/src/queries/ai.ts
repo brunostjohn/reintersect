@@ -16,6 +16,7 @@ import {
   executeConversations,
   hasAccess,
   hasAccessToTeam,
+  ownedAgentConversation,
   paginateOptional,
   pendingToolApprovals,
   readableCodingCommandById,
@@ -31,6 +32,8 @@ import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/sea
 import { AGENT_CONVERSATION_PIN_LIMIT } from "#mutations/agentConversationPin";
 
 export const UNFINISHED_CONVERSATIONS_QUERY_LIMIT = 40;
+
+export const AGENT_CONVERSATION_FILTER_COUNT_LIMIT = 100;
 
 export const CONVERSATION_TASKS_QUERY_LIMIT = 50;
 
@@ -178,6 +181,18 @@ export const aiQueries = {
       executeConversations(ctx)(builder.memberAgentConversation).limit(
         limit ?? ANY_EXECUTE_VISIBLE_DEFAULT_LIMIT,
       ),
+  ),
+  conversationFilterCount: defineQuery(
+    Schema.Struct({ filter: AgentConversationFilterSchema }),
+    ({ args: { filter }, ctx }) =>
+      withConversationFilter(
+        filter,
+        ctx,
+      )(
+        filter === "sharedByMe"
+          ? ownedAgentConversation(ctx)(builder.memberAgentConversation)
+          : accessibleAgentConversation(ctx)(builder.memberAgentConversation),
+      ).limit(AGENT_CONVERSATION_FILTER_COUNT_LIMIT),
   ),
   conversations: defineQuery(
     Schema.Struct({

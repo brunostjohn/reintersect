@@ -528,8 +528,7 @@ type AgentConversationsPageQueryResult = ReturnType<AgentConversationsPageQuery>
 
 export type { AgentConversationFilter } from "#helpers/index";
 export type { ReferenceContextRow } from "#queries/referenceContexts";
-
-export const AGENT_CONVERSATION_FILTER_COUNT_LIMIT = 100;
+export { AGENT_CONVERSATION_FILTER_COUNT_LIMIT } from "#queries/ai";
 
 export const getAgentConversationsPageQuery = ({
   dir,
@@ -546,15 +545,8 @@ export const getInitialAgentConversationsPageQuery = (): AgentConversationsPageQ
     start: null,
   });
 
-export const getAgentConversationsFilterCountQuery = (
-  filter: AgentConversationFilter,
-): AgentConversationsPageQueryResult =>
-  getAgentConversationsPageQuery({
-    dir: "backward",
-    limit: AGENT_CONVERSATION_FILTER_COUNT_LIMIT,
-    start: null,
-    filter,
-  });
+export const getAgentConversationsFilterCountQuery = (filter: AgentConversationFilter) =>
+  queries.ai.conversationFilterCount({ filter });
 
 type AgentSidebarConversationsPageQuery = typeof queries.ai.sidebarConversations;
 type AgentSidebarConversationsPageQueryOptions = Parameters<AgentSidebarConversationsPageQuery>[0];

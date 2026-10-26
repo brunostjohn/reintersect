@@ -87,6 +87,7 @@ model MemberAgentConversation {
   @@index([initiatedFromPostId, createdAt(sort: Desc)])
   @@index([initiatedFromDirectMessageId])
   @@index([initiatedFromReplyId, purpose, parentId, deletedAt, createdAt, id], map: "AgentConversation_initiatedFromReplyId_purpose_idx")
+  @@index([initiatedFromReplyId, purpose, parentId, deletedAt, createdAt(sort: Desc), id], map: "AgentConversation_reply_purpose_parent_deleted_desc_idx")
   @@index([purpose, parentId, deletedAt, createdAt(sort: Desc), id], map: "AgentConversation_purpose_parentId_deletedAt_createdAt_idx")
   @@index([memberId, purpose, createdAt(sort: Desc), id], map: "AgentConversation_memberId_purpose_createdAt_idx")
   @@index([memberId, parentId, deletedAt, lastRespondedAt(sort: Desc), id], map: "AgentConversation_memberId_lastRespondedAt_idx")

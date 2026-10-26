@@ -1,6 +1,7 @@
 import type { AgentConversationFilter } from "@reintersect/zero";
 import type { StoryRows } from "$lib/components/ui/settings/parts/publicLinks/publicLinksStoryZero";
 import type { AgentConversationRow } from "./types";
+import { AGENT_CONVERSATION_FILTER_COUNT_LIMIT } from "@reintersect/zero";
 import { conversationTurnState } from "@reintersect/zero/helpers";
 import { Order } from "effect";
 import { COMPLETE, UNKNOWN } from "$lib/components/agents/storyZero";
@@ -55,6 +56,13 @@ export const agentConversationStoryViews = (
     const filter = (args as { filter?: AgentConversationFilter } | undefined)?.filter;
 
     if (queryName === "ai.conversations") return listFor(filter).page(args);
+    if (queryName === "ai.conversationFilterCount") {
+      return listFor(filter).page({
+        limit: AGENT_CONVERSATION_FILTER_COUNT_LIMIT,
+        dir: "backward",
+        start: null,
+      });
+    }
     if (queryName === "ai.listedConversation") return listFor(filter).single(args);
     if (queryName === "ai.pinnedConversations") {
       return {
