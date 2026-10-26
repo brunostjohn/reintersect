@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { IntegrationBlockNotifier } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Array, Duration, Effect, Layer, TestClock } from "effect";
 import { IntegrationBlockNotifierLive } from "#apps/notifier";
 import { NotificationsTest, NotificationsTestLayer } from "#testFixtures/notifications";
 
@@ -45,6 +45,29 @@ describe("IntegrationBlockNotifierLive", () => {
         }),
       ]);
       expect(new Set(keys).size).toBe(2);
+    }).pipe(Effect.provide(NotifierTestLayer)),
+  );
+
+  it.effect("gives a retried send the same key and a later one a new key", () =>
+    Effect.gen(function* () {
+      const notifier = yield* IntegrationBlockNotifier;
+      const queued = yield* NotificationsTest;
+      const notification = {
+        appId: "app_1",
+        installId: "install_1",
+        memberId: "m1",
+        text: "Deployed",
+      };
+
+      yield* notifier.send([notification]);
+      yield* notifier.send([{ ...notification, text: " Deployed " }]);
+      yield* TestClock.adjust(Duration.minutes(5));
+      yield* notifier.send([notification]);
+
+      const keys = Array.map(yield* queued.getScheduledNotifications, (job) => job.idempotencyKey);
+
+      expect(keys[0]).toBe(keys[1]);
+      expect(keys[2]).not.toBe(keys[0]);
     }).pipe(Effect.provide(NotifierTestLayer)),
   );
 

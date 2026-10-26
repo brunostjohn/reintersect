@@ -1,5 +1,6 @@
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Match, Option, Schema } from "effect";
+import { integrationBlockSignals } from "#activity/signals/apps";
 import { createNotification } from "#lib/notifications/index";
 import {
   appNotificationContent,
@@ -145,6 +146,7 @@ const installRecipients = Effect.fn("IntegrationBlockNotifyNotification.installR
 
 export const IntegrationBlockNotifyNotification = createNotification({
   id: INTEGRATION_BLOCK_NOTIFY_WORKFLOW,
+  activity: integrationBlockSignals,
   payload: Schema.Struct({
     blockId: Schema.optional(Schema.String),
     installId: Schema.optional(Schema.String),

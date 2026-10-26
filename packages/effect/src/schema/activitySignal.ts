@@ -213,7 +213,7 @@ export const ConversationAgreedSignalSchema = Schema.Struct({
 export const IntegrationBlockSignalSchema = Schema.Struct({
   ...signalFields,
   kind: Schema.Literal("integration-block-notify"),
-  subject: subjectOf("dm", "conversation"),
+  subject: subjectOf("dm", "conversation", "chatMessage"),
   audience: Schema.Array(discreteAudience),
 });
 

@@ -12,6 +12,7 @@ import { S3TestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Duration, Effect, Exit, Layer, Order } from "effect";
 import { vi } from "vitest";
+import { appStreamSignals } from "#activity/signals/apps";
 import { AppStreamActivityNotification } from "#notifications/appStreamActivity";
 
 vi.mock("#lib/notifications/index", () => ({
@@ -545,5 +546,30 @@ describe("AppStreamActivityNotification", () => {
         expect(allSeen).toBeUndefined();
       }).pipe(Effect.provide(TestLayer())),
     DB_TIMEOUT,
+  );
+});
+
+describe("app-stream-activity Activity signal", () => {
+  it.effect("records stream progress keyed by the stream event", () =>
+    Effect.gen(function* () {
+      yield* seedStream;
+
+      const signals = yield* appStreamSignals({
+        payload: { appStreamId: STREAM_ID, eventId: activityIds[1] },
+        context: {},
+        memberIds: [BRUNO_MEMBER_ID],
+      });
+
+      expect(signals).toMatchObject([
+        {
+          kind: "app-stream-activity",
+          subject: { kind: "appStream", id: STREAM_ID },
+          position: { streamKind: "appStream", streamId: STREAM_ID, key: activityIds[1] },
+          occurredAt: 2000,
+          context: { circleId: ALL_HANDS_TEAM_ID, title: "Deploys" },
+          audience: [{ memberId: BRUNO_MEMBER_ID, reason: "appActivity", verb: "openApp" }],
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer())),
   );
 });

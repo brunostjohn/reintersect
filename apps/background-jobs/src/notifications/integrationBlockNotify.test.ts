@@ -13,6 +13,7 @@ import { WebPushTestLayer } from "@reintersect/effect/test";
 import { appUrl } from "@reintersect/effect/utils";
 import { createAllDbsLayer, seedIntegrationBlock, seedPost } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
+import { integrationBlockSignals } from "#activity/signals/apps";
 import { IntegrationBlockNotifyNotification } from "#notifications/integrationBlockNotify";
 
 const TestLayer = Layer.mergeAll(
@@ -354,6 +355,34 @@ describe("standalone app notifications", () => {
         },
       });
       expect(stored[0]?.data).not.toHaveProperty("blockId");
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});
+
+describe("integration-block-notify Activity signal", () => {
+  it.effect("records an app notice on the block's conversation keyed by each notification", () =>
+    Effect.gen(function* () {
+      const postId = yield* seedPost({ teamId: BRUNO_TEAM_ID });
+      const blockId = yield* seedNotifyingBlock({ postId, teamId: BRUNO_TEAM_ID });
+
+      const signalsFor = (notifyId: string) =>
+        integrationBlockSignals({
+          payload: { blockId, notifyId },
+          context: {},
+          memberIds: [BRUNO_MEMBER_ID],
+        });
+      const signals = yield* signalsFor("notify_1");
+      const later = yield* signalsFor("notify_2");
+
+      expect(later[0]?.occurrenceKey).toBe(`block:${blockId}:notify_2`);
+      expect(signals).toMatchObject([
+        {
+          kind: "integration-block-notify",
+          subject: { kind: "conversation", id: postId },
+          occurrenceKey: `block:${blockId}:notify_1`,
+          audience: [{ memberId: BRUNO_MEMBER_ID, reason: "appActivity", tier: "worthKnowing" }],
+        },
+      ]);
     }).pipe(Effect.provide(TestLayer)),
   );
 });

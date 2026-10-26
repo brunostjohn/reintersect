@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { UlidSchema } from "@reintersect/effect/schema";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
+import { appStreamSignals } from "#activity/signals/apps";
 import { createNotificationEpisode } from "#lib/notifications/index";
 import { APP_STREAM_SELECT, buildAppStreamContent } from "#notifications/appStreamActivityContent";
 import { loadAppStreamEpisode } from "#notifications/appStreamActivityLoader";
@@ -37,6 +38,7 @@ const APP_STREAM_INSTANT_SCHEDULE = {
 
 export const AppStreamActivityNotification = createNotificationEpisode({
   id: "app-stream-activity",
+  activity: appStreamSignals,
   payload: Schema.Struct({
     appStreamId: Schema.String,
     delivery: Schema.Literal("digest", "instant"),
