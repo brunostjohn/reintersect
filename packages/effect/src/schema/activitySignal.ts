@@ -15,6 +15,7 @@ import {
   ActivityTierSchema,
   ActivityVerbSchema,
 } from "./activity";
+import { HomeBriefAgentKindSchema } from "./activityBriefSources";
 
 export const ACTIVITY_SIGNAL_KINDS = [
   "new-post-activity",
@@ -92,8 +93,19 @@ const placementFields = {
 const requestOf = (mode: ActivityRequestMode) =>
   Schema.NullOr(Schema.Struct({ identity: Schema.NonEmptyString, mode: Schema.Literal(mode) }));
 
+export const ActivitySubjectContextSchema = Schema.Struct({
+  circleId: Schema.NullOr(Schema.String),
+  cardId: Schema.NullOr(Schema.String),
+  title: Schema.NullOr(Schema.String),
+  titleByMachine: Schema.Boolean,
+  agentKind: Schema.NullOr(HomeBriefAgentKindSchema),
+});
+
+export type ActivitySubjectContext = typeof ActivitySubjectContextSchema.Type;
+
 const signalFields = {
   organizationId: Schema.String,
+  context: ActivitySubjectContextSchema,
   occurrenceKey: Schema.NonEmptyString,
   actorId: Schema.NullOr(Schema.String),
   occurredAt: Schema.Number,

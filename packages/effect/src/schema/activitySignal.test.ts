@@ -15,6 +15,13 @@ const decodeSignal = Schema.decodeUnknownEither(ActivitySignalSchema, {
 const MENTION = {
   kind: "person-mentioned-in-comment",
   organizationId: "org-1",
+  context: {
+    circleId: "circle-1",
+    cardId: null,
+    title: null,
+    titleByMachine: false,
+    agentKind: null,
+  },
   subject: { kind: "conversation", id: "post-1" },
   occurrenceKey: "mention:comment-1",
   position: { streamKind: "conversation", streamId: "post-1", key: "01JA0000000000000000000001" },

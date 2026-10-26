@@ -4,6 +4,7 @@ export * from "./activityBriefSources";
 export * from "./activityDomainAct";
 export * from "./activityHome";
 export * from "./activityItem";
+export * from "./activityLegacyColumns";
 export * from "./activityLink";
 export * from "./activityRow";
 export * from "./activityRowActs";
