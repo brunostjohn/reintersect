@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { lockWritableCircle } from "#mutations/circleChat/access";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Effect, Match, Option } from "effect";
+import { Clock, Effect, Match, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException } from "#effect/errors";
 import {
@@ -11,7 +11,7 @@ import {
   teamHead,
   teamMemberReadState,
 } from "#helpers/index";
-import { clearActivityOnChatReply } from "#mutations/activityItem";
+import { replyActivityFromChat } from "#mutations/activityChat";
 import { promoteLockedAppConversation } from "#mutations/appConversation";
 import { lockCirclePost } from "#mutations/circleChat/access";
 import { insertStreamEntry } from "#mutations/circleChat/surface";
@@ -289,10 +289,16 @@ export const placeChatMessage = Effect.fn("circleChat.placeChatMessage.client")(
     }),
   });
 
-  yield* clearActivityOnChatReply({
+  const filedPostId = Option.map(post, ({ id: filedId }) => filedId);
+
+  yield* replyActivityFromChat({
     memberId: ctx.memberId,
-    postId: Option.getOrNull(Option.map(post, ({ id: filedPostId }) => filedPostId)),
+    teamId: team.id,
+    postId: Option.getOrNull(filedPostId),
+    filedPostId,
     replyToMessageId,
+    eventId,
+    at: yield* Clock.currentTimeMillis,
   });
   yield* insertStreamEntry({
     id: eventId,

@@ -26,12 +26,12 @@ import {
 
 const AT = Date.UTC(2026, 9, 13, 9);
 
-const entry = (reason: ActivityReasonEntry["reason"], target: string | null) =>
+const entry = (reason: ActivityReasonEntry["reason"], target: string | null, at = AT) =>
   ({
     reason,
     tier: reason === "inConversation" ? "worthKnowing" : "needsYou",
     actorId: FABIA_MEMBER_ID,
-    at: AT,
+    at,
     sourceKey: `n-${reason}-${target ?? "none"}`,
     target,
     verb: null,
@@ -42,6 +42,7 @@ interface SeedItemOptions {
   readonly subjectId: string;
   readonly circleId: string | null;
   readonly reasons: Array.NonEmptyReadonlyArray<ActivityReasonEntry>;
+  readonly lastStreamKey?: string;
 }
 
 const seedItem = Effect.fn("test.seedItem")(function* ({
@@ -49,6 +50,7 @@ const seedItem = Effect.fn("test.seedItem")(function* ({
   subjectId,
   circleId,
   reasons,
+  lastStreamKey,
 }: SeedItemOptions) {
   const db = yield* PrismaService;
 
@@ -69,6 +71,7 @@ const seedItem = Effect.fn("test.seedItem")(function* ({
       sourceKeys: Array.map(reasons, ({ sourceKey }) => sourceKey),
       primaryVerb: lead.verb,
       lastEventAt: new Date(lead.at),
+      lastStreamKey,
       ...migratedActivityFields({ subject: { kind: subjectKind, id: subjectId }, reasons }),
     },
   });
@@ -138,7 +141,7 @@ const brunoReadsThrough = (entryId: string) =>
 
 describe("[zero.client] circleChat.markRead clears what the reader has seen", () => {
   it.effect(
-    "settles and reads a mention and an inline reply once the read marker passes them, and keeps later ones",
+    "reads a mention and an inline reply once the read marker passes them, keeps their requests, and keeps later ones unread",
     Effect.fn(
       function* () {
         const now = Date.now();
@@ -150,31 +153,30 @@ describe("[zero.client] circleChat.markRead clears what the reader has seen", ()
           subjectKind: "chatMessage",
           subjectId: read.id,
           circleId: ALL_HANDS_TEAM_ID,
-          reasons: [entry("mentioned", read.id)],
+          reasons: [entry("mentioned", read.id, now + 1000)],
         });
         yield* seedItem({
           subjectKind: "chatMessage",
           subjectId: replied.id,
           circleId: ALL_HANDS_TEAM_ID,
-          reasons: [entry("repliedToYou", replied.id)],
+          reasons: [entry("repliedToYou", replied.id, now + 2000)],
         });
         yield* seedItem({
           subjectKind: "chatMessage",
           subjectId: unread.id,
           circleId: ALL_HANDS_TEAM_ID,
-          reasons: [entry("mentioned", unread.id)],
+          reasons: [entry("mentioned", unread.id, now + 3000)],
         });
 
         yield* brunoReadsThrough(replied.eventId);
 
         expect(yield* itemOf("chatMessage", read.id)).toMatchObject({
           state: "seen",
-          sourceKeys: [],
-          hasOpenRequest: false,
+          hasOpenRequest: true,
         });
         expect(yield* itemOf("chatMessage", replied.id)).toMatchObject({
           state: "seen",
-          hasOpenRequest: false,
+          hasOpenRequest: true,
         });
         expect(yield* itemOf("chatMessage", unread.id)).toMatchObject({
           state: "new",
@@ -225,6 +227,78 @@ describe("[zero.client] circleChat.markRead clears what the reader has seen", ()
           tier: "needsYou",
           hasOpenRequest: true,
         });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+  it.effect(
+    "reads a conversation only through the newest of its events the read marker covers",
+    Effect.fn(
+      function* () {
+        const now = Date.now();
+        const postId = yield* createConversation(now);
+        const first = yield* fabiaSends({ at: now + 1000, postId });
+        const second = yield* fabiaSends({ at: now + 2000, postId });
+
+        yield* seedItem({
+          subjectKind: "conversation",
+          subjectId: postId,
+          circleId: ALL_HANDS_TEAM_ID,
+          reasons: [entry("inConversation", second.id, now + 2000)],
+          lastStreamKey: second.eventId,
+        });
+
+        yield* brunoReadsThrough(first.eventId);
+
+        expect(yield* itemOf("conversation", postId)).toMatchObject({ state: "new" });
+
+        const threaded = yield* createConversation(now + 500);
+        const threadReply = yield* fabiaSends({ at: now + 1500, postId: threaded });
+
+        yield* seedItem({
+          subjectKind: "conversation",
+          subjectId: threaded,
+          circleId: ALL_HANDS_TEAM_ID,
+          reasons: [entry("inConversation", threadReply.id, now + 3000)],
+          lastStreamKey: createUlid(now + 3000),
+        });
+
+        yield* brunoReadsThrough(second.eventId);
+
+        expect(yield* itemOf("conversation", postId)).toMatchObject({ state: "seen" });
+        expect(yield* itemOf("conversation", threaded)).toMatchObject({ state: "new" });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+  it.effect(
+    "reads a machine-filed message through its post event when that sorts after its chat entry",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const now = Date.now();
+        const postId = yield* createConversation(now);
+        const filed = yield* fabiaSends({ at: now + 1000 });
+        const postEventId = `${filed.eventId.slice(0, 10)}${"Z".repeat(16)}`;
+
+        yield* db.teamMessageBoardPostComment.update({ where: { id: filed.id }, data: { postId } });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: { id: postEventId, rootPostId: postId, replyId: filed.id, sortPath: postEventId },
+        });
+        yield* seedItem({
+          subjectKind: "conversation",
+          subjectId: postId,
+          circleId: ALL_HANDS_TEAM_ID,
+          reasons: [entry("inConversation", filed.id, now + 1000)],
+          lastStreamKey: postEventId,
+        });
+
+        yield* brunoReadsThrough(filed.eventId);
+
+        expect(yield* itemOf("conversation", postId)).toMatchObject({ state: "seen" });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

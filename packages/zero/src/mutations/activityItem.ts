@@ -6,14 +6,13 @@ import {
   ActivityDoneViaSchema,
   ActivitySnoozePresetSchema,
   type ActivitySubjectRef,
-  activitySubjectKey,
   applyActivityControl,
   isFutureWithin,
   NotificationKeys,
   settleLegacyActivityAct,
   undoLegacyActivityDone,
 } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import { Clock, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { applyActivityActs } from "#mutations/activityActs";
@@ -179,50 +178,6 @@ export const activityItemClientMutators = {
     }),
   ),
 };
-
-export interface ClearActivityOnChatReplyOptions {
-  readonly memberId: string;
-  readonly postId: string | null | undefined;
-  readonly replyToMessageId: string | null | undefined;
-}
-
-export const clearActivityOnChatReply = Effect.fn("activity.clearOnChatReply")(function* ({
-  memberId,
-  postId,
-  replyToMessageId,
-}: ClearActivityOnChatReplyOptions) {
-  const tx = yield* TransactionService;
-
-  const target = yield* Effect.transposeMapOption(Option.fromNullable(replyToMessageId), (id) =>
-    tx.run(builder.teamMessageBoardPostComment.where("id", "=", id).one()),
-  );
-  const replied = Option.flatMap(target, Option.fromNullable);
-  const conversationIds = Array.dedupe([
-    ...Option.toArray(Option.fromNullable(postId)),
-    ...Option.toArray(Option.flatMapNullable(replied, (message) => message.postId)),
-  ]);
-  const filedMessageItems = yield* Effect.forEach(conversationIds, (id) =>
-    tx.run(
-      builder.activityItem
-        .where("memberId", "=", memberId)
-        .where("subjectKind", "=", "chatMessage")
-        .whereExists("message", (message) => message.where("postId", "=", id)),
-    ),
-  );
-  const subjectKeys = Array.dedupe([
-    ...Array.map(conversationIds, (id) => activitySubjectKey("conversation", id)),
-    ...Array.map(Array.flatten(filedMessageItems), ({ subjectKey }) => subjectKey),
-    ...Option.toArray(
-      Option.map(replied, (message) => activitySubjectKey("chatMessage", message.id)),
-    ),
-  ]);
-
-  yield* Effect.forEach(
-    subjectKeys,
-    (subjectKey) => clearActivityItemOnAct({ memberId, subjectKey, act: "reply" }),
-    { discard: true },
-  );
-});
 
 const POST_READ_KEY_PREFIX = NotificationKeys.post("");
 

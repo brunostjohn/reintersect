@@ -10,7 +10,8 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit } from "effect";
+import { createUlid } from "@reintersect/database/ulid";
+import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import {
   createAllDbsLayer,
@@ -18,11 +19,11 @@ import {
   runMutator,
   runTransaction,
 } from "#__test__/index";
+import { replyActivityFromChat } from "#mutations/activityChat";
 import {
   ActivitySnoozeInvalidError,
   activityItemClientMutators,
   clearActivityItemOnAct,
-  clearActivityOnChatReply,
 } from "#mutations/activityItem";
 
 const BRUNO_CTX = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
@@ -311,7 +312,7 @@ const seedChatMessageItem = Effect.fn("test.seedChatMessageItem")(function* (
   return id;
 });
 
-describe("[zero.client] clearActivityOnChatReply", () => {
+describe("[zero.client] replyActivityFromChat", () => {
   it.effect(
     "settles an item about a chat message when the member replies in its conversation",
     () =>
@@ -321,10 +322,14 @@ describe("[zero.client] clearActivityOnChatReply", () => {
           const unfiled = yield* seedChatMessageItem(null);
 
           yield* runTransaction(
-            clearActivityOnChatReply({
+            replyActivityFromChat({
               memberId: BRUNO_MEMBER_ID,
+              teamId: ALL_HANDS_TEAM_ID,
               postId: ALL_HANDS_DISCUSSION_POST_ID,
+              filedPostId: Option.some(ALL_HANDS_DISCUSSION_POST_ID),
               replyToMessageId: null,
+              eventId: createUlid(AT.getTime() + HOUR_MS),
+              at: AT.getTime() + HOUR_MS,
             }),
           );
 
