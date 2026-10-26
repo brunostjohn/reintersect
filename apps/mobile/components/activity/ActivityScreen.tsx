@@ -105,7 +105,7 @@ export const ActivityScreen = () => {
         router.push(target.href);
         return;
       }
-      setSheet({ kind: target.kind, entry });
+      setSheet({ ...target, entry });
     },
     [filter, router],
   );

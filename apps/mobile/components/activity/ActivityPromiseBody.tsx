@@ -200,7 +200,6 @@ export const ActivityPromiseBody = ({ promise }: ActivityPromiseBodyProps) => {
 
   return (
     <View testID="activityPromise" className="gap-4">
-      <Text className="text-[15px] text-foreground leading-6">{view.text}</Text>
       <View className="gap-1">
         <PromiseDue view={view} />
         <PromisePeople view={view} />

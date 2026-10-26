@@ -6,6 +6,7 @@ import type {
   ActivityVerb,
   ConversationPhase,
 } from "@reintersect/effect/schema";
+import type { Href } from "expo-router";
 
 export type ActivityFilter = "all" | "unread";
 
@@ -69,4 +70,10 @@ export interface ActivityLastAction {
   readonly bulkId: string | null;
   readonly memberId: string;
   readonly at: number;
+}
+
+export interface ActivityDetailBodyProps {
+  readonly entry: ActivityEntry;
+  readonly onOpen: (href: Href) => void;
+  readonly closeThen: (next: () => void) => void;
 }

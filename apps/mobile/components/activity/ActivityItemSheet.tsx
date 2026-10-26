@@ -1,95 +1,33 @@
+import type { Href } from "expo-router";
 import type { ActivityEntry } from "./types";
 import type { ActivityActions } from "./useActivityActions";
 import { m } from "@reintersect/copy/messages";
-import { Button, cn, Text } from "@reintersect/ui-react-native";
-import { type Href, useRouter } from "expo-router";
-import { AlarmClock, ArrowUpRight, Mail, Trash2 } from "lucide-react-native";
+import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
-import { NativeDropdown } from "@/components/menus/NativeDropdown";
+import { View } from "react-native";
 import { GlassSheet } from "@/components/native/GlassSheet";
-import { Icon } from "@/components/native/Icon";
-import { Timestamp } from "@/components/Timestamp";
-import { ActivityPromiseBody } from "./ActivityPromiseBody";
-import { ActivityPublishRequestBody } from "./ActivityPublishRequestBody";
+import { ActivityDetailAction } from "./ActivityDetailFrame";
 import { ActivityReasonLine } from "./ActivityReasonLine";
-import { activitySnoozeItems } from "./activityMenu";
-import { snoozeLabel, untitledLabel } from "./activityReasons";
+import { ActivitySheetBody, publishPath } from "./ActivitySheetBody";
+import { ActivitySheetHeader } from "./ActivitySheetHeader";
+import { activityOpenLabel } from "./activityHref";
+import { untitledLabel } from "./activityReasons";
+import { rememberActivitySeeds } from "./activitySeeds";
 import { useActivityItem } from "./useActivityItem";
 import { useOpenWhenShown } from "./useOpenWhenShown";
 
-export interface ActivitySheetRequest {
-  readonly kind: "promise" | "preview";
-  readonly entry: ActivityEntry;
-}
+export type ActivitySheetRequest =
+  | { readonly kind: "promise" | "preview"; readonly entry: ActivityEntry }
+  | { readonly kind: "detail"; readonly entry: ActivityEntry; readonly href: Href | null };
 
-interface ActivitySheetBodyProps {
-  readonly request: ActivitySheetRequest;
-  readonly entry: ActivityEntry;
-  readonly promise: ReturnType<typeof useActivityItem>["promise"];
-  readonly onOpen: (href: Href) => void;
-}
+const PROMISE_TITLE_LINES = 4;
 
-const publishPath = (requestId: string) => `/apps/install?publish=${encodeURIComponent(requestId)}`;
+const TITLE_LINES = 2;
 
-const ActivitySheetBody = ({ request, entry, promise, onOpen }: ActivitySheetBodyProps) => {
-  if (request.kind === "promise") return <ActivityPromiseBody promise={promise} />;
-  if (entry.subjectKind === "appPublishRequest" && !entry.unavailable) {
-    return (
-      <ActivityPublishRequestBody
-        requestId={entry.subjectId}
-        onReview={(path) => onOpen({ pathname: "/web", params: { path } })}
-      />
-    );
-  }
-
-  return (
-    <View className="gap-1.5">
-      <Timestamp timestamp={entry.lastEventAt} size="xs" />
-      {entry.summary === null ? null : (
-        <Text className="text-[13px] text-foreground/85">{entry.summary}</Text>
-      )}
-      {entry.unavailable ? (
-        <View testID="activityUnavailable" className="gap-1">
-          <Text className="font-medium text-[15px] text-foreground">
-            {m.activity_unavailable_title()}
-          </Text>
-          <Text className="text-[13px] text-muted-foreground">
-            {entry.circle === null
-              ? m.activity_unavailable_body()
-              : m.activity_unavailable_body_circle({ circle: entry.circle.name })}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-};
-
-interface SheetIconButtonProps {
-  readonly icon: typeof Trash2;
+interface OpenTarget {
+  readonly href: Href;
   readonly label: string;
-  readonly testID: string;
-  readonly disabled?: boolean;
-  readonly onPress?: () => void;
 }
-
-const SheetIconButton = ({ icon, label, testID, disabled, onPress }: SheetIconButtonProps) => (
-  <Pressable
-    testID={testID}
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    accessibilityState={{ disabled: disabled === true }}
-    disabled={disabled}
-    hitSlop={2}
-    onPress={onPress}
-    className={cn(
-      "size-11 items-center justify-center rounded-full active:bg-muted",
-      disabled && "opacity-40",
-    )}
-  >
-    <Icon icon={icon} size={18} tone="secondary" />
-  </Pressable>
-);
 
 interface ActivityItemSheetBodyProps {
   readonly request: ActivitySheetRequest;
@@ -114,41 +52,16 @@ const ActivityItemSheetBody = ({
 
   useOpenWhenShown(entry, open, actions.open);
 
-  const remove = () => {
-    actions.remove(entry);
-    onClose();
-  };
-
-  const snooze = (
-    <NativeDropdown
-      label={snoozeLabel(entry)}
-      items={activitySnoozeItems({
-        entry,
-        actions,
-        onCustomSnooze: (target) => closeThen(() => onCustomSnooze(target)),
-        onSnoozed: onClose,
-      })}
-    >
-      <View
-        testID="activitySheetSnooze"
-        accessibilityRole="button"
-        accessibilityLabel={snoozeLabel(entry)}
-        className="size-11 items-center justify-center rounded-full"
-      >
-        <Icon icon={AlarmClock} size={18} tone="secondary" />
-      </View>
-    </NativeDropdown>
-  );
-
-  const markUnread = () => {
-    actions.markUnread(entry);
-    onClose();
-  };
+  const push = (href: Href) =>
+    closeThen(() => {
+      rememberActivitySeeds(entry, href);
+      router.push(href);
+    });
 
   const openPromise =
     request.kind === "promise" && promise.current?.state === "open" ? promise.current : null;
 
-  const openTarget = (() => {
+  const openTarget = ((): OpenTarget | null => {
     const view = request.kind === "promise" ? promise.current : null;
 
     if (view?.href) {
@@ -157,9 +70,12 @@ const ActivityItemSheetBody = ({
         label: view.source === "call" ? m.activity_open_recap() : m.activity_open_message(),
       };
     }
+    if (request.kind === "detail" && request.href !== null) {
+      return { href: request.href, label: activityOpenLabel(entry) };
+    }
     if (entry.subjectKind === "appPublishRequest" && !entry.unavailable) {
       return {
-        href: { pathname: "/web", params: { path: publishPath(entry.subjectId) } } as const,
+        href: { pathname: "/web", params: { path: publishPath(entry.subjectId) } },
         label: m.activity_open_app(),
       };
     }
@@ -167,77 +83,56 @@ const ActivityItemSheetBody = ({
     return null;
   })();
 
+  const title =
+    request.kind === "promise"
+      ? (promise.current?.text ?? entry.title ?? untitledLabel("promise"))
+      : (entry.title ?? untitledLabel(entry.subjectKind));
+
   return (
     <View className="pb-6" accessibilityViewIsModal onAccessibilityEscape={onClose}>
-      <View className="flex-row items-center gap-0.5 pt-3 pr-2 pb-1 pl-4">
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          className="min-w-0 flex-1 pr-2 font-semibold text-[17px] leading-[22px]"
-        >
-          {request.kind === "promise"
-            ? (promise.current?.text ?? untitledLabel("promise"))
-            : (entry.title ?? untitledLabel(entry.subjectKind))}
-        </Text>
-        {openTarget === null ? null : (
-          <>
-            <SheetIconButton
-              icon={ArrowUpRight}
-              label={openTarget.label}
-              testID="activitySheetOpen"
-              onPress={() => closeThen(() => router.push(openTarget.href))}
-            />
-            <View className="mx-1 h-4 w-px bg-border" />
-          </>
-        )}
-        <SheetIconButton
-          icon={Mail}
-          label={m.activity_mark_unread()}
-          testID="activitySheetMarkUnread"
-          disabled={entry.unread || entry.deleted}
-          onPress={markUnread}
-        />
-        {snooze}
-        <SheetIconButton
-          icon={Trash2}
-          label={m.activity_delete()}
-          testID="activitySheetDelete"
-          onPress={remove}
-        />
-      </View>
+      <ActivitySheetHeader
+        title={title}
+        titleLines={request.kind === "promise" ? PROMISE_TITLE_LINES : TITLE_LINES}
+        entry={entry}
+        actions={actions}
+        open={
+          openTarget === null
+            ? null
+            : { label: openTarget.label, onPress: () => push(openTarget.href) }
+        }
+        onClose={onClose}
+        closeThen={closeThen}
+        onCustomSnooze={onCustomSnooze}
+      />
       <View className="gap-4 px-4 pt-1">
         <ActivityReasonLine entry={entry} />
         <ActivitySheetBody
           request={request}
           entry={entry}
           promise={promise}
-          onOpen={(href) => closeThen(() => router.push(href))}
+          onOpen={push}
+          closeThen={closeThen}
         />
         {openPromise === null ? null : (
           <View testID="activitySheetActions" className="flex-row items-center gap-2">
-            <Button
+            <ActivityDetailAction
               testID="activitySheetDone"
-              variant="brand"
-              size="sm"
+              primary
+              label={m.dm_extras_promise_action_done()}
               onPress={() => {
                 actions.promiseDone(entry);
                 onClose();
               }}
-            >
-              <Text className="text-[13px]">{m.dm_extras_promise_action_done()}</Text>
-            </Button>
+            />
             {openPromise.mine ? (
-              <Button
+              <ActivityDetailAction
                 testID="activitySheetDrop"
-                variant="ghost"
-                size="sm"
+                label={m.dm_extras_promise_action_drop()}
                 onPress={() => {
                   actions.promiseDrop(entry);
                   onClose();
                 }}
-              >
-                <Text className="text-[13px]">{m.dm_extras_promise_action_drop()}</Text>
-              </Button>
+              />
             ) : null}
           </View>
         )}

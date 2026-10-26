@@ -178,6 +178,15 @@ describe("activityTarget", () => {
   it("pushes anything with a route", () => {
     expect(activityTarget(CHAT_MESSAGE)).toMatchObject({ kind: "route" });
   });
+
+  it("opens integrations in the detail sheet", () => {
+    expect(activityTarget({ ...CHAT_MESSAGE, subjectKind: "integration" })).toMatchObject({
+      kind: "detail",
+    });
+    expect(
+      activityTarget({ ...CHAT_MESSAGE, subjectKind: "integration", unavailable: true }),
+    ).toMatchObject({ kind: "route" });
+  });
 });
 
 describe("activityChatLanding", () => {

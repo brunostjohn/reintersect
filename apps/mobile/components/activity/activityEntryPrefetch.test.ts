@@ -7,10 +7,29 @@ import type { ActivityEntry } from "./types";
 import { activityEntryPrefetchJob } from "./activityEntryPrefetch";
 
 jest.mock("@reintersect/database/circleChat", () => ({ isChatCapableCircle: () => true }));
+function mockQuery(name: string) {
+  return (args: unknown) => ({ name, args });
+}
+
 jest.mock("@reintersect/zero", () => ({
+  getCircleMembersCountQuery: mockQuery("circles.memberPage"),
   queries: {
-    activity: { row: (args: unknown) => ({ name: "activity.row", args }) },
-    dmExtras: { promise: (args: unknown) => ({ name: "dmExtras.promise", args }) },
+    activity: { row: mockQuery("activity.row") },
+    appStreams: {
+      conversations: mockQuery("appStreams.conversations"),
+      forCircle: mockQuery("appStreams.forCircle"),
+    },
+    calls: { byId: mockQuery("calls.byId") },
+    circleChat: {
+      conversations: mockQuery("circleChat.conversations"),
+      streamEntry: mockQuery("circleChat.streamEntry"),
+    },
+    circles: { byId: mockQuery("circles.byId") },
+    dmExtras: {
+      moveRequest: mockQuery("dmExtras.moveRequest"),
+      promise: mockQuery("dmExtras.promise"),
+    },
+    integrations: { workspaceIntegrations: mockQuery("integrations.workspaceIntegrations") },
   },
 }));
 
@@ -105,21 +124,39 @@ describe("activityEntryPrefetchJob", () => {
   });
 
   it("maps every routed subject to its destination", () => {
+    const gone = { ...ENTRY, unavailable: true };
+
     expect(namesOf({ ...ENTRY, subjectKind: "conversation", postId: "post-7" })).toEqual([
       "conversation",
     ]);
     expect(namesOf({ ...ENTRY, subjectKind: "dm", subjectId: "member-kai" })).toEqual(["dm"]);
     expect(namesOf({ ...ENTRY, subjectKind: "agentChat", subjectId: "chat-1" })).toEqual(["agent"]);
-    expect(namesOf({ ...ENTRY, subjectKind: "integration" })).toEqual(["settings"]);
-    expect(namesOf({ ...ENTRY, subjectKind: "appStream", subjectId: "stream-1" })).toEqual([
+    expect(namesOf({ ...gone, subjectKind: "integration" })).toEqual(["settings"]);
+    expect(namesOf({ ...gone, subjectKind: "appStream", subjectId: "stream-1" })).toEqual([
       "appLog",
     ]);
     expect(
-      namesOf({ ...ENTRY, subjectKind: "call", postId: "post-7", reason: "callSummary" }),
+      namesOf({ ...gone, subjectKind: "call", postId: "post-7", reason: "callSummary" }),
     ).toEqual(["recap"]);
-    expect(
-      namesOf({ ...ENTRY, subjectKind: "call", postId: "post-7", reason: "callLive" }),
-    ).toEqual(["conversation"]);
+    expect(namesOf({ ...gone, subjectKind: "call", postId: "post-7", reason: "callLive" })).toEqual(
+      ["conversation"],
+    );
+  });
+
+  it("warms the queries the detail sheet reads instead of the full-screen destination", () => {
+    const sheetQueries = (entry: ActivityEntry) => {
+      const zero = { preload: jest.fn(() => ({ cleanup: jest.fn() })) } as unknown as Zero;
+
+      activityEntryPrefetchJob({ entry, chatEnabled: true })?.run(zero);
+
+      return (zero.preload as jest.Mock).mock.calls
+        .map(([query]) => (query as { name: string }).name)
+        .filter((name) => name !== "activity.row");
+    };
+
+    expect(sheetQueries({ ...ENTRY, subjectKind: "integration" })).toEqual([
+      "integrations.workspaceIntegrations",
+    ]);
   });
 
   it("warms the promise the promise sheet reads", () => {
@@ -139,7 +176,7 @@ describe("activityEntryPrefetchJob", () => {
   it("skips entries with nowhere to go", () => {
     expect(
       activityEntryPrefetchJob({
-        entry: { ...ENTRY, subjectKind: "moveRequest" },
+        entry: { ...ENTRY, subjectKind: "moveRequest", unavailable: true },
         chatEnabled: true,
       }),
     ).toBeNull();

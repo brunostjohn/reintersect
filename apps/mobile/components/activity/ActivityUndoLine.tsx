@@ -12,6 +12,8 @@ export const ACTIVITY_UNDO_LINE_HEIGHT = 44;
 
 export const ACTIVITY_UNDO_LINE_GAP = 8;
 
+const UNDO_HIT_SLOP = { top: 6, bottom: 6, left: 4, right: 6 } as const;
+
 const LAST_ACTION_LABELS: Readonly<Record<ActivityLastActionKind, () => string>> = {
   deleted: m.activity_deleted,
   markedAllRead: m.activity_marked_all_read,
@@ -73,6 +75,7 @@ export const ActivityUndoLine = ({ last, bottom, onUndo }: ActivityUndoLineProps
           variant="ghost"
           size="sm"
           className="min-h-8 px-2.5"
+          hitSlop={UNDO_HIT_SLOP}
           onPress={onUndo}
         >
           <Text className="text-[13px]">{m.common_actions_undo()}</Text>

@@ -2,12 +2,14 @@ import type { ActivityLinkFocus } from "@reintersect/effect/schema";
 import type { Href } from "expo-router";
 import type { CircleChatMessageTarget } from "@/components/circleChat/circleChatPreload";
 import type { ActivityEntry } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { Match, Option, pipe } from "effect";
 import { isOwnPromiseItem } from "./activityEntry";
 
 export type ActivityTarget =
   | { readonly kind: "route"; readonly href: Href }
   | { readonly kind: "promise" }
+  | { readonly kind: "detail"; readonly href: Href | null }
   | { readonly kind: "preview" };
 
 export interface ActivityCallPlace {
@@ -69,7 +71,7 @@ const personHref = ({ entry, personId, message }: PersonHrefOptions): Href => ({
   params: { id: personId, ...(message === null ? {} : { message }), activity: entry.id },
 });
 
-const recapHref = (entry: ActivityEntry): Href => ({
+export const recapHref = (entry: ActivityEntry): Href => ({
   pathname: "/call/[callId]/summary",
   params: { callId: entry.subjectId, activity: entry.id },
 });
@@ -144,14 +146,37 @@ export const focusedActivityEntry = (
   return target === null ? entry : { ...entry, subjectId: target };
 };
 
+const DETAIL_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set(["integration"]);
+
+export const opensDetailSheet = ({
+  subjectKind,
+  unavailable,
+}: Pick<ActivityEntry, "subjectKind" | "unavailable">) =>
+  DETAIL_KINDS.has(subjectKind) && !unavailable;
+
 export const activityTarget = (entry: ActivityEntry): ActivityTarget => {
   if (isOwnPromiseItem(entry)) return { kind: "promise" };
+  if (opensDetailSheet(entry)) {
+    return { kind: "detail", href: Option.getOrNull(activityRoute(entry)) };
+  }
 
   return Option.match(activityRoute(entry), {
     onNone: (): ActivityTarget => ({ kind: "preview" }),
     onSome: (href): ActivityTarget => ({ kind: "route", href }),
   });
 };
+
+export const activityOpenLabel = (entry: ActivityEntry) =>
+  Match.value(entry.subjectKind).pipe(
+    Match.when("moveRequest", () => m.activity_open_dm()),
+    Match.when("call", () =>
+      opensCallRecap(entry) ? m.activity_open_recap() : m.activity_open_call(),
+    ),
+    Match.when("integration", () => m.activity_open_settings()),
+    Match.when("circle", () => m.activity_open_circle()),
+    Match.when("appStream", () => m.activity_open_app()),
+    Match.orElse(() => m.activity_open_message()),
+  );
 
 export const activityChatLanding = (entry: ActivityEntry) =>
   pipe(

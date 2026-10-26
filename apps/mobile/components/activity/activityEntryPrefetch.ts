@@ -12,8 +12,9 @@ import { conversationPrefetchJob } from "@/components/posts/conversationPrefetch
 import { settingsPagePrefetchJob } from "@/components/settings/settingsPrefetch";
 import { agentConversationPrefetchJob } from "@/lib/prefetch/destinations/agentConversation";
 import { PREFETCH_TTL } from "@/lib/prefetch/types";
+import { preloadDetailSheet } from "./activityDetailPrefetch";
 import { isOwnPromiseItem } from "./activityEntry";
-import { activityChatLanding, opensCallRecap } from "./activityHref";
+import { activityChatLanding, opensCallRecap, opensDetailSheet } from "./activityHref";
 
 export interface ActivityPrefetchTarget {
   readonly entry: ActivityEntry;
@@ -79,10 +80,17 @@ const promiseSheetJob = (promiseId: string, priority: PrefetchPriority): Prefetc
   ],
 });
 
+const detailSheetJob = (entry: ActivityEntry, priority: PrefetchPriority): PrefetchJob => ({
+  key: `activityDetail:${entry.id}`,
+  priority,
+  run: (zero) => preloadDetailSheet({ zero, entry, priority }),
+});
+
 const destinationJob = (target: ActivityPrefetchTarget, priority: PrefetchPriority) => {
   const { entry } = target;
 
   if (isOwnPromiseItem(entry)) return promiseSheetJob(entry.subjectId, priority);
+  if (opensDetailSheet(entry)) return detailSheetJob(entry, priority);
 
   return Match.value(entry.subjectKind).pipe(
     Match.whenOr("conversation", "decision", () =>
