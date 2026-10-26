@@ -5,11 +5,9 @@ import type { ActivityClassification, ActivityFacts } from "./types";
 import { PrismaService } from "@reintersect/database";
 import {
   ActivitySignalKindSchema,
-  AGENT_QUESTION_REASONS,
   activitySubjectKey,
   settleActivitySources,
   settleLegacyActivityAct,
-  withoutActivityRequestReasons,
 } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { bridgeSignal } from "#activity/bridge";
@@ -196,24 +194,5 @@ export const clearActivityForActs = Effect.fn("activity.clearForActs")(function*
             settleLegacyActivityAct({ row: current, act, now }),
           )
         : row,
-  });
-});
-
-export const clearAgentQuestionForAll = Effect.fn("activity.clearAgentQuestionForAll")(function* (
-  conversationId: string,
-) {
-  const db = yield* PrismaService;
-
-  const subjectKey = activitySubjectKey("agentChat", conversationId);
-  const holders = yield* db.activityItem.findMany({
-    where: { subjectKey, deletedAt: null, hasOpenRequest: true },
-    select: { memberId: true },
-  });
-  const refs = Array.map(holders, ({ memberId }) => ({ memberId, subjectKey }));
-
-  yield* updateActivityRowsWhere({
-    lock: refs,
-    select: selectActivityRowsForUpdate(refs),
-    update: (row) => withoutActivityRequestReasons(row, AGENT_QUESTION_REASONS),
   });
 });

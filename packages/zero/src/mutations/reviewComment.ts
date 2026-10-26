@@ -1,11 +1,11 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { activitySubjectKey, Cuid2Schema } from "@reintersect/effect/schema";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Clock, Effect, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import { writableAgentConversationById } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { reviewAgentChatActivity } from "#mutations/activityAgent";
 
 export const REVIEW_COMMENT_LIMIT = 100;
 export const REVIEW_COMMENT_BODY_MAX_LENGTH = 4000;
@@ -103,11 +103,7 @@ export const reviewCommentClientMutators = {
         createdAt: now,
         updatedAt: now,
       });
-      yield* clearActivityItemOnAct({
-        memberId: ctx.memberId,
-        subjectKey: activitySubjectKey("agentChat", conversationId),
-        act: "review",
-      });
+      yield* reviewAgentChatActivity({ memberId: ctx.memberId, conversationId });
     }),
   ),
 

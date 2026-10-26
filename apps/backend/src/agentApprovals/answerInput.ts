@@ -1,5 +1,6 @@
 import type { McpInputResolution } from "@reintersect/effect/services";
 import type { AgentToolInputAnswerPayload } from "./rpc";
+import { resolveActivityRequest } from "@reintersect/background-jobs";
 import {
   AnalyticsService,
   mcpInputFieldCount,
@@ -100,6 +101,16 @@ export const answerAgentToolInput = Effect.fn("agentApprovals.answerInput")(func
     Effect.timeoutOption(SIGNAL_SEND_TIMEOUT),
     logAndIgnoreFailure({
       label: "Failed to signal an MCP input answer to the waiting turn",
+      context: { requestId },
+    }),
+  );
+  yield* resolveActivityRequest({
+    subject: { kind: "agentChat", id: record.conversationId },
+    requestIdentity: `input:${requestId}`,
+    actorId: record.memberId,
+  }).pipe(
+    logAndIgnoreFailure({
+      label: "Failed to settle the MCP input request in Activity",
       context: { requestId },
     }),
   );

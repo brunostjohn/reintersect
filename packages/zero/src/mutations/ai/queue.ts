@@ -1,14 +1,13 @@
 import type { ReadonlyJSONValue } from "@reintersect/database/zero";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { CurrentProduct } from "@reintersect/effect/product";
-import { activitySubjectKey } from "@reintersect/effect/schema";
 import { Clock, Effect, FiberRef, Option } from "effect";
 import { generateKeyBetween } from "jittered-fractional-indexing";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { NotAllowedException } from "#effect/errors";
 import { writableAgentConversationById } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { replyAgentChatActivity, retryAgentChatActivity } from "#mutations/activityAgent";
 import {
   deterministicKeyBetween,
   positionBound,
@@ -181,11 +180,7 @@ export const insertSteerRows = Effect.fn("ai.queue.insertSteerRows")(function* (
     joinsAnotherMember: !forwarded && conversation.memberId !== memberId,
     now,
   });
-  yield* clearActivityItemOnAct({
-    memberId,
-    subjectKey: activitySubjectKey("agentChat", conversationId),
-    act: "reply",
-  });
+  yield* replyAgentChatActivity({ memberId, conversationId });
 });
 
 export const aiQueueClientMutators = {
@@ -230,11 +225,7 @@ export const aiQueueClientMutators = {
       yield* upsertParticipant({ conversationId, memberId, participantId, now });
       yield* stampSharedReply({ conversationId, memberId, now });
       yield* bumpSharedParticipants({ conversationId, actorMemberId: memberId, now });
-      yield* clearActivityItemOnAct({
-        memberId,
-        subjectKey: activitySubjectKey("agentChat", conversationId),
-        act: "reply",
-      });
+      yield* replyAgentChatActivity({ memberId, conversationId });
     }),
   ),
 
@@ -270,11 +261,7 @@ export const aiQueueClientMutators = {
       yield* writableConversation(conversationId, memberId);
 
       yield* updateConversationState({ id: conversationId, queuePausedAt: null });
-      yield* clearActivityItemOnAct({
-        memberId,
-        subjectKey: activitySubjectKey("agentChat", conversationId),
-        act: "retry",
-      });
+      yield* retryAgentChatActivity({ memberId, conversationId });
     }),
   ),
 

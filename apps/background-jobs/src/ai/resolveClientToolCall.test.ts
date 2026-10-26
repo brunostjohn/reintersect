@@ -17,6 +17,7 @@ import {
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { type ActivityReasonEntry, activitySubjectKey } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { createAllDbsLayer, migratedActivityFields } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, Option, Order, TestClock } from "effect";
 import { resolveClientToolCall } from "./resolveClientToolCall";
@@ -221,8 +222,13 @@ const analyticsLayer = (captures: Capture[], failCapture = false) =>
     }),
   } as unknown as AnalyticsService);
 
+const FlagOn = Layer.succeed(
+  CircleChatFlag,
+  CircleChatFlag.of({ isEnabled: () => Effect.succeed(true) }),
+);
+
 const testLayer = (captures: Capture[], failCapture = false) =>
-  Layer.merge(createAllDbsLayer({ seed: true }), analyticsLayer(captures, failCapture));
+  Layer.mergeAll(createAllDbsLayer({ seed: true }), analyticsLayer(captures, failCapture), FlagOn);
 
 const resolve = (chatId = CONVERSATION_ID) =>
   resolveClientToolCall({ chatId, subject: SUBJECT, ...ANSWER });
@@ -405,6 +411,7 @@ describe("resolveClientToolCall", () => {
     const captures: Capture[] = [];
 
     return Effect.gen(function* () {
+      yield* TestClock.setTime(RESOLVED_AT);
       yield* seedReply(true);
       yield* seedChatItem({
         memberId: BRUNO_MEMBER_ID,

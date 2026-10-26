@@ -3,11 +3,10 @@ import type { AgentUIMessage } from "#exports/ai/index";
 import { PrismaService } from "@reintersect/database";
 import { diffTranscriptRows, transcriptRows } from "@reintersect/database/agentTranscript";
 import { validateUIMessages } from "@reintersect/effect/ai";
-import { AGENT_CLIENT_TOOL_ACTS, activitySubjectKey } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, Predicate, pipe } from "effect";
+import { resolveActivityRequest } from "#activity/resolveRequest";
 import { loadAssistantTranscriptRows, writeTranscriptDiff } from "#ai/transcript/index";
-import { clearActivityForActs, clearAgentQuestionForAll } from "#lib/notifications/activityWriter";
 
 interface ResolveClientToolCallOptions<Name extends ClientToolName> {
   readonly chatId: string;
@@ -132,11 +131,11 @@ export const resolveClientToolCall = Effect.fn("ai.resolveClientToolCall")(funct
 
   if (Option.isNone(resolved)) return resolved;
 
-  yield* clearActivityForActs({
-    refs: [{ memberId: subject.memberId, subjectKey: activitySubjectKey("agentChat", chatId) }],
-    acts: AGENT_CLIENT_TOOL_ACTS,
+  yield* resolveActivityRequest({
+    subject: { kind: "agentChat", id: chatId },
+    requestIdentity: `toolCall:${messageId}:${toolCallId}`,
+    actorId: subject.memberId,
   }).pipe(
-    Effect.zipRight(clearAgentQuestionForAll(chatId)),
     Effect.catchAllCause((cause) =>
       Effect.logWarning("Failed to clear agent chat Activity items after a client tool", {
         cause,

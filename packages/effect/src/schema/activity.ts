@@ -239,8 +239,6 @@ export const ACTIVITY_ACT_CLEARS: Readonly<Record<ActivityAct, ReadonlyArray<Act
   ],
 };
 
-export const AGENT_CLIENT_TOOL_ACTS: ReadonlyArray<ActivityAct> = ["reply", "approve"];
-
 export const AGENT_QUESTION_REASONS: ReadonlyArray<ActivityReason> = [
   "agentQuestion",
   "agentNeedsInput",

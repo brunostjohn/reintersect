@@ -106,9 +106,15 @@ describe("AgentApprovalsRPC", () => {
       );
       const stored = yield* db.agentToolApproval.findUniqueOrThrow({ where: { id: APPROVAL_ID } });
 
+      const settled = yield* db.activityRequestRecord.findFirst({
+        where: { memberId: BRUNO_MEMBER_ID, requestIdentity: `approval:${APPROVAL_ID}` },
+        select: { kind: true },
+      });
+
       expect(outcome).toEqual({ approvalId: APPROVAL_ID, status: "Approved" });
       expect(stored.status).toBe("Approved");
       expect(stored.decidedAt?.getTime()).toBe(NOW);
+      expect(settled).toEqual({ kind: "settled" });
       expect(yield* Ref.get(sent)).toEqual([APPROVAL_ID]);
       expect(yield* decisionEvents).toEqual([
         expect.objectContaining({

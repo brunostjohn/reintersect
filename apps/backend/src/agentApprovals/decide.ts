@@ -1,3 +1,4 @@
+import { resolveActivityRequest } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
@@ -99,6 +100,16 @@ export const decideAgentToolApproval = Effect.fn("agentApprovals.decide")(functi
     Effect.timeoutOption(SIGNAL_SEND_TIMEOUT),
     logAndIgnoreFailure({
       label: "Failed to signal an approval decision to the waiting turn",
+      context: { approvalId },
+    }),
+  );
+  yield* resolveActivityRequest({
+    subject: { kind: "agentChat", id: approval.conversationId },
+    requestIdentity: `approval:${approvalId}`,
+    actorId: approval.memberId,
+  }).pipe(
+    logAndIgnoreFailure({
+      label: "Failed to settle the approval in Activity",
       context: { approvalId },
     }),
   );

@@ -1,4 +1,4 @@
-import { BackgroundJobs, clearAgentQuestionForAll } from "@reintersect/background-jobs";
+import { BackgroundJobs, resolveActivityRequest } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
@@ -33,7 +33,13 @@ export const aiClientToolServerMutators = {
 
       if (rejected === undefined) return;
 
-      yield* defer(clearAgentQuestionForAll(conversationId));
+      yield* defer(
+        resolveActivityRequest({
+          subject: { kind: "agentChat", id: conversationId },
+          requestIdentity: `toolCall:${messageId}:${toolCallId}`,
+          actorId: ctx.memberId,
+        }),
+      );
 
       const conversation = yield* tx
         .run(builder.memberAgentConversation.where("id", "=", conversationId).one())

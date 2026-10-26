@@ -5,12 +5,11 @@ import {
   type TranscriptPart,
 } from "@reintersect/database/agentTranscript";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { AGENT_CLIENT_TOOL_ACTS, activitySubjectKey } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option, Predicate, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { conversationTurnState, writableAgentConversationById } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { resolveAgentToolCallActivity } from "#mutations/activityAgent";
 import { isGenerationActive } from "./generation.ts";
 import { cancelledClientToolPart, StoredJsonValue } from "./messageParts.ts";
 import { RejectClientToolArgsSchema } from "./schemas.ts";
@@ -209,16 +208,7 @@ export const aiClientToolMutators = {
         transcriptSummary: Option.getOrUndefined(transcriptSummary),
         updatedAt: now,
       });
-      yield* Effect.forEach(
-        AGENT_CLIENT_TOOL_ACTS,
-        (act) =>
-          clearActivityItemOnAct({
-            memberId,
-            subjectKey: activitySubjectKey("agentChat", conversationId),
-            act,
-          }),
-        { discard: true },
-      );
+      yield* resolveAgentToolCallActivity({ memberId, conversationId, messageId, toolCallId });
 
       return now;
     }),

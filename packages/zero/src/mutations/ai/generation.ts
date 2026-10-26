@@ -2,7 +2,6 @@ import { pendingTurnRows, type TranscriptParentEvent } from "@reintersect/databa
 import { COMPACTION_SYSTEM_EVENT_KIND } from "@reintersect/database/browser";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
-  activitySubjectKey,
   CompactionSystemEventDataSchema,
   ConversationTypeSchema,
   Cuid2Schema,
@@ -14,7 +13,7 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { GenerationInProgressException, NotAllowedException } from "#effect/errors";
 import { LEGACY_CONVERSATION_INSERT_DEFAULTS, writableAgentConversationById } from "#helpers/index";
-import { clearActivityItemOnAct } from "#mutations/activityItem";
+import { replyAgentChatActivity, retryAgentChatActivity } from "#mutations/activityAgent";
 import { ensureConversationState, updateConversationState } from "#mutations/turnState";
 import { guardAgentLock, guardAgentModel, guardCapability } from "./agentLock.ts";
 import { upsertMessageAttachments } from "./attachments.ts";
@@ -394,11 +393,7 @@ export const aiGenerationClientMutators = {
       yield* upsertParticipant({ conversationId, memberId, participantId, now });
       yield* stampSharedReply({ conversationId, memberId, now });
       yield* bumpSharedParticipants({ conversationId, actorMemberId: memberId, now });
-      yield* clearActivityItemOnAct({
-        memberId,
-        subjectKey: activitySubjectKey("agentChat", conversationId),
-        act: "reply",
-      });
+      yield* replyAgentChatActivity({ memberId, conversationId });
 
       yield* tx.mutate.memberAgentConversationUserMessage.upsert({
         id: userMessage.id,
@@ -506,11 +501,7 @@ export const aiGenerationClientMutators = {
         generationRequestedById: memberId,
         hasError: false,
       });
-      yield* clearActivityItemOnAct({
-        memberId,
-        subjectKey: activitySubjectKey("agentChat", conversationId),
-        act: "retry",
-      });
+      yield* retryAgentChatActivity({ memberId, conversationId });
     }),
   ),
 
@@ -599,11 +590,7 @@ export const aiGenerationClientMutators = {
         eventCount: Math.max(0, state.eventCount - 1),
         messageCount: Math.max(0, state.messageCount - 1),
       });
-      yield* clearActivityItemOnAct({
-        memberId,
-        subjectKey: activitySubjectKey("agentChat", conversationId),
-        act: "retry",
-      });
+      yield* retryAgentChatActivity({ memberId, conversationId });
     }),
   ),
 

@@ -382,6 +382,7 @@ export type ClientMutatorsUntouched = typeof __clientMutators;
 export const clientMutators = defineMutators(__clientMutators);
 export type * from "#mutations/circleChat/types";
 export { isPrivateThreadKind } from "#chatImport/privacy";
+export * from "#mutations/activityAgent";
 export * from "#mutations/activityHome";
 export * from "#mutations/activityItem";
 export * from "#mutations/agentConversationPin";
