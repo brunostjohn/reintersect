@@ -146,7 +146,11 @@ export const focusedActivityEntry = (
   return target === null ? entry : { ...entry, subjectId: target };
 };
 
-const DETAIL_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set(["integration"]);
+const DETAIL_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
+  "call",
+  "integration",
+  "circle",
+]);
 
 export const opensDetailSheet = ({
   subjectKind,

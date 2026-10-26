@@ -154,8 +154,18 @@ describe("activityEntryPrefetchJob", () => {
         .filter((name) => name !== "activity.row");
     };
 
+    expect(sheetQueries({ ...ENTRY, subjectKind: "call", subjectId: "call-1" })).toEqual([
+      "calls.byId",
+      "circleChat.streamEntry",
+    ]);
     expect(sheetQueries({ ...ENTRY, subjectKind: "integration" })).toEqual([
       "integrations.workspaceIntegrations",
+    ]);
+    expect(sheetQueries({ ...ENTRY, subjectKind: "circle", subjectId: "circle-2" })).toEqual([
+      "circles.byId",
+      "circleChat.conversations",
+      "circleChat.conversations",
+      "circles.memberPage",
     ]);
   });
 

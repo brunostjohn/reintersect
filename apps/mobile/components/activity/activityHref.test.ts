@@ -179,7 +179,11 @@ describe("activityTarget", () => {
     expect(activityTarget(CHAT_MESSAGE)).toMatchObject({ kind: "route" });
   });
 
-  it("opens integrations in the detail sheet", () => {
+  it("opens calls, integrations and circles in the detail sheet", () => {
+    expect(activityTarget({ ...CHAT_MESSAGE, subjectKind: "circle" })).toEqual({
+      kind: "detail",
+      href: { pathname: "/circle/[slug]", params: { slug: "launch", activity: "item-2" } },
+    });
     expect(activityTarget({ ...CHAT_MESSAGE, subjectKind: "integration" })).toMatchObject({
       kind: "detail",
     });

@@ -5,6 +5,8 @@ import { m } from "@reintersect/copy/messages";
 import { Text } from "@reintersect/ui-react-native";
 import { View } from "react-native";
 import { Timestamp } from "@/components/Timestamp";
+import { ActivityCallBody } from "./ActivityCallBody";
+import { ActivityCircleBody } from "./ActivityCircleBody";
 import { ActivityIntegrationBody } from "./ActivityIntegrationBody";
 import { ActivityPromiseBody } from "./ActivityPromiseBody";
 import { ActivityPublishRequestBody } from "./ActivityPublishRequestBody";
@@ -17,9 +19,12 @@ export interface ActivitySheetBodyProps extends ActivityDetailBodyProps {
   readonly promise: ReturnType<typeof useActivityItem>["promise"];
 }
 
-const ActivityDetailBody = (props: ActivityDetailBodyProps) => (
-  <ActivityIntegrationBody {...props} />
-);
+const ActivityDetailBody = (props: ActivityDetailBodyProps) => {
+  if (props.entry.subjectKind === "call") return <ActivityCallBody {...props} />;
+  if (props.entry.subjectKind === "circle") return <ActivityCircleBody {...props} />;
+
+  return <ActivityIntegrationBody {...props} />;
+};
 
 export const ActivitySheetBody = ({ request, promise, ...detail }: ActivitySheetBodyProps) => {
   const { entry, onOpen } = detail;
