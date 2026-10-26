@@ -147,7 +147,7 @@ export const circleChatQueries = {
     ({ args: { teamId, key }, ctx }) =>
       withStreamEntry({ ctx, teamId })(
         circleStream({ ctx, teamId }).where(({ or, cmp }) =>
-          or(cmp("id", "=", key), cmp("messageId", "=", key)),
+          or(cmp("id", "=", key), cmp("messageId", "=", key), cmp("callId", "=", key)),
         ),
       ).one(),
   ),

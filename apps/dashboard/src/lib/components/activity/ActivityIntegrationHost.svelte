@@ -81,11 +81,7 @@
 
   {#snippet source()}
     {#if row && definition}
-      <ActivitySource
-        state="ready"
-        href={providerHref(row.provider)}
-        hrefLabel={m.activity_integration_settings()}
-      >
+      <ActivitySource state="ready">
         <ul
           class="flex flex-col gap-1 text-[13px] leading-5 text-muted-foreground"
           data-cta-integration=""
@@ -141,14 +137,6 @@
           onclick={() => connect.start(definition)}
         >
           {m.activity_integration_reconnect()}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="h-8 px-3 text-[13px]"
-          href={providerHref(row.provider)}
-        >
-          {m.activity_integration_settings()}
         </Button>
       {:else}
         <Button size="sm" class="h-8 px-3 text-[13px]" href={providerHref(row.provider)}>

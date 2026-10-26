@@ -1,6 +1,7 @@
 import { m } from "@reintersect/copy/messages";
 import { Button, Text } from "@reintersect/ui-react-native";
 import { ActivityIndicator, View } from "react-native";
+import { ActivitySourceSection } from "./ActivitySourceSection";
 import { publishesInPlace, publishHandledLine } from "./publishRequest";
 import { usePublishRequest } from "./usePublishRequest";
 
@@ -53,11 +54,6 @@ export const ActivityPublishRequestBody = ({
           {m.activity_publish_asked_by({ name: request.requester.name })}
         </Text>
       </View>
-      {request.app.description ? (
-        <Text numberOfLines={3} className="text-[13px] text-foreground/85">
-          {request.app.description}
-        </Text>
-      ) : null}
       {handled === null ? (
         <>
           <Text className="text-[13px] text-muted-foreground">
@@ -97,6 +93,11 @@ export const ActivityPublishRequestBody = ({
           {handled}
         </Text>
       )}
+      <ActivitySourceSection note={request.app.description ? null : m.activity_source_unlinked()}>
+        <Text numberOfLines={4} className="text-[13px] text-foreground/85">
+          {request.app.description}
+        </Text>
+      </ActivitySourceSection>
     </View>
   );
 };

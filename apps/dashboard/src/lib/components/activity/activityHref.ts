@@ -1,6 +1,8 @@
 import type { ActivityLinkFocus } from "@reintersect/effect/schema";
 import type { ActivityEntry } from "./types";
+import { m } from "@reintersect/copy/messages";
 import {
+  appStreamsPath,
   callPath,
   callRecapPath,
   chatMessagePath,
@@ -91,7 +93,48 @@ export const activityFullHref = (entry: ActivityEntry): string | null =>
       ),
     ),
     Match.when("appPublishRequest", () => `/apps/install?publish=${entry.subjectId}`),
+    Match.when("appStream", () =>
+      pipe(
+        Option.fromNullable(entry.circle),
+        Option.map(({ slug }) => appStreamsPath({ teamSlug: slug, streamId: entry.subjectId })),
+        Option.getOrNull,
+      ),
+    ),
+    Match.when("moveRequest", () =>
+      pipe(
+        Option.fromNullable(entry.actor),
+        Option.map(({ id }) => personPath({ personId: id })),
+        Option.getOrNull,
+      ),
+    ),
     Match.orElse(() => null),
+  );
+
+export interface ActivityOpenTarget {
+  readonly href: string;
+  readonly label: string;
+}
+
+export const activityOpenLabel = (entry: ActivityEntry) =>
+  Match.value(entry.subjectKind).pipe(
+    Match.whenOr("conversation", "decision", () => m.activity_open_conversation()),
+    Match.when("chatMessage", () => m.activity_open_message()),
+    Match.whenOr("dm", "moveRequest", () => m.activity_open_dm()),
+    Match.when("agentChat", () => m.activity_open_agent_chat()),
+    Match.when("call", () =>
+      RECAP_REASONS.has(entry.reason) ? m.activity_open_recap() : m.activity_open_call(),
+    ),
+    Match.when("integration", () => m.activity_open_settings()),
+    Match.when("circle", () => m.activity_open_circle()),
+    Match.whenOr("appStream", "appPublishRequest", () => m.activity_open_app()),
+    Match.orElse(() => m.activity_open_message()),
+  );
+
+export const activityOpenTarget = (entry: ActivityEntry): ActivityOpenTarget | null =>
+  pipe(
+    Option.fromNullable(activityFullHref(entry)),
+    Option.map((href) => ({ href, label: activityOpenLabel(entry) })),
+    Option.getOrNull,
   );
 
 const inChatCircle = ({ circle }: ActivityEntry) => circle?.chat === true;

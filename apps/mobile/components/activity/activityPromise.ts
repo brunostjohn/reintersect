@@ -4,6 +4,7 @@ import type {
   MemberPromiseStatus,
 } from "@reintersect/database/zero";
 import type { Href } from "expo-router";
+import type { PromiseCitedRef } from "@/components/chat/model/promises";
 import type { ActivityActorRow } from "./activityEntry";
 import type { ActivityPersonView } from "./types";
 import { m } from "@reintersect/copy/messages";
@@ -61,6 +62,7 @@ export interface ActivityPromiseView {
   readonly href: Href | null;
   readonly closedByReintersect: ActivityPromiseClosed | null;
   readonly probable: boolean;
+  readonly cited: PromiseCitedRef | null;
 }
 
 export type PromisePeopleLine =
@@ -179,6 +181,18 @@ const sourceHref = (row: ActivityPromiseSource, viewerId: string): Href | null =
     Match.exhaustive,
   );
 
+const citedOf = (row: ActivityPromiseSource, viewerId: string): PromiseCitedRef | null => {
+  const personId = partnerOf(row, viewerId);
+
+  if (row.source === "dm" && row.dmMessageId !== null && personId !== null) {
+    return { source: "dm", messageId: row.dmMessageId, personId };
+  }
+
+  return row.source === "circleChat" && row.chatMessageId !== null
+    ? { source: "circleChat", messageId: row.chatMessageId }
+    : null;
+};
+
 const closedByReintersect = (row: ActivityPromiseSource) =>
   pipe(
     Option.fromNullable(row.statusChangedAt),
@@ -211,6 +225,7 @@ export const activityPromiseOf = (
   href: sourceHref(row, viewerId),
   closedByReintersect: closedByReintersect(row),
   probable: row.probable,
+  cited: citedOf(row, viewerId),
 });
 
 export const promiseRecipients = (people: ReadonlyArray<ActivityPersonView>) => {

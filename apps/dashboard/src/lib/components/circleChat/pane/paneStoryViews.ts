@@ -143,6 +143,7 @@ export const circleRow = {
 
 interface PaneViewOptions {
   readonly state: PaneStoryState;
+  readonly resources?: number;
   readonly cards: ReadonlyMap<
     string,
     { readonly spec: ConversationSpec; readonly card: StoryCard }
@@ -170,6 +171,7 @@ const SHARED_VIEWS: Readonly<Record<string, (args: unknown) => StoryZeroView>> =
 
 interface PaneQuery {
   readonly state: PaneStoryState;
+  readonly resources: number;
   readonly found: { readonly spec: ConversationSpec; readonly card: StoryCard } | undefined;
   readonly rowKey: string | undefined;
   readonly args: unknown;
@@ -196,11 +198,11 @@ const eventView = ({ found, rowKey }: PaneQuery) =>
     ),
   );
 
-const postView = ({ state, found }: PaneQuery) => {
+const postView = ({ state, resources, found }: PaneQuery) => {
   if (state === "loading") return LOADING_ONE;
   if (state === "error") return FAILED;
 
-  return view(found === undefined ? undefined : storyPost({ card: found.card }));
+  return view(found === undefined ? undefined : storyPost({ card: found.card, resources }));
 };
 
 const decisionView = ({ state, found, args }: PaneQuery) => {
@@ -237,11 +239,12 @@ const PANE_VIEWS: Readonly<Record<string, (query: PaneQuery) => StoryZeroView>> 
 };
 
 export const paneViewFor =
-  ({ state, cards }: PaneViewOptions): StoryViewFor =>
+  ({ state, resources = 0, cards }: PaneViewOptions): StoryViewFor =>
   (queryName, args) => {
     const decoded = Option.getOrUndefined(decodeStoryArgs(args));
     const query = {
       state,
+      resources,
       found: cards.get(decoded?.postId ?? ""),
       rowKey: decoded?.rowKey,
       args,

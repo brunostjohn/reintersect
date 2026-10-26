@@ -1,6 +1,13 @@
 import type { ActivityEntry } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { describe, expect, it } from "vitest";
-import { activityFocusHash, activityFullHref, activityHash, hasLiveHost } from "./activityHref";
+import {
+  activityFocusHash,
+  activityFullHref,
+  activityHash,
+  activityOpenTarget,
+  hasLiveHost,
+} from "./activityHref";
 
 const CIRCLE = {
   id: "circle-2",
@@ -179,5 +186,55 @@ describe("activityFullHref for circle and publish request subjects", () => {
         circle: null,
       }),
     ).toBe("/apps/install?publish=request-1");
+  });
+});
+
+describe("activityOpenTarget", () => {
+  it("names where each kind opens", () => {
+    const FABIA = { id: "member-fabia", name: "Fabia Brennan", firstName: "Fabia", image: null };
+
+    expect(activityOpenTarget(CHAT_MESSAGE)?.label).toBe(m.activity_open_message());
+    expect(
+      activityOpenTarget({ ...CHAT_MESSAGE, subjectKind: "dm", subjectId: "member-fabia" }),
+    ).toStrictEqual({
+      href: "/people/member-fabia#message-message-1",
+      label: m.activity_open_dm(),
+    });
+    expect(
+      activityOpenTarget({ ...CHAT_MESSAGE, subjectKind: "integration", subjectId: "slack" }),
+    ).toStrictEqual({
+      href: "/settings/workspace/integrations",
+      label: m.activity_open_settings(),
+    });
+    expect(
+      activityOpenTarget({
+        ...CHAT_MESSAGE,
+        subjectKind: "appStream",
+        subjectId: "stream-1",
+      }),
+    ).toStrictEqual({
+      href: "/circles/launch/app-streams?stream=stream-1",
+      label: m.activity_open_app(),
+    });
+    expect(
+      activityOpenTarget({ ...CHAT_MESSAGE, subjectKind: "moveRequest", actor: FABIA }),
+    ).toStrictEqual({ href: "/people/member-fabia", label: m.activity_open_dm() });
+    expect(
+      activityOpenTarget({ ...CHAT_MESSAGE, subjectKind: "moveRequest", actor: null }),
+    ).toBeNull();
+  });
+
+  it("opens a call's recap once there is one to read", () => {
+    const call: ActivityEntry = {
+      ...CHAT_MESSAGE,
+      subjectKind: "call",
+      subjectId: "call-1",
+      postId: "post-1",
+    };
+
+    expect(activityOpenTarget({ ...call, reason: "callSoon" })?.label).toBe(m.activity_open_call());
+    expect(activityOpenTarget({ ...call, reason: "callSummary" })?.label).toBe(
+      m.activity_open_recap(),
+    );
   });
 });

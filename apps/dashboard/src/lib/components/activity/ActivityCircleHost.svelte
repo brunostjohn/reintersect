@@ -118,12 +118,7 @@
   {/snippet}
 
   {#snippet source()}
-    <ActivitySource
-      state={sourceState}
-      note={m.activity_circle_quiet()}
-      href={circlePath({ teamSlug: slug })}
-      hrefLabel={m.activity_open_circle()}
-    >
+    <ActivitySource state={sourceState} note={m.activity_circle_quiet()}>
       {#if circle?.description}
         <p
           class="line-clamp-3 text-pretty text-[13px] leading-5 text-foreground/85"

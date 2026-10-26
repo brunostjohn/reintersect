@@ -99,8 +99,6 @@
     <ActivitySource
       state={eventState}
       note={entry.streamKey === null ? m.activity_app_stream_no_event() : m.activity_source_deleted()}
-      {href}
-      hrefLabel={m.activity_open_app()}
     >
       {#if eventMissing}
         <p class="text-[13px] leading-5 text-muted-foreground" role="status">

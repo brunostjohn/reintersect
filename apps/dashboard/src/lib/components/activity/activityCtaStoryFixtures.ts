@@ -1,10 +1,11 @@
 // i18n-ignore-file: storybook fixtures for Activity detail panes with a primary action
 
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
+import type { CallRecord } from "$lib/components/calls/callRecord";
 import type { ActivityItemSource } from "./activityEntry";
 import { Array, Predicate } from "effect";
 import { CALL_SUMMARY_FIXTURE, callFixture } from "$lib/components/calls/block/callFixtures";
-import { STORY_NOW } from "$lib/components/circleChat/pane/paneStorySpecs";
+import { STORY_NOW, STORY_VIEWER } from "$lib/components/circleChat/pane/paneStorySpecs";
 import {
   circleRow,
   FAILED,
@@ -12,8 +13,11 @@ import {
   LOADING_ONE,
   view,
 } from "$lib/components/circleChat/pane/paneStoryViews";
+import { DM_STORY_PARTNER } from "$lib/components/dms/dmStoryFixtures";
 
 const HOUR = 3_600_000;
+
+type CallRecordInvites = CallRecord["invites"];
 
 const FABIA = {
   id: "member-fabia",
@@ -41,6 +45,12 @@ export const CIRCLE_QUIET_ID = "activity-circle-quiet";
 export const CALL_BARE_ID = "activity-call-bare";
 
 export const CALL_AGENDA_ID = "activity-call-agenda";
+
+export const CALL_CHAT_ID = "activity-call-chat";
+
+export const CALL_DM_ID = "activity-call-dm";
+
+export const CALL_INVITED_ID = "activity-call-invited";
 
 export const CALL_AGENDA =
   "1. Where the importer stands after the 0.9 cut\n2. Which partners get early access, and in what order\n3. The pricing page copy and the enterprise tier\n4. Who owns the launch email, the demo cut and the changelog\n5. Anything blocking Thursday";
@@ -151,6 +161,42 @@ const CALLS = {
     scheduledFor: CLOCK_NOW + 5 * HOUR,
     note: CALL_AGENDA,
   }),
+  "call-chat-standup": callFixture({
+    id: "call-chat-standup",
+    status: "scheduled",
+    title: "Importer standup",
+    startedAt: null,
+    presentCount: 0,
+    scheduledFor: CLOCK_NOW + 3 * HOUR,
+    participants: [],
+  }),
+  "call-dm-importer": callFixture({
+    id: "call-dm-importer",
+    teamId: null,
+    postId: null,
+    dmMemberAId: DM_STORY_PARTNER.id,
+    dmMemberBId: STORY_VIEWER,
+    status: "ended",
+    title: "Importer cut",
+    presentCount: 0,
+    durationSeconds: 640,
+    processingStatus: "skipped",
+    participants: [],
+  }),
+  "call-invited": callFixture({
+    id: "call-invited",
+    status: "scheduled",
+    title: "Bramble sync",
+    startedAt: null,
+    presentCount: 0,
+    scheduledFor: CLOCK_NOW + 26 * HOUR,
+    participants: [],
+    invites: [
+      { id: "invite-jo", email: "jo@bramble.dev", cancelledAt: null, participantId: null },
+      { id: "invite-rui", email: "rui@bramble.dev", cancelledAt: null, participantId: null },
+      { id: "invite-gone", email: "old@bramble.dev", cancelledAt: CLOCK_NOW, participantId: null },
+    ] as unknown as CallRecordInvites,
+  }),
   "call-cancelled": callFixture({
     id: "call-cancelled",
     postId: CALL_POST_ID,
@@ -229,6 +275,9 @@ export const CTA_ROWS: ReadonlyArray<ActivityItemSource> = [
   callItem(CALL_BARE_ID, "call-bare", "callScheduled"),
   callItem(CALL_AGENDA_ID, "call-agenda", "callScheduled"),
   circleItem(CIRCLE_QUIET_ID, "circle-quiet", 8),
+  callItem(CALL_CHAT_ID, "call-chat-standup", "callScheduled"),
+  { ...callItem(CALL_DM_ID, "call-dm-importer", "callSummary"), circle: null, postId: null },
+  callItem(CALL_INVITED_ID, "call-invited", "callScheduled"),
 ];
 
 const argOf = (args: unknown, key: string) =>

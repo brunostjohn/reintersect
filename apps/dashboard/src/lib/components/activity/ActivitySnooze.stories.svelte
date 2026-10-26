@@ -3,6 +3,7 @@
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, waitFor, within } from "storybook/test";
   import ActivitySurfacePlayground from "./ActivitySurfacePlayground.svelte";
+  import { ACTIVITY_SNOOZE_PRESETS } from "./activityReasons";
   import { RATE_LIMITS_ID } from "./activityStoryFixtures";
 
   const { Story } = defineMeta({
@@ -28,10 +29,12 @@
 
   const body = () => within(document.body);
 
+  const FIRST_PRESET = ACTIVITY_SNOOZE_PRESETS[0]?.label() ?? "";
+
   const openSnooze = async ({ canvasElement }: PlayContext) => {
     const trigger = await waitFor(() => {
       const visible = within(canvasElement)
-        .getAllByRole("button", { name: m.activity_snooze() })
+        .getAllByRole("button", { name: m.activity_snooze_conversation() })
         .find((button) => button.getClientRects().length > 0);
 
       expect(visible).toBeDefined();
@@ -47,9 +50,7 @@
   const showsPresets = async (context: PlayContext) => {
     await openSnooze(context);
 
-    await expect(
-      await body().findByRole("menuitem", { name: m.activity_snooze_until_reply() }, SETTLE),
-    ).toBeTruthy();
+    await expect(await body().findByRole("menuitem", { name: FIRST_PRESET }, SETTLE)).toBeTruthy();
   };
 
   const typesATime = async (context: PlayContext) => {
@@ -84,7 +85,7 @@
   const showsATooltip = async ({ canvasElement }: PlayContext) => {
     const trigger = await waitFor(() => {
       const visible = within(canvasElement)
-        .getAllByRole("button", { name: m.activity_snooze() })
+        .getAllByRole("button", { name: m.activity_snooze_conversation() })
         .find((button) => button.getClientRects().length > 0);
 
       expect(visible).toBeDefined();
@@ -94,8 +95,12 @@
 
     await userEvent.hover(trigger);
 
-    await expect(await body().findByRole("tooltip", {}, SETTLE)).toHaveTextContent(
-      m.activity_snooze(),
+    await waitFor(
+      () =>
+        expect(
+          trigger.ownerDocument.querySelector("[data-tooltip-content]")?.textContent,
+        ).toContain(m.activity_snooze_conversation()),
+      SETTLE,
     );
 
     await userEvent.click(trigger);
@@ -107,9 +112,7 @@
   const phoneSheetPresets = async (context: PlayContext) => {
     await openSnooze(context);
 
-    await expect(
-      await body().findByRole("button", { name: m.activity_snooze_until_reply() }, SETTLE),
-    ).toBeTruthy();
+    await expect(await body().findByRole("button", { name: FIRST_PRESET }, SETTLE)).toBeTruthy();
     await expect(body().getByRole("dialog")).toBeTruthy();
   };
 

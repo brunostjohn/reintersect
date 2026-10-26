@@ -146,7 +146,7 @@
     {#if request}
       {@const firstPublish = request.published === null}
       {@const shown = firstPublish ? request.access : request.added}
-      <ActivitySource state="ready" href={reviewHref} hrefLabel={m.activity_publish_review()}>
+      <ActivitySource state="ready">
         {#if request.app.description}
           <p class="line-clamp-3 text-pretty text-[13px] leading-5 text-foreground/85">
             {request.app.description}

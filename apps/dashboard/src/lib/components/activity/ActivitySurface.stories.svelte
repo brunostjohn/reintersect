@@ -80,6 +80,38 @@
       return row as HTMLElement;
     }, SETTLE);
 
+  const barKeepsResourcesBesideTheReason = async ({ canvasElement }: PlayContext) => {
+    const scroll = await waitFor(() => {
+      const element = canvasElement.querySelector<HTMLElement>("[data-circle-pane-scroll]");
+
+      expect(element?.querySelector("[data-vrow-key]")).toBeTruthy();
+
+      return element as HTMLElement;
+    }, SETTLE);
+
+    scroll.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
+    scroll.scrollTop = scroll.scrollHeight;
+
+    const bar = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLElement>("[data-pane-header-bar]");
+
+      expect(found?.querySelector("[data-pane-header-summary]")).toBeTruthy();
+
+      return found as HTMLElement;
+    }, SETTLE);
+    const rectOf = (selector: string) =>
+      bar.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
+    const reason = rectOf("[data-activity-reason]");
+    const summary = rectOf("[data-pane-header-summary]");
+    const open = [...bar.querySelectorAll<HTMLElement>("[data-activity-open]")]
+      .map((element) => element.getBoundingClientRect())
+      .find(({ width }) => width > 0);
+
+    expect(summary && reason && Math.abs(summary.top - reason.top)).toBeLessThan(4);
+    expect(summary && reason && summary.left - reason.right).toBeLessThan(16);
+    expect(summary && open && summary.right).toBeLessThan(open?.left ?? 0);
+  };
+
   const keyboardMoves = async ({ canvasElement }: PlayContext) => {
     const first = await rowOf(canvasElement, "activity-pricing-call");
 
@@ -349,7 +381,7 @@
     expect(pane.querySelector('[data-promise-people="to"]')).not.toBeNull();
     await waitFor(
       () =>
-        expect(pane.querySelector("[data-cta-source-open]")?.getAttribute("href")).toBe(
+        expect(pane.querySelector("[data-activity-open]")?.getAttribute("href")).toBe(
           PROMISE_OPEN_HREF,
         ),
       SETTLE,
@@ -391,6 +423,7 @@
       SETTLE,
     );
     expect(pane.querySelector("[data-cta-source-open]")).toBeNull();
+    expect(pane.querySelector("[data-cta-source] a")).toBeNull();
   };
 
   const loadingPromiseKeepsItsTitle = async ({ canvasElement }: PlayContext) => {
@@ -520,6 +553,22 @@
   name="A conversation open"
   args={{ theme: "dark" }}
   parameters={atUrl(`?item=${RATE_LIMITS_ID}`)}
+/>
+
+<Story
+  name="A conversation open, collapsed header with a resource"
+  args={{ theme: "dark", resources: 1 }}
+  parameters={atUrl(`?item=${RATE_LIMITS_ID}`)}
+  globals={DESKTOP}
+  play={barKeepsResourcesBesideTheReason}
+/>
+
+<Story
+  name="Phone, a conversation open, collapsed header with resources"
+  args={{ theme: "light", resources: 3 }}
+  parameters={atUrl(`?item=${RATE_LIMITS_ID}`)}
+  globals={PHONE}
+  play={barKeepsResourcesBesideTheReason}
 />
 
 <Story

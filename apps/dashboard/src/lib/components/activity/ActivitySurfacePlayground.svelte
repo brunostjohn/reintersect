@@ -49,6 +49,7 @@
     listWidth?: number;
     arrivalAfterMs?: number;
     detailState?: ActivityDetailState;
+    resources?: number;
   }
 
   const {
@@ -57,6 +58,7 @@
     listWidth = ACTIVITY_LIST_WIDTH_DEFAULT_PX,
     arrivalAfterMs,
     detailState,
+    resources = 0,
   }: Props = $props();
 
   localStorage.setItem(
@@ -66,6 +68,7 @@
 
   const paneViews = paneViewFor({
     state: "ready",
+    resources: untrack(() => resources),
     cards: storyCards([WAITING_ON_YOU, DISCUSSING, DECIDED, STARTED_AS_POST, LONG_HISTORY]),
   });
   const edits = new SvelteMap<string, ActivityStoryEdit>();

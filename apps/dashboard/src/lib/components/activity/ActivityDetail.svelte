@@ -2,6 +2,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { InputModality } from "$lib/composerAutofocus";
   import type { ActivityEntry, ActivityMode, ActivitySnoozeChoice } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { on } from "svelte/events";
   import { shouldAutofocusComposer } from "$lib/composerAutofocus";
   import { COMPOSER_ESCAPE_EVENT } from "$lib/composerEscape";
@@ -10,8 +11,9 @@
   import ActivityPreview from "./ActivityPreview.svelte";
   import ActivityReasonLine from "./ActivityReasonLine.svelte";
   import ActivityThing from "./ActivityThing.svelte";
-  import { hasLiveHost } from "./activityHref";
+  import { activityOpenTarget, hasLiveHost } from "./activityHref";
   import { settle } from "./activityMotion";
+  import { useActivityPromise } from "./activityPromise.svelte";
   import { useNamedActivityEntry } from "./activitySubject.svelte";
 
   interface Props {
@@ -47,6 +49,19 @@
   const named = useNamedActivityEntry(() => source);
 
   const entry = $derived(named.current);
+  const promise = useActivityPromise(() => entry);
+  const open = $derived.by(() => {
+    const view = promise.current;
+
+    if (view?.href) {
+      return {
+        href: view.href,
+        label: view.source === "call" ? m.activity_open_recap() : m.activity_open_message(),
+      };
+    }
+
+    return activityOpenTarget(entry);
+  });
   const live = $derived(mode === "live" && !entry.unavailable && hasLiveHost(entry));
   const slots = { reason, agentReason, actions, leading };
 
@@ -70,10 +85,19 @@
 </script>
 
 {#snippet reasonLine(column: boolean)}
-  <div class="flex min-w-0 flex-1 items-center gap-1">
-    <ActivityReasonLine {entry} {column} class="flex-1" />
-    <div class="flex shrink-0 [@container_activity_(min-width:48rem)]:hidden">
-      <ActivityHeaderActions {entry} compact {onmarkunread} {ondelete} {onsnooze} />
+  <div
+    class="flex min-w-0 flex-1 items-center gap-1 [[data-pane-header-bar]_&]:contents"
+    data-activity-reason-row=""
+  >
+    <ActivityReasonLine
+      {entry}
+      {column}
+      class="flex-1 [[data-pane-header-bar]_&]:flex-initial [[data-pane-header-bar]_&]:shrink"
+    />
+    <div
+      class="flex shrink-0 [[data-pane-header-bar]_&]:order-last [[data-pane-header-bar]_&]:ms-auto [@container_activity_(min-width:48rem)]:hidden"
+    >
+      <ActivityHeaderActions {entry} {open} compact {onmarkunread} {ondelete} {onsnooze} />
     </div>
   </div>
 {/snippet}
@@ -88,7 +112,7 @@
 
 {#snippet actions()}
   <div class="hidden shrink-0 [@container_activity_(min-width:48rem)]:flex">
-    <ActivityHeaderActions {entry} {onmarkunread} {ondelete} {onsnooze} />
+    <ActivityHeaderActions {entry} {open} {onmarkunread} {ondelete} {onsnooze} />
   </div>
 {/snippet}
 

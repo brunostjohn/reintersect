@@ -5,16 +5,19 @@
 </script>
 
 <script lang="ts">
+  import type { CallPerson } from "$lib/components/calls/block/types";
+  import type { ActivitySourceOrigin } from "./activitySource";
   import type { ActivityEntry, HeaderSlots } from "./types";
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import Radio from "@lucide/svelte/icons/radio";
   import { CallSummarySchema } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
-  import { callRecapPath, conversationPath } from "@reintersect/effect/schema";
+  import { callRecapPath } from "@reintersect/effect/schema";
   import { Button } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Option, Schema } from "effect";
   import { goto } from "$app/navigation";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import CallCardPresence from "$lib/components/calls/block/CallCardPresence.svelte";
   import CallSummaryPreview from "$lib/components/calls/block/CallSummaryPreview.svelte";
   import { callFacts, toCallPerson } from "$lib/components/calls/block/callPeople";
@@ -24,7 +27,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
-  import ActivitySource from "./ActivitySource.svelte";
+  import ActivitySourceWindow from "./ActivitySourceWindow.svelte";
   import { untitledLabel } from "./activityReasons";
 
   interface Props {
@@ -33,6 +36,8 @@
   }
 
   const { entry, slots }: Props = $props();
+
+  const auth = useAuthContext();
 
   let now = $state(Date.now());
 
@@ -46,16 +51,39 @@
 
     return teamSlug && postId ? { teamSlug, postId, callId: entry.subjectId } : null;
   });
-  const people = $derived(
-    (call?.participants ?? []).filter(({ kind }) => kind !== "agent").map(toCallPerson),
+  const invitees = $derived(
+    (call?.invites ?? [])
+      .filter(({ cancelledAt, participantId }) => cancelledAt === null && participantId === null)
+      .map(
+        ({ id, email }): CallPerson => ({
+          id,
+          memberId: null,
+          name: email,
+          image: null,
+          imageTransformedAt: null,
+        }),
+      ),
   );
+  const people = $derived([
+    ...(call?.participants ?? []).filter(({ kind }) => kind !== "agent").map(toCallPerson),
+    ...invitees,
+  ]);
   const decodeSummary = Schema.decodeUnknownOption(CallSummarySchema);
   const summary = $derived(call ? Option.getOrUndefined(decodeSummary(call.summary)) : undefined);
   const note = $derived(call?.note?.trim() || null);
-  const conversationHref = $derived(
-    place ? conversationPath({ teamSlug: place.teamSlug, postId: place.postId }) : null,
-  );
-  const sourceReady = $derived(note !== null || people.length > 0 || summary !== undefined);
+  const origin = $derived.by((): ActivitySourceOrigin | null => {
+    if (!call) return null;
+    if (call.dmMemberAId && call.dmMemberBId) {
+      const personId = call.dmMemberAId === auth.memberId ? call.dmMemberBId : call.dmMemberAId;
+
+      return { kind: "dmCall", personId, callId: call.id };
+    }
+
+    return call.teamId && entry.circle?.chat
+      ? { kind: "circleChat", teamId: call.teamId, messageId: call.id }
+      : null;
+  });
+  const hasExtra = $derived(note !== null || people.length > 0 || summary !== undefined);
   const joinable = $derived(
     card === "live" || card === "live_empty" || card === "scheduled_joinable",
   );
@@ -90,6 +118,33 @@
     });
   };
 </script>
+
+{#snippet callExtra()}
+  {#if note}
+    <p
+      class="whitespace-pre-line text-pretty text-[13px] leading-5 text-foreground/85"
+      data-cta-call-note=""
+    >
+      {note}
+    </p>
+  {/if}
+  {#if people.length > 0}
+    <div class="flex min-w-0 flex-col gap-1.5" data-cta-people="">
+      <h4 class="text-[13px] font-medium leading-5 text-foreground">
+        {m.activity_call_attendees()}
+      </h4>
+      <CallCardPresence {people} />
+      <p class="text-[13px] leading-5 text-muted-foreground">
+        {people.map(({ name }) => name).join(", ")}
+      </p>
+    </div>
+  {/if}
+  {#if summary}
+    <div class="rounded-lg border border-border/60 px-3 py-2.5" data-cta-call-summary="">
+      <CallSummaryPreview {summary} />
+    </div>
+  {/if}
+{/snippet}
 
 <ActivityCtaHost
   kind="call"
@@ -137,37 +192,14 @@
   {/snippet}
 
   {#snippet source()}
-    <ActivitySource
-      state={sourceReady ? "ready" : "empty"}
+    <ActivitySourceWindow
+      {origin}
+      teamSlug={entry.circle?.slug ?? null}
       note={m.activity_call_no_source()}
-      href={conversationHref}
-      hrefLabel={m.activity_open_conversation()}
-    >
-      {#if note}
-        <p
-          class="whitespace-pre-line text-pretty text-[13px] leading-5 text-foreground/85"
-          data-cta-call-note=""
-        >
-          {note}
-        </p>
-      {/if}
-      {#if people.length > 0}
-        <div class="flex min-w-0 flex-col gap-1.5" data-cta-people="">
-          <h4 class="text-[13px] font-medium leading-5 text-foreground">
-            {m.activity_call_attendees()}
-          </h4>
-          <CallCardPresence {people} />
-          <p class="text-[13px] leading-5 text-muted-foreground">
-            {people.map(({ name }) => name).join(", ")}
-          </p>
-        </div>
-      {/if}
-      {#if summary}
-        <div class="rounded-lg border border-border/60 px-3 py-2.5" data-cta-call-summary="">
-          <CallSummaryPreview {summary} />
-        </div>
-      {/if}
-    </ActivitySource>
+      missing="empty"
+      extra={callExtra}
+      {hasExtra}
+    />
   {/snippet}
 
   {#snippet actions()}

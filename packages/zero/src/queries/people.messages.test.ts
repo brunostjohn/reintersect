@@ -321,3 +321,58 @@ describe("people.messagesByIds", () => {
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });
+
+describe("people.callMessage", () => {
+  const callMessage = (queryCtx = ctx, personId = AUSTIN_MEMBER_ID) =>
+    runZQL(personQueries.callMessage.fn({ args: { personId, callId: "dm-call" }, ctx: queryCtx }));
+
+  const seedCall = Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    yield* db.call.create({
+      data: {
+        id: "dm-call",
+        organizationId: REINTERSECT_ORG_ID,
+        createdById: BRUNO_MEMBER_ID,
+        dmMemberAId: AUSTIN_MEMBER_ID < BRUNO_MEMBER_ID ? AUSTIN_MEMBER_ID : BRUNO_MEMBER_ID,
+        dmMemberBId: AUSTIN_MEMBER_ID < BRUNO_MEMBER_ID ? BRUNO_MEMBER_ID : AUSTIN_MEMBER_ID,
+        shareToken: "dm-call-share",
+        roomName: "dm-call-room",
+      },
+    });
+    yield* db.memberChatMessage.createMany({
+      data: ["dm-call-started", "dm-call-scheduled"].map((id, index) => ({
+        id,
+        fromMemberId: BRUNO_MEMBER_ID,
+        toMemberId: AUSTIN_MEMBER_ID,
+        kind: "call" as const,
+        callId: "dm-call",
+        content: validParagraphContent,
+        createdAt: new Date(Date.UTC(2100, 0, 2, 0, 0, 1 - index)),
+      })),
+    });
+  });
+
+  it.effect("returns the pair's first message for the call", () =>
+    Effect.gen(function* () {
+      yield* seedCall;
+
+      expect((yield* callMessage())?.id).toBe("dm-call-scheduled");
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("returns nothing to someone outside the pair", () =>
+    Effect.gen(function* () {
+      yield* seedCall;
+
+      const outsider = {
+        memberId: FABIA_MEMBER_ID,
+        userId: FABIA_USER_ID,
+        orgId: REINTERSECT_ORG_ID,
+      };
+
+      expect(yield* callMessage(outsider)).toBeUndefined();
+      expect(yield* callMessage(outsider, BRUNO_MEMBER_ID)).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});

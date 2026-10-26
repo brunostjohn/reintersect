@@ -2,8 +2,14 @@
 
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
 import { Array, Predicate } from "effect";
+import { callFixture } from "$lib/components/calls/block/callFixtures";
 import { STORY_NOW } from "$lib/components/circleChat/pane/paneStorySpecs";
-import { circleRow, page, view } from "$lib/components/circleChat/pane/paneStoryViews";
+import {
+  circleRow,
+  page,
+  STORY_STREAM,
+  view,
+} from "$lib/components/circleChat/pane/paneStoryViews";
 import {
   DM_STORY_PARTNER,
   DM_STORY_VIEWER,
@@ -66,7 +72,74 @@ const POOL = [
   }),
 ];
 
-const MESSAGES = [...PRICING, ...DESIGN, ...POOL];
+export const DM_CALL_ID = "call-dm-importer";
+
+export const CHAT_CALL_ID = "call-chat-standup";
+
+const CALL_DM = [
+  dmStoryMessage({
+    id: "dm-call-ask",
+    from: DM_STORY_PARTNER,
+    at: STORY_NOW - 5 * HOUR,
+    text: "Got ten minutes to talk through the importer cut?",
+  }),
+  dmStoryMessage({
+    id: "dm-call-yes",
+    from: DM_STORY_VIEWER,
+    at: STORY_NOW - 5 * HOUR + MINUTE,
+    text: "Yes, calling you now.",
+  }),
+  dmStoryMessage({
+    id: "dm-call-importer",
+    from: DM_STORY_VIEWER,
+    at: STORY_NOW - 5 * HOUR + 2 * MINUTE,
+    call: { callId: DM_CALL_ID, phase: "started", state: null },
+  }),
+  dmStoryMessage({
+    id: "dm-call-after",
+    from: DM_STORY_PARTNER,
+    at: STORY_NOW - 4 * HOUR,
+    text: "Thanks, that settled it. I'll write it up for Backend.",
+  }),
+];
+
+const MESSAGES = [...PRICING, ...DESIGN, ...POOL, ...CALL_DM];
+
+const CHAT_CALL_AT = 8;
+
+const CHAT_CALL_ENTRY = {
+  id: `${STORY_STREAM[CHAT_CALL_AT - 1]?.id ?? ""}-call`,
+  teamId: circleRow.id,
+  kind: "call",
+  messageId: null,
+  postId: null,
+  callId: CHAT_CALL_ID,
+  createdAt: STORY_NOW - 2 * HOUR,
+  message: undefined,
+  post: undefined,
+  call: callFixture({
+    id: CHAT_CALL_ID,
+    teamId: circleRow.id,
+    postId: "post-standup",
+    status: "scheduled",
+    title: "Importer standup",
+    startedAt: null,
+    presentCount: 0,
+    scheduledFor: STORY_NOW + 3 * HOUR,
+  }),
+};
+
+const chatStreamView = (args: unknown): StoryZeroView | undefined => {
+  const start = argOf(args, "start");
+
+  if (!Predicate.isRecord(start) || start.id !== CHAT_CALL_ENTRY.id) return undefined;
+
+  return view(
+    argOf(args, "dir") === "backward"
+      ? Array.reverse(STORY_STREAM.slice(0, CHAT_CALL_AT)).slice(0, Number(argOf(args, "limit")))
+      : STORY_STREAM.slice(CHAT_CALL_AT, CHAT_CALL_AT + Number(argOf(args, "limit"))),
+  );
+};
 
 const argOf = (args: unknown, key: string) => (Predicate.isRecord(args) ? args[key] : undefined);
 
@@ -75,7 +148,9 @@ const threadOf = (args: unknown) => {
   const startId = Predicate.isRecord(start) && typeof start.id === "string" ? start.id : null;
 
   return (
-    [PRICING, DESIGN, POOL].find((messages) => messages.some(({ id }) => id === startId)) ?? []
+    [PRICING, DESIGN, POOL, CALL_DM].find((messages) =>
+      messages.some(({ id }) => id === startId),
+    ) ?? []
   );
 };
 
@@ -105,13 +180,20 @@ const conversationsView = (args: unknown): StoryZeroView => {
   return view(shown.slice(0, Number(argOf(args, "limit") ?? shown.length)));
 };
 
-export const SOURCE_VIEWS: Readonly<Record<string, (args: unknown) => StoryZeroView>> = {
-  "people.oneSingularMessage": (args) => view(MESSAGES.find(({ id }) => id === argOf(args, "id"))),
-  "people.messagesPaginated": (args) => view(page(threadOf(args), args)),
-  "people.messagesByIds": (args) => {
-    const ids = argOf(args, "messageIds");
+export const SOURCE_VIEWS: Readonly<Record<string, (args: unknown) => StoryZeroView | undefined>> =
+  {
+    "people.oneSingularMessage": (args) =>
+      view(MESSAGES.find(({ id }) => id === argOf(args, "id"))),
+    "people.messagesPaginated": (args) => view(page(threadOf(args), args)),
+    "people.messagesByIds": (args) => {
+      const ids = argOf(args, "messageIds");
 
-    return view(Array.isArray(ids) ? MESSAGES.filter(({ id }) => ids.includes(id)) : []);
-  },
-  "circleChat.conversations": conversationsView,
-};
+      return view(Array.isArray(ids) ? MESSAGES.filter(({ id }) => ids.includes(id)) : []);
+    },
+    "people.callMessage": (args) =>
+      view(MESSAGES.find(({ callId }) => callId !== null && callId === argOf(args, "callId"))),
+    "circleChat.conversations": conversationsView,
+    "circleChat.streamEntry": (args) =>
+      argOf(args, "key") === CHAT_CALL_ID ? view(CHAT_CALL_ENTRY) : undefined,
+    "circleChat.stream": chatStreamView,
+  };

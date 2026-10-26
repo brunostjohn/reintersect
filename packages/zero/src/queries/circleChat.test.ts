@@ -484,6 +484,52 @@ describe("circleChat.stream", () => {
   );
 });
 
+describe("circleChat.streamEntry by call", () => {
+  it.effect(
+    "finds a call's entry by its call id, only in the call's circle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* seedConversation({
+          teamId: ALL_HANDS_TEAM_ID,
+          label: "call-entry",
+          lastMessageAt: SENT_AT,
+          members: [{ memberId: BRUNO_MEMBER_ID, waitingOn: false }],
+        });
+        const entryId = deterministicUlid(SENT_AT, "call-entry");
+
+        yield* db.call.create({
+          data: {
+            id: "stream-call",
+            organizationId: REINTERSECT_ORG_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            postId,
+            createdById: BRUNO_MEMBER_ID,
+            shareToken: "stream-call-share",
+            roomName: "stream-call-room",
+          },
+        });
+        yield* db.circleStreamEntry.create({
+          data: { id: entryId, teamId: ALL_HANDS_TEAM_ID, kind: "call", callId: "stream-call" },
+        });
+
+        const entryFor = (teamId: string) =>
+          runZQL(
+            circleChatQueries.streamEntry.fn({
+              args: { teamId, key: "stream-call" },
+              ctx: fabiaCtx,
+            }),
+          );
+
+        expect((yield* entryFor(ALL_HANDS_TEAM_ID))?.id).toBe(entryId);
+        expect(yield* entryFor(FRENS_TEAM_ID)).toBeUndefined();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("circleChat.conversations", () => {
   it.effect(
     "lists only the conversations waiting on the caller under Needs me, latest first",

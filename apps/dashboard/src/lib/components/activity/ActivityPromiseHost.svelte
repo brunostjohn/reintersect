@@ -133,14 +133,7 @@
 
   {#snippet source()}
     {#if view}
-      <ActivitySourceWindow
-        origin={view.origin}
-        teamSlug={entry.circle?.slug ?? null}
-        href={view.href}
-        hrefLabel={view.source === "call"
-          ? m.activity_promise_open_recap()
-          : m.activity_promise_open_message()}
-      />
+      <ActivitySourceWindow origin={view.origin} teamSlug={entry.circle?.slug ?? null} />
     {/if}
   {/snippet}
 </ActivityCtaHost>

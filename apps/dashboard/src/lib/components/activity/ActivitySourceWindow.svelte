@@ -3,7 +3,8 @@
 </script>
 
 <script lang="ts">
-  import type { ActivityPromiseOrigin } from "./activityPromise";
+  import type { Snippet } from "svelte";
+  import type { ActivitySourceOrigin } from "./activitySource";
   import { CallSummarySchema } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
   import { getCircleChatStreamPageQuery, getDmMessagesPageQuery, queries } from "@reintersect/zero";
@@ -18,31 +19,48 @@
   import { sourceMessagesOfRows } from "./activitySource";
 
   interface Props {
-    origin: ActivityPromiseOrigin | null;
+    origin: ActivitySourceOrigin | null;
     teamSlug: string | null;
-    href: string | null;
-    hrefLabel: string;
+    note?: string;
+    missing?: "empty" | "unavailable";
+    extra?: Snippet;
+    hasExtra?: boolean;
   }
 
-  const { origin, teamSlug, href, hrefLabel }: Props = $props();
+  const {
+    origin,
+    teamSlug,
+    note,
+    missing = "unavailable",
+    extra,
+    hasExtra = false,
+  }: Props = $props();
 
   const decodeSummary = Schema.decodeUnknownOption(CallSummarySchema);
 
   const auth = useAuthContext();
 
   const dm = $derived(origin?.kind === "dm" ? origin : null);
+  const dmCall = $derived(origin?.kind === "dmCall" ? origin : null);
   const chat = $derived(origin?.kind === "circleChat" ? origin : null);
   const call = $derived(origin?.kind === "call" ? origin : null);
 
-  const dmAnchorQuery = useZeroQuery(() =>
+  const dmMessageQuery = useZeroQuery(() =>
     dm ? queries.people.oneSingularMessage({ id: dm.messageId, personId: dm.personId }) : undefined,
   );
+  const dmCallQuery = useZeroQuery(() =>
+    dmCall
+      ? queries.people.callMessage({ callId: dmCall.callId, personId: dmCall.personId })
+      : undefined,
+  );
+  const dmAnchorQuery = $derived(dmCall ? dmCallQuery : dmMessageQuery);
+  const dmPerson = $derived(dm?.personId ?? dmCall?.personId ?? null);
   const dmAnchor = $derived(dmAnchorQuery.current);
   const dmCursor = $derived(dmAnchor ? { id: dmAnchor.id, createdAt: dmAnchor.createdAt } : null);
   const dmBeforeQuery = useZeroQuery(() =>
-    dm && dmCursor
+    dmPerson && dmCursor
       ? getDmMessagesPageQuery({
-          personId: dm.personId,
+          personId: dmPerson,
           dir: "backward",
           limit: AROUND,
           start: dmCursor,
@@ -50,9 +68,9 @@
       : undefined,
   );
   const dmAfterQuery = useZeroQuery(() =>
-    dm && dmCursor
+    dmPerson && dmCursor
       ? getDmMessagesPageQuery({
-          personId: dm.personId,
+          personId: dmPerson,
           dir: "forward",
           limit: AROUND,
           start: dmCursor,
@@ -93,7 +111,7 @@
   );
 
   const messages = $derived.by(() => {
-    if (dm && dmAnchor) {
+    if (dmPerson && dmAnchor) {
       return sourceMessagesOfRows(
         dmChatRows([...(dmBeforeQuery.current ?? []), dmAnchor, ...(dmAfterQuery.current ?? [])], {
           viewerId: auth.memberId,
@@ -115,31 +133,38 @@
 
     return [];
   });
+  const highlightId = $derived.by(() => {
+    if (dm) return dm.messageId;
+    if (dmCall) return dmCall.callId;
+
+    return chat?.messageId ?? null;
+  });
   const anchorQuery = $derived.by(() => {
-    if (dm) return dmAnchorQuery;
+    if (dmPerson) return dmAnchorQuery;
 
     return chat ? chatAnchorQuery : callQuery;
   });
   const state = $derived.by(() => {
-    if (origin === null) return "empty";
     if (messages.length > 0 || summary) return "ready";
-    if (anchorQuery.error !== undefined) return "unavailable";
+    if (origin !== null && anchorQuery.error === undefined && !anchorQuery.complete) {
+      return "loading";
+    }
+    if (hasExtra) return "ready";
 
-    return anchorQuery.complete ? "unavailable" : "loading";
+    return origin === null ? "empty" : missing;
   });
 </script>
 
 <ActivitySource
   {state}
-  note={origin === null ? m.activity_source_unlinked() : m.activity_source_deleted()}
-  {href}
-  {hrefLabel}
+  note={note ?? (origin === null ? m.activity_source_unlinked() : m.activity_source_deleted())}
 >
   {#if messages.length > 0}
-    <ActivitySourceMessages {messages} highlightId={dm?.messageId ?? chat?.messageId ?? null} />
+    <ActivitySourceMessages {messages} {highlightId} />
   {:else if summary}
     <div class="rounded-lg border border-border/60 px-3 py-2.5" data-cta-call-summary="">
       <CallSummaryPreview {summary} />
     </div>
   {/if}
+  {@render extra?.()}
 </ActivitySource>

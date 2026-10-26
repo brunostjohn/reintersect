@@ -464,7 +464,7 @@ const bulkView = (bulks: ActivityStoryStore["bulks"], args: unknown) => {
 const rowViews = ({
   edits,
   bulks,
-}: ActivityStoryStore): Readonly<Record<string, (args: unknown) => StoryZeroView>> => ({
+}: ActivityStoryStore): Readonly<Record<string, (args: unknown) => StoryZeroView | undefined>> => ({
   ...SUBJECT_VIEWS,
   ...CTA_VIEWS,
   ...SOURCE_VIEWS,

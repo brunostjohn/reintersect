@@ -1,3 +1,4 @@
+import type { NativeSheetAction } from "@/components/native/types";
 import type { ActivityEntry } from "./types";
 import type { ActivityActions } from "./useActivityActions";
 import { m } from "@reintersect/copy/messages";
@@ -31,9 +32,10 @@ interface ActivitySheetBodyProps {
   readonly onOpen: (href: Href) => void;
 }
 
+const publishPath = (requestId: string) => `/apps/install?publish=${encodeURIComponent(requestId)}`;
+
 const ActivitySheetBody = ({ request, entry, promise, onOpen }: ActivitySheetBodyProps) => {
-  if (request.kind === "promise")
-    return <ActivityPromiseBody promise={promise} onOpenSource={onOpen} />;
+  if (request.kind === "promise") return <ActivityPromiseBody promise={promise} />;
   if (entry.subjectKind === "appPublishRequest" && !entry.unavailable) {
     return (
       <ActivityPublishRequestBody
@@ -108,6 +110,37 @@ const ActivityItemSheetBody = ({
   const openPromise =
     request.kind === "promise" && promise.current?.state === "open" ? promise.current : null;
 
+  const openTarget = (() => {
+    const view = request.kind === "promise" ? promise.current : null;
+
+    if (view?.href) {
+      return {
+        href: view.href,
+        label: view.source === "call" ? m.activity_open_recap() : m.activity_open_message(),
+      };
+    }
+    if (entry.subjectKind === "appPublishRequest" && !entry.unavailable) {
+      return {
+        href: { pathname: "/web", params: { path: publishPath(entry.subjectId) } } as const,
+        label: m.activity_open_app(),
+      };
+    }
+
+    return null;
+  })();
+
+  const openAction: NativeSheetAction | undefined =
+    openTarget === null
+      ? undefined
+      : {
+          label: openTarget.label,
+          accessibilityLabel: openTarget.label,
+          icon: "arrow-up-right",
+          variant: "plain",
+          testID: "activitySheetOpen",
+          onPress: () => closeThen(() => router.push(openTarget.href)),
+        };
+
   return (
     <View className="pb-6">
       <SheetHeader
@@ -117,6 +150,7 @@ const ActivityItemSheetBody = ({
             : (entry.title ?? untitledLabel(entry.subjectKind))
         }
         cancel={{ label: m.common_actions_close(), onPress: onClose, testID: "activitySheetClose" }}
+        confirm={openAction}
       />
       <View className="gap-4 px-4 pt-1">
         <ActivityReasonLine entry={entry} />

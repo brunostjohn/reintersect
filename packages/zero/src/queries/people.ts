@@ -271,6 +271,16 @@ export const personQueries = {
         ),
       ).one(),
   ),
+  callMessage: defineQuery(
+    Schema.Struct({ personId: Schema.String, callId: Schema.String }),
+    ({ args: { personId, callId }, ctx }) =>
+      withDirectMessageBody({ ctx, personId })(
+        builder.memberChatMessage
+          .where(directMessagesWith(ctx, personId))
+          .where("callId", "=", callId)
+          .orderBy("createdAt", "asc"),
+      ).one(),
+  ),
   messagesByIds: defineQuery(
     Schema.Struct({
       personId: Schema.String,

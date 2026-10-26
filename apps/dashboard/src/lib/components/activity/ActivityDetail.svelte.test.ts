@@ -39,6 +39,8 @@ vi.mock("./ActivityHeaderActions.svelte", () => ({ default: () => undefined }));
 
 vi.mock("./ActivityReasonLine.svelte", () => ({ default: () => undefined }));
 
+vi.mock("./activityPromise.svelte", () => ({ useActivityPromise: () => ({ current: null }) }));
+
 const dmEntry = (partnerId: string): ActivityEntry => ({
   id: `item-${partnerId}`,
   subjectKind: "dm",

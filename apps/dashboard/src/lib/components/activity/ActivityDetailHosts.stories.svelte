@@ -8,7 +8,10 @@
     CALL_AGENDA_ID,
     CALL_BARE_ID,
     CALL_CANCELLED_ID,
+    CALL_CHAT_ID,
+    CALL_DM_ID,
     CALL_FAILED_ID,
+    CALL_INVITED_ID,
     CALL_LATER_ID,
     CALL_LIVE_ID,
     CALL_LOADING_ID,
@@ -222,6 +225,36 @@
         expect(source).not.toBeNull();
         if (text) expect(source?.textContent).toContain(text);
       }, SETTLE);
+    };
+
+  const highlightedIs =
+    (kind: string, text: string, around?: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, kind, "ready");
+
+      await waitFor(() => {
+        const source = pane.querySelector<HTMLElement>('[data-cta-source="ready"]');
+
+        expect(
+          source?.querySelector("[data-cta-source-message][data-highlighted]")?.textContent,
+        ).toContain(text);
+        expect(source?.querySelectorAll("[data-cta-source-message]").length).toBeGreaterThan(2);
+        if (around) expect(source?.textContent).toContain(around);
+      }, SETTLE);
+    };
+
+  const opensAs =
+    (kind: string, label: string, href: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, kind, "ready");
+
+      await waitFor(() => {
+        const open = pane.querySelector<HTMLElement>("[data-activity-open]");
+
+        expect(open?.getAttribute("aria-label")).toBe(label);
+        expect(open?.getAttribute("href")).toContain(href);
+      }, SETTLE);
+      expect(pane.querySelector("[data-cta-source] a[data-cta-source-open]")).toBeNull();
     };
 
   const promiseShowsWhereItWasMade = async ({ canvasElement }: PlayContext) => {
@@ -480,7 +513,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(INTEGRATION_LOST_ID)}
   globals={DESKTOP}
-  play={offers("integration", [m.activity_integration_reconnect(), m.activity_integration_settings()])}
+  play={offers("integration", [m.activity_integration_reconnect()])}
 />
 
 <Story
@@ -657,6 +690,86 @@
   parameters={atItem(CALL_BARE_ID)}
   globals={DESKTOP}
   play={sourceIs("call", "empty", m.activity_call_no_source())}
+/>
+
+<Story
+  name="Source: call, scheduled in circle chat"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CALL_CHAT_ID)}
+  globals={DESKTOP}
+  play={highlightedIs("call", m.activity_source_call_titled({ title: "Importer standup" }))}
+/>
+
+<Story
+  name="Source: call, started from a DM"
+  args={{ state: "details", theme: "light" }}
+  parameters={atItem(CALL_DM_ID)}
+  globals={DESKTOP}
+  play={highlightedIs("call", m.activity_source_call(), "calling you now")}
+/>
+
+<Story
+  name="Source: call, invited guests only"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CALL_INVITED_ID)}
+  globals={DESKTOP}
+  play={sourceIs("call", "ready", "jo@bramble.dev, rui@bramble.dev")}
+/>
+
+<Story
+  name="Open: circle"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CIRCLE_ADDED_ID)}
+  globals={DESKTOP}
+  play={opensAs("circle", m.activity_open_circle(), `/circles/${circleRow.slug}`)}
+/>
+
+<Story
+  name="Open: call"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CALL_LATER_ID)}
+  globals={DESKTOP}
+  play={opensAs("call", m.activity_open_call(), "call-later")}
+/>
+
+<Story
+  name="Open: call recap"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(CALL_RECAP_ID)}
+  globals={DESKTOP}
+  play={opensAs("call", m.activity_open_recap(), "call-recap")}
+/>
+
+<Story
+  name="Open: integration settings"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(INTEGRATION_LOST_ID)}
+  globals={DESKTOP}
+  play={opensAs("integration", m.activity_open_settings(), "/settings/workspace/integrations")}
+/>
+
+<Story
+  name="Open: app"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(APP_STREAM_ID)}
+  globals={DESKTOP}
+  play={opensAs("appStream", m.activity_open_app(), "app-streams?stream=")}
+/>
+
+<Story
+  name="Open: move request DM"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(MOVE_REQUEST_ID)}
+  globals={DESKTOP}
+  play={opensAs("moveRequest", m.activity_open_dm(), "/people/member-fabia")}
+/>
+
+<Story
+  name="Open: promise message, phone"
+  args={{ state: "details", theme: "light" }}
+  parameters={atItem(PROMISE_OPEN_ID)}
+  globals={PHONE}
+  play={opensAs("promise", m.activity_open_message(), "#message-dm-pricing-copy")}
 />
 
 <Story

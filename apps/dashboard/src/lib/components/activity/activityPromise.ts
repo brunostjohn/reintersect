@@ -7,6 +7,7 @@ import type {
 } from "$lib/components/dms/promises/promiseMachine";
 import type { PromiseState } from "$lib/components/dms/promises/promises";
 import type { ActivityActorRow } from "./activityEntry";
+import type { ActivitySourceOrigin } from "./activitySource";
 import type { ActivityPersonView } from "./types";
 import { Array, Option, pipe } from "effect";
 import { promiseHref } from "$lib/components/dms/promises/promiseHref";
@@ -29,11 +30,6 @@ export interface ActivityPromiseSource extends PromiseMachineSource, PromiseLink
   readonly team?: { readonly slug: string } | null | undefined;
 }
 
-export type ActivityPromiseOrigin =
-  | { readonly kind: "dm"; readonly personId: string; readonly messageId: string }
-  | { readonly kind: "circleChat"; readonly teamId: string; readonly messageId: string }
-  | { readonly kind: "call"; readonly callId: string };
-
 export interface ActivityPromiseView {
   readonly id: string;
   readonly text: string;
@@ -46,7 +42,7 @@ export interface ActivityPromiseView {
   readonly href: string | null;
   readonly closedByReintersect: PromiseDoneChange | PromiseRemovedChange | null;
   readonly probable: boolean;
-  readonly origin: ActivityPromiseOrigin | null;
+  readonly origin: ActivitySourceOrigin | null;
 }
 
 const personOf = (member: ActivityActorRow | null | undefined) =>
@@ -61,7 +57,7 @@ const partnerOf = ({ pairMemberAId, pairMemberBId }: ActivityPromiseSource, view
     Option.getOrNull,
   );
 
-const originOf = (row: ActivityPromiseSource, viewerId: string): ActivityPromiseOrigin | null => {
+const originOf = (row: ActivityPromiseSource, viewerId: string): ActivitySourceOrigin | null => {
   const partner = partnerOf(row, viewerId);
 
   if (row.source === "dm" && row.dmMessageId !== null && partner !== null) {

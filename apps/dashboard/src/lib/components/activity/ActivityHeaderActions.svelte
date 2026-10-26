@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ActivityVerb } from "@reintersect/effect/schema";
+  import type { ActivityOpenTarget } from "./activityHref";
   import type { ActivityEntry, ActivitySnoozeChoice } from "./types";
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
   import Mail from "@lucide/svelte/icons/mail";
@@ -14,13 +15,14 @@
 
   interface Props {
     entry: ActivityEntry;
+    open: ActivityOpenTarget | null;
     compact?: boolean;
     onmarkunread: () => void;
     ondelete: () => void;
     onsnooze: (choice: ActivitySnoozeChoice) => void;
   }
 
-  const { entry, compact = false, onmarkunread, ondelete, onsnooze }: Props = $props();
+  const { entry, open, compact = false, onmarkunread, ondelete, onsnooze }: Props = $props();
 
   interface IconAction {
     readonly label: string;
@@ -160,8 +162,8 @@
     onclick: ondelete,
   })}
 
-  {#if !compact && fullHref}
-    <Tooltip.Root>
+  {#if open}
+    <Tooltip.Root disabled={phone.current}>
       <Tooltip.Trigger>
         {#snippet child({ props })}
           <Button
@@ -169,14 +171,15 @@
             variant="ghost"
             size="icon"
             class={iconClass}
-            href={fullHref}
-            aria-label={m.activity_open_in_full()}
+            href={open.href}
+            aria-label={open.label}
+            data-activity-open=""
           >
             <SquareArrowOutUpRight class="size-4" />
           </Button>
         {/snippet}
       </Tooltip.Trigger>
-      {@render iconTip(m.activity_open_in_full())}
+      {@render iconTip(open.label)}
     </Tooltip.Root>
   {/if}
 </div>

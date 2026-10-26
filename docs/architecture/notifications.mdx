@@ -230,11 +230,20 @@ something to the header (when, who, state) and the primary action, then a "Where
 section (`ActivitySource`). Each kind reads its origin through the owning domain's Zero query or
 RPC, only for the open pane: the promise's DM or circle chat message with two messages either side
 (`people.oneSingularMessage` plus `messagesPaginated`, or `circleChat.streamEntry` plus `stream`),
-the move request's DM messages (`people.messagesByIds`), a call's agenda, attendees and summary, a
+the move request's DM messages (`people.messagesByIds`), a call's scheduling marker in its thread
+(the circle chat stream entry through `circleChat.streamEntry` keyed by call id, or the DM call
+message through `people.callMessage`) above its agenda, attendees (participants, then open invites)
+and summary, a
 circle's recent conversations and decisions (`circleChat.conversations`), a publish request's
 description and new access, an integration's connection facts, and an app stream's latest event
 (`appStreams.logEntry` by the row's `lastStreamKey`). A deleted or inaccessible origin shows a
-one-line note instead of hiding the section.
+one-line note instead of hiding the section. Calls hosted in a non-chat conversation have no
+scheduling marker to show, only the `callStarted` and `callEnded` events.
+
+Every pane's header carries one Open button (`activityOpenTarget` in `activityHref.ts`, or the
+promise's source link), with a label naming the destination ("Open DM", "Open call", "Open
+settings"). The source section has no link of its own. Native shows the same action in the item
+sheet's header.
 
 **Summaries.** `generate-activity-summary` writes `ActivityItem.summary`, what happened since the
 member last opened the row. A signal that brings a fresh reason bumps `summaryRevision`;

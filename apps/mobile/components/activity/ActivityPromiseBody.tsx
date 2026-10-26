@@ -1,15 +1,20 @@
-import type { Href } from "expo-router";
 import type { ReactNode } from "react";
 import type { ActivityPromiseView } from "./activityPromise";
 import type { ActivityPromiseState } from "./useActivitySubject";
 import { m } from "@reintersect/copy/messages";
+import { useQuery } from "@reintersect/database/zero/react";
 import { Button, Text } from "@reintersect/ui-react-native";
-import { ArrowUpRight, CalendarClock, CircleCheck, CircleSlash } from "lucide-react-native";
+import { queries } from "@reintersect/zero";
+import { CalendarClock, CircleCheck, CircleSlash } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { usePromiseCited } from "@/components/chat/extras/usePromiseCited";
+import { ChatActorAvatar } from "@/components/chat/rows/ChatActorAvatar";
 import { Icon } from "@/components/native/Icon";
+import { Timestamp } from "@/components/Timestamp";
 import { useStatusColor } from "@/hooks/useStatusColor";
 import { ActivityFace } from "./ActivityGlyphs";
+import { ActivitySourceSection } from "./ActivitySourceSection";
 import {
   isPromisePastDue,
   promiseClosedLabel,
@@ -86,24 +91,52 @@ const PromisePeople = ({ view }: { view: ActivityPromiseView }) => {
 
 interface PromiseSourceProps {
   readonly view: ActivityPromiseView;
-  readonly onOpen: (href: Href) => void;
 }
 
-const PromiseSource = ({ view, onOpen }: PromiseSourceProps) => {
-  const { href } = view;
+const CITED_FACE = 24;
 
-  if (href === null) return null;
+const PromiseSource = ({ view }: PromiseSourceProps) => {
+  const { cited } = view;
+  const line = usePromiseCited(cited);
+  const direct = cited?.source === "dm" ? cited : null;
+  const circle = cited?.source === "circleChat" ? cited : null;
+  const [, directDetails] = useQuery(
+    direct !== null &&
+      queries.people.oneSingularMessage({ id: direct.messageId, personId: direct.personId }),
+  );
+  const [, circleDetails] = useQuery(
+    circle !== null && queries.citations.citedMessage({ ref: circle.messageId }),
+  );
+  const settled = (direct ? directDetails : circleDetails).type === "complete";
+  const note = (() => {
+    if (line !== null) return null;
+    if (cited === null) return view.source === "call" ? null : m.activity_source_unlinked();
+
+    return settled ? m.activity_source_deleted() : null;
+  })();
+
+  if (cited === null && note === null) return null;
 
   return (
-    <MetaRow icon={<Icon icon={ArrowUpRight} size={META_ICON} />}>
-      <Pressable accessibilityRole="link" hitSlop={6} onPress={() => onOpen(href)}>
-        <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
-          {view.source === "call"
-            ? m.activity_promise_open_recap()
-            : m.activity_promise_open_message()}
-        </Text>
-      </Pressable>
-    </MetaRow>
+    <ActivitySourceSection note={note}>
+      {line === null ? null : (
+        <View
+          testID="activitySourceMessage"
+          className="flex-row gap-2.5 rounded-lg border border-primary/25 bg-primary/5 px-2 py-1.5"
+        >
+          <ChatActorAvatar identity={line.author.identity} size={CITED_FACE} />
+          <View className="min-w-0 flex-1 gap-0.5">
+            <View className="flex-row items-baseline gap-2">
+              <Text numberOfLines={1} className="shrink font-medium text-[13px] text-foreground">
+                {line.author.name}
+              </Text>
+              <Timestamp timestamp={line.at} size="xs" />
+            </View>
+            <Text className="text-[13px] text-foreground/90 leading-5">{line.snippet}</Text>
+          </View>
+        </View>
+      )}
+    </ActivitySourceSection>
   );
 };
 
@@ -153,10 +186,9 @@ const PromiseUnavailable = ({ promise }: { promise: ActivityPromiseState }) => {
 
 export interface ActivityPromiseBodyProps {
   promise: ActivityPromiseState;
-  onOpenSource: (href: Href) => void;
 }
 
-export const ActivityPromiseBody = ({ promise, onOpenSource }: ActivityPromiseBodyProps) => {
+export const ActivityPromiseBody = ({ promise }: ActivityPromiseBodyProps) => {
   const view = promise.current;
 
   if (view === null) return <PromiseUnavailable promise={promise} />;
@@ -167,9 +199,9 @@ export const ActivityPromiseBody = ({ promise, onOpenSource }: ActivityPromiseBo
       <View className="gap-1">
         <PromiseDue view={view} />
         <PromisePeople view={view} />
-        <PromiseSource view={view} onOpen={onOpenSource} />
       </View>
       {view.state === "open" ? null : <PromiseClosed view={view} />}
+      <PromiseSource view={view} />
     </View>
   );
 };
