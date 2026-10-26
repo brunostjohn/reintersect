@@ -38,12 +38,12 @@
   const notificationsQuery = useZeroQuery(() =>
     activityOn ? undefined : queries.notifications.badge({ isArchived: false }),
   );
-  const needsYouQuery = useZeroQuery(() =>
-    activityOn && startupIdle.current ? queries.activity.needsYouCount() : undefined,
+  const unreadQuery = useZeroQuery(() =>
+    activityOn && startupIdle.current ? queries.activity.unreadCount() : undefined,
   );
-  const needsYouCount = $derived(needsYouQuery.current?.length ?? 0);
-  const needsYouLabel = $derived(
-    needsYouCount > NEEDS_YOU_BADGE_CAP ? m.activity_badge_cap() : String(needsYouCount),
+  const unreadCount = $derived(unreadQuery.current?.length ?? 0);
+  const unreadLabel = $derived(
+    unreadCount > NEEDS_YOU_BADGE_CAP ? m.activity_badge_cap() : String(unreadCount),
   );
   const notificationCount = $derived(notificationsQuery.current?.length ?? 0);
   const homeIntent = usePrefetchIntent();
@@ -88,7 +88,7 @@
             url: "/activity",
             href: "/activity?from=sidebar",
             icon: Bell,
-            badge: needsYouCount > 0 ? needsYouLabel : undefined,
+            badge: unreadCount > 0 ? unreadLabel : undefined,
             intent: activityIntent.attach,
           },
         ]

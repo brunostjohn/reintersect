@@ -17,6 +17,7 @@
     FILED_CHAT_REPLY_TITLE,
     RATE_LIMITS_ID,
     STORY_CIRCLE_NAME,
+    UNAVAILABLE_ID,
   } from "./activityStoryFixtures";
   import {
     MOVE_REQUEST_ID,
@@ -87,24 +88,72 @@
     );
   };
 
-  const tabOf = (canvasElement: HTMLElement, tab: string) =>
-    waitFor(() => {
-      const button = canvasElement.querySelector<HTMLElement>(`[data-activity-tab="${tab}"]`);
+  const unreadFilterHidesReadRows = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
 
-      expect(button).not.toBeNull();
+    await rowOf(canvasElement, "activity-agent-failed");
+    await userEvent.click(await canvas.findByRole("button", { name: m.activity_filter_unread() }));
+    await waitFor(
+      () =>
+        expect(
+          canvasElement.querySelector('[data-activity-row="activity-agent-failed"]'),
+        ).toBeNull(),
+      SETTLE,
+    );
+    expect(
+      canvas.getByRole("button", { name: m.activity_filter_unread() }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    await rowOf(canvasElement, RATE_LIMITS_ID);
+  };
 
-      return button as HTMLElement;
-    }, SETTLE);
+  const readStateIsWeightAndTone = async ({ canvasElement }: PlayContext) => {
+    const unread = await rowOf(canvasElement, "activity-pricing-call");
+    const read = await rowOf(canvasElement, "activity-agent-failed");
+    const titleOf = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-row-title]");
 
-  const arrowKeysSwitchTabs = async ({ canvasElement }: PlayContext) => {
-    const needsYou = await tabOf(canvasElement, "needsYou");
-    const worthKnowing = await tabOf(canvasElement, "worthKnowing");
+    expect(titleOf(unread)?.hasAttribute("data-unread")).toBe(true);
+    expect(titleOf(read)?.hasAttribute("data-unread")).toBe(false);
+    expect(Number(getComputedStyle(titleOf(unread) as HTMLElement).fontWeight)).toBeGreaterThan(
+      Number(getComputedStyle(titleOf(read) as HTMLElement).fontWeight),
+    );
+    expect(read.querySelector("[data-row-needs-you]")).not.toBeNull();
+  };
 
-    needsYou.focus();
-    await userEvent.keyboard("{ArrowRight}");
-    await waitFor(() => expect(worthKnowing.getAttribute("aria-selected")).toBe("true"), SETTLE);
-    expect(document.activeElement).toBe(worthKnowing);
-    await rowOf(canvasElement, "activity-agent-done-claude");
+  const summaryClampsToTwoLines = async ({ canvasElement }: PlayContext) => {
+    const row = await rowOf(canvasElement, RATE_LIMITS_ID);
+    const summary = row.querySelector<HTMLElement>("[data-row-summary]");
+
+    expect(summary).not.toBeNull();
+    expect(summary?.classList.contains("line-clamp-2")).toBe(true);
+    expect(row.querySelector('[data-row-status="waiting"]')).not.toBeNull();
+  };
+
+  const unavailableKeepsItsSummary = async ({ canvasElement }: PlayContext) => {
+    const row = await rowOf(canvasElement, UNAVAILABLE_ID);
+
+    expect(row.querySelector("[data-row-summary]")).not.toBeNull();
+    await waitFor(
+      () => expect(canvasElement.querySelector("[data-activity-unavailable]")).not.toBeNull(),
+      SETTLE,
+    );
+  };
+
+  const markUnreadKeepsTheSelection = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+    const row = await rowOf(canvasElement, "activity-pricing-call");
+
+    await waitFor(
+      () => expect(row.querySelector("[data-row-title]")?.hasAttribute("data-unread")).toBe(false),
+      SETTLE,
+    );
+    const [markUnread] = canvas.getAllByRole("button", { name: m.activity_mark_unread() });
+
+    if (markUnread) await userEvent.click(markUnread);
+    await waitFor(
+      () => expect(row.querySelector("[data-row-title]")?.hasAttribute("data-unread")).toBe(true),
+      SETTLE,
+    );
+    expect(row.getAttribute("aria-current")).toBe("true");
   };
 
   const liveHostOf = (canvasElement: HTMLElement, kind: string) =>
@@ -205,11 +254,8 @@
     const markDone = pane.querySelector<HTMLElement>("[data-promise-actions] button");
 
     if (markDone) await userEvent.click(markDone);
-    await waitFor(
-      () =>
-        expect(canvasElement.querySelector(`[data-activity-row="${PROMISE_OPEN_ID}"]`)).toBeNull(),
-      SETTLE,
-    );
+    await canvas.findByRole("button", { name: m.common_actions_undo() }, SETTLE);
+    await rowOf(canvasElement, PROMISE_OPEN_ID);
     await userEvent.click(await canvas.findByRole("button", { name: m.common_actions_undo() }));
     await rowOf(canvasElement, PROMISE_OPEN_ID);
   };
@@ -294,17 +340,17 @@
     expect(resizeHandleOf(canvasElement)).toBeNull();
   };
 
-  const doneThenUndo = async ({ canvasElement }: PlayContext) => {
+  const deleteThenUndo = async ({ canvasElement }: PlayContext) => {
     const canvas = within(canvasElement);
 
     await rowOf(canvasElement, "activity-pricing-call");
 
-    const [done] = await waitFor(
-      () => canvas.getAllByRole("button", { name: m.common_actions_done() }),
+    const [remove] = await waitFor(
+      () => canvas.getAllByRole("button", { name: m.activity_delete() }),
       SETTLE,
     );
 
-    if (done) await userEvent.click(done);
+    if (remove) await userEvent.click(remove);
     await waitFor(
       () =>
         expect(
@@ -318,26 +364,26 @@
 </script>
 
 <Story
-  name="Needs you, a conversation open"
+  name="A conversation open"
   args={{ theme: "dark" }}
   parameters={atUrl(`?item=${RATE_LIMITS_ID}`)}
 />
 
 <Story
-  name="Needs you, light"
+  name="A conversation open, light"
   args={{ theme: "light" }}
   parameters={atUrl(`?item=${RATE_LIMITS_ID}`)}
 />
 
 <Story
-  name="Needs you, a chat message not filed yet"
+  name="A chat message not filed yet"
   args={{ theme: "dark" }}
   parameters={atUrl(`?item=${CHAT_REPLY_ID}#chat-${CHAT_REPLY_MESSAGE_ID}`)}
   play={unfiledChatMessageOpensTheCircleChat}
 />
 
 <Story
-  name="Needs you, a chat message filed into a conversation"
+  name="A chat message filed into a conversation"
   args={{ theme: "dark" }}
   parameters={atUrl(`?item=${FILED_CHAT_REPLY_ID}#reply-${FILED_CHAT_REPLY_MESSAGE_ID}`)}
   play={filedChatMessageOpensItsConversation}
@@ -408,7 +454,7 @@
 <Story
   name="Promise someone else made"
   args={{ state: "subjects", theme: "dark" }}
-  parameters={atUrl(`?tab=worthKnowing&item=${PROMISE_THEIRS_ID}`)}
+  parameters={atUrl(`?item=${PROMISE_THEIRS_ID}`)}
   play={theirPromiseStaysAPreview}
 />
 
@@ -426,12 +472,45 @@
   play={moveRequestIsNamed}
 />
 
-<Story name="Worth knowing" args={{ theme: "dark" }} parameters={atUrl("?tab=worthKnowing")} />
+<Story
+  name="Populated, read and unread"
+  args={{ theme: "dark" }}
+  parameters={atUrl("")}
+  play={readStateIsWeightAndTone}
+/>
 
 <Story
-  name="Worth knowing, light"
+  name="Populated, light"
   args={{ theme: "light" }}
-  parameters={atUrl("?tab=worthKnowing")}
+  parameters={atUrl("")}
+  play={readStateIsWeightAndTone}
+/>
+
+<Story
+  name="Long summary and a pending request"
+  args={{ theme: "dark" }}
+  parameters={atUrl(`?item=${RATE_LIMITS_ID}`)}
+  play={summaryClampsToTwoLines}
+/>
+
+<Story
+  name="Unavailable source"
+  args={{ theme: "dark" }}
+  parameters={atUrl(`?item=${UNAVAILABLE_ID}`)}
+  play={unavailableKeepsItsSummary}
+/>
+
+<Story
+  name="Unread filter"
+  args={{ theme: "dark" }}
+  parameters={atUrl("")}
+  play={unreadFilterHidesReadRows}
+/>
+
+<Story
+  name="Unread filter, nothing unread"
+  args={{ state: "empty", theme: "dark" }}
+  parameters={atUrl("?filter=unread")}
 />
 
 <Story
@@ -440,7 +519,7 @@
   parameters={atUrl("?subject=conversation%3Apost-sdk-release&from=home_brief")}
 />
 
-<Story name="All done" args={{ state: "empty", theme: "dark" }} parameters={atUrl("")} />
+<Story name="Empty" args={{ state: "empty", theme: "dark" }} parameters={atUrl("")} />
 
 <Story name="Loading" args={{ state: "loading", theme: "dark" }} parameters={atUrl("")} />
 
@@ -456,17 +535,17 @@
 />
 
 <Story
-  name="Phone, worth knowing"
+  name="Phone, unread filter"
   args={{ theme: "dark" }}
-  parameters={atUrl("?tab=worthKnowing")}
+  parameters={atUrl("?filter=unread")}
   globals={PHONE}
 />
 
 <Story
-  name="Arrow keys switch tabs"
+  name="Mark unread keeps the selection"
   args={{ theme: "dark" }}
   parameters={atUrl("")}
-  play={arrowKeysSwitchTabs}
+  play={markUnreadKeepsTheSelection}
 />
 
 <Story
@@ -476,7 +555,12 @@
   play={keyboardMoves}
 />
 
-<Story name="Done, then undo" args={{ theme: "dark" }} parameters={atUrl("")} play={doneThenUndo} />
+<Story
+  name="Delete, then undo"
+  args={{ theme: "dark" }}
+  parameters={atUrl("")}
+  play={deleteThenUndo}
+/>
 
 <Story
   name="Resizable list, dark"

@@ -1,11 +1,9 @@
-import type { ActivityEntry, ActivityTab } from "./types";
-import { ActivityTierSchema } from "@reintersect/effect/schema";
-import { Option, pipe, Schema } from "effect";
+import type { ActivityEntry, ActivityFilter } from "./types";
+import { Option, Schema } from "effect";
 import { onMount } from "svelte";
 import { afterNavigate, goto } from "$app/navigation";
 import { navigating, page } from "$app/state";
 import { activityHash } from "./activityHref";
-import { activityArrivalOrigin } from "./activitySelection";
 
 export const ACTIVITY_PATH = "/activity";
 
@@ -20,7 +18,7 @@ const ActivityOpenedFromSchema = Schema.Literal(
 export type ActivityOpenedFrom = typeof ActivityOpenedFromSchema.Type;
 
 export interface ActivityLocationParams {
-  readonly tab: ActivityTab;
+  readonly filter: ActivityFilter;
   readonly item: string | null;
   readonly subject: string | null;
   readonly from: ActivityOpenedFrom | null;
@@ -30,10 +28,7 @@ export const readActivityLocation = (url: URL): ActivityLocationParams => {
   const params = url.searchParams;
 
   return {
-    tab: Option.getOrElse(
-      Schema.decodeUnknownOption(ActivityTierSchema)(params.get("tab")),
-      (): ActivityTab => "needsYou",
-    ),
+    filter: params.get("filter") === "unread" ? "unread" : "all",
     item: params.get("item"),
     subject: params.get("subject"),
     from: Option.getOrNull(
@@ -42,34 +37,16 @@ export const readActivityLocation = (url: URL): ActivityLocationParams => {
   };
 };
 
-const DocumentNavigationSchema = Schema.Struct({
-  type: Schema.Literal("navigate", "reload", "back_forward"),
-});
-
-const documentNavigation = () =>
-  pipe(
-    Option.fromNullable(performance.getEntriesByType("navigation").at(0)),
-    Option.flatMap((entry) => Schema.decodeUnknownOption(DocumentNavigationSchema)(entry.toJSON())),
-    Option.map(({ type }) => type),
-    Option.getOrUndefined,
-  );
-
-export const readActivityArrival = () =>
-  activityArrivalOrigin({
-    routerNavigation: navigating.type,
-    documentNavigation: documentNavigation(),
-  });
-
 export interface ActivityHrefOptions {
-  readonly tab: ActivityTab;
+  readonly filter: ActivityFilter;
   readonly item: string | null;
   readonly hash: string;
 }
 
-export const activityHref = ({ tab, item, hash }: ActivityHrefOptions) => {
+export const activityHref = ({ filter, item, hash }: ActivityHrefOptions) => {
   const params = new URLSearchParams();
 
-  if (tab !== "needsYou") params.set("tab", tab);
+  if (filter === "unread") params.set("filter", filter);
   if (item !== null) params.set("item", item);
 
   const query = params.toString();
@@ -85,7 +62,7 @@ interface Landing {
 }
 
 export interface ActivityLandOptions {
-  readonly tab: ActivityTab;
+  readonly filter: ActivityFilter;
   readonly item: string | null;
   readonly entry: ActivityEntry | undefined;
   readonly push?: boolean;
@@ -129,9 +106,9 @@ class ActivityLocation {
     return landing === null || landing.id !== id || this.#landedId === landing.id;
   }
 
-  land({ tab, item, entry, push = false }: ActivityLandOptions) {
+  land({ filter, item, entry, push = false }: ActivityLandOptions) {
     const hash = entry ? activityHash(entry) : "";
-    const options = { tab, item, hash };
+    const options = { filter, item, hash };
 
     if (push) this.push(options);
     else this.replace(options);

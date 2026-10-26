@@ -4,23 +4,20 @@
 
   const LIVE_DELAY_MS = 250;
 
-  const SEEN_AFTER_MS = 1000;
-
   const WIDE_MIN_PX = 768;
 
   const LAST_ACTION_LABELS: Readonly<Record<ActivityLastAction["kind"], () => string>> = {
-    done: m.common_actions_done,
+    deleted: m.activity_deleted,
     snoozed: m.activity_snoozed,
+    done: m.common_actions_done,
     dropped: m.dm_extras_promise_dropped,
   };
 </script>
 
 <script lang="ts">
-  import type { ActivityDoneVia } from "@reintersect/effect/schema";
   import type { ActivityItemRow } from "@reintersect/zero";
   import type { InputModality } from "$lib/composerAutofocus";
-  import type { ActivitySelectionOrigin } from "./activitySelection";
-  import type { ActivityEntry, ActivityMode, ActivitySnoozeChoice, ActivityTab } from "./types";
+  import type { ActivityEntry, ActivityFilter, ActivityMode, ActivitySnoozeChoice } from "./types";
   import { cn, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
@@ -38,13 +35,8 @@
   import ActivityUndoLine from "./ActivityUndoLine.svelte";
   import { useActivityActions } from "./activityActions.svelte";
   import { activityEntryOf, isOwnPromiseItem } from "./activityEntry";
-  import {
-    readActivityArrival,
-    readActivityLocation,
-    useActivityLocation,
-  } from "./activityLocation.svelte";
+  import { readActivityLocation, useActivityLocation } from "./activityLocation.svelte";
   import { useActivityPromise } from "./activityPromise.svelte";
-  import { activitySelectionOpened } from "./activitySelection";
   import { ActivityVisit } from "./activityVisit.svelte";
 
   interface LandOptions {
@@ -58,12 +50,9 @@
   const visit = new ActivityVisit();
   const isPhone = new IsPhone();
   const initial = untrack(() => readActivityLocation(page.url));
-  const arrival = untrack(readActivityArrival);
 
-  let tab = $state<ActivityTab>(initial.tab);
-  const keepSeenSince = Date.now();
+  let filter = $state<ActivityFilter>(initial.filter);
   let chosenId = $state<string | null>(initial.item);
-  let chosenOrigin = $state<ActivitySelectionOrigin>(arrival);
   let subjectKey = $state<string | null>(initial.subject);
   let mode = $state<ActivityMode>("live");
   let pushed = $state(initial.item !== null || initial.subject !== null);
@@ -79,20 +68,10 @@
   const retainedQuery = useZeroQuery(() =>
     visit.ids.length === 0 ? undefined : queries.activity.retained({ ids: visit.ids }),
   );
-  const retained = $derived(visit.retained(retainedQuery.current ?? [], tab));
-  const rows = $derived(visit.rows(controller?.loadedRows ?? [], retained, tab));
+  const retained = $derived(visit.retained(retainedQuery.current ?? []));
+  const rows = $derived(visit.rows(controller?.loadedRows ?? [], retained));
   const autoSelectedId = $derived(wide && subjectKey === null ? (rows[0]?.id ?? null) : null);
   const selectedId = $derived(chosenId ?? autoSelectedId);
-  const selectionOrigin = $derived(chosenId === null ? "auto" : chosenOrigin);
-
-  const countQuery = useZeroQuery(() => queries.activity.needsYouCount());
-  const pending = $derived(countQuery.current?.length ?? 0);
-  const worthQuery = useZeroQuery(() =>
-    tab === "needsYou" && controller?.complete === true && rows.length === 0
-      ? queries.activity.worthKnowing({ limit: 10, dir: "backward", keepSeenSince })
-      : undefined,
-  );
-  const worthLeft = $derived(worthQuery.current?.length ?? 0);
 
   const subjectQuery = useZeroQuery(() =>
     subjectKey === null ? undefined : queries.activity.bySubject({ subjectKey }),
@@ -111,9 +90,9 @@
   const selectedPromise = useActivityPromise(() => selected);
   const showDetail = $derived(wide || pushed);
   const detailMode = $derived(location.landed(selectedId) ? mode : "preview");
-  const selectionOpened = $derived(
-    activitySelectionOpened({ origin: selectionOrigin, live: detailMode === "live" }),
-  );
+  const displayed = $derived(showDetail && detailMode === "live");
+
+  const opening = { id: null as string | null };
 
   if (initial.from !== null) analytics.capture("activity_opened", { from: initial.from });
 
@@ -139,12 +118,13 @@
   };
 
   const land = ({ id, push = false, entry = entryOf(id) }: LandOptions) =>
-    location.land({ tab, item: id, entry, push });
+    location.land({ filter, item: id, entry, push });
 
-  const showTab = (next: ActivityTab) => {
-    if (next === tab) return;
+  const showFilter = (next: ActivityFilter) => {
+    if (next === filter) return;
 
-    tab = next;
+    filter = next;
+    visit.forget();
     chosenId = null;
     mode = "live";
     land({ id: null });
@@ -155,7 +135,6 @@
     const again = entry.id === selectedId && mode === "live" && showDetail;
 
     chosenId = entry.id;
-    chosenOrigin = "user";
     mode = "live";
     entryModality = modality;
     if (again && modality === "pointer") focusRequest += 1;
@@ -178,7 +157,6 @@
     if (!next || next.id === selectedId) return;
 
     chosenId = next.id;
-    chosenOrigin = "user";
     mode = "preview";
     entryModality = "keyboard";
     land({ id: next.id });
@@ -189,7 +167,6 @@
     if (selectedId === null) return;
 
     chosenId = selectedId;
-    chosenOrigin = "user";
     mode = "live";
     entryModality = "keyboard";
     if (wide) return;
@@ -205,7 +182,6 @@
     visit.dismiss(entry.id);
     controller?.remove([entry.id]);
     chosenId = next?.id ?? null;
-    chosenOrigin = "auto";
     mode = "preview";
     if (location.pushedItem !== undefined) history.back();
     else land({ id: chosenId });
@@ -213,24 +189,29 @@
     if (entryModality === "keyboard" && next) void list?.focusRow(next.id);
   };
 
-  const done = (via: ActivityDoneVia) => {
+  const remove = () => {
     if (!selected) return;
 
-    const promise = selectedPromise.current;
-    const closesPromise =
-      isOwnPromiseItem(selected) &&
-      (promise === null ? !selectedPromise.settled : promise.state === "open");
-
-    if (closesPromise) actions.promiseDone(selected);
-    else actions.done(selected, via);
+    actions.remove(selected);
     leave(selected);
   };
 
-  const drop = () => {
-    if (!selected) return;
+  const markUnread = () => {
+    if (selected) actions.markUnread(selected);
+  };
 
-    actions.promiseDrop(selected);
-    leave(selected);
+  const promiseDone = () => {
+    const promise = selectedPromise.current;
+    const closes =
+      selected !== undefined &&
+      isOwnPromiseItem(selected) &&
+      (promise === null ? !selectedPromise.settled : promise.state === "open");
+
+    if (selected && closes) actions.promiseDone(selected);
+  };
+
+  const promiseDrop = () => {
+    if (selected) actions.promiseDrop(selected);
   };
 
   const snoozeSelected = (choice: ActivitySnoozeChoice) => {
@@ -241,15 +222,14 @@
   };
 
   const undo = () => {
-    const id = actions.undo();
+    const last = actions.undo();
 
-    if (id === null) return;
+    if (last === null || !last.leaves) return;
 
-    visit.restore(id);
-    controller?.refresh(id, { allowInsert: true });
-    chosenId = id;
-    chosenOrigin = "auto";
-    land({ id });
+    visit.restore(last.id);
+    controller?.refresh(last.id, { allowInsert: true });
+    chosenId = last.id;
+    land({ id: last.id });
   };
 
   const back = () => {
@@ -264,7 +244,8 @@
     k: () => move(-1),
     ArrowUp: () => move(-1),
     Enter: commit,
-    e: () => done("keyboard"),
+    e: remove,
+    u: markUnread,
   };
 
   const onkeydown = (event: KeyboardEvent) => {
@@ -285,9 +266,7 @@
         return;
       }
 
-      tab = row.tier;
       chosenId = row.id;
-      chosenOrigin = arrival;
       subjectKey = null;
       land({ id: row.id, entry: activityEntryOf(row) });
     },
@@ -298,7 +277,6 @@
     (id) => {
       if (chosenId === null && id !== null) {
         chosenId = id;
-        chosenOrigin = "auto";
         land({ id });
       }
     },
@@ -315,7 +293,7 @@
   $effect(() => {
     const row = selectedQuery.current;
 
-    if (row?.id === selectedId) untrack(() => visit.remember(row, tab));
+    if (row?.id === selectedId) untrack(() => visit.remember(row));
   });
 
   $effect(() => {
@@ -329,17 +307,16 @@
   $effect(() => {
     const entry = selected;
 
-    if (!(entry && showDetail && mode === "live")) return;
-    if (!(entry.tier === "worthKnowing" && entry.state === "new")) return;
+    if (!displayed) opening.id = null;
+    if (!(entry && displayed) || opening.id === entry.id) return;
 
-    const timer = setTimeout(() => actions.seen(entry.id), SEEN_AFTER_MS);
-
-    return () => clearTimeout(timer);
+    opening.id = entry.id;
+    untrack(() => actions.open(entry));
   });
 </script>
 
 {#snippet allDone()}
-  <ActivityAllDone {tab} worthKnowing={worthLeft} onshow={() => showTab("worthKnowing")} />
+  <ActivityAllDone {filter} onshowall={() => showFilter("all")} />
 {/snippet}
 
 {#snippet listFailed()}
@@ -360,17 +337,15 @@
   <ActivityList
     bind:this={list}
     bind:controller
-    {tab}
-    {keepSeenSince}
-    {pending}
+    {filter}
     {selectedId}
     {retained}
     {rows}
-    compareRows={(a, b) => visit.compare(a, b, tab)}
+    compareRows={(a, b) => visit.compare(a, b)}
     emptyState={listEmpty}
     errorState={listFailed}
     loadingState={listLoading}
-    onshow={showTab}
+    onfilter={showFilter}
     onpick={pick}
     {onkeydown}
   />
@@ -390,15 +365,26 @@
     class="flex min-h-0 min-w-0 flex-1 flex-col"
     aria-label={selected?.title ?? m.activity_title()}
   >
+    {#if selected?.deleted}
+      <p
+        class="shrink-0 border-b border-border/70 px-4 py-2 text-xs text-muted-foreground"
+        role="status"
+        data-activity-removed=""
+      >
+        {m.activity_removed_note()}
+      </p>
+    {/if}
     {#if selected}
       <ActivityDetail
         entry={selected}
         mode={detailMode}
-        opened={selectionOpened}
+        opened={displayed}
         {entryModality}
         {focusRequest}
-        ondone={() => done("button")}
-        ondrop={drop}
+        onmarkunread={markUnread}
+        ondelete={remove}
+        onpromisedone={promiseDone}
+        onpromisedrop={promiseDrop}
         onsnooze={snoozeSelected}
         onback={back}
         onescape={focusSelected}

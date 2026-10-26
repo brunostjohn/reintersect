@@ -16,60 +16,66 @@ vi.mock("$lib/components/zero", () => ({
 }));
 
 const entry = activityEntryOf({
-  id: "handled",
+  id: "reply",
   subjectId: "conversation",
   subjectKind: "conversation",
-  tier: "needsYou",
   reason: "waitingOnYou",
   title: "A reply",
   titleByMachine: false,
-  state: "done",
-  newCount: 0,
-  urgency: 0,
-  reasonAt: 10,
+  unread: true,
+  hasOpenRequest: true,
   lastEventAt: 10,
 });
 
 beforeEach(() => mutate.mockClear());
 
-describe("Activity Done undo", () => {
-  it("dismisses a handled item and undoes locally without reopening it", () => {
+describe("Activity actions", () => {
+  it("opens only unread rows", () => {
     const actions = useActivityActions();
-    actions.done(entry, "button");
+    actions.open(entry);
+    actions.open({ ...entry, unread: false });
 
-    expect(actions.last?.id).toBe(entry.id);
-    expect(actions.undo()).toBe(entry.id);
-    expect(mutate).not.toHaveBeenCalled();
+    expect(mutate.mock.calls).toEqual([[mutators.activity.open, { id: entry.id }]]);
+  });
+
+  it("deletes a row and undoes the delete", () => {
+    const actions = useActivityActions();
+    actions.remove(entry);
+    expect(mutate).toHaveBeenCalledWith(mutators.activity.remove, { id: entry.id });
+
+    expect(actions.undo()).toMatchObject({ id: entry.id, leaves: true });
+    expect(mutate).toHaveBeenCalledWith(mutators.activity.undone, { id: entry.id });
     expect(actions.undo()).toBeNull();
   });
 
-  it("still completes and reopens an actionable item", () => {
-    const actions = useActivityActions();
-    actions.done({ ...entry, state: "new" }, "button");
-    expect(mutate).toHaveBeenCalledWith(mutators.activity.done, { id: entry.id, via: "button" });
-
-    expect(actions.undo()).toBe(entry.id);
-    expect(mutate).toHaveBeenCalledWith(mutators.activity.undone, { id: entry.id });
-  });
-
-  it("dismisses and restores a handled item through Snooze without reviving it", () => {
+  it("snoozes and unsnoozes a row", () => {
     const actions = useActivityActions();
     actions.snooze(entry, { source: "typed", until: 1000 });
-
-    expect(actions.undo()).toBe(entry.id);
-    expect(mutate).not.toHaveBeenCalled();
-  });
-
-  it("still snoozes and unsnoozes an actionable item", () => {
-    const actions = useActivityActions();
-    actions.snooze({ ...entry, state: "new" }, { source: "typed", until: 1000 });
     expect(mutate).toHaveBeenCalledWith(mutators.activity.snooze, {
       id: entry.id,
       preset: null,
       until: 1000,
     });
 
-    expect(actions.undo()).toBe(entry.id);
+    expect(actions.undo()?.kind).toBe("snoozed");
     expect(mutate).toHaveBeenCalledWith(mutators.activity.unsnooze, { id: entry.id });
+  });
+
+  it("closes a promise without hiding its row and reopens it on undo", () => {
+    const actions = useActivityActions();
+    const promise = { ...entry, subjectKind: "promise" as const, subjectId: "promise-1" };
+    actions.promiseDone(promise);
+
+    expect(actions.last).toMatchObject({ kind: "done", leaves: false });
+    actions.undo();
+    expect(mutate).toHaveBeenCalledWith(mutators.promise.reopen, { id: "promise-1" });
+  });
+
+  it("does not delete or mark unread a row that is already deleted", () => {
+    const actions = useActivityActions();
+    actions.remove({ ...entry, deleted: true });
+    actions.markUnread({ ...entry, deleted: true });
+
+    expect(mutate).not.toHaveBeenCalled();
   });
 });

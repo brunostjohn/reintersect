@@ -35,13 +35,16 @@
   <div
     class="mx-auto flex w-full max-w-2xl flex-col gap-1 px-4 py-5 text-[13px] text-muted-foreground [@container_activity_(min-width:48rem)]:px-6"
   >
-    <p class="flex items-center gap-1.5 tabular-nums">
+    <p class="tabular-nums">
       <Timestamp size="xs" time={entry.lastEventAt} live={false} />
-      {#if entry.newCount > 1}
-        <span aria-hidden="true">·</span>
-        <span>{m.activity_new_updates({ count: entry.newCount })}</span>
-      {/if}
     </p>
-    <p>{m.activity_preview_hint()}</p>
+    {#if entry.summary}
+      <p class="text-pretty text-foreground/85" data-activity-preview-summary="">{entry.summary}</p>
+    {/if}
+    {#if entry.unavailable}
+      <p role="status" data-activity-unavailable="">{m.activity_unavailable()}</p>
+    {:else}
+      <p>{m.activity_preview_hint()}</p>
+    {/if}
   </div>
 </article>

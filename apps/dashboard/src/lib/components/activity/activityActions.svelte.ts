@@ -1,4 +1,3 @@
-import type { ActivityDoneVia } from "@reintersect/effect/schema";
 import type { ActivityEntry, ActivitySnoozeChoice } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { snoozeUntil } from "@reintersect/effect/schema";
@@ -11,23 +10,23 @@ import { untitledLabel } from "./activityReasons";
 export interface ActivityLastAction {
   readonly id: string;
   readonly title: string;
-  readonly state: ActivityEntry["state"];
-  readonly kind: "done" | "snoozed" | "dropped";
+  readonly kind: "deleted" | "snoozed" | "done" | "dropped";
   readonly promiseId: string | null;
+  readonly leaves: boolean;
 }
 
 const lastOf = (entry: ActivityEntry) => ({
   id: entry.id,
-  state: entry.state,
   title: entry.title ?? untitledLabel(entry.subjectKind),
 });
 
 class ActivityActions {
-  readonly #done;
+  readonly #open;
+  readonly #markUnread;
+  readonly #remove;
   readonly #undone;
   readonly #snooze;
   readonly #unsnooze;
-  readonly #seen;
   readonly #promiseDone;
   readonly #promiseDrop;
   readonly #promiseReopen;
@@ -35,9 +34,14 @@ class ActivityActions {
   #last = $state<ActivityLastAction | null>(null);
 
   constructor() {
-    this.#done = useZeroMutation(() => ({
-      mutator: mutators.activity.done,
-      errorMessage: m.activity_done_failed(),
+    this.#open = useZeroMutation(() => ({ mutator: mutators.activity.open }));
+    this.#markUnread = useZeroMutation(() => ({
+      mutator: mutators.activity.markUnread,
+      errorMessage: m.activity_mark_unread_failed(),
+    }));
+    this.#remove = useZeroMutation(() => ({
+      mutator: mutators.activity.remove,
+      errorMessage: m.activity_delete_failed(),
     }));
     this.#undone = useZeroMutation(() => ({
       mutator: mutators.activity.undone,
@@ -51,7 +55,6 @@ class ActivityActions {
       mutator: mutators.activity.unsnooze,
       errorMessage: m.activity_undo_failed(),
     }));
-    this.#seen = useZeroMutation(() => ({ mutator: mutators.activity.markSeen }));
     this.#promiseDone = useZeroMutation(() => ({
       mutator: mutators.promise.markDone,
       errorMessage: m.dm_extras_promise_done_failed(),
@@ -70,19 +73,27 @@ class ActivityActions {
     return this.#last;
   }
 
-  done(entry: ActivityEntry, via: ActivityDoneVia) {
-    if (entry.state !== "done") void this.#done.mutate({ id: entry.id, via });
-    this.#last = { ...lastOf(entry), kind: "done", promiseId: null };
+  open(entry: ActivityEntry) {
+    if (entry.unread && !entry.deleted) void this.#open.mutate({ id: entry.id });
+  }
+
+  markUnread(entry: ActivityEntry) {
+    if (!entry.deleted) void this.#markUnread.mutate({ id: entry.id });
+  }
+
+  remove(entry: ActivityEntry) {
+    if (!entry.deleted) void this.#remove.mutate({ id: entry.id });
+    this.#last = { ...lastOf(entry), kind: "deleted", promiseId: null, leaves: true };
   }
 
   promiseDone(entry: ActivityEntry) {
     void this.#promiseDone.mutate({ id: entry.subjectId, via: "activity" });
-    this.#last = { ...lastOf(entry), kind: "done", promiseId: entry.subjectId };
+    this.#last = { ...lastOf(entry), kind: "done", promiseId: entry.subjectId, leaves: false };
   }
 
   promiseDrop(entry: ActivityEntry) {
     void this.#promiseDrop.mutate({ id: entry.subjectId });
-    this.#last = { ...lastOf(entry), kind: "dropped", promiseId: entry.subjectId };
+    this.#last = { ...lastOf(entry), kind: "dropped", promiseId: entry.subjectId, leaves: false };
   }
 
   snooze(entry: ActivityEntry, choice: ActivitySnoozeChoice) {
@@ -99,8 +110,8 @@ class ActivityActions {
       }),
     );
 
-    if (entry.state !== "done") void this.#snooze.mutate(args);
-    this.#last = { ...lastOf(entry), kind: "snoozed", promiseId: null };
+    if (!entry.deleted) void this.#snooze.mutate(args);
+    this.#last = { ...lastOf(entry), kind: "snoozed", promiseId: null, leaves: true };
   }
 
   undo() {
@@ -110,17 +121,15 @@ class ActivityActions {
 
     this.#last = null;
 
-    if (last.promiseId === null && last.state === "done") return last.id;
+    Match.value(last.kind).pipe(
+      Match.when("deleted", () => void this.#undone.mutate({ id: last.id })),
+      Match.when("snoozed", () => void this.#unsnooze.mutate({ id: last.id })),
+      Match.orElse(() => {
+        if (last.promiseId !== null) void this.#promiseReopen.mutate({ id: last.promiseId });
+      }),
+    );
 
-    if (last.promiseId !== null) void this.#promiseReopen.mutate({ id: last.promiseId });
-    if (last.kind === "snoozed") void this.#unsnooze.mutate({ id: last.id });
-    else void this.#undone.mutate({ id: last.id });
-
-    return last.id;
-  }
-
-  seen(id: string) {
-    void this.#seen.mutate({ id });
+    return last;
   }
 }
 

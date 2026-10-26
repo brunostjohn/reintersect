@@ -2,23 +2,32 @@
   import type { ActivityVerb } from "@reintersect/effect/schema";
   import type { ActivityEntry, ActivitySnoozeChoice } from "./types";
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
-  import Check from "@lucide/svelte/icons/check";
+  import Mail from "@lucide/svelte/icons/mail";
   import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import { m } from "@reintersect/copy/messages";
   import { ACTIVITY_SNOOZE_MAX_MS } from "@reintersect/effect/schema";
   import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import WhenField from "$lib/components/time/WhenField.svelte";
   import { activityFullHref } from "./activityHref";
-  import { SNOOZE_PRESETS, VERB_LABELS } from "./activityReasons";
+  import { ACTIVITY_SNOOZE_PRESETS, VERB_LABELS } from "./activityReasons";
 
   interface Props {
     entry: ActivityEntry;
     compact?: boolean;
-    ondone: () => void;
+    onmarkunread: () => void;
+    ondelete: () => void;
     onsnooze: (choice: ActivitySnoozeChoice) => void;
   }
 
-  const { entry, compact = false, ondone, onsnooze }: Props = $props();
+  const { entry, compact = false, onmarkunread, ondelete, onsnooze }: Props = $props();
+
+  interface IconAction {
+    readonly label: string;
+    readonly icon: typeof Mail;
+    readonly disabled?: boolean;
+    readonly onclick: () => void;
+  }
 
   const phone = new IsPhone();
 
@@ -49,12 +58,8 @@
   <Tooltip.Content>{label}</Tooltip.Content>
 {/snippet}
 
-<div class="flex shrink-0 items-center gap-0.5" data-activity-actions="">
-  {#if verb && fullHref}
-    <Button size="sm" class="{VERB} me-0.5" href={fullHref}>{VERB_LABELS[verb]()}</Button>
-  {/if}
-
-  <Tooltip.Root>
+{#snippet iconButton({ label, icon: Icon, disabled = false, onclick }: IconAction)}
+  <Tooltip.Root disabled={phone.current}>
     <Tooltip.Trigger>
       {#snippet child({ props })}
         <Button
@@ -62,15 +67,29 @@
           variant="ghost"
           size="icon"
           class={iconClass}
-          aria-label={m.common_actions_done()}
-          onclick={ondone}
+          aria-label={label}
+          {disabled}
+          {onclick}
         >
-          <Check class="size-4" />
+          <Icon class="size-4" />
         </Button>
       {/snippet}
     </Tooltip.Trigger>
-    {@render iconTip(m.common_actions_done())}
+    {@render iconTip(label)}
   </Tooltip.Root>
+{/snippet}
+
+<div class="flex shrink-0 items-center gap-0.5" data-activity-actions="">
+  {#if verb && fullHref}
+    <Button size="sm" class="{VERB} me-0.5" href={fullHref}>{VERB_LABELS[verb]()}</Button>
+  {/if}
+
+  {@render iconButton({
+    label: m.activity_mark_unread(),
+    icon: Mail,
+    disabled: entry.unread || entry.deleted,
+    onclick: onmarkunread,
+  })}
 
   <DropdownContextMenu.Root bind:dropdownOpen={snoozeOpen}>
     <DropdownContextMenu.Area class="flex" shouldOpen={() => false}>
@@ -84,19 +103,19 @@
                   variant="ghost"
                   size="icon"
                   class={iconClass}
-                  aria-label={m.activity_snooze()}
+                  aria-label={m.activity_snooze_conversation()}
                 >
                   <AlarmClock class="size-4" />
                 </Button>
               {/snippet}
             </Tooltip.Trigger>
-            {@render iconTip(m.activity_snooze())}
+            {@render iconTip(m.activity_snooze_conversation())}
           </Tooltip.Root>
         {/snippet}
       </DropdownContextMenu.Button>
     </DropdownContextMenu.Area>
     <DropdownContextMenu.Content
-      mobileAccessibleLabel={m.activity_snooze()}
+      mobileAccessibleLabel={m.activity_snooze_conversation()}
       dropdownAlign="end"
       onCloseAutoFocus={(event) => {
         if (!phone.current) event.preventDefault();
@@ -117,7 +136,7 @@
           </DropdownContextMenu.Item>
         {/snippet}
 
-        {#each SNOOZE_PRESETS as option (option.preset)}
+        {#each ACTIVITY_SNOOZE_PRESETS as option (option.preset)}
           <DropdownContextMenu.Item
             deferSelectUntilClosed
             onSelect={() => onsnooze({ source: "preset", preset: option.preset })}
@@ -128,6 +147,13 @@
       </WhenField>
     </DropdownContextMenu.Content>
   </DropdownContextMenu.Root>
+
+  {@render iconButton({
+    label: m.activity_delete(),
+    icon: Trash2,
+    disabled: entry.deleted,
+    onclick: ondelete,
+  })}
 
   {#if !compact && fullHref}
     <Tooltip.Root>

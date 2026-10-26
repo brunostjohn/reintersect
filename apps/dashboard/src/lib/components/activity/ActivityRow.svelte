@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { ActivityEntry } from "./types";
+  import { QUALIFIER_CHIP_CLASS } from "@reintersect/connect-svelte/metaChip";
   import { m } from "@reintersect/copy/messages";
   import { cn, Timestamp } from "@reintersect/ui";
   import CircleHoverCard from "$lib/components/circleAbout/CircleHoverCard.svelte";
+  import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import { useRowInteractive } from "$lib/hooks";
   import ActivityEntryPrefetch from "$lib/prefetches/ActivityEntryPrefetch.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
@@ -34,7 +36,7 @@
 
   const entry = $derived(named.current);
   const focusable = $derived(tabbable ?? selected);
-  const unread = $derived(entry.state === "new");
+  const unread = $derived(entry.unread);
   const title = $derived(entry.title ?? partner.current?.name ?? untitledLabel(entry.subjectKind));
   const person = $derived(entry.actor?.id === partner.current?.id ? null : entry.actor);
   const rowClass = $derived(
@@ -46,7 +48,14 @@
 </script>
 
 {#snippet content()}
-  <span class="flex h-5 w-3.5 items-center justify-center" data-row-icon="">
+  <span
+    class="flex h-5 w-3.5 items-center justify-center"
+    data-row-icon=""
+    data-row-status={entry.phase ?? undefined}
+  >
+    {#if entry.phase}
+      <span class="sr-only">{phaseLabel(entry.phase)}</span>
+    {/if}
     {#if partner.current}
       <ActivityFace person={partner.current} sizes="14px" class="size-3.5" />
     {:else}
@@ -56,17 +65,15 @@
   <span
     class={cn(
       "truncate text-[13px] leading-5",
-      unread ? "font-semibold text-foreground" : "font-medium",
-      !unread && (entry.titleByMachine ? "text-foreground/75" : "text-foreground"),
-      entry.state === "done" && "text-muted-foreground",
+      unread ? "font-semibold text-foreground" : "font-normal text-muted-foreground",
     )}
     data-row-title=""
+    data-unread={unread ? "" : undefined}
   >
     {title}
   </span>
   <span class="flex h-5 items-center gap-1.5 justify-self-end">
     {#if unread}
-      <span class="size-1.5 rounded-full bg-brand-600 dark:bg-brand-300" aria-hidden="true"></span>
       <span class="sr-only">{m.activity_unread()}</span>
     {/if}
     <Timestamp
@@ -88,7 +95,7 @@
       </span>
     {/if}
     <span class="truncate" data-row-reason-text="">{reasonText(entry)}</span>
-    {#if entry.circle && namesCircleBesideTitle(entry)}
+    {#if entry.circle && namesCircleBesideTitle(entry) && !entry.needsYou}
       <span class="shrink-0" aria-hidden="true">·</span>
       <CircleHoverCard
         slug={entry.circle.slug}
@@ -100,7 +107,27 @@
         {entry.circle.name}
       </CircleHoverCard>
     {/if}
+    {#if entry.needsYou}
+      <span
+        class={cn(QUALIFIER_CHIP_CLASS, "ms-auto shrink-0 text-foreground")}
+        data-row-needs-you=""
+      >
+        {m.activity_needs_you_chip()}
+      </span>
+    {/if}
   </span>
+
+  {#if entry.summary}
+    <span
+      class={cn(
+        "col-span-2 col-start-2 line-clamp-2 text-pretty text-xs leading-4",
+        unread ? "text-foreground/80" : "text-muted-foreground",
+      )}
+      data-row-summary=""
+    >
+      {entry.summary}
+    </span>
+  {/if}
 {/snippet}
 
 {#if intent.active && interactive.ready}

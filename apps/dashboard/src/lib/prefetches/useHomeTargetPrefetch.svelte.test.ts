@@ -1,5 +1,5 @@
 import type { HomeTarget } from "$lib/components/home/homeLines";
-import { getInitialActivityNeedsYouQuery, queries } from "@reintersect/zero";
+import { getInitialActivityListQuery, queries } from "@reintersect/zero";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useHomeTargetPrefetch } from "./useHomeTargetPrefetch.svelte";
 
@@ -124,7 +124,7 @@ test("warms Activity's first page and its subject lookup for a brief line", () =
   expect(queried()).toEqual([
     identity(queries.activity.bySubject({ subjectKey: "conversation:post-1" })),
   ]);
-  expect(warmed()).toEqual([identity(getInitialActivityNeedsYouQuery())]);
+  expect(warmed()).toEqual([identity(getInitialActivityListQuery())]);
   expect(routed().entry).toEqual({ entry: undefined, ttl: "2m" });
 });
 

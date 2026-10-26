@@ -1,5 +1,5 @@
 import {
-  getInitialActivityNeedsYouQuery,
+  getInitialActivityListQuery,
   getInitialNotificationsPageQuery,
   queries,
 } from "@reintersect/zero";
@@ -160,7 +160,7 @@ test("keeps the notification preload through keyboard focus and ignores touch ho
   expect(mocks.stop).toHaveBeenCalledOnce();
 });
 
-test("adds Activity with the needs-you count and drops the Home badge under circle chat", async () => {
+test("adds Activity with the unread count and drops the Home badge under circle chat", async () => {
   mocks.circleChat.flagValue = true;
   const view = render(StaticItemsHarness);
   await tick();
@@ -172,18 +172,18 @@ test("adds Activity with the needs-you count and drops the Home badge under circ
   expect(home.closest("li")?.textContent?.replace(/\s+/g, "")).toBe("Home");
 });
 
-test("asks what needs you only once startup has revealed and gone idle", async () => {
+test("asks for the unread count only once startup has revealed and gone idle", async () => {
   mocks.circleChat.flagValue = true;
   mocks.startupIdle.current = false;
   render(StaticItemsHarness);
   await tick();
   const requested = () => mocks.zeroQueries.map((query) => query());
 
-  expect(requested()).not.toContainEqual(queries.activity.needsYouCount());
+  expect(requested()).not.toContainEqual(queries.activity.unreadCount());
 
   mocks.startupIdle.current = true;
 
-  expect(requested()).toContainEqual(queries.activity.needsYouCount());
+  expect(requested()).toContainEqual(queries.activity.unreadCount());
 });
 
 test("mounts the settings sidebar, still hidden, only while the Settings link has intent", async () => {
@@ -235,7 +235,7 @@ test("warms Home's arrival window instead of the notification list under circle 
   });
 });
 
-test("warms the Needs you list and its first item on Activity intent", async () => {
+test("warms the Activity list and its first item on Activity intent", async () => {
   mocks.circleChat.flagValue = true;
   const view = render(StaticItemsHarness);
   await tick();
@@ -245,7 +245,7 @@ test("warms the Needs you list and its first item on Activity intent", async () 
   await fireEvent(view.getByRole("link", { name: "Activity" }), new FocusEvent("focusin"));
 
   expect(mocks.zeroQueries.slice(mountedQueries).map((query) => query())).toContainEqual(
-    getInitialActivityNeedsYouQuery(),
+    getInitialActivityListQuery(),
   );
   expect(mocks.entryPrefetch).toHaveBeenCalledOnce();
   expect(mocks.start).not.toHaveBeenCalled();

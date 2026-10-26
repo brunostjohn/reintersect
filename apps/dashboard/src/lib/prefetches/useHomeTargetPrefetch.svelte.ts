@@ -1,6 +1,6 @@
 import type { TTL } from "@reintersect/database/zero";
 import type { HomeTarget } from "$lib/components/home/homeLines";
-import { getInitialActivityNeedsYouQuery, queries } from "@reintersect/zero";
+import { getInitialActivityListQuery, queries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { activityEntryOf } from "$lib/components/activity/activityEntry";
 import { useZeroQuery } from "$lib/components/zero";
@@ -30,7 +30,7 @@ export const useHomeTargetPrefetch = (getOptions: () => HomeTargetPrefetchOption
   );
 
   usePrefetch(() => ({
-    queries: subjectKey === undefined ? undefined : getInitialActivityNeedsYouQuery(),
+    queries: subjectKey === undefined ? undefined : getInitialActivityListQuery(),
     ttl,
   }));
   useActivityEntryPrefetch(() => ({

@@ -251,3 +251,7 @@ export const SNOOZE_PRESETS: ReadonlyArray<{
   { preset: "nextWeek", label: m.activity_snooze_next_week },
   { preset: "untilReply", label: m.activity_snooze_until_reply },
 ];
+
+export const ACTIVITY_SNOOZE_PRESETS = SNOOZE_PRESETS.filter(
+  ({ preset }) => preset !== "untilReply",
+);

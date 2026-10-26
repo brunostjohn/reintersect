@@ -25,8 +25,10 @@
   opened={false}
   entryModality="keyboard"
   focusRequest={0}
-  ondone={ignore}
-  ondrop={ignore}
+  onmarkunread={ignore}
+  ondelete={ignore}
+  onpromisedone={ignore}
+  onpromisedrop={ignore}
   onsnooze={ignore}
   onback={ignore}
   onescape={ignore}

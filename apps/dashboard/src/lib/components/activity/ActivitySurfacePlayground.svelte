@@ -4,7 +4,7 @@
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { onDestroy, untrack } from "svelte";
-  import { SvelteSet } from "svelte/reactivity";
+  import { SvelteMap } from "svelte/reactivity";
   import { STORY_MODELS } from "$lib/components/agents/composer/ComposerStoryProvider.svelte";
   import { availableModelsQueryKey } from "$lib/components/agents/composer/modelQueries";
   import PendingSendProvider from "$lib/components/agents/PendingSendProvider.svelte";
@@ -28,6 +28,7 @@
   import { ACTIVITY_LIST_WIDTH_DEFAULT_PX } from "./activityListWidth";
   import { activityListWidthStorageKey } from "./activityListWidth.svelte";
   import {
+    type ActivityStoryEdit,
     activityViewFor,
     applyActivityMutation,
     STORY_AGENT_CHAT_ID,
@@ -50,14 +51,14 @@
     state: "ready",
     cards: storyCards([WAITING_ON_YOU, DISCUSSING, DECIDED, STARTED_AS_POST, LONG_HISTORY]),
   });
-  const hidden = new SvelteSet<string>();
+  const edits = new SvelteMap<string, ActivityStoryEdit>();
   const activityViews = activityViewFor(
     untrack(() => state),
-    hidden,
+    edits,
   );
 
   const mutate = async (mutation: { mutatorName: string; args: unknown }) =>
-    applyActivityMutation(hidden, mutation);
+    applyActivityMutation(edits, mutation);
 
   const viewFor = (queryName: string | undefined, args: unknown) =>
     activityViews(queryName, args) ?? paneViews(queryName, args);

@@ -5,10 +5,6 @@
   import { cn } from "@reintersect/ui/utils";
   import { Array, Option } from "effect";
   import { onMount, untrack } from "svelte";
-  import ActivityHeader, {
-    ACTIVITY_PANEL_ID,
-    activityTabId,
-  } from "$lib/components/activity/ActivityHeader.svelte";
   import LabError from "$lib/components/notificationsLab/LabError.svelte";
   import StackSkeleton from "$lib/components/notificationsLab/StackSkeleton.svelte";
   import { activationModality } from "$lib/composerAutofocus";
@@ -16,6 +12,7 @@
   import ActivityDetail from "./ActivityDetail.svelte";
   import ActivityList from "./ActivityList.svelte";
   import ActivityUndoLine from "./ActivityUndoLine.svelte";
+  import LabActivityHeader, { ACTIVITY_PANEL_ID, activityTabId } from "./LabActivityHeader.svelte";
 
   interface Props {
     status: LabStatus;
@@ -221,7 +218,7 @@
     >
       {#if status === "loading"}
         <div class="px-[18px] pt-1">
-          <ActivityHeader {tab} {pending} onshow={showTab} />
+          <LabActivityHeader {tab} {pending} onshow={showTab} />
         </div>
         <div role="tabpanel" id={ACTIVITY_PANEL_ID} aria-labelledby={activityTabId(tab)}>
           <StackSkeleton count={5} compact class="px-2" />

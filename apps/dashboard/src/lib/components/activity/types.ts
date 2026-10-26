@@ -1,16 +1,14 @@
 import type { ConversationType } from "@reintersect/database/browser";
 import type {
-  ActivityItemState,
   ActivityReason,
   ActivitySnoozePreset,
   ActivitySubjectKind,
-  ActivityTier,
   ActivityVerb,
   ConversationPhase,
 } from "@reintersect/effect/schema";
 import type { Snippet } from "svelte";
 
-export type ActivityTab = ActivityTier;
+export type ActivityFilter = "all" | "unread";
 
 export type ActivitySnoozeChoice =
   | { readonly source: "preset"; readonly preset: ActivitySnoozePreset }
@@ -40,7 +38,6 @@ export interface ActivityEntry {
   readonly id: string;
   readonly subjectKind: ActivitySubjectKind;
   readonly subjectId: string;
-  readonly tier: ActivityTier;
   readonly reason: ActivityReason;
   readonly actor: ActivityPersonView | null;
   readonly agentKind: ConversationType | null;
@@ -52,10 +49,12 @@ export interface ActivityEntry {
   readonly titleByMachine: boolean;
   readonly verb: ActivityVerb | null;
   readonly target: string | null;
-  readonly state: ActivityItemState;
-  readonly newCount: number;
-  readonly urgency: number;
-  readonly reasonAt: number;
+  readonly unread: boolean;
+  readonly needsYou: boolean;
+  readonly summary: string | null;
+  readonly unavailable: boolean;
+  readonly deleted: boolean;
+  readonly snoozed: boolean;
   readonly lastEventAt: number;
 }
 

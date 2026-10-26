@@ -11,11 +11,8 @@
   import { m } from "@reintersect/copy/messages";
   import { measureRow, RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { tick } from "svelte";
-  import ActivityHeader, {
-    ACTIVITY_PANEL_ID,
-    activityTabId,
-  } from "$lib/components/activity/ActivityHeader.svelte";
   import ActivityListRow from "./ActivityListRow.svelte";
+  import LabActivityHeader, { ACTIVITY_PANEL_ID, activityTabId } from "./LabActivityHeader.svelte";
 
   interface Props {
     rows: ReadonlyArray<ActivityItem>;
@@ -94,7 +91,7 @@
   data-activity-list=""
 >
   <div bind:clientHeight={headerHeight} class="px-[18px] pt-1">
-    <ActivityHeader {tab} {pending} {onshow} />
+    <LabActivityHeader {tab} {pending} {onshow} />
   </div>
   <div role="tabpanel" id={ACTIVITY_PANEL_ID} aria-labelledby={activityTabId(tab)}>
     {#if rows.length === 0}

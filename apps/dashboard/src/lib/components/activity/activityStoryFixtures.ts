@@ -51,9 +51,12 @@ const base = {
   titleByMachine: false,
   primaryVerb: null,
   target: null,
-  state: "new",
-  newCount: 1,
-  urgency: 0,
+  unread: true,
+  hasOpenRequest: false,
+  summary: null,
+  unavailableAt: null,
+  deletedAt: null,
+  snoozedUntil: null,
   reasonActor: null,
   circle: null,
   card: null,
@@ -65,6 +68,11 @@ const conversationTitle = (spec: ConversationSpec) =>
   spec.script.conversations.find(({ key }) => key === spec.key)?.title ?? spec.key;
 
 export const RATE_LIMITS_ID = "activity-rate-limits";
+
+export const UNAVAILABLE_ID = "activity-unavailable";
+
+const LONG_SUMMARY =
+  "Ada asked whether Bramble's nightly sync can stay under the new per-key limit. Juno shared the last week of request counts, and the team is leaning towards a burst allowance rather than raising the base limit, pending your answer on the enterprise tier.";
 
 export const CHAT_REPLY_ID = "activity-chat-reply";
 
@@ -104,12 +112,10 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: "activity-pricing-call",
     subjectKind: "call",
     subjectId: "call-pricing-review",
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "callSoon",
     title: "Pricing review",
     primaryVerb: "join",
-    urgency: 1,
-    reasonAt: at(2),
     lastEventAt: at(2),
   },
   {
@@ -118,13 +124,12 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     subjectKind: "conversation",
     subjectId: postIdOf(WAITING_ON_YOU.key),
     postId: postIdOf(WAITING_ON_YOU.key),
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "waitingOnYou",
     titleByMachine: true,
+    summary: LONG_SUMMARY,
     primaryVerb: "reply",
     target: commentIdOf(WAITING_ON_YOU.script, WAITING_ON_YOU.until ?? "w001"),
-    newCount: 3,
-    reasonAt: at(12),
     lastEventAt: at(12),
     reasonActor: actorOf("ada"),
     circle,
@@ -139,11 +144,10 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: CHAT_REPLY_ID,
     subjectKind: "chatMessage",
     subjectId: CHAT_REPLY_MESSAGE_ID,
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "repliedToYou",
     primaryVerb: "reply",
     target: CHAT_REPLY_MESSAGE_ID,
-    reasonAt: at(16),
     lastEventAt: at(16),
     reasonActor: actorOf("mira"),
     message: { postId: null, team: circle, post: null },
@@ -153,11 +157,10 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: FILED_CHAT_REPLY_ID,
     subjectKind: "chatMessage",
     subjectId: FILED_CHAT_REPLY_MESSAGE_ID,
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "repliedToYou",
     primaryVerb: "reply",
     target: FILED_CHAT_REPLY_MESSAGE_ID,
-    reasonAt: at(20),
     lastEventAt: at(20),
     reasonActor: actorOf("juno"),
     message: { postId: FILED_CHAT_REPLY_POST_ID, team: circle, post: { team: circle } },
@@ -167,13 +170,12 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: "activity-agent-approval",
     subjectKind: "agentChat",
     subjectId: STORY_AGENT_CHAT_ID,
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "agentApproval",
     title: "Migrate notification read keys",
     titleByMachine: true,
     primaryVerb: "approve",
     agentKind: "claudeCode",
-    reasonAt: at(40),
     lastEventAt: at(40),
   },
   {
@@ -181,13 +183,13 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: "activity-agent-failed",
     subjectKind: "agentChat",
     subjectId: "agent-chat-flaky-e2e",
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "agentFailed",
+    unread: false,
     title: "Fix the flaky calls e2e",
     titleByMachine: true,
     primaryVerb: "retry",
     agentKind: "codex",
-    reasonAt: at(52),
     lastEventAt: at(52),
     reasonActor: actorOf("mira"),
   },
@@ -196,13 +198,12 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: "activity-agent-question",
     subjectKind: "agentChat",
     subjectId: "agent-chat-churn",
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "agentQuestion",
     title: "Churn analysis for September",
     titleByMachine: true,
     primaryVerb: "answer",
     agentKind: "reintersect",
-    reasonAt: at(64),
     lastEventAt: at(64),
   },
   {
@@ -210,10 +211,9 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: "activity-dm-answered",
     subjectKind: "dm",
     subjectId: STORY_DM_PARTNER.id,
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "agentAnswered",
     primaryVerb: "reply",
-    reasonAt: at(78),
     lastEventAt: at(78),
   },
   {
@@ -222,10 +222,9 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     subjectKind: "conversation",
     subjectId: postIdOf(STARTED_AS_POST.key),
     postId: postIdOf(STARTED_AS_POST.key),
-    tier: "needsYou",
+    hasOpenRequest: false,
     reason: "movedFromDm",
     primaryVerb: "reply",
-    reasonAt: at(86),
     lastEventAt: at(86),
     reasonActor: actorOf("theo"),
     circle,
@@ -236,11 +235,10 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: "activity-partner-brief",
     subjectKind: "promise",
     subjectId: "promise-partner-brief",
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "promiseDue",
     title: "Send the partner brief to Fabia",
     primaryVerb: "markDone",
-    reasonAt: at(95),
     lastEventAt: at(95),
   },
   {
@@ -248,11 +246,10 @@ export const NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     id: "activity-github",
     subjectKind: "integration",
     subjectId: "integration-github",
-    tier: "needsYou",
+    hasOpenRequest: true,
     reason: "integrationLost",
     title: "GitHub",
     primaryVerb: "reconnect",
-    reasonAt: at(180),
     lastEventAt: at(180),
   },
 ];
@@ -264,11 +261,10 @@ export const WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
     subjectKind: "conversation",
     subjectId: postIdOf(DISCUSSING.key),
     postId: postIdOf(DISCUSSING.key),
-    tier: "worthKnowing",
+    hasOpenRequest: false,
     reason: "inConversation",
     titleByMachine: true,
-    newCount: 4,
-    reasonAt: at(25),
+    summary: "Mira and Theo agreed to ship 0.9 on Tuesday; Mira is drafting the changelog.",
     lastEventAt: at(25),
     circle,
     card: { titleText: "SDK 0.9 release and changelog", phase: "discussing", engaged: true },
@@ -279,10 +275,9 @@ export const WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
     subjectKind: "conversation",
     subjectId: postIdOf(DECIDED.key),
     postId: postIdOf(DECIDED.key),
-    tier: "worthKnowing",
+    hasOpenRequest: false,
     reason: "decided",
-    state: "seen",
-    reasonAt: at(70),
+    unread: false,
     lastEventAt: at(70),
     reasonActor: actorOf("mira"),
     circle,
@@ -293,14 +288,13 @@ export const WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
     id: "activity-agent-done-reintersect",
     subjectKind: "agentChat",
     subjectId: "agent-chat-changelog",
-    tier: "worthKnowing",
+    hasOpenRequest: false,
     reason: "agentDone",
     title: "October changelog draft",
     titleByMachine: true,
     primaryVerb: "openChat",
     agentKind: "reintersect",
-    state: "seen",
-    reasonAt: at(84),
+    unread: false,
     lastEventAt: at(84),
   },
   {
@@ -308,13 +302,12 @@ export const WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
     id: "activity-agent-done-claude",
     subjectKind: "agentChat",
     subjectId: "agent-chat-imports",
-    tier: "worthKnowing",
+    hasOpenRequest: false,
     reason: "agentChanges",
     title: "Chunked Slack imports",
     titleByMachine: true,
     primaryVerb: "review",
     agentKind: "claudeCode",
-    reasonAt: at(96),
     lastEventAt: at(96),
   },
   {
@@ -322,41 +315,69 @@ export const WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
     id: "activity-agent-shared-codex",
     subjectKind: "agentChat",
     subjectId: "agent-chat-deploys",
-    tier: "worthKnowing",
+    hasOpenRequest: false,
     reason: "agentShared",
     title: "Why deploys slowed down last week",
     titleByMachine: true,
     primaryVerb: "openChat",
     agentKind: "codex",
-    reasonAt: at(110),
     lastEventAt: at(110),
     reasonActor: actorOf("mira"),
+  },
+  {
+    ...base,
+    id: UNAVAILABLE_ID,
+    subjectKind: "conversation",
+    subjectId: "post-hiring-plan",
+    postId: "post-hiring-plan",
+    hasOpenRequest: false,
+    reason: "mentioned",
+    unread: false,
+    title: "Hiring plan for Q1",
+    summary: "Theo asked you to review the interview loop before Friday.",
+    unavailableAt: at(100),
+    lastEventAt: at(120),
+    reasonActor: actorOf("theo"),
   },
   {
     ...base,
     id: "activity-importer-recap",
     subjectKind: "call",
     subjectId: "call-importer-plan",
-    tier: "worthKnowing",
+    hasOpenRequest: false,
     reason: "callSummary",
     title: "Importer launch plan",
     primaryVerb: "readRecap",
-    reasonAt: at(130),
     lastEventAt: at(130),
   },
 ];
 
 const ALL = [...NEEDS_YOU, ...WORTH_KNOWING, ...SUBJECT_NEEDS_YOU, ...SUBJECT_WORTH_KNOWING];
 
-const LISTS: Readonly<
-  Record<
-    "needsYou" | "worthKnowing",
-    Readonly<Record<"ready" | "subjects", ReadonlyArray<ActivityItemSource>>>
-  >
-> = {
-  needsYou: { ready: NEEDS_YOU, subjects: SUBJECT_NEEDS_YOU },
-  worthKnowing: { ready: WORTH_KNOWING, subjects: SUBJECT_WORTH_KNOWING },
+const byLatest = (rows: ReadonlyArray<ActivityItemSource>) =>
+  [...rows].sort((a, b) => b.lastEventAt - a.lastEventAt || b.id.localeCompare(a.id));
+
+const LISTS: Readonly<Record<"ready" | "subjects", ReadonlyArray<ActivityItemSource>>> = {
+  ready: byLatest([...NEEDS_YOU, ...WORTH_KNOWING]),
+  subjects: byLatest([...SUBJECT_NEEDS_YOU, ...SUBJECT_WORTH_KNOWING]),
 };
+
+export type ActivityStoryEdit = Partial<
+  Pick<
+    ActivityItemSource,
+    "unread" | "hasOpenRequest" | "deletedAt" | "snoozedUntil" | "lastEventAt" | "summary"
+  >
+>;
+
+export type ActivityStoryEdits = ReadonlyMap<string, ActivityStoryEdit>;
+
+const edited = (row: ActivityItemSource, edits: ActivityStoryEdits) => ({
+  ...row,
+  ...edits.get(row.id),
+});
+
+const isListed = (row: ActivityItemSource) =>
+  (row.deletedAt ?? null) === null && (row.snoozedUntil ?? null) === null;
 
 const argOf = (args: unknown, key: string) =>
   Predicate.isRecord(args) && typeof args[key] === "string" ? args[key] : undefined;
@@ -370,58 +391,58 @@ const pageOf = (rows: ReadonlyArray<ActivityItemSource>, args: unknown) => {
   return rows.slice(from, from + (options?.limit ?? rows.length));
 };
 
-const findRow = (matches: (row: ActivityItemSource) => boolean) =>
-  view(Option.getOrUndefined(Array.findFirst(ALL, matches)));
+const findRow = (edits: ActivityStoryEdits, matches: (row: ActivityItemSource) => boolean) =>
+  view(
+    Option.getOrUndefined(Option.map(Array.findFirst(ALL, matches), (row) => edited(row, edits))),
+  );
 
-const ROW_VIEWS: Readonly<Record<string, (args: unknown) => StoryZeroView>> = {
+const rowViews = (
+  edits: ActivityStoryEdits,
+): Readonly<Record<string, (args: unknown) => StoryZeroView>> => ({
   ...SUBJECT_VIEWS,
   "people.person": (args) =>
     view(argOf(args, "memberId") === STORY_DM_PARTNER.id ? STORY_DM_PARTNER : undefined),
-  "activity.byId": (args) => findRow((row) => row.id === argOf(args, "id")),
+  "activity.byId": (args) => findRow(edits, (row) => row.id === argOf(args, "id")),
   "circleChat.relatedCard": (args) =>
     view(argOf(args, "postId") === FILED_CHAT_REPLY_POST_ID ? FILED_CHAT_REPLY_CARD : undefined),
   "activity.bySubject": (args) =>
-    findRow((row) => `${row.subjectKind}:${row.subjectId}` === argOf(args, "subjectKey")),
-};
+    findRow(edits, (row) => `${row.subjectKind}:${row.subjectId}` === argOf(args, "subjectKey")),
+});
 
-const LIST_TIERS: Readonly<Record<string, "needsYou" | "worthKnowing">> = {
-  "activity.needsYou": "needsYou",
-  "activity.worthKnowing": "worthKnowing",
-};
+const ListArgs = Schema.Struct({
+  unread: Schema.optional(Schema.Boolean),
+  excludeIds: Schema.optional(Schema.Array(Schema.String)),
+});
 
 interface ListViewOptions {
   readonly state: ActivityStoryState;
   readonly rows: ReadonlyArray<ActivityItemSource>;
-  readonly hidden: ReadonlySet<string>;
   readonly args: unknown;
 }
 
-const listView = ({ state, rows, hidden, args }: ListViewOptions) => {
+const listView = ({ state, rows, args }: ListViewOptions) => {
   if (state === "loading") return LOADING_MANY;
   if (state === "error") return FAILED;
 
-  const excluded = Schema.decodeUnknownOption(
-    Schema.Struct({ excludeIds: Schema.Array(Schema.String) }),
-  )(args);
+  const { unread = false, excludeIds = [] } = Option.getOrElse(
+    Schema.decodeUnknownOption(ListArgs)(args),
+    (): typeof ListArgs.Type => ({}),
+  );
   const visible = rows.filter(
-    (row) =>
-      !(
-        hidden.has(row.id) ||
-        Option.exists(excluded, ({ excludeIds }) => excludeIds.includes(row.id))
-      ),
+    (row) => isListed(row) && (!unread || row.unread) && !excludeIds.includes(row.id),
   );
 
   return view(pageOf(state === "empty" ? [] : visible, args));
 };
 
 export const activityViewFor =
-  (state: ActivityStoryState, hidden: ReadonlySet<string>) =>
+  (state: ActivityStoryState, edits: ActivityStoryEdits) =>
   (queryName: string | undefined, args: unknown): StoryZeroView | undefined => {
     const name = queryName ?? "";
-    const tier = LIST_TIERS[name];
-
     const listed = state === "subjects" ? "subjects" : "ready";
+    const rows = byLatest(LISTS[listed].map((row) => edited(row, edits)));
 
+    if (name === "activity.list") return listView({ state, rows, args });
     if (name === "activity.retained") {
       const decoded = Schema.decodeUnknownOption(
         Schema.Struct({ ids: Schema.Array(Schema.String) }),
@@ -429,23 +450,26 @@ export const activityViewFor =
       return view(
         Option.match(decoded, {
           onNone: () => [],
-          onSome: ({ ids }) => ALL.filter((row) => ids.includes(row.id)),
+          onSome: ({ ids }) =>
+            ALL.filter((row) => ids.includes(row.id)).map((row) => edited(row, edits)),
         }),
       );
     }
-    if (name === "activity.needsYouCount") {
-      return view(
-        state === "empty" ? [] : LISTS.needsYou[listed].filter((row) => !hidden.has(row.id)),
-      );
+    if (name === "activity.unreadCount") {
+      return view(state === "empty" ? [] : rows.filter((row) => isListed(row) && row.unread));
     }
-    if (tier !== undefined) return listView({ state, rows: LISTS[tier][listed], hidden, args });
 
-    return ROW_VIEWS[name]?.(args);
+    return rowViews(edits)[name]?.(args);
   };
 
-const HIDES: ReadonlySet<string> = new Set(["activity.done", "activity.snooze"]);
-
-const SHOWS: ReadonlySet<string> = new Set(["activity.undone", "activity.unsnooze"]);
+const EDITS: Readonly<Record<string, ActivityStoryEdit>> = {
+  "activity.open": { unread: false },
+  "activity.markUnread": { unread: true },
+  "activity.remove": { deletedAt: STORY_NOW },
+  "activity.snooze": { snoozedUntil: STORY_NOW + 60 * MINUTE },
+  "activity.undone": { deletedAt: null },
+  "activity.unsnooze": { snoozedUntil: null },
+};
 
 const PROMISE_CLOSES: ReadonlySet<string> = new Set(["promise.markDone", "promise.drop"]);
 
@@ -455,15 +479,17 @@ export interface ActivityStoryMutation {
 }
 
 export const applyActivityMutation = (
-  hidden: Set<string>,
+  edits: Map<string, ActivityStoryEdit>,
   { mutatorName, args }: ActivityStoryMutation,
 ) => {
   const id = argOf(args, "id");
+  const edit = EDITS[mutatorName];
 
   if (id === undefined) return;
-  if (HIDES.has(mutatorName)) hidden.add(id);
-  if (SHOWS.has(mutatorName)) hidden.delete(id);
+  if (edit !== undefined) edits.set(id, { ...edits.get(id), ...edit });
   if (PROMISE_CLOSES.has(mutatorName)) {
-    for (const row of ALL) if (row.subjectId === id) hidden.add(row.id);
+    for (const row of ALL) {
+      if (row.subjectId === id) edits.set(row.id, { ...edits.get(row.id), hasOpenRequest: false });
+    }
   }
 };

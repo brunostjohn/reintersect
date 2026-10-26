@@ -20,8 +20,10 @@
     opened: boolean;
     entryModality: InputModality;
     focusRequest: number;
-    ondone: () => void;
-    ondrop: () => void;
+    onmarkunread: () => void;
+    ondelete: () => void;
+    onpromisedone: () => void;
+    onpromisedrop: () => void;
     onsnooze: (choice: ActivitySnoozeChoice) => void;
     onback: () => void;
     onescape: () => void;
@@ -33,8 +35,10 @@
     opened,
     entryModality,
     focusRequest,
-    ondone,
-    ondrop,
+    onmarkunread,
+    ondelete,
+    onpromisedone,
+    onpromisedrop,
     onsnooze,
     onback,
     onescape,
@@ -43,7 +47,7 @@
   const named = useNamedActivityEntry(() => source);
 
   const entry = $derived(named.current);
-  const live = $derived(mode === "live" && hasLiveHost(entry));
+  const live = $derived(mode === "live" && !entry.unavailable && hasLiveHost(entry));
   const slots = { reason, agentReason, actions, leading };
 
   const escapeToList: Attachment<HTMLElement> = (node) => {
@@ -69,7 +73,7 @@
   <div class="flex min-w-0 flex-1 items-center gap-1">
     <ActivityReasonLine {entry} {column} class="flex-1" />
     <div class="flex shrink-0 [@container_activity_(min-width:48rem)]:hidden">
-      <ActivityHeaderActions {entry} compact {ondone} {onsnooze} />
+      <ActivityHeaderActions {entry} compact {onmarkunread} {ondelete} {onsnooze} />
     </div>
   </div>
 {/snippet}
@@ -84,7 +88,7 @@
 
 {#snippet actions()}
   <div class="hidden shrink-0 [@container_activity_(min-width:48rem)]:flex">
-    <ActivityHeaderActions {entry} {ondone} {onsnooze} />
+    <ActivityHeaderActions {entry} {onmarkunread} {ondelete} {onsnooze} />
   </div>
 {/snippet}
 
@@ -113,8 +117,8 @@
           autofocus={entryModality === "pointer" && shouldAutofocusComposer()}
           {focusRequest}
           {slots}
-          {ondone}
-          {ondrop}
+          ondone={onpromisedone}
+          ondrop={onpromisedrop}
           onclose={onback}
         />
       </div>
