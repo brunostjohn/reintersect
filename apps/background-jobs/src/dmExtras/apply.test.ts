@@ -411,7 +411,13 @@ describe("applyWaitingSeams", () => {
         yield* TestClock.adjust("1 minute");
         yield* applyWaitingSeams({
           marks: [],
-          clears: [{ memberId: FABIA_MEMBER_ID, partnerMemberId: BRUNO_MEMBER_ID }],
+          clears: [
+            {
+              memberId: FABIA_MEMBER_ID,
+              partnerMemberId: BRUNO_MEMBER_ID,
+              throughAt: Number.MAX_SAFE_INTEGER,
+            },
+          ],
         });
 
         expect(yield* dmItemsFor(FABIA_MEMBER_ID)).toMatchObject([

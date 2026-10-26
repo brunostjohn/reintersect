@@ -3,6 +3,7 @@ import { COUNTERPART_PROMISE_TAG } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
+import { counterpartOverdueSignals } from "#activity/signals/dmExtras";
 import { daysOverdue } from "#calls/counterparts/overdue";
 import { counterpartPromiseOverdueSubject, promiserOf } from "#calls/counterparts/overdueCopy";
 import { createNotification } from "#lib/notifications/index";
@@ -59,6 +60,7 @@ const loadOpenPromise = Effect.fn("CounterpartPromiseOverdueNotification.loadPro
 
 export const CounterpartPromiseOverdueNotification = createNotification({
   id: "counterpart-promise-overdue",
+  activity: counterpartOverdueSignals,
   payload: CounterpartPromiseOverduePayload,
   membersToNotify: Effect.fn("CounterpartPromiseOverdueNotification.membersToNotify")(function* (
     payload: CounterpartPromiseOverduePayload,

@@ -1,5 +1,6 @@
 import { activitySubjectKey } from "@reintersect/effect/schema";
 import { Effect, HashMap, HashSet, Option } from "effect";
+import { settleActivityRequests } from "#activity/settleRows";
 import { EMPTY_ACTIVITY_FACTS } from "#lib/notifications/activityFields";
 import { activityInstalled, activityMemberIds } from "#lib/notifications/activityGate";
 import { recordActivity, removeActivityBySourceKeys } from "#lib/notifications/activityWriter";
@@ -53,12 +54,23 @@ export const markDmWaiting = Effect.fn("activity.dm.markWaiting")(function* ({
   });
 });
 
+export interface ClearDmDirectOptions extends DmActivityOptions {
+  readonly throughAt: number;
+}
+
 export const clearDmDirect = Effect.fn("activity.dm.clearDirect")(function* ({
   memberId,
   partnerMemberId,
-}: DmActivityOptions) {
+  throughAt,
+}: ClearDmDirectOptions) {
   yield* removeActivityBySourceKeys({
     memberIds: [memberId],
     sourceKeys: [directSourceKey(partnerMemberId), dmWaitingSourceKey(partnerMemberId)],
   }).pipe(Effect.whenEffect(activityInstalled));
+  yield* settleActivityRequests({
+    memberIds: [memberId],
+    subjectKeys: [activitySubjectKey("dm", partnerMemberId)],
+    settles: ({ reason, occurredAt }) =>
+      (reason === "direct" || reason === "waitingOnYou") && occurredAt <= throughAt,
+  });
 });

@@ -193,7 +193,9 @@ describe("waitingTransitions", () => {
       lastMessage: Option.some(message({ id: "m3", authorId: KAI, text: "Thanks!", minute: 3 })),
     });
 
-    expect(transitions.clears).toStrictEqual([{ memberId: ANA, partnerMemberId: KAI }]);
+    expect(transitions.clears).toStrictEqual([
+      { memberId: ANA, partnerMemberId: KAI, throughAt: Date.UTC(2026, 9, 12, 9, 3) },
+    ]);
   });
 });
 

@@ -1,6 +1,7 @@
 import type { FollowUpActivity } from "#notifications/types";
 import { m } from "@reintersect/copy/messages";
 import { Effect, Match, Option, Schema } from "effect";
+import { followUpDueSignals } from "#activity/signals/dmExtras";
 import { createNotification } from "#lib/notifications/index";
 import { FollowUpActivitySource } from "#notifications/activitySources";
 
@@ -55,6 +56,7 @@ const followUpData = ({ kind, subject }: FollowUpActivity) =>
 
 export const FollowUpDueNotification = createNotification({
   id: FOLLOW_UP_DUE_NOTIFICATION,
+  activity: followUpDueSignals,
   payload: Schema.Struct({ followUpId: Schema.String }),
   membersToNotify: Effect.fn("FollowUpDueNotification.membersToNotify")(function* ({ followUpId }) {
     const followUp = yield* loadPendingFollowUp(followUpId);

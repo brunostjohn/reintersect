@@ -1,5 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { Effect, Option, Schema } from "effect";
+import { moveRequestedSignals } from "#activity/signals/dmExtras";
 import { createNotification } from "#lib/notifications/index";
 import { MoveRequestActivitySource } from "#notifications/activitySources";
 import { isRecipientViewingConversation } from "#notifications/newDirectMessage";
@@ -23,6 +24,7 @@ const loadPendingMove = Effect.fn("MoveRequestedNotification.loadPendingMove")(f
 
 export const MoveRequestedNotification = createNotification({
   id: MOVE_REQUESTED_NOTIFICATION,
+  activity: moveRequestedSignals,
   payload: Schema.Struct({ moveRequestId: Schema.String }),
   membersToNotify: Effect.fn("MoveRequestedNotification.membersToNotify")(function* ({
     moveRequestId,

@@ -220,7 +220,7 @@ export const IntegrationBlockSignalSchema = Schema.Struct({
 export const FollowUpSignalSchema = Schema.Struct({
   ...signalFields,
   kind: Schema.Literal("follow-up-due"),
-  subject: subjectOf("dm", "conversation"),
+  subject: subjectOf("dm", "conversation", "chatMessage"),
   audience: Schema.Array(discreteRequestAudience("exact")),
 });
 

@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { getMessagePermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
+import { dmAgentRepliedSignals } from "#activity/signals/directMessages";
 import { createNotification } from "#lib/notifications/index";
 import {
   inline,
@@ -50,6 +51,7 @@ const askerIsViewing = (askerId: string, partnerId: string) =>
 
 export const DmAgentRepliedNotification = createNotification({
   id: DM_AGENT_REPLIED_NOTIFICATION,
+  activity: dmAgentRepliedSignals,
   ephemeral: true,
   payload: Schema.Struct({ messageId: Schema.String }),
   membersToNotify: Effect.fn("DmAgentRepliedNotification.membersToNotify")(function* ({

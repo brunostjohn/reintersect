@@ -1,5 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { DateTime, Effect, Option, pipe, Schema } from "effect";
+import { promiseDueSignals } from "#activity/signals/dmExtras";
 import { createNotification } from "#lib/notifications/index";
 import { PromiseActivitySource } from "#notifications/activitySources";
 
@@ -44,6 +45,7 @@ const formatDue = ({ dueAt, timeZone }: FormatDueOptions) =>
 
 export const PromiseDueNotification = createNotification({
   id: PROMISE_DUE_NOTIFICATION,
+  activity: promiseDueSignals,
   payload: Schema.Struct({
     promiseId: Schema.String,
     overdue: Schema.Boolean,

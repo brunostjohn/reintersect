@@ -178,7 +178,7 @@ describe("PromiseDueNotification", () => {
             reason: "promiseDue",
             primaryVerb: "markDone",
             state: "new",
-            sourceKeys: [rows[0]?.id],
+            sourceKeys: [`promise:${promiseId}:due:${FRIDAY.getTime()}`],
           },
         ]);
 

@@ -5,6 +5,7 @@ import { messageViewingRedisKey, REALTIME_ACTIVITY_VIEWING_TTL } from "@reinters
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Clock, Effect, Schema } from "effect";
+import { newDirectMessageSignals } from "#activity/signals/directMessages";
 import { createNotification } from "#lib/notifications/index";
 import { activeNotificationMuteWhere } from "#lib/notifications/notificationMute";
 import {
@@ -50,6 +51,7 @@ export const directMessagePushBody = (text: string, content: JSONContent): strin
 
 export const NewDirectMessageNotification = createNotification({
   id: "new-direct-message",
+  activity: newDirectMessageSignals,
   ephemeral: true,
   payload: Schema.Struct({
     messageId: Schema.String,

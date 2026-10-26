@@ -83,6 +83,7 @@ export interface DmWaitingMark {
 export interface DmDirectClear {
   readonly memberId: string;
   readonly partnerMemberId: string;
+  readonly throughAt: number;
 }
 
 export const waitingTransitions = ({
@@ -110,9 +111,10 @@ export const waitingTransitions = ({
   );
   const clears = pipe(
     lastMessage,
-    Option.map(({ authorId }) => ({
+    Option.map(({ authorId, createdAt }) => ({
       memberId: partnerOf(pair, authorId),
       partnerMemberId: authorId,
+      throughAt: Date.parse(createdAt),
     })),
     Option.filter(({ memberId }) => !HashSet.has(waitingOn, memberId)),
     Option.toArray,
