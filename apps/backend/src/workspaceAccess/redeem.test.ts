@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
-import { Array, Duration, Effect, Either, Exit, Option, TestClock } from "effect";
+import { Array, ConfigProvider, Duration, Effect, Either, Exit, Option, TestClock } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { InviteCodeInvalidError } from "#errors/index";
 import { redeemInviteCode } from "./redeem";
@@ -56,6 +56,40 @@ const rejection = (reason: InviteCodeInvalidError["reason"]) =>
   Exit.fail(new InviteCodeInvalidError({ reason }));
 
 describe("redeemInviteCode", () => {
+  it.effect("accepts 1337 repeatedly in local development without a seeded code", () =>
+    Effect.gen(function* () {
+      const userId = yield* seedUser(EMAIL);
+      const redeem = redeemInviteCode({ userId, email: EMAIL, rawCode: "1337" }).pipe(
+        Effect.withConfigProvider(ConfigProvider.fromMap(new Map([["APP_STAGE", "local-dev"]]))),
+      );
+      const first = yield* redeem;
+      const second = yield* redeem;
+
+      expect(second.inviteCodeId).toBe(first.inviteCodeId);
+      expect(yield* useCount(first.inviteCodeId)).toBe(2);
+      expect(yield* waitlistRow(EMAIL)).toMatchObject({ accepted: true, userId });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("rejects 1337 outside local development even when the code exists", () =>
+    Effect.gen(function* () {
+      const userId = yield* seedUser(EMAIL);
+      const { id } = yield* seedCode({ code: "1337", maxUses: null });
+
+      for (const stage of ["production", "dev", "test", ""]) {
+        expect(
+          yield* redeemInviteCode({ userId, email: EMAIL, rawCode: "1337" }).pipe(
+            Effect.withConfigProvider(ConfigProvider.fromMap(new Map([["APP_STAGE", stage]]))),
+            Effect.exit,
+          ),
+        ).toStrictEqual(rejection("not_found"));
+      }
+
+      expect(yield* useCount(id)).toBe(0);
+      expect(yield* waitlistRow(EMAIL)).toBeNull();
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("approves the person with an admin code and records the redemption", () =>
     Effect.gen(function* () {
       const posthog = yield* PosthogTest;

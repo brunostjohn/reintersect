@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { normalizeInviteCode } from "@reintersect/effect/workspaceAccess";
-import { Clock, Effect, Option, String } from "effect";
+import { Clock, Config, Effect, Option, String } from "effect";
 import { DbError, InviteCodeInvalidError } from "#errors/index";
 import { scheduleWaitlistStreamEvent } from "./streamEvent";
 
@@ -107,6 +107,21 @@ export const redeemInviteCode = Effect.fn("workspaceAccess.redeemInviteCode")(fu
   const code = yield* normalizeInviteCode(rawCode).pipe(
     Effect.catchTag("NoSuchElementException", () => invalidCode("not_found")),
   );
+
+  if (code === "1337") {
+    const stage = yield* Config.string("APP_STAGE").pipe(Config.withDefault(""), Effect.orDie);
+
+    if (stage !== "local-dev") return yield* invalidCode("not_found");
+
+    yield* db.inviteCode
+      .upsert({
+        where: { code },
+        create: { code, maxUses: null },
+        update: {},
+      })
+      .pipe(Effect.mapError(dbFailure("Failed to prepare the local development invite code")));
+  }
+
   const redemption = yield* db.$transaction(claimInviteCode({ userId, email, code }));
 
   yield* scheduleWaitlistStreamEvent({

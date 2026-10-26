@@ -19,6 +19,11 @@ infrastructure and the retained tmux pane available for diagnosis.
 `pnpm stack sync` restores missing infrastructure containers from their retained volumes before
 applying database changes. It does not run the seed.
 
+For local workspace creation, enter invite code `1337`. The backend accepts it only with
+`APP_STAGE=local-dev`, creates the reusable code on demand, and records approval through normal
+invite-code redemption. No seed or Retool setup is needed. Hosted development and production
+reject this reserved code, even if a matching database row exists.
+
 Host stack commands and detached tmux watchers trust Portless's public root certificate through
 `NODE_EXTRA_CA_CERTS`. The path follows `PORTLESS_STATE_DIR`, or Portless's per-user state directory
 when that override is unset. A `NODE_EXTRA_CA_CERTS` value supplied by the shell takes precedence;
