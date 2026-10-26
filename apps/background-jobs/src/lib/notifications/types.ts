@@ -8,6 +8,7 @@ import type {
 } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { Effect, Option, Schema } from "effect";
+import type { ActivitySignalBuilder } from "#activity/notificationSignals";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { PushBadgeDefinition } from "./badge";
 
@@ -82,6 +83,7 @@ export interface CreateNotificationJobOptions<
   Dependencies extends LayersProvidedByMainLive,
   AfterCreateDependencies = never,
   AlertDependencies extends LayersProvidedByMainLive = never,
+  ActivityDependencies extends LayersProvidedByMainLive = never,
 > {
   id: Id;
   payload: Schema.Struct<Fields>;
@@ -101,6 +103,7 @@ export interface CreateNotificationJobOptions<
   /** Fan out through the realtime stream and Web Push without persisting an inbox row. */
   ephemeral?: boolean;
   badge?: PushBadgeDefinition;
+  activity?: ActivitySignalBuilder<Schema.Schema.Type<Schema.Struct<Fields>>, ActivityDependencies>;
   /** Optional last-moment recipient gate for realtime and Web Push delivery. */
   filterAlertRecipients?: (
     memberIds: string[],

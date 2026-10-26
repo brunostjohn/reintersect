@@ -1,3 +1,4 @@
+import type { ActivitySignal } from "@reintersect/effect/schema";
 import type { ActivityPushPolicy } from "./activityPush";
 import type { PushBadgeDefinition } from "./badge";
 import type {
@@ -17,6 +18,7 @@ import { currentTraceContext } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
+import { recordNotificationSignals } from "#activity/notificationSignals";
 import { pushPolicyForRows } from "./activityEpisode";
 import { activityMemberIds } from "./activityGate";
 import { activityPushPolicy, pushDeliveries } from "./activityPush";
@@ -172,6 +174,7 @@ export const publishNotifications = Effect.fn("notifications.publishNotification
 interface CreateNotificationsOptions {
   alertMemberIds?: ReadonlyArray<string>;
   deferDelivery?: boolean;
+  activitySignals?: ReadonlyArray<ActivitySignal> | undefined;
 }
 
 export const createNotifications = Effect.fn("notifications.createNotifications")(function* (
@@ -181,9 +184,24 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     badge,
     ...content
   }: NotificationContent & { notificationType: string; badge?: PushBadgeDefinition },
-  { alertMemberIds = memberIds, deferDelivery = false }: CreateNotificationsOptions = {},
+  {
+    alertMemberIds = memberIds,
+    deferDelivery = false,
+    activitySignals,
+  }: CreateNotificationsOptions = {},
 ) {
   const db = yield* PrismaService;
+
+  if (activitySignals !== undefined) {
+    return yield* createSignalledNotifications({
+      memberIds,
+      content: { ...content, notificationType },
+      badge,
+      alertMemberIds,
+      deferDelivery,
+      activitySignals,
+    });
+  }
 
   const activityMembers = yield* activityMemberIds(memberIds);
   const plan = yield* Effect.transposeMapOption(
@@ -199,24 +217,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
         memberIds: planned,
       }),
   );
-  const insert = db.notification.createManyAndReturn({
-    data: pipe(
-      memberIds,
-      Array.map((memberId) => ({
-        ...(content.deduplicationKey === undefined
-          ? {}
-          : {
-              id: createHash("sha256")
-                .update(JSON.stringify([content.deduplicationKey, memberId]))
-                .digest("hex"),
-            }),
-        ...notificationContentFields(content),
-        memberId,
-        notificationType,
-      })),
-    ),
-    ...(content.deduplicationKey === undefined ? {} : { skipDuplicates: true }),
-  });
+  const insert = insertNotifications(memberIds, { ...content, notificationType });
   const notifications = yield* Option.match(plan, {
     onNone: () => insert,
     onSome: (activityPlan) =>
@@ -246,6 +247,73 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
 
   return notifications;
 });
+
+const insertNotifications = (
+  memberIds: ReadonlyArray<string>,
+  { notificationType, ...content }: NotificationContent & { notificationType: string },
+) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.notification.createManyAndReturn({
+      data: pipe(
+        memberIds,
+        Array.map((memberId) => ({
+          ...(content.deduplicationKey === undefined
+            ? {}
+            : {
+                id: createHash("sha256")
+                  .update(JSON.stringify([content.deduplicationKey, memberId]))
+                  .digest("hex"),
+              }),
+          ...notificationContentFields(content),
+          memberId,
+          notificationType,
+        })),
+      ),
+      ...(content.deduplicationKey === undefined ? {} : { skipDuplicates: true }),
+    }),
+  );
+
+interface CreateSignalledNotificationsOptions {
+  readonly memberIds: ReadonlyArray<string>;
+  readonly content: NotificationContent & { notificationType: string };
+  readonly badge: PushBadgeDefinition | undefined;
+  readonly alertMemberIds: ReadonlyArray<string>;
+  readonly deferDelivery: boolean;
+  readonly activitySignals: ReadonlyArray<ActivitySignal>;
+}
+
+const createSignalledNotifications = Effect.fn("notifications.createSignalledNotifications")(
+  function* ({
+    memberIds,
+    content,
+    badge,
+    alertMemberIds,
+    deferDelivery,
+    activitySignals,
+  }: CreateSignalledNotificationsOptions) {
+    const db = yield* PrismaService;
+
+    const record = Effect.gen(function* () {
+      const rows = yield* insertNotifications(memberIds, content);
+      const policy = yield* recordNotificationSignals(activitySignals, content.deleteKeys);
+
+      return { notifications: rows, pushPolicy: policy };
+    });
+    const { notifications, pushPolicy } = yield* Array.isEmptyReadonlyArray(activitySignals)
+      ? record
+      : db.$transaction(record);
+
+    yield* deliverCreatedNotifications({
+      notifications,
+      alertMemberIds,
+      badge,
+      actor: content.data.actor,
+      pushPolicy,
+    }).pipe(Effect.unless(() => deferDelivery));
+
+    return notifications;
+  },
+);
 
 interface SendNotificationAlertsOptions {
   readonly deliveries: ReadonlyArray<NotificationDeliveryEncoded>;

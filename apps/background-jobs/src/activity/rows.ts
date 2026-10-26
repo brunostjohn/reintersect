@@ -15,7 +15,7 @@ import {
   ActivityVerbSchema,
   HomeBriefAgentKindSchema,
 } from "@reintersect/effect/schema";
-import { Array, Effect, Order, pipe, Schema } from "effect";
+import { Array, Effect, Option, Order, pipe, Schema } from "effect";
 
 const Millis = Schema.transform(Schema.DateFromSelf, Schema.Number, {
   strict: true,
@@ -217,3 +217,53 @@ export const selectActivityRowsBySourceKeys = Effect.fn("activity.rows.selectByS
     );
   },
 );
+
+interface SelectRowsWhereOptions {
+  readonly memberIds?: ReadonlyArray<string>;
+  readonly subjectKeys?: ReadonlyArray<string>;
+  readonly circleId?: string;
+  readonly deleteKeys?: ReadonlyArray<string>;
+}
+
+export const selectActivityRowsWhere = Effect.fn("activity.rows.selectWhere")(function* ({
+  memberIds,
+  subjectKeys,
+  circleId,
+  deleteKeys,
+}: SelectRowsWhereOptions) {
+  const db = yield* PrismaService;
+
+  const conditions = Array.filterMap(
+    [
+      Option.map(
+        Option.fromNullable(memberIds),
+        (ids) => Prisma.sql`"memberId" = ANY(${[...ids]}::text[])`,
+      ),
+      Option.map(
+        Option.fromNullable(subjectKeys),
+        (keys) => Prisma.sql`"subjectKey" = ANY(${[...keys]}::text[])`,
+      ),
+      Option.map(Option.fromNullable(circleId), (id) => Prisma.sql`"circleId" = ${id}`),
+      Option.map(
+        Option.fromNullable(deleteKeys),
+        (keys) => Prisma.sql`"deleteKeys" && ${[...keys]}::text[]`,
+      ),
+    ],
+    (condition) => condition,
+  );
+
+  if (Array.isEmptyReadonlyArray(conditions)) return [];
+
+  const rows = yield* db.$queryRaw(Prisma.sql`
+    SELECT ${COLUMNS}
+    FROM "ActivityItem"
+    WHERE ${Prisma.join(conditions, " AND ")}
+    ORDER BY "id"
+    FOR UPDATE
+  `);
+
+  return Array.map(
+    yield* Schema.decodeUnknown(Schema.Array(StoredActivityRowSchema))(rows).pipe(Effect.orDie),
+    storedActivityOf,
+  );
+});

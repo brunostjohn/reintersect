@@ -41,6 +41,7 @@ interface CreateOrLoadNotificationEpisodesOptions<
   memberIdsToCreate: string[];
   notification: Effect.Effect<Notification, NotificationError, NotificationRequirements>;
   notificationType: string;
+  recordsActivity?: boolean;
   revalidateMemberIdsToCreate?: (
     memberIds: string[],
   ) => Effect.Effect<string[], RevalidationError, RevalidationRequirements>;
@@ -107,6 +108,7 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
     memberIdsToCreate,
     notification,
     notificationType,
+    recordsActivity = true,
     revalidateMemberIdsToCreate,
   }: CreateOrLoadNotificationEpisodesOptions<
     NotificationError,
@@ -239,7 +241,7 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
               skipDuplicates: true,
             });
 
-            yield* recordEpisodeActivity(rows);
+            yield* recordEpisodeActivity(rows).pipe(Effect.when(() => recordsActivity));
 
             return rows;
           }),

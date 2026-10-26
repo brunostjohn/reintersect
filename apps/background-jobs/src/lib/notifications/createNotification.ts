@@ -1,6 +1,7 @@
 import type { LayersProvidedByMainLive } from "#layers";
 import type { CreateNotificationContext, CreateNotificationJobOptions } from "./types";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
+import { buildNotificationSignals, recordNotificationSignals } from "#activity/notificationSignals";
 import { createNotifications, runNotificationFollowUp } from "#lib/notifications/util";
 import { recordEphemeralActivity } from "./activityEphemeral";
 import { createEphemeralNotifications } from "./createEphemeralNotifications";
@@ -14,6 +15,7 @@ export const createNotification = <
   Dependencies extends LayersProvidedByMainLive,
   AfterCreateDependencies = never,
   AlertDependencies extends LayersProvidedByMainLive = never,
+  ActivityDependencies extends LayersProvidedByMainLive = never,
 >({
   id,
   payload: payloadSchema,
@@ -23,6 +25,7 @@ export const createNotification = <
   ephemeral = false,
   badge,
   filterAlertRecipients,
+  activity,
 }: CreateNotificationJobOptions<
   Id,
   Fields,
@@ -31,7 +34,8 @@ export const createNotification = <
   Errors,
   Dependencies,
   AfterCreateDependencies,
-  AlertDependencies
+  AlertDependencies,
+  ActivityDependencies
 >) =>
   ({
     id,
@@ -53,15 +57,25 @@ export const createNotification = <
         return;
       }
       const notificationWithType = { ...notification, notificationType: id };
+      const activitySignals = yield* buildNotificationSignals({
+        build: activity,
+        payload,
+        context,
+        memberIds: members,
+      });
       const alertMemberIds = filterAlertRecipients
         ? yield* filterAlertRecipients(members, payload, context)
         : members;
       if (ephemeral) {
-        const pushPolicy = yield* recordEphemeralActivity({
-          notificationType: id,
-          notification,
-          memberIds: members,
-          actorId: context.actorId,
+        const pushPolicy = yield* Option.match(activitySignals, {
+          onNone: () =>
+            recordEphemeralActivity({
+              notificationType: id,
+              notification,
+              memberIds: members,
+              actorId: context.actorId,
+            }),
+          onSome: (signals) => recordNotificationSignals(signals, notification.deleteKeys),
         });
 
         if (alertMemberIds.length === 0) return;
@@ -81,7 +95,11 @@ export const createNotification = <
       const created = yield* createNotifications(
         members,
         { ...notificationWithType, badge },
-        { alertMemberIds, deferDelivery: context.deferDelivery },
+        {
+          alertMemberIds,
+          deferDelivery: context.deferDelivery,
+          activitySignals: Option.getOrUndefined(activitySignals),
+        },
       );
 
       yield* runNotificationFollowUp({

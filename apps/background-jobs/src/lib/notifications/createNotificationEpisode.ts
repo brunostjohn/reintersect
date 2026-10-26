@@ -1,10 +1,12 @@
+import type { ActivitySignalBuilder } from "#activity/notificationSignals";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { NotificationEpisodeSchedule } from "./notificationEpisodeDelivery";
 import type { NotificationEpisodeActivity } from "./notificationEpisodeWindow";
 import type { CreateEpisodeDigestContentOptions } from "./runNotificationEpisodeDigest";
 import type { CreateNotificationContext, Notification, NotificationEpisodeFollowUp } from "./types";
 import { captureException } from "@sentry/bun";
-import { Array, Cause, Effect, pipe, Schema } from "effect";
+import { Array, Cause, Effect, Option, pipe, Schema } from "effect";
+import { buildNotificationSignals, recordNotificationSignals } from "#activity/notificationSignals";
 import { joinedEpisodeRows, recordEpisodeActivity } from "./activityEpisode";
 import { createOrLoadNotificationEpisodes } from "./notificationEpisode";
 import {
@@ -50,6 +52,10 @@ interface CreateNotificationEpisodeOptions<
   Fields extends Schema.Struct.Fields,
   AfterCreateDependencies,
 > {
+  activity?: ActivitySignalBuilder<
+    Schema.Schema.Type<Schema.Struct<Fields>>,
+    LayersProvidedByMainLive
+  >;
   afterCreate?: NotificationEpisodeFollowUp<
     Schema.Schema.Type<Schema.Struct<Fields>>,
     AfterCreateDependencies
@@ -96,6 +102,7 @@ export const createNotificationEpisode = <
   createDigested,
   createFirst,
   digest,
+  activity: buildSignals,
   extractActivity,
   extractGroupId,
   filterAlertRecipients,
@@ -137,6 +144,12 @@ export const createNotificationEpisode = <
         const activity = yield* extractActivity(payload);
         const groupId = yield* extractGroupId(payload);
         const schedule = digest(payload);
+        const activitySignals = yield* buildNotificationSignals({
+          build: buildSignals,
+          payload,
+          context,
+          memberIds: members,
+        });
         const { acceptedEpisodes, created, episodes } = yield* createOrLoadNotificationEpisodes({
           activityId: activity.id,
           groupId,
@@ -144,6 +157,7 @@ export const createNotificationEpisode = <
           memberIdsToCreate: creationMembers,
           notification: createFirst(payload),
           notificationType: id,
+          recordsActivity: Option.isNone(activitySignals),
           revalidateMemberIdsToCreate: revalidateMembersToCreate
             ? (memberIds) => revalidateMembersToCreate(memberIds, payload)
             : undefined,
@@ -154,9 +168,13 @@ export const createNotificationEpisode = <
           groupId,
           notificationType: id,
         });
-        yield* recordEpisodeActivity(
-          joinedEpisodeRows({ acceptedEpisodes, created, episodes, notificationType: id }),
-        );
+        yield* Option.match(activitySignals, {
+          onNone: () =>
+            recordEpisodeActivity(
+              joinedEpisodeRows({ acceptedEpisodes, created, episodes, notificationType: id }),
+            ),
+          onSome: (signals) => recordNotificationSignals(signals),
+        });
 
         yield* Effect.gen(function* () {
           const createdMemberIds = pipe(
