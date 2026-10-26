@@ -10,7 +10,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { NATIVE_ICONS } from "@/lib/nativeIcons.generated";
 import { ActivitySnoozeSheet } from "./ActivitySnoozeSheet";
 import { activityVerbAction } from "./activityHref";
-import { reasonText, SNOOZE_PRESETS, VERB_LABELS } from "./activityReasons";
+import { reasonText, SNOOZE_PRESETS, snoozeLabel, VERB_LABELS } from "./activityReasons";
 import { useActivityActions } from "./useActivityActions";
 import { useActivityItem } from "./useActivityItem";
 import { useOpenWhileFocused } from "./useOpenWhenShown";
@@ -92,7 +92,7 @@ export const useActivityItemChrome = (): ActivityItemChrome => {
       ...(verbButton === null ? [] : [verbButton]),
       <Stack.Toolbar.Button
         key="activity-mark-unread"
-        icon={NATIVE_ICONS["circle-dot"]}
+        icon={NATIVE_ICONS.mail}
         iconRenderingMode="template"
         accessibilityLabel={m.activity_mark_unread()}
         disabled={entry.unread || entry.deleted}
@@ -102,7 +102,7 @@ export const useActivityItemChrome = (): ActivityItemChrome => {
         key="activity-snooze"
         icon={NATIVE_ICONS["alarm-clock"]}
         iconRenderingMode="template"
-        accessibilityLabel={m.activity_snooze_conversation()}
+        accessibilityLabel={snoozeLabel(entry)}
       >
         <Stack.Toolbar.Menu inline>
           {SNOOZE_PRESETS.map(({ preset, label }) => (

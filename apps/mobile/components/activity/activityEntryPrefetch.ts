@@ -1,7 +1,7 @@
 import type { PrefetchJob, PrefetchPriority } from "@/lib/prefetch/types";
 import type { ActivityEntry } from "./types";
 import { queries } from "@reintersect/zero";
-import { Match, Option } from "effect";
+import { Array, Match, Option } from "effect";
 import { callRecapPrefetchJob } from "@/components/calls/recap/callRecapPrefetch";
 import { appLogPrefetchJob } from "@/components/circleChat/apps/appLogPrefetch";
 import {
@@ -132,3 +132,19 @@ export const activityEntryPrefetchJob = (
     ],
   };
 };
+
+export const ACTIVITY_LIKELY_PREFETCH_COUNT = 8;
+
+interface LikelyPrefetchOptions {
+  readonly entries: ReadonlyArray<ActivityEntry>;
+  readonly chatEnabled: boolean;
+}
+
+export const activityLikelyPrefetchJobs = ({ entries, chatEnabled }: LikelyPrefetchOptions) =>
+  Array.filterMap(
+    Array.take(
+      Array.filter(entries, ({ unread }) => unread),
+      ACTIVITY_LIKELY_PREFETCH_COUNT,
+    ),
+    (entry) => Option.fromNullable(activityEntryPrefetchJob({ entry, chatEnabled }, "likely")),
+  );

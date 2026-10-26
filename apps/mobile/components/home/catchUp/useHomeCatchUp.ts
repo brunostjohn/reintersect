@@ -21,7 +21,7 @@ export const useHomeCatchUp = (enabled: boolean) => {
     windowEndedAt: arrival.briefWindowEndedAt,
     circles: since.circles,
   });
-  const [needsYou, needsDetails] = useQuery(enabled && queries.activity.needsYouCount());
+  const [needsYou, needsDetails] = useQuery(enabled && queries.activity.openRequestCount());
   const [painted, setPainted] = useState(false);
   const settled = since.settled && brief.settled && listSettled(needsYou, needsDetails);
 

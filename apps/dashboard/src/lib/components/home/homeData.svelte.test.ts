@@ -81,7 +81,7 @@ const settledViews = (state: unknown): Record<string, View> => ({
   "home.sinceAgentRuns": complete([]),
   "home.riverItems": complete([]),
   "home.aroundCircles": complete([]),
-  "activity.needsYouCount": complete([]),
+  "activity.openRequestCount": complete([]),
 });
 
 const openHome = (views: Record<string, View>) => {
@@ -111,7 +111,7 @@ test.each([
   "home.sinceAgentRuns",
   "home.riverItems",
   "home.aroundCircles",
-  "activity.needsYouCount",
+  "activity.openRequestCount",
 ])("stays loading until %s settles, so the since lines never paint empty first", (name) => {
   const { cleanup, home, views } = openHome({
     ...settledViews(SINCE_STATE),

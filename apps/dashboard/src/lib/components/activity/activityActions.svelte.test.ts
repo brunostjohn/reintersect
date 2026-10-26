@@ -83,11 +83,22 @@ describe("Activity actions", () => {
     expect(mutate).toHaveBeenLastCalledWith(mutators.activity.undoBulk, { id: args.id });
   });
 
-  it("does not delete or mark unread a row that is already deleted", () => {
+  it("does not delete, snooze or mark unread a row that is already deleted", () => {
     const actions = useActivityActions();
     actions.remove({ ...entry, deleted: true });
+    actions.snooze({ ...entry, deleted: true }, { source: "typed", until: 99 });
     actions.markUnread({ ...entry, deleted: true });
 
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("offers no undo for a row that was already deleted, so undo can't restore it", () => {
+    const actions = useActivityActions();
+    actions.remove({ ...entry, deleted: true });
+    actions.snooze({ ...entry, deleted: true }, { source: "typed", until: 99 });
+
+    expect(actions.last).toBeNull();
+    expect(actions.undo()).toBeNull();
     expect(mutate).not.toHaveBeenCalled();
   });
 });

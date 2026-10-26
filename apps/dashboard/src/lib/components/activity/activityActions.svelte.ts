@@ -99,7 +99,9 @@ class ActivityActions {
   }
 
   remove(entry: ActivityEntry) {
-    if (!entry.deleted) void this.#remove.mutate({ id: entry.id });
+    if (entry.deleted) return;
+
+    void this.#remove.mutate({ id: entry.id });
     this.#last = { ...lastOf(entry), kind: "deleted", promiseId: null, bulkId: null, leaves: true };
   }
 
@@ -141,6 +143,8 @@ class ActivityActions {
   }
 
   snooze(entry: ActivityEntry, choice: ActivitySnoozeChoice) {
+    if (entry.deleted) return;
+
     const args = Match.value(choice).pipe(
       Match.discriminatorsExhaustive("source")({
         preset: ({ preset }) => ({
@@ -154,7 +158,7 @@ class ActivityActions {
       }),
     );
 
-    if (!entry.deleted) void this.#snooze.mutate(args);
+    void this.#snooze.mutate(args);
     this.#last = { ...lastOf(entry), kind: "snoozed", promiseId: null, bulkId: null, leaves: true };
   }
 

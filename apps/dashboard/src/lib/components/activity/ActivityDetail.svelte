@@ -11,7 +11,7 @@
   import ActivityPreview from "./ActivityPreview.svelte";
   import ActivityReasonLine from "./ActivityReasonLine.svelte";
   import ActivityThing from "./ActivityThing.svelte";
-  import { activityOpenTarget, hasLiveHost } from "./activityHref";
+  import { activityOpenTarget, showsLiveSource } from "./activityHref";
   import { SETTLE_MS, settle } from "./activityMotion";
   import { useActivityPromise } from "./activityPromise.svelte";
   import { useNamedActivityEntry } from "./activitySubject.svelte";
@@ -62,7 +62,7 @@
 
     return activityOpenTarget(entry);
   });
-  const live = $derived(mode === "live" && !entry.unavailable && hasLiveHost(entry));
+  const live = $derived(mode === "live" && showsLiveSource(entry));
   const slots = { reason, agentReason, actions, leading };
 
   let settledId = $state<string | null>(null);

@@ -27,7 +27,7 @@
     ttl: INTENT_PREFETCH_TTL,
   }));
   const _needsYouPrefetch = usePrefetch(() => ({
-    queries: queries.activity.needsYouCount(),
+    queries: queries.activity.openRequestCount(),
     ttl: INTENT_PREFETCH_TTL,
   }));
 </script>

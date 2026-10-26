@@ -78,12 +78,12 @@ export const useActivityActions = () => {
     };
 
     const remove = (entry: ActivityEntry) => {
-      if (!entry.deleted) {
-        runReportedMutation(
-          () => zero.mutate(mutators.activity.remove({ id: entry.id })),
-          m.activity_delete_failed(),
-        );
-      }
+      if (entry.deleted) return;
+
+      runReportedMutation(
+        () => zero.mutate(mutators.activity.remove({ id: entry.id })),
+        m.activity_delete_failed(),
+      );
       remember({ entry, kind: "deleted", promiseId: null });
     };
 
@@ -104,6 +104,8 @@ export const useActivityActions = () => {
     };
 
     const snooze = (entry: ActivityEntry, choice: ActivitySnoozeChoice) => {
+      if (entry.deleted) return;
+
       const args = snoozeArgs({
         id: entry.id,
         choice,

@@ -7,6 +7,7 @@ import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
 import { Button, Text } from "@reintersect/ui-react-native";
 import { ACTIVITY_PAGE_SIZE, getActivityListPageQuery, queries } from "@reintersect/zero";
+import { useEffect } from "react";
 import { View } from "react-native";
 import { ListFooterSpinner } from "@/components/ListFooterSpinner";
 import { HeaderEdgeDepth } from "@/components/native/HeaderEdgeDepth";
@@ -39,6 +40,7 @@ export interface ActivityListProps {
   bottomInset: number;
   context: ActivityRowContext;
   onShowAll: () => void;
+  onDeletableRead: (deletable: boolean) => void;
 }
 
 export const ActivityList = ({
@@ -47,6 +49,7 @@ export const ActivityList = ({
   bottomInset,
   context,
   onShowAll,
+  onDeletableRead,
 }: ActivityListProps) => {
   const restingScroll = useRestingScrollTop();
   const edge = useHeaderEdgeScroll(restingScroll.scrollRef);
@@ -64,6 +67,9 @@ export const ActivityList = ({
   });
   const prefetch = useActivityPrefetch({ shown: loaded });
   const complete = details?.type === "complete";
+  const deletableRead = loaded.some((row) => !(row.unread || row.hasOpenRequest));
+
+  useEffect(() => onDeletableRead(deletableRead), [deletableRead, onDeletableRead]);
 
   useTabReselect(() => restingScroll.scrollToTop({ animated: true }));
   useListChangeAnimation(loaded.map(rowKey).join("|"), true);

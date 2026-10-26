@@ -12,6 +12,7 @@ export const ACTIVITY_PATH = "/activity";
 const ActivityOpenedFromSchema = Schema.Literal(
   "sidebar",
   "home_needs_line",
+  "home_caught_up",
   "home_brief",
   "push",
   "keyboard",
@@ -126,6 +127,15 @@ class ActivityLocation {
 
     this.#landing =
       item !== null && hash !== "" && page.url.hash !== hash ? { id: item, hash } : null;
+  }
+
+  forgetSource() {
+    const url = new URL(page.url);
+
+    if (!url.searchParams.has("from")) return;
+
+    url.searchParams.delete("from");
+    this.#write(() => void goto(url, { ...NAVIGATE, replaceState: true, state: page.state }));
   }
 
   get pushedItem() {

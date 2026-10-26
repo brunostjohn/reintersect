@@ -92,7 +92,10 @@ export const activityFullHref = (entry: ActivityEntry): string | null =>
         Option.getOrNull,
       ),
     ),
-    Match.when("appPublishRequest", () => `/apps/install?publish=${entry.subjectId}`),
+    Match.when(
+      "appPublishRequest",
+      () => `/apps/install?publish=${encodeURIComponent(entry.subjectId)}`,
+    ),
     Match.when("appStream", () =>
       pipe(
         Option.fromNullable(entry.circle),
@@ -160,3 +163,5 @@ export const hasLiveHost = (entry: ActivityEntry) =>
   (entry.subjectKind === "chatMessage" && inChatCircle(entry)) ||
   isOwnPromiseItem(entry) ||
   DETAIL_PANE_KINDS.has(entry.subjectKind);
+
+export const showsLiveSource = (entry: ActivityEntry) => !entry.unavailable && hasLiveHost(entry);

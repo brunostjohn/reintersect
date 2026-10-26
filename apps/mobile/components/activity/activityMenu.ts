@@ -74,7 +74,7 @@ export const activityRowMenu = ({
     ? { label: m.activity_mark_read(), icon: "mail-open", onPress: () => actions.open(entry) }
     : {
         label: m.activity_mark_unread(),
-        icon: "circle-dot",
+        icon: "mail",
         onPress: () => actions.markUnread(entry),
       },
   activitySnoozeSection(entry, actions),

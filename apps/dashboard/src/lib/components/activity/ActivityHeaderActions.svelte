@@ -154,6 +154,7 @@
                   size="icon"
                   class={iconClass}
                   aria-label={snoozeLabel(entry)}
+                  disabled={entry.deleted}
                 >
                   <AlarmClock class="size-4" />
                 </Button>

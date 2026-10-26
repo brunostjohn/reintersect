@@ -37,6 +37,7 @@
   import { useZeroQuery, type ZeroVirtualListController } from "$lib/components/zero";
   import { activationModality } from "$lib/composerAutofocus";
   import ActivityEntryPrefetch from "$lib/prefetches/ActivityEntryPrefetch.svelte";
+  import ActivityUnreadPrefetch from "$lib/prefetches/ActivityUnreadPrefetch.svelte";
   import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import ActivityAllDone from "./ActivityAllDone.svelte";
   import ActivityBulkMenu from "./ActivityBulkMenu.svelte";
@@ -48,6 +49,7 @@
   import ActivityUndoLine from "./ActivityUndoLine.svelte";
   import { useActivityActions } from "./activityActions.svelte";
   import { activityEntryOf, isOwnPromiseItem } from "./activityEntry";
+  import { showsLiveSource } from "./activityHref";
   import { readActivityLocation, useActivityLocation } from "./activityLocation.svelte";
   import { useActivityPromise } from "./activityPromise.svelte";
   import { ActivityVisit } from "./activityVisit.svelte";
@@ -66,6 +68,7 @@
 
   let filter = $state<ActivityFilter>(initial.filter);
   let chosenId = $state<string | null>(initial.item);
+  let autoChosenId = $state<string | null>(null);
   let subjectKey = $state<string | null>(initial.subject);
   let mode = $state<ActivityMode>("live");
   let pushed = $state(initial.item !== null || initial.subject !== null);
@@ -84,7 +87,13 @@
   );
   const retained = $derived(visit.retained(retainedQuery.current ?? []));
   const rows = $derived(visit.rows(controller?.loadedRows ?? [], retained));
-  const autoSelectedId = $derived(wide && subjectKey === null ? (rows[0]?.id ?? null) : null);
+  let staleRows = $state.raw<readonly ActivityItemRow[] | null>(null);
+  let autoSelectHeld = $state(false);
+
+  const listFresh = $derived(staleRows === null || controller?.loadedRows !== staleRows);
+  const autoSelectedId = $derived(
+    wide && subjectKey === null && listFresh && !autoSelectHeld ? (rows[0]?.id ?? null) : null,
+  );
   const selectedId = $derived(chosenId ?? autoSelectedId);
 
   const unreadQuery = useZeroQuery(() => queries.activity.unreadCount());
@@ -141,7 +150,10 @@
   const opening = { id: null as string | null };
   const linkFocus = { id: initial.item, focus: initial.focus };
 
-  if (initial.from !== null) analytics.capture("activity_opened", { from: initial.from });
+  if (initial.from !== null) {
+    analytics.capture("activity_opened", { from: initial.from });
+    location.forgetSource();
+  }
 
   useAppStartupReady(
     () =>
@@ -178,6 +190,8 @@
 
     filter = next;
     visit.forget();
+    staleRows = controller?.loadedRows ?? null;
+    autoSelectHeld = false;
     chosenId = null;
     mode = "live";
     land({ id: null });
@@ -188,6 +202,7 @@
     const again = entry.id === selectedId && mode === "live" && showDetail;
 
     chosenId = entry.id;
+    autoChosenId = null;
     mode = "live";
     entryModality = modality;
     if (again && modality === "pointer") focusRequest += 1;
@@ -210,6 +225,7 @@
     if (!next || next.id === selectedId) return;
 
     chosenId = next.id;
+    autoChosenId = null;
     mode = "preview";
     entryModality = "keyboard";
     land({ id: next.id });
@@ -220,6 +236,7 @@
     if (selectedId === null) return;
 
     chosenId = selectedId;
+    autoChosenId = null;
     mode = "live";
     entryModality = "keyboard";
     if (wide) return;
@@ -243,7 +260,7 @@
   };
 
   const remove = () => {
-    if (!selected) return;
+    if (!selected || selected.deleted) return;
 
     actions.remove(selected);
     leave(selected);
@@ -268,7 +285,7 @@
   };
 
   const snoozeSelected = (choice: ActivitySnoozeChoice) => {
-    if (!selected) return;
+    if (!selected || selected.deleted) return;
 
     actions.snooze(selected, choice);
     leave(selected);
@@ -292,10 +309,14 @@
     onmarkread: (entry) => actions.open(entry),
     onmarkunread: (entry) => actions.markUnread(entry),
     onsnooze: (entry, choice) => {
+      if (entry.deleted) return;
+
       actions.snooze(entry, choice);
       dropRow(entry);
     },
     ondelete: (entry) => {
+      if (entry.deleted) return;
+
       actions.remove(entry);
       dropRow(entry);
     },
@@ -319,6 +340,7 @@
     }
 
     chosenId = last.id;
+    autoChosenId = null;
     land({ id: last.id });
   };
 
@@ -331,6 +353,7 @@
     bulkRemoved = { ids: removed, kept: visit.dismissAll(removed) };
     controller?.remove(removed);
     if (selectedId !== null && removed.includes(selectedId)) {
+      autoSelectHeld = true;
       chosenId = null;
       land({ id: null });
     }
@@ -343,6 +366,7 @@
 
   const back = () => {
     if (location.pushedItem !== undefined) history.back();
+    else land({ id: null });
     pushed = false;
     focusSelected();
   };
@@ -387,6 +411,7 @@
     (id) => {
       if (chosenId === null && id !== null) {
         chosenId = id;
+        autoChosenId = id;
         land({ id });
       }
     },
@@ -423,9 +448,11 @@
 
   $effect(() => {
     const entry = selected;
+    const opens =
+      displayed && entry !== undefined && (entry.id !== autoChosenId || showsLiveSource(entry));
 
-    if (!displayed) opening.id = null;
-    if (!(entry && displayed) || opening.id === entry.id) return;
+    if (!opens) opening.id = null;
+    if (!(entry && opens) || opening.id === entry.id) return;
 
     opening.id = entry.id;
     untrack(() => actions.open(entry));
@@ -538,6 +565,7 @@
   bind:clientWidth={width}
   data-activity=""
 >
+  <ActivityUnreadPrefetch {rows} />
   <ActivityPaneLayout
     {width}
     {wide}

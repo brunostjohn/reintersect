@@ -40,7 +40,7 @@ export class HomeData {
   readonly #around = useZeroQuery(() =>
     this.#arrival.sinceArgs ? queries.home.aroundCircles(this.#arrival.sinceArgs) : undefined,
   );
-  readonly #needsYou = useZeroQuery(() => queries.activity.needsYouCount());
+  readonly #needsYou = useZeroQuery(() => queries.activity.openRequestCount());
 
   readonly #firstPaintSettled = $derived.by(
     () =>

@@ -303,7 +303,7 @@
 
         expect(source?.textContent).toContain(text);
         if (state !== "unavailable") {
-          expect(source?.textContent).not.toContain(m.activity_source_deleted());
+          expect(source?.textContent).not.toContain(m.activity_source_unavailable());
         }
         if (shows === "thread")
           expect(source?.querySelector("[data-cta-source-messages]")).toBeTruthy();
@@ -693,7 +693,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(PROMISE_REINTERSECT_ID)}
   globals={DESKTOP}
-  play={sourceIs("promise", "unavailable", m.activity_source_deleted())}
+  play={sourceIs("promise", "unavailable", m.activity_source_unavailable())}
 />
 
 <Story
@@ -893,7 +893,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(MOVE_DELETED_ID)}
   globals={DESKTOP}
-  play={sourceIs("moveRequest", "unavailable", m.activity_source_deleted())}
+  play={sourceIs("moveRequest", "unavailable", m.activity_source_unavailable())}
 />
 
 <Story
@@ -909,5 +909,13 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_EVENT_GONE_ID)}
   globals={DESKTOP}
-  play={sourceIs("appStream", "unavailable", m.activity_source_deleted())}
+  play={sourceIs("appStream", "unavailable", m.activity_source_unavailable())}
+/>
+
+<Story
+  name="Source: app, event couldn't load"
+  args={{ state: "details", theme: "dark", detailState: "sourceFailed" }}
+  parameters={atItem(APP_STREAM_ID)}
+  globals={DESKTOP}
+  play={sourceIs("appStream", "unavailable", m.activity_source_failed())}
 />

@@ -14,7 +14,7 @@ import {
   deleteAllActivityRead,
   markAllActivityRead,
 } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option, Order, Schema } from "effect";
+import { Array, Clock, Effect, HashMap, Option, Order, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import {
@@ -89,12 +89,14 @@ const writeRows = Effect.fn("activity.bulk.writeRows")(function* (
   activities: ReadonlyArray<ZeroActivity>,
   rows: ReadonlyArray<ActivityRow>,
 ) {
-  const byId = new Map(Array.map(activities, (activity) => [activity.row.id, activity]));
+  const byId = HashMap.fromIterable(
+    Array.map(activities, (activity) => [activity.row.id, activity] as const),
+  );
 
   yield* Effect.forEach(
     rows,
     (row) =>
-      Effect.transposeMapOption(Option.fromNullable(byId.get(row.id)), (activity) =>
+      Effect.transposeMapOption(HashMap.get(byId, row.id), (activity) =>
         writeActivity({ ...activity, row }),
       ),
     { discard: true },
@@ -147,11 +149,13 @@ const recordBulk = Effect.fn("activity.bulk.record")(function* ({
   return { affected: outcome.affected, skipped: outcome.skipped, changed };
 });
 
-const undoOne = Effect.fn("activity.bulk.undoOne")(function* (
-  ctx: SessionCtx,
-  undo: ActivityUndo,
-  now: number,
-) {
+interface UndoOneOptions {
+  readonly ctx: SessionCtx;
+  readonly undo: ActivityUndo;
+  readonly now: number;
+}
+
+const undoOne = Effect.fn("activity.bulk.undoOne")(function* ({ ctx, undo, now }: UndoOneOptions) {
   const tx = yield* TransactionService;
 
   const zeroRow = yield* tx.run(
@@ -222,7 +226,7 @@ export const activityBulkClientMutators = {
 
       yield* lockInOrder(Array.map(undos, ({ rowId }) => rowId));
 
-      const restored = yield* Effect.forEach(undos, (undo) => undoOne(ctx, undo, now));
+      const restored = yield* Effect.forEach(undos, (undo) => undoOne({ ctx, undo, now }));
       yield* tx.mutate.activityBulkAction.update({
         memberId: ctx.memberId,
         undoneAt: now,

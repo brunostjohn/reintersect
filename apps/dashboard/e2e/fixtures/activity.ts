@@ -15,8 +15,6 @@ import { waitForAppStartup } from "$e2e/fixtures/circleSurface";
 import { TestRuntime } from "$e2e/fixtures/db";
 import { shortId } from "$e2e/fixtures/shortId";
 
-export type ActivityTab = "needsYou" | "worthKnowing";
-
 interface CreateActivityItemOptions {
   memberId: string;
   reason: ActivityReason;
@@ -130,23 +128,16 @@ export const activitySurface = (page: Page) => page.locator("[data-activity]");
 
 interface OpenActivityOptions {
   page: Page;
-  tab?: ActivityTab;
   itemId?: string;
 }
 
-export const openActivity = async ({ page, tab = "needsYou", itemId }: OpenActivityOptions) => {
-  const query = new URLSearchParams({ tab, ...(itemId === undefined ? {} : { item: itemId }) });
+export const openActivity = async ({ page, itemId }: OpenActivityOptions) => {
+  const query = new URLSearchParams(itemId === undefined ? {} : { item: itemId });
 
   await page.goto(`/activity?${query.toString()}`, { waitUntil: "load" });
   await expect(activitySurface(page)).toBeVisible({ timeout: 30_000 });
   await waitForAppStartup(page);
 };
-
-export const activityTab = (page: Page, tab: ActivityTab) =>
-  activitySurface(page).locator(`[data-activity-tab="${tab}"]`);
-
-export const activityList = (page: Page, tab: ActivityTab) =>
-  activitySurface(page).locator(`[data-activity-list="${tab}"]`);
 
 export const activityRow = (page: Page, itemId: string) =>
   activitySurface(page).locator(`[data-activity-list] [data-activity-row="${itemId}"]`);

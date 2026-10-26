@@ -4,7 +4,11 @@
 
 import type { Zero } from "@/lib/prefetch/types";
 import type { ActivityEntry } from "./types";
-import { activityEntryPrefetchJob } from "./activityEntryPrefetch";
+import {
+  ACTIVITY_LIKELY_PREFETCH_COUNT,
+  activityEntryPrefetchJob,
+  activityLikelyPrefetchJobs,
+} from "./activityEntryPrefetch";
 
 jest.mock("@reintersect/database/circleChat", () => ({ isChatCapableCircle: () => true }));
 function mockQuery(name: string) {
@@ -197,5 +201,37 @@ describe("activityEntryPrefetchJob", () => {
         chatEnabled: true,
       }),
     ).toBeNull();
+  });
+});
+
+describe("activityLikelyPrefetchJobs", () => {
+  it("warms the first 8 unread rows in list order and skips read ones", () => {
+    const entries = Array.from(
+      { length: 16 },
+      (_, index): ActivityEntry => ({
+        ...ENTRY,
+        id: `item-${index}`,
+        subjectKind: "dm",
+        subjectId: `member-${index}`,
+        circle: null,
+        unread: index % 4 !== 1,
+      }),
+    );
+
+    const jobs = activityLikelyPrefetchJobs({ entries, chatEnabled: true });
+
+    expect(entries.filter(({ unread }) => unread)).toHaveLength(12);
+    expect(jobs).toHaveLength(ACTIVITY_LIKELY_PREFETCH_COUNT);
+    expect(jobs.every(({ priority }) => priority === "likely")).toBe(true);
+    expect(jobs.map(({ key }) => key)).toEqual([
+      "activity:item-0",
+      "activity:item-2",
+      "activity:item-3",
+      "activity:item-4",
+      "activity:item-6",
+      "activity:item-7",
+      "activity:item-8",
+      "activity:item-10",
+    ]);
   });
 });

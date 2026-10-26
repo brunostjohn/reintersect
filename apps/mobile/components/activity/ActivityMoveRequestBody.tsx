@@ -14,12 +14,12 @@ import {
   moveRequestState,
   requestPreviewLines,
 } from "@/components/chat/rows/moveRequests";
+import { useDmMoveAnswers } from "@/components/dms/useDmSystemActions";
 import { useMyMemberId } from "@/lib/member";
 import { ActivityDetailAction, ActivityDetailFrame, detailStatus } from "./ActivityDetailFrame";
 import { ActivitySourceLines } from "./ActivitySourceLines";
 import { ActivitySourceSection } from "./ActivitySourceSection";
 import { sourceLinesOfRows } from "./activitySourceRows";
-import { useMoveAnswer } from "./useMoveAnswer";
 
 const handledLine = (state: ReturnType<typeof moveRequestState> | null) => {
   if (state === "moved") return m.dm_extras_move_request_moved();
@@ -134,7 +134,9 @@ const moveStatement = ({ malformed, circleName, count }: MoveStatementOptions) =
 
 export const ActivityMoveRequestBody = ({ entry, onOpen }: ActivityDetailBodyProps) => {
   const viewerId = useMyMemberId();
-  const { pending, answer } = useMoveAnswer(entry.subjectId);
+  const { resolvingMoves, answerMove } = useDmMoveAnswers();
+  const pending = resolvingMoves.has(entry.subjectId);
+  const answer = (approve: boolean) => answerMove(entry.subjectId, approve);
   const [found, details] = useQuery(queries.dmExtras.moveRequest({ id: entry.subjectId }));
   const request = found !== undefined && found.id === entry.subjectId ? found : undefined;
   const state = request ? moveRequestState(request, { viewerId, canAnswer: true }) : null;

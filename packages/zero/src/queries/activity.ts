@@ -63,6 +63,12 @@ export const activityQueries = {
       .orderBy("lastEventAt", "desc")
       .limit(NEEDS_YOU_COUNT_CAP),
   ),
+  openRequestCount: defineQuery(Schema.Undefined, ({ ctx }) =>
+    myListedItems(ctx)
+      .where("hasOpenRequest", "=", true)
+      .orderBy("lastEventAt", "desc")
+      .limit(NEEDS_YOU_COUNT_CAP),
+  ),
   needsYou: defineQuery(
     pageArgs(NeedsYouCursor),
     ({ args: { limit, dir, start, excludeIds }, ctx }) => {

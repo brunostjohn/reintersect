@@ -274,6 +274,17 @@ Dashboard bindings live in `apps/dashboard/src/lib/components/zero`.
   re-exported through the dashboard barrel; see [the package page](/packages/zero-virtual-list). All
   four virtualized surfaces render it, including the bottom-anchored DM thread
   (`initialAnchor="end"`, `listDir="forward"`).
+- `ZeroVirtualListTailed` is reserved for lists whose rows include local rows that are not, or no
+  longer, in the query result. Agent chat uses it for live segment rows and pending sends. Activity is
+  the one approved exception (Austin, 23 October 2026, keeping the existing shell rather than reworking
+  it before review). Its tail is the visit's held rows: rows the reader opened that have since left
+  the query result, for example a row read under the Unread filter or a replied row kept in place for
+  the visit, which `ActivityVisit` keeps at their original position. `ActivityList` passes them as
+  `tailRows` keyed `held:<id>`, so a run row never claims them, merges them by `compareRows`, and
+  retires a held row through `isTailRowRetired` as soon as the visit stops retaining it: the reader
+  dismisses or deletes it, it is snoozed, the filter changes, or the visit restarts. The run's own
+  `provenEnd` still governs paging, so a held row sorting last does not stop older pages loading.
+  The `ActivityVisit` tests cover each way a held row is released.
 
 ## Client-side data flow
 
@@ -453,6 +464,18 @@ follows these rules.
 - **No preload storms.** Never preload per visible row, per mounted row, on scroll, or for a whole
   list on mount. One owner per surface (the circle shell's single `useCirclePanePrefetch` keyed on
   `PaneIntent`) beats one hook instance per row.
+- **Approved exception: Activity's first unread rows.** Austin decided on 23 October 2026 that
+  opening Activity should feel instant for the items most likely to be opened next. Once the list
+  loads and `useStartupIdle` reports idle, `ActivityUnreadPrefetch` mounts the same
+  `ActivityEntryPrefetch` that row intent uses for the first `ACTIVITY_UNREAD_PRELOAD_COUNT` (8)
+  unread rows in list order. Each mount holds live `useZeroQuery` views for the reads its pane
+  chains on (the call, promise, circle or move request row, and the DM or chat anchor), preloads the
+  pane's page queries with `usePrefetch`, and starts a TanStack `prefetchQuery` for a publish
+  request. It never picks read rows or visible rows, it
+  is bounded at 8, and its keyed mounts keep already-held rows warm when a new unread row enters the
+  top 8 instead of refetching them. The native Activity screen does the same for its sheet queries
+  (`activityLikelyPrefetchJobs`, at the scheduler's `likely` priority). This is the only list-load
+  preload in the dashboard; do not generalise it to other lists without the same kind of decision.
 
 In development, `globalThis.__reintersectPreloads.counts` reports how many `usePrefetch` preloads
 are held, in flight, and started, completed or cancelled since the last

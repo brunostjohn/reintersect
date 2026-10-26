@@ -48,7 +48,7 @@
     if (event) return "ready";
     if (entry.streamKey === null) return "empty";
 
-    return eventQuery.complete ? "unavailable" : "loading";
+    return eventQuery.complete || eventQuery.error !== undefined ? "unavailable" : "loading";
   });
   const status = $derived.by(() => {
     if (stream) return "ready";
@@ -86,7 +86,9 @@
     <ActivitySource
       label={m.activity_source_event()}
       state={eventState}
-      note={m.activity_source_deleted()}
+      note={eventQuery.error === undefined
+        ? m.activity_source_unavailable()
+        : m.activity_source_failed()}
     >
       {#if event}
         <ActivitySourceMessages

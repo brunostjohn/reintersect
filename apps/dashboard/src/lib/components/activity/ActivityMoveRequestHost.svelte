@@ -87,6 +87,13 @@
     if (shown === "thread" || shown === "preview") return "ready";
     return shown === "loading" ? "loading" : "unavailable";
   });
+  const sourceNote = $derived.by(() => {
+    if (malformed) return m.activity_move_no_messages();
+
+    return messagesQuery.error === undefined
+      ? m.activity_source_unavailable()
+      : m.activity_source_failed();
+  });
   const count = $derived(messageIds.length);
   const status = $derived.by(() => {
     if (request) return "ready";
@@ -166,7 +173,7 @@
     <ActivitySource
       label={m.activity_source_dm_with({ name: asker?.firstName ?? m.common_labels_member() })}
       state={sourceState}
-      note={malformed ? m.activity_move_no_messages() : m.activity_source_deleted()}
+      note={sourceNote}
     >
       {#if shown === "thread"}
         <ActivitySourceMessages {messages} />

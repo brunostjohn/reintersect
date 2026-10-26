@@ -41,6 +41,29 @@ describe("ActivityVisit", () => {
     expect(visit.retained([item])).toEqual([]);
   });
 
+  it("stops holding a row once it is dismissed, deleted, snoozed or the visit restarts", () => {
+    const held = row("held", 10);
+    const holding = () => {
+      const visit = new ActivityVisit();
+      visit.remember(held);
+
+      return visit;
+    };
+
+    expect(holding().retained([held])).toEqual([held]);
+
+    const dismissed = holding();
+    dismissed.dismiss(held.id);
+    expect(dismissed.retained([held])).toEqual([]);
+
+    expect(holding().retained([{ ...held, deletedAt: 20 }])).toEqual([]);
+    expect(holding().retained([{ ...held, snoozedUntil: 99 }])).toEqual([]);
+
+    const restarted = holding();
+    restarted.forget();
+    expect(restarted.retained([held])).toEqual([]);
+  });
+
   it("restores a dismissed row at its original position", () => {
     const visit = new ActivityVisit();
     const item = row("restored", 30);

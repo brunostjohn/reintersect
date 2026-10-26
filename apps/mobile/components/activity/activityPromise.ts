@@ -231,9 +231,19 @@ export const activityPromiseOf = (
 export const promiseRecipients = (people: ReadonlyArray<ActivityPersonView>) => {
   const names = Array.map(people, ({ firstName }) => firstName);
 
-  return "ListFormat" in Intl
-    ? new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(names)
-    : names.join(", ");
+  if ("ListFormat" in Intl) {
+    return new Intl.ListFormat(undefined, { style: "long", type: "conjunction" }).format(names);
+  }
+
+  return Array.matchRight(names, {
+    onEmpty: () => "",
+    onNonEmpty: (init, last) => {
+      if (init.length === 0) return last;
+      if (init.length === 1) return m.activity_names_pair({ first: init.join(""), second: last });
+
+      return m.activity_names_list({ names: init.join(", "), last });
+    },
+  });
 };
 
 export const promisePeopleLine = (view: ActivityPromiseView): PromisePeopleLine | null => {

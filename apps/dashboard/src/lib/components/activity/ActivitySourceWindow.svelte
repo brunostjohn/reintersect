@@ -115,9 +115,16 @@
 
     return origin === null ? "empty" : missing;
   });
+  const note = $derived.by(() => {
+    if (anchorQuery.error !== undefined) return m.activity_source_failed();
+
+    return call && callQuery.current
+      ? m.activity_source_no_recap()
+      : m.activity_source_unavailable();
+  });
 </script>
 
-<ActivitySource {label} {state} note={m.activity_source_deleted()}>
+<ActivitySource {label} {state} {note}>
   {#if messages.length > 0}
     <ActivitySourceMessages {messages} {highlightId} />
   {:else if summary}

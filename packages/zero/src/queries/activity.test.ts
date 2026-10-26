@@ -31,6 +31,8 @@ interface ItemSeed {
   readonly unread?: boolean;
   readonly deletedAt?: Date;
   readonly snoozedUntil?: Date;
+  readonly hasOpenRequest?: boolean;
+  readonly subjectKind?: "agentChat" | "appPublishRequest";
   readonly id?: string;
 }
 
@@ -45,6 +47,8 @@ const seedItem = Effect.fn("test.seedActivityItem")(function* ({
   unread = false,
   deletedAt,
   snoozedUntil,
+  hasOpenRequest = false,
+  subjectKind = "agentChat",
   id = createId(),
 }: ItemSeed) {
   const db = yield* PrismaService;
@@ -54,8 +58,8 @@ const seedItem = Effect.fn("test.seedActivityItem")(function* ({
     data: {
       id,
       memberId,
-      subjectKey: `agentChat:${subjectId}`,
-      subjectKind: "agentChat",
+      subjectKey: `${subjectKind}:${subjectId}`,
+      subjectKind,
       subjectId,
       circleId: ALL_HANDS_TEAM_ID,
       tier,
@@ -68,6 +72,7 @@ const seedItem = Effect.fn("test.seedActivityItem")(function* ({
       unread,
       deletedAt: deletedAt ?? null,
       snoozedUntil: snoozedUntil ?? null,
+      hasOpenRequest,
     },
   });
 
@@ -292,6 +297,59 @@ describe("activity.unreadCount", () => {
           );
 
           expect(rows.map(({ id }) => id)).toStrictEqual([unread]);
+        }),
+      ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("activity.openRequestCount", () => {
+  it.effect(
+    "counts the member's listed rows that need them, publish requests included",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const approval = yield* seedItem({
+            subjectId: "approval",
+            tier: "needsYou",
+            hasOpenRequest: true,
+            minutes: 1,
+          });
+          const publish = yield* seedItem({
+            subjectId: "publish",
+            subjectKind: "appPublishRequest",
+            tier: "needsYou",
+            hasOpenRequest: true,
+            minutes: 2,
+          });
+          yield* seedItem({ subjectId: "answered", tier: "needsYou", minutes: 3 });
+          yield* seedItem({
+            subjectId: "deleted",
+            tier: "needsYou",
+            hasOpenRequest: true,
+            deletedAt: new Date(BASE_AT),
+            minutes: 4,
+          });
+          yield* seedItem({
+            subjectId: "snoozed",
+            tier: "needsYou",
+            hasOpenRequest: true,
+            snoozedUntil: new Date(BASE_AT + 86_400_000),
+            minutes: 5,
+          });
+          yield* seedItem({
+            memberId: FABIA_MEMBER_ID,
+            subjectId: "fabia",
+            tier: "needsYou",
+            hasOpenRequest: true,
+            minutes: 6,
+          });
+
+          const rows = yield* runZQL(
+            activityQueries.openRequestCount.fn({ args: undefined, ctx: BRUNO_CTX }),
+          );
+
+          expect(rows.map(({ id }) => id)).toStrictEqual([publish, approval]);
         }),
       ),
     { timeout: 30_000 },

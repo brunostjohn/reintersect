@@ -63,6 +63,7 @@ export const ActivityScreen = () => {
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const [held, setHeld] = useState(NOTHING_HELD);
   const unreadCount = useUnreadCount();
+  const [deletableRead, setDeletableRead] = useState(false);
   const [sheet, setSheet] = useState<ActivitySheetRequest | null>(null);
   const [snoozing, setSnoozing] = useState<ActivityEntry | null>(null);
   const [blurredAt, setBlurredAt] = useState(0);
@@ -154,6 +155,8 @@ export const ActivityScreen = () => {
           <Stack.Toolbar.MenuAction
             icon={NATIVE_ICONS["trash-2"]}
             iconRenderingMode="template"
+            destructive
+            disabled={!deletableRead}
             onPress={actions.deleteAllRead}
           >
             {m.activity_delete_all_read()}
@@ -166,6 +169,7 @@ export const ActivityScreen = () => {
         bottomInset={tabBarInset + (clearance ? UNDO_LINE_CLEARANCE : 0)}
         context={rowContext}
         onShowAll={() => showFilter("all")}
+        onDeletableRead={setDeletableRead}
       />
       {undoLine === null ? null : (
         <ActivityUndoLine

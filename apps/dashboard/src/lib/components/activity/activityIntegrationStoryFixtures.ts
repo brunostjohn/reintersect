@@ -10,7 +10,7 @@ import {
   view,
 } from "$lib/components/circleChat/pane/paneStoryViews";
 
-export type ActivityDetailState = "loading" | "failed";
+export type ActivityDetailState = "loading" | "failed" | "sourceFailed";
 
 export const INTEGRATION_LOST_ID = "activity-integration-lost";
 
@@ -180,11 +180,13 @@ export const integrationViewsFor = (
     "appStreams.forCircle": () =>
       or(view([stream("stream-launchpad", false), stream("stream-revoked", true)])),
     "appStreams.logEntry": (args) =>
-      view(
-        typeof args === "object" && args !== null && "key" in args && args.key === LOG_ENTRY.id
-          ? LOG_ENTRY
-          : undefined,
-      ),
+      detail === "sourceFailed"
+        ? FAILED
+        : view(
+            typeof args === "object" && args !== null && "key" in args && args.key === LOG_ENTRY.id
+              ? LOG_ENTRY
+              : undefined,
+          ),
     "appStreams.conversations": () =>
       view([
         conversation("post-launch-checklist", APP_CONVERSATION_TITLE, 2),

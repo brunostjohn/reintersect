@@ -89,28 +89,39 @@ export const ActivitySheetHeader = ({
         onClose();
       }}
     />
-    <NativeDropdown
-      label={snoozeLabel(entry)}
-      items={activitySnoozeItems({
-        entry,
-        actions,
-        onCustomSnooze: (target) => closeThen(() => onCustomSnooze(target)),
-        onSnoozed: onClose,
-      })}
-    >
-      <View
+    {entry.deleted ? (
+      <SheetIconButton
+        icon={AlarmClock}
+        label={snoozeLabel(entry)}
         testID="activitySheetSnooze"
-        accessibilityRole="button"
-        accessibilityLabel={snoozeLabel(entry)}
-        className="size-11 items-center justify-center rounded-full"
+        disabled
+        onPress={() => undefined}
+      />
+    ) : (
+      <NativeDropdown
+        label={snoozeLabel(entry)}
+        items={activitySnoozeItems({
+          entry,
+          actions,
+          onCustomSnooze: (target) => closeThen(() => onCustomSnooze(target)),
+          onSnoozed: onClose,
+        })}
       >
-        <Icon icon={AlarmClock} size={18} tone="secondary" />
-      </View>
-    </NativeDropdown>
+        <View
+          testID="activitySheetSnooze"
+          accessibilityRole="button"
+          accessibilityLabel={snoozeLabel(entry)}
+          className="size-11 items-center justify-center rounded-full"
+        >
+          <Icon icon={AlarmClock} size={18} tone="secondary" />
+        </View>
+      </NativeDropdown>
+    )}
     <SheetIconButton
       icon={Trash2}
       label={m.activity_delete()}
       testID="activitySheetDelete"
+      disabled={entry.deleted}
       onPress={() => {
         actions.remove(entry);
         onClose();

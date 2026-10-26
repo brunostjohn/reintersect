@@ -217,7 +217,7 @@ test("warms Home's arrival window on Home intent", async () => {
       { queries: queries.home.sinceAgentRuns(visit), ttl: "2m" },
       { queries: queries.home.riverItems(visit), ttl: "2m" },
       { queries: queries.home.aroundCircles(visit), ttl: "2m" },
-      { queries: queries.activity.needsYouCount(), ttl: "2m" },
+      { queries: queries.activity.openRequestCount(), ttl: "2m" },
     ]),
   );
   expect(mocks.start.mock.calls.map(([options]) => options)).not.toContainEqual({

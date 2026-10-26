@@ -614,8 +614,8 @@
     expect(pane.querySelectorAll("[data-promise-actions] button")).toHaveLength(2);
   };
 
-  const theirPromiseStaysAPreview = async ({ canvasElement }: PlayContext) => {
-    await rowOf(canvasElement, PROMISE_THEIRS_ID);
+  const theirPromiseOpensAsAPreview = async ({ canvasElement }: PlayContext) => {
+    const row = await rowOf(canvasElement, PROMISE_THEIRS_ID);
     await waitFor(
       () =>
         expect(
@@ -624,6 +624,10 @@
       SETTLE,
     );
     expect(canvasElement.querySelector('[data-activity-live="promise"]')).toBeNull();
+    await waitFor(
+      () => expect(row.querySelector("[data-row-title]")?.hasAttribute("data-unread")).toBe(false),
+      SETTLE,
+    );
   };
 
   const moveRequestIsNamed = async ({ canvasElement }: PlayContext) => {
@@ -824,7 +828,7 @@
   name="Promise someone else made"
   args={{ state: "subjects", theme: "dark" }}
   parameters={atUrl(`?item=${PROMISE_THEIRS_ID}`)}
-  play={theirPromiseStaysAPreview}
+  play={theirPromiseOpensAsAPreview}
 />
 
 <Story

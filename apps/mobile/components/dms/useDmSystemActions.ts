@@ -27,10 +27,7 @@ export const useDmMoveAnswers = () => {
   const zero = useZero();
   const [resolvingMoves, setResolvingMoves] = useState(NOTHING_RESOLVING);
 
-  const onAnswerMove: NonNullable<ChatRowCallbacks["onAnswerMove"]> = (
-    { moveRequestId },
-    approve,
-  ) => {
+  const answerMove = (moveRequestId: string, approve: boolean) => {
     if (resolvingMoves.has(moveRequestId)) return;
 
     setResolvingMoves((current) => new Set([...current, moveRequestId]));
@@ -55,7 +52,12 @@ export const useDmMoveAnswers = () => {
     });
   };
 
-  return { resolvingMoves, onAnswerMove };
+  const onAnswerMove: NonNullable<ChatRowCallbacks["onAnswerMove"]> = (
+    { moveRequestId },
+    approve,
+  ) => answerMove(moveRequestId, approve);
+
+  return { resolvingMoves, answerMove, onAnswerMove };
 };
 
 export interface DmSystemCallbacksOptions {

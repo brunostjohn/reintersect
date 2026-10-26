@@ -223,7 +223,7 @@ const ready = (state: unknown, briefRow: unknown): Views => ({
   "home.sinceAgentRuns": complete(AGENT_RUNS),
   "home.riverItems": complete(RIVER),
   "home.aroundCircles": complete(AROUND),
-  "activity.needsYouCount": complete(NEEDS_YOU),
+  "activity.openRequestCount": complete(NEEDS_YOU),
 });
 
 const EMPTY: Views = {
@@ -233,14 +233,14 @@ const EMPTY: Views = {
   "home.sinceAgentRuns": complete([]),
   "home.riverItems": complete([]),
   "home.aroundCircles": complete([]),
-  "activity.needsYouCount": complete([]),
+  "activity.openRequestCount": complete([]),
 };
 
 const CAUGHT_UP: Views = {
   ...ready(SINCE_STATE, undefined),
   "home.sinceStatusChanges": complete([]),
   "home.sinceAgentRuns": complete([]),
-  "activity.needsYouCount": complete([]),
+  "activity.openRequestCount": complete([]),
 };
 
 const STATES: Readonly<Record<HomeStoryState, Views>> = {

@@ -1040,7 +1040,7 @@ export interface FrontendAnalyticsEventProperties {
     is_signed_in: boolean;
   };
   activity_opened: {
-    from: "sidebar" | "home_needs_line" | "home_brief" | "push" | "keyboard";
+    from: "sidebar" | "home_needs_line" | "home_caught_up" | "home_brief" | "push" | "keyboard";
   };
   dm_context_panel_opened: {
     placement: "side" | "drawer";

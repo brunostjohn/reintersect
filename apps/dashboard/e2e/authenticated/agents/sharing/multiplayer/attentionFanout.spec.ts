@@ -128,7 +128,7 @@ test.describe("attention fan-out", () => {
     const item = await userActivityItem();
     if (item === null) throw new Error("The question left no Activity item");
 
-    await openActivity({ page: userPage, tab: "needsYou" });
+    await openActivity({ page: userPage });
     const row = activityRow(userPage, item.id);
     await expect(row).toBeVisible({ timeout: 15_000 });
     await row.click();
@@ -151,7 +151,7 @@ test.describe("attention fan-out", () => {
       )
       .toBe(0);
     expect(await userActivityItem()).toMatchObject({
-      state: "new",
+      state: "seen",
       tier: "needsYou",
       reason: "agentNeedsInput",
     });
@@ -162,15 +162,17 @@ test.describe("attention fan-out", () => {
         subjectKind: "agentChat",
         subjectId: conversationId,
       });
-    const ownerQuestion = await createActivityItem({
-      memberId: workspaceActors.admin.memberId,
-      reason: "agentQuestion",
-      subjectId: conversationId,
-      subjectKind: "agentChat",
-      verb: "answer",
-    });
+    const ownerQuestion =
+      (await ownerActivityItem()) ??
+      (await createActivityItem({
+        memberId: workspaceActors.admin.memberId,
+        reason: "agentQuestion",
+        subjectId: conversationId,
+        subjectKind: "agentChat",
+        verb: "answer",
+      }));
 
-    await openActivity({ page: adminPage, tab: "needsYou" });
+    await openActivity({ page: adminPage });
     await expect(activityRow(adminPage, ownerQuestion.id)).toBeVisible({ timeout: 15_000 });
 
     const resolver = conversation.locator("svelte=ClientToolResolver").first();
@@ -184,12 +186,16 @@ test.describe("attention fan-out", () => {
         timeout: 30_000,
       })
       .toBe("output-available");
-    await expect.poll(userActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
+    await expect
+      .poll(userActivityItem, { timeout: 30_000 })
+      .toMatchObject({ tier: "worthKnowing" });
     await expect(activityRow(userPage, item.id)).toBeVisible();
     await expect(activityRow(userPage, item.id).locator("[data-row-title]")).toHaveClass(
       /text-muted-foreground/,
     );
-    await expect.poll(ownerActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
+    await expect
+      .poll(ownerActivityItem, { timeout: 30_000 })
+      .toMatchObject({ tier: "worthKnowing" });
     await expect(activityRow(adminPage, ownerQuestion.id)).toBeVisible();
     await expect(activityRow(adminPage, ownerQuestion.id).locator("[data-row-title]")).toHaveClass(
       /text-muted-foreground/,

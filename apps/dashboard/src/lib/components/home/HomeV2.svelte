@@ -23,6 +23,7 @@
   const LOOKED_AT_PING = Duration.minutes(4);
   const SKELETON_ROWS = ["w-2/3", "w-1/2", "w-3/5"];
   const NEEDS_HREF = "/activity?from=home_needs_line";
+  const CAUGHT_UP_HREF = "/activity?from=home_caught_up";
 
   const home = new HomeData();
 
@@ -123,7 +124,12 @@
               data-home-caught-up=""
             >
               {#snippet action()}
-                <Button variant="outline" size="sm" class="h-8 px-3 text-[13px]" href={NEEDS_HREF}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="h-8 px-3 text-[13px]"
+                  href={CAUGHT_UP_HREF}
+                >
                   {m.home_needs_you_open()}
                 </Button>
               {/snippet}

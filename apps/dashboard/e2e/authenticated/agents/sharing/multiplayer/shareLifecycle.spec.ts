@@ -83,7 +83,7 @@ test.describe("share lifecycle", () => {
       const item = await userActivityItem();
       if (item === null) throw new Error("The share left no Activity item");
 
-      await openActivity({ page: userPage, tab: "worthKnowing" });
+      await openActivity({ page: userPage });
 
       const sharedRow = activityRow(userPage, item.id);
       await expect(sharedRow).toBeVisible({ timeout: 15_000 });
@@ -116,9 +116,9 @@ test.describe("share lifecycle", () => {
       expect((await userActivityItem())?.state).not.toBe("done");
 
       await userPage.goto("/", { waitUntil: "load" });
-      await openActivity({ page: userPage, tab: "worthKnowing", itemId: item.id });
+      await openActivity({ page: userPage, itemId: item.id });
       await expect(activityLive(userPage, "agent")).toBeVisible({ timeout: 15_000 });
-      await expect.poll(userActivityItem, { timeout: 30_000 }).toMatchObject({ state: "done" });
+      await expect.poll(userActivityItem, { timeout: 30_000 }).toMatchObject({ state: "seen" });
       await expect(activityRow(userPage, item.id)).toBeVisible();
       await expect(activityRow(userPage, item.id).locator("[data-row-title]")).toHaveClass(
         /text-muted-foreground/,

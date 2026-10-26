@@ -314,6 +314,11 @@ Full rules: `docs/architecture/zero.mdx`, "Preload policy". In short:
   gate is what prevents storms.
 - **No storms.** No per-visible-row, per-mounted-row, on-scroll or whole-list-on-mount preloads.
   App-wide warmers wait for idle and the startup reveal (`AppPrefetches`).
+  One approved exception: Activity warms the panes of the first 8 unread rows in list order once
+  the list is idle (`ActivityUnreadPrefetch`; native `activityLikelyPrefetchJobs`), by Austin's
+  decision of 23 October 2026. It is bounded, unread-only and never visible-row based; read the
+  exception under "Preload policy" in `docs/architecture/zero.mdx` before adding any other
+  list-load preload.
 - **Check it.** In development, `__reintersectPreloads.counts` in the browser console reports held,
   in-flight and started preloads; `localStorage["reintersect:preload-debug"] = "1"` logs each one.
 

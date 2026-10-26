@@ -348,7 +348,7 @@ test("keeps Home's arrival window preloaded once startup settles under circle ch
       queries.home.sinceAgentRuns(visit),
       queries.home.riverItems(visit),
       queries.home.aroundCircles(visit),
-      queries.activity.needsYouCount(),
+      queries.activity.openRequestCount(),
     ]),
   );
   expect(prefetchedQueries()).not.toContainEqual(
