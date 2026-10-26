@@ -73,7 +73,7 @@
 
 {#if queryState !== "empty" && (shown.length > 0 || queryState !== "ready")}
   <nav
-    class="flex w-10 flex-col items-start py-2"
+    class="ml-2 flex w-10 flex-col items-start py-2"
     aria-label={m.circle_chat_views_conversations_list_label()}
     data-recent-conversation-rail=""
     data-expanded={expanded}
