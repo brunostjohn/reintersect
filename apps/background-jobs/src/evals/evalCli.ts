@@ -78,6 +78,11 @@ import {
   voiceCommandWithModel,
   voiceCommandWithoutModel,
 } from "#evals/voice/index";
+import {
+  ACTIVITY_SUMMARY_EVAL_USAGE,
+  activitySummaryCommandWithModel,
+  activitySummaryCommandWithoutModel,
+} from "./activitySummary";
 
 type WithoutModelRequirements = FileSystem.FileSystem | Path.Path | HttpClient.HttpClient;
 type WithModelRequirements =
@@ -134,6 +139,14 @@ const domains: readonly EvalDomain[] = [
     usage: CALLS_EVAL_USAGE,
     withoutModel: callsCommandWithoutModel,
     withModel: callsCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "activity-summary",
+    usage: ACTIVITY_SUMMARY_EVAL_USAGE,
+    withoutModel: activitySummaryCommandWithoutModel,
+    withModel: activitySummaryCommandWithModel,
     withSubscription: () => Option.none(),
     withBenchmark: () => Option.none(),
   },

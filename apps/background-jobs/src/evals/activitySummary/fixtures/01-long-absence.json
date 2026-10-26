@@ -1,0 +1,32 @@
+{
+  "description": "A week away from a busy conversation. The summary leads with the one question addressed to the reader and the deadline, not the chatter.",
+  "subjectKind": "conversation",
+  "title": "Q4 pricing page refresh",
+  "previousSummary": null,
+  "items": [
+    { "author": "Mara", "text": "Pushed the new hero copy to the staging page." },
+    {
+      "author": "Theo",
+      "text": "The annual toggle still shows the old discount, 15% instead of 20%."
+    },
+    {
+      "author": "Mara",
+      "text": "Fixed the toggle. Also swapped the testimonial for the Northwind one."
+    },
+    {
+      "author": "Ines",
+      "text": "Legal is fine with the Northwind quote as long as we drop the revenue number."
+    },
+    {
+      "author": "Theo",
+      "text": "Dropped it. @Sam can you sign off on the enterprise tier wording before Thursday?"
+    },
+    { "author": "Mara", "text": "Screenshots are in the doc if anyone wants a look." }
+  ],
+  "budget": { "generationCount": 0, "minutesSinceLastSummary": null },
+  "expected": {
+    "generates": true,
+    "mentions": ["enterprise", "Thursday"],
+    "omits": ["revenue number"]
+  }
+}

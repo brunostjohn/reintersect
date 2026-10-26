@@ -1,3 +1,4 @@
+import type { ActivitySummaryScheduling } from "#activity/summary/scheduling";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { NotificationRelevanceScheduling } from "#notifications/relevance";
 import type { NotificationsOnWorker } from "#services/notificationsOnWorker";
@@ -9,7 +10,10 @@ import { notifications } from "./notificationsList";
 export const NotificationsLive = Layer.scopedDiscard(
   Effect.gen(function* () {
     yield* makeNotificationWorker<
-      LayersProvidedByMainLive | NotificationRelevanceScheduling | NotificationsOnWorker
+      | LayersProvidedByMainLive
+      | ActivitySummaryScheduling
+      | NotificationRelevanceScheduling
+      | NotificationsOnWorker
     >(processQueuedNotificationJob).pipe(Effect.withSpan("notifications.worker.acquire"));
     return yield* Effect.never;
   }),

@@ -44,6 +44,7 @@ import { ExtractCircleChatPromises } from "#jobs/extractCircleChatPromises";
 import { FindConversationOverlap } from "#jobs/findConversationOverlap";
 import { FlushConversationLoopChanges } from "#jobs/flushConversationLoopChanges";
 import { ForgetVoice } from "#jobs/forgetVoice";
+import { GenerateActivitySummary } from "#jobs/generateActivitySummary";
 import { GenerateHomeBrief } from "#jobs/generateHomeBrief";
 import { LearnLabeledVoice } from "#jobs/learnLabeledVoice";
 import { McpToolSnapshot, McpToolSnapshotSweep } from "#jobs/mcpToolSnapshot";
@@ -567,6 +568,7 @@ export const jobs = [
   FlushConversationLoopChanges,
   SweepActivity,
   GenerateHomeBrief,
+  GenerateActivitySummary,
   ProposeCircleStatuses,
   ConsolidateCircleStructure,
   VerifyProactiveCandidate,

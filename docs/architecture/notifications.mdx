@@ -173,7 +173,32 @@ cancels join requests on calls that ended or went stale.
 subject (`interruptibleMembers`), every time, viewing suppression intact; the browser tag and the
 Expo `threadKey` are the subject key, so pushes stack per subject. Realtime publication is
 unchanged. Episode digests and deferred deliveries (`processPollClosures`) pass
-`NO_ACTIVITY_PUSHES`: none of those kinds carries a request.
+`NO_ACTIVITY_PUSHES`: none of those kinds carries a request. Push data also carries
+`activitySubjectKey` and `activityFocus`, the occurrence that made the member needed.
+
+**Links.** A link to Activity names the subject and, when it can, the occurrence: the URL param
+`focus` is `o:<occurrenceKey>` for a discrete occurrence or `s:<streamKind>:<streamId>:<key>` for a
+stream position (`encodeActivityLinkFocus` / `decodeActivityLinkFocus`). A param that isn't a focus
+decodes to none, and the link falls back to the subject. `resolveActivityLink` turns the member's
+row (or its absence) into the row, the source with a "removed from Activity" note for a deleted
+row, or unavailable. Home brief citations carry the focus of the status change they describe.
+
+**Summaries.** `generate-activity-summary` writes `ActivityItem.summary`, what happened since the
+member last opened the row. A signal that brings a fresh reason bumps `summaryRevision`;
+`recordNotificationSignals` then advances a quiet window keyed by member and subject (90 seconds
+quiet, five minutes at most for the first summary since the row was opened, five and five after),
+through the `ActivitySummaryScheduling` service so contexts without it skip scheduling. The flush
+checks the budget (`ACTIVITY_SUMMARY_CAP` summaries, at least `ACTIVITY_SUMMARY_MIN_INTERVAL` apart,
+both reset when the row is opened or read through), reads what arrived after the read watermark for conversations,
+DMs and agent chats (other kinds keep only their reason), and asks the model, passing the previous
+summary as a checkpoint only when it was written since the row was last opened. A flush that comes
+too soon after the last summary reschedules for when the interval ends. The result has its dashes
+replaced by commas and is dropped past `ACTIVITY_SUMMARY_MAX_WORDS`; it is written under the subject
+lock only if the revision, `readAt` and availability haven't moved, so a result for an older
+revision or one the member read meanwhile is discarded, and a failure changes nothing. Only this
+job writes `summary`;
+the row reducer and both writers leave it alone. Synthetic cases live in
+`apps/background-jobs/src/evals/activitySummary` (`pnpm evals activity-summary validate`).
 
 **Home.** `MemberActivityState` holds the watermarks, never `Member`. Focused presence heartbeats
 call `touchMemberActivity` (throttled to one write per five minutes in SQL); a gap of eight hours

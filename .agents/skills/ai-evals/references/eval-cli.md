@@ -35,7 +35,10 @@ when notes and owned actions miss 0.9 recall or precision, owner accuracy misses
 gate against a stack, one 30 second window per final segment with the 30 second throttle, kept and
 relationship echoes off, and lists every echo it would show; run it as
 `pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals:echo-replay <callId>` on a
-stack restored from a production snapshot, and keep its report under `.claude/experiments/`), `call-debrief` (the member-only call debrief: `validate <directory>`
+stack restored from a production snapshot, and keep its report under `.claude/experiments/`), `activity-summary` (Activity row summaries: `validate <directory>` checks the budget gate, prompt
+hygiene and that every expected mention is grounded in the fixture without a model; `run
+<directory>` summarises the fixtures the budget lets through and scores mentions, omissions and
+length), `call-debrief` (the member-only call debrief: `validate <directory>`
 checks fixture refs, the deterministic carried ledger and the leakage canaries without a model;
 `run <directory> [--runs=n]` drafts every fixture under each consistency variant, scores cites,
 consistency lines while the checks are off, expected annotations, the carried ledger and whether

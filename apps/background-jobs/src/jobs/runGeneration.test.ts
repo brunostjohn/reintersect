@@ -66,6 +66,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Effect, Exit, FiberId, Layer, Option } from "effect";
+import { ActivitySummaryModel } from "#activity/summary/model";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
 import { scheduleSetupFailureReport } from "#circleAgent/runReport/schedule";
 import {
@@ -290,6 +291,7 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(ChatNotificationsFlagCache),
   unreached(StructuringExportStorage),
   unreached(HomeBriefModel),
+  unreached(ActivitySummaryModel),
 );
 
 const MaterializeTestLayer = Layer.succeed(

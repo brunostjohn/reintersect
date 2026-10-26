@@ -1,0 +1,11 @@
+{
+  "description": "A delayed duplicate of an occurrence the row already summarised lands two minutes after the last summary. The interval holds, so nothing is re-summarised.",
+  "subjectKind": "conversation",
+  "title": "Incident review: queue backlog",
+  "previousSummary": "Leo posted the incident timeline and asked owners to add follow-ups by Friday.",
+  "items": [
+    { "author": "Leo", "text": "Timeline is in. Owners, please add your follow-ups by Friday." }
+  ],
+  "budget": { "generationCount": 1, "minutesSinceLastSummary": 2 },
+  "expected": { "generates": false, "mentions": [], "omits": [] }
+}

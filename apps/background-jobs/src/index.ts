@@ -20,6 +20,7 @@ import {
   Voiceprints,
 } from "@reintersect/effect/services";
 import { Array, Duration, Effect, Layer, Logger, LogLevel, Option } from "effect";
+import { ActivitySummarySchedulingLive } from "#activity/summary/schedulingLive";
 import { AppPublishSchedulerLive } from "#ai/tools/appBuilder/publishScheduler";
 import { McpSnapshotSchedulerLive } from "#ai/tools/integrations/mcpSnapshotScheduler";
 import { AppDeliveryLive } from "#apps/delivery/live";
@@ -185,6 +186,7 @@ const JobSchedulingLive = Layer.mergeAll(
   WaitlistStreamSchedulerLive,
   CircleChatSchedulingLive,
   CircleChatNotificationSchedulingLive,
+  ActivitySummarySchedulingLive,
   StructuringSchedulingLive,
   CircleChatPeriodicSchedulerLive,
   DmExtrasSchedulingLive,
@@ -251,9 +253,10 @@ const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   ),
 );
 
-const NotificationSchedulingLive = NotificationRelevanceSchedulerLive.pipe(
-  Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)),
-);
+const NotificationSchedulingLive = Layer.merge(
+  NotificationRelevanceSchedulerLive,
+  ActivitySummarySchedulingLive,
+).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const NotificationsLive = NotificationsLiveHandler.pipe(
   Layer.provide(MainLive),
   Layer.provide(NotificationsOnWorker.Default),

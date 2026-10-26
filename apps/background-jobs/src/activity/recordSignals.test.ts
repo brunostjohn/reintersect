@@ -9,7 +9,7 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { applyActivityActs } from "./applyActs";
 import { interruptibleMembers, recordActivityMemberSignals } from "./recordSignals";
 
@@ -90,6 +90,7 @@ describe("recordActivityMemberSignals", () => {
                 },
                 target: KEY_1,
               },
+              revisedSummary: Option.some({ revision: 1, generationCount: 0 }),
               outcome: "applied",
               request: "open",
             },

@@ -78,6 +78,7 @@ export * from "./forceReleaseStuckGenerations";
 export * from "./forgetRemovedMemberVoice";
 export * from "./gatherPostDecision";
 export * from "./gcVoiceprints";
+export * from "./generateActivitySummary";
 export * from "./ingestVideoToMux";
 export * from "./killCodingTerminalSession";
 export * from "./learnAnswerStyle";

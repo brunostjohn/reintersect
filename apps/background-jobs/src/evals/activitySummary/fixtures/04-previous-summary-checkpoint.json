@@ -1,0 +1,17 @@
+{
+  "description": "The earlier summary covers unread messages that fell outside the input window. The new summary keeps the still-open ask from it and adds the decision that followed.",
+  "subjectKind": "conversation",
+  "title": "Vendor shortlist for analytics",
+  "previousSummary": "Ana narrowed the vendors to Lumen and Quarry and asked you to check Quarry's data residency terms.",
+  "items": [
+    { "author": "Ben", "text": "Lumen's quote came back at 40k a year, Quarry at 32k." },
+    { "author": "Ana", "text": "Let's go with Quarry if the residency terms hold up." },
+    { "author": "Ben", "text": "I'll draft the order form once we hear back on residency." }
+  ],
+  "budget": { "generationCount": 2, "minutesSinceLastSummary": 45 },
+  "expected": {
+    "generates": true,
+    "mentions": ["Quarry", "residency"],
+    "omits": []
+  }
+}

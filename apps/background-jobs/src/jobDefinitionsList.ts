@@ -118,6 +118,7 @@ import { ForgetRemovedMemberVoiceDefinition } from "#jobDefinitions/forgetRemove
 import { ForgetVoiceDefinition } from "#jobDefinitions/forgetVoice";
 import { GatherPostDecisionDefinition } from "#jobDefinitions/gatherPostDecision";
 import { GcVoiceprintsDefinition } from "#jobDefinitions/gcVoiceprints";
+import { GenerateActivitySummaryDefinition } from "#jobDefinitions/generateActivitySummary";
 import { GenerateHomeBriefDefinition } from "#jobDefinitions/generateHomeBrief";
 import { IngestVideoToMuxDefinition } from "#jobDefinitions/ingestVideoToMux";
 import { KillCodingTerminalSessionDefinition } from "#jobDefinitions/killCodingTerminalSession";
@@ -488,6 +489,7 @@ export const jobDefinitions = [
   SummarizeImportedPostDefinition,
   SummarizeWebPageDefinition,
   SweepActivityDefinition,
+  GenerateActivitySummaryDefinition,
   SweepChatStructuringDefinition,
   SweepDmExtrasDefinition,
   SweepExpiredCodingSandboxesDefinition,

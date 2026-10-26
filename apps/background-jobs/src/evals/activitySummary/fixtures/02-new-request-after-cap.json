@@ -1,0 +1,15 @@
+{
+  "description": "The row already used its summary budget for this visit. A new direct request arrives; the summary stays as it was and the reason chip carries the request.",
+  "subjectKind": "dm",
+  "title": null,
+  "previousSummary": "Priya shared the onboarding survey results and asked for a quick read.",
+  "items": [
+    { "author": "Priya", "text": "Thanks for the notes on the survey." },
+    {
+      "author": "Priya",
+      "text": "One more thing: can you approve the budget line for the follow-up interviews today?"
+    }
+  ],
+  "budget": { "generationCount": 5, "minutesSinceLastSummary": 3 },
+  "expected": { "generates": false, "mentions": [], "omits": [] }
+}

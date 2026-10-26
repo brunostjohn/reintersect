@@ -66,6 +66,7 @@ import { effectDevTools } from "@reintersect/effect/utils";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { ServerZero, ServerZeroDatabaseLive } from "@reintersect/zero/server";
 import { type ConfigError, Layer } from "effect";
+import { ActivitySummaryModel } from "#activity/summary/model";
 import { OpenRouterLive } from "#ai";
 import { IntegrationBlocksAgentLive } from "#ai/tools/integrations/blocksLayer";
 import { AppReferencesLayer } from "#apps/live";
@@ -344,6 +345,14 @@ export const MainLive = Layer.mergeAll(
     ),
   ),
   HomeBriefModel.Default.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        OpenRouterLive,
+        AiObservability.Default.pipe(Layer.provide(PosthogService.Default)),
+      ),
+    ),
+  ),
+  ActivitySummaryModel.Default.pipe(
     Layer.provide(
       Layer.mergeAll(
         OpenRouterLive,

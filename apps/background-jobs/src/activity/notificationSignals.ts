@@ -3,6 +3,7 @@ import type { ActivityPushPolicy } from "#lib/notifications/activityPush";
 import type { CreateNotificationContext } from "#lib/notifications/types";
 import { memberSignalsOf } from "@reintersect/effect/schema";
 import { Array, Effect, Option } from "effect";
+import { advanceActivitySummaries } from "#activity/summary/window";
 import { interruptibleMembers, recordActivityMemberSignals } from "./recordSignals";
 
 export interface ActivitySignalBuilderInput<Payload> {
@@ -44,6 +45,12 @@ export const recordNotificationSignals = Effect.fn("activity.recordNotificationS
         context: signal.context,
         deleteKeys,
       })),
+    ),
+  );
+
+  yield* advanceActivitySummaries(
+    Array.filterMap(recorded, ({ memberId, subjectKey, revisedSummary }) =>
+      Option.map(revisedSummary, (revised) => ({ memberId, subjectKey, ...revised })),
     ),
   );
 

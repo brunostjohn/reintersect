@@ -33,6 +33,10 @@ export interface RecordedActivitySignal {
   readonly memberId: string;
   readonly subjectKey: string;
   readonly focus: ActivityLinkFocus;
+  readonly revisedSummary: Option.Option<{
+    readonly revision: number;
+    readonly generationCount: number;
+  }>;
   readonly outcome: ActivityAdmissionOutcome;
   readonly request: ActivityRequestAdmission;
 }
@@ -70,7 +74,7 @@ const entryOf = (signal: ActivityMemberSignal) => ({
 });
 
 const isApplied = (outcome: ActivityAdmissionOutcome) =>
-  outcome === "applied" || outcome === "alreadyRead";
+  outcome === "applied" || outcome === "alreadyRead" || outcome === "replayed";
 
 const ACTIVITY_DELETE_KEYS_MAX = 50;
 
@@ -90,6 +94,15 @@ const step =
       memberId: signal.memberId,
       subjectKey,
       focus: activityLinkFocusOf(signal),
+      revisedSummary: Option.filter(
+        Option.map(admission.row, (row) => ({
+          revision: row.summaryRevision,
+          generationCount: row.summaryGenerationCount,
+        })),
+        ({ revision }) =>
+          revision >
+          Option.match(current, { onNone: () => 0, onSome: ({ row }) => row.summaryRevision }),
+      ),
       outcome: admission.outcome,
       request: admission.request,
     });
@@ -136,6 +149,8 @@ const outcomeCounts = (recorded: ReadonlyArray<RecordedActivitySignal>) => ({
   "activity.signals.members": recorded.length,
   "activity.signals.applied": Array.filter(recorded, ({ outcome }) => outcome === "applied").length,
   "activity.signals.alreadyRead": Array.filter(recorded, ({ outcome }) => outcome === "alreadyRead")
+    .length,
+  "activity.signals.replayed": Array.filter(recorded, ({ outcome }) => outcome === "replayed")
     .length,
   "activity.signals.belowDeleteBoundary": Array.filter(
     recorded,
