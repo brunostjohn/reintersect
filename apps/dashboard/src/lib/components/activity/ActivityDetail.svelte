@@ -12,7 +12,7 @@
   import ActivityReasonLine from "./ActivityReasonLine.svelte";
   import ActivityThing from "./ActivityThing.svelte";
   import { activityOpenTarget, hasLiveHost } from "./activityHref";
-  import { settle } from "./activityMotion";
+  import { SETTLE_MS, settle } from "./activityMotion";
   import { useActivityPromise } from "./activityPromise.svelte";
   import { useNamedActivityEntry } from "./activitySubject.svelte";
 
@@ -64,6 +64,24 @@
   });
   const live = $derived(mode === "live" && !entry.unavailable && hasLiveHost(entry));
   const slots = { reason, agentReason, actions, leading };
+
+  let settledId = $state<string | null>(null);
+
+  const covered = $derived(live && settledId === entry.id);
+  const liveId = $derived(live ? entry.id : null);
+
+  $effect(() => {
+    const id = liveId;
+
+    if (id === null) return;
+
+    const timer = setTimeout(() => (settledId = id), SETTLE_MS);
+
+    return () => {
+      clearTimeout(timer);
+      settledId = null;
+    };
+  });
 
   const escapeToList: Attachment<HTMLElement> = (node) => {
     const offComposer = on(node, COMPOSER_ESCAPE_EVENT, () => {
@@ -126,13 +144,16 @@
   {@attach escapeToList}
 >
   {#key entry.id}
-    <div
-      class="absolute inset-0 isolate flex flex-col"
-      inert={live}
-      aria-hidden={live ? "true" : undefined}
-    >
-      <ActivityPreview {entry} {slots} {ondelete} />
-    </div>
+    {#if !covered}
+      <div
+        class="absolute inset-0 isolate flex flex-col"
+        data-activity-preview-layer=""
+        inert={live}
+        aria-hidden={live ? "true" : undefined}
+      >
+        <ActivityPreview {entry} {slots} {ondelete} />
+      </div>
+    {/if}
     {#if live}
       <div class="absolute inset-0 z-[1] flex bg-background" in:settle={{ rise: 2 }}>
         <ActivityThing

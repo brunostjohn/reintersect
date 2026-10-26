@@ -133,10 +133,10 @@
         slug={circle.slug}
         link={false}
         live={interactive.ready}
-        class="flex min-w-0 items-center gap-1"
+        class="flex min-w-0 items-center gap-1.5"
       >
         <span class="shrink-0" aria-hidden="true">{circle.emoji}</span>
-        <span class="truncate [@container_activityrow_(max-width:19.99rem)]:sr-only">
+        <span class="max-w-28 truncate [@container_activityrow_(max-width:17.99rem)]:sr-only">
           {circle.name}
         </span>
       </CircleHoverCard>

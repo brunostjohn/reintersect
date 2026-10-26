@@ -1,7 +1,3 @@
-<script module lang="ts">
-  const LATEST_CONVERSATIONS = 3;
-</script>
-
 <script lang="ts">
   import type { ActivityEntry, HeaderSlots } from "./types";
   import Blocks from "@lucide/svelte/icons/blocks";
@@ -15,6 +11,7 @@
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivitySource from "./ActivitySource.svelte";
   import ActivitySourceMessages from "./ActivitySourceMessages.svelte";
+  import { appStreamLatestQuery } from "./activityPaneQueries";
   import { untitledLabel } from "./activityReasons";
   import { sourceMessageOfAppEvent } from "./activitySource";
 
@@ -30,16 +27,7 @@
     teamId === "" ? undefined : queries.appStreams.forCircle({ teamId }),
   );
   const conversationsQuery = useZeroQuery(() =>
-    teamId === ""
-      ? undefined
-      : queries.appStreams.conversations({
-          teamId,
-          appStreamId: entry.subjectId,
-          excludedStreamIds: [],
-          limit: LATEST_CONVERSATIONS,
-          dir: "backward",
-          start: null,
-        }),
+    teamId === "" ? undefined : appStreamLatestQuery(teamId, entry.subjectId),
   );
 
   const eventQuery = useZeroQuery(() =>

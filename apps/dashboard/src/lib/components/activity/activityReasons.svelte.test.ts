@@ -55,7 +55,7 @@ describe("reasonText", () => {
 
 describe("reasonTone", () => {
   it("tints the row icon only for reasons that carry a tone", () => {
-    expect(reasonTone("waitingOnYou")).toContain("amber");
+    expect(reasonTone("waitingOnYou")).toContain("tone-warning");
     expect(reasonTone("agentFailed")).toContain("destructive");
     expect(reasonTone("inConversation")).toBeUndefined();
     expect(reasonTone(undefined)).toBeUndefined();

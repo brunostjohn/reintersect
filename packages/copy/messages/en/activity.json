@@ -115,7 +115,7 @@
   "activity_marked_all_read": "Marked all read",
   "activity_deleted_all_read": "Deleted read activity",
   "activity_bulk_count": "{count, plural, one {{count} item} other {{count} items}}",
-  "activity_bulk_count_kept": "{count, plural, one {{count} item} other {{count} items}}, {kept, plural, one {kept {kept} that still needs you} other {kept {kept} that still need you}}",
+  "activity_bulk_count_kept": "{count, plural, one {{count} item} other {{count} items}} · {kept, plural, one {Kept {kept} that needs you} other {Kept {kept} that need you}}",
   "activity_removed_note": "You deleted this from Activity. It comes back when something new happens.",
   "activity_model_account_title": "{provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription",
   "activity_reason_waiting_on_you": "{name} is waiting on you",

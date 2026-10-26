@@ -2,6 +2,7 @@ import type { ActivitySheetRequest } from "./ActivityItemSheet";
 import type { ActivityEntry, ActivityFilter } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { captureException } from "@sentry/react-native";
+import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PRESENCE_FAST_MS } from "@/components/native/presenceTiming";
@@ -27,6 +28,7 @@ import { rememberActivitySeeds } from "./activitySeeds";
 import { useLastActivityAction } from "./activityUndo";
 import { useActivityActions } from "./useActivityActions";
 import { useActivityLanding } from "./useActivityLanding";
+import { publishRequestQueryOptions } from "./usePublishRequest";
 import { useUnreadCount } from "./useUnreadCount";
 
 const UNDO_LINE_CLEARANCE = ACTIVITY_UNDO_LINE_HEIGHT + ACTIVITY_UNDO_LINE_GAP;
@@ -54,6 +56,7 @@ export const ActivityScreen = () => {
   const memberId = useMyMemberId();
   const actions = useActivityActions();
   const intent = usePrefetchIntent();
+  const queryClient = useQueryClient();
   const chatEnabled = useCircleChatEnabled();
   const tabBarInset = useTabBarInset();
   const last = useLastActivityAction(memberId);
@@ -112,8 +115,11 @@ export const ActivityScreen = () => {
       const job = activityEntryPrefetchJob({ entry, chatEnabled });
 
       if (job !== null) intent(job);
+      if (entry.subjectKind === "appPublishRequest") {
+        void queryClient.prefetchQuery(publishRequestQueryOptions(entry.subjectId));
+      }
     },
-    [chatEnabled, intent],
+    [chatEnabled, intent, queryClient],
   );
 
   const rowContext = useMemo(

@@ -11,8 +11,10 @@
   import Ghost from "@lucide/svelte/icons/ghost";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { Button, Skeleton } from "@reintersect/ui";
+  import { Button } from "@reintersect/ui";
+  import ActivityCtaSkeleton from "./ActivityCtaSkeleton.svelte";
   import ActivityPaneState from "./ActivityPaneState.svelte";
+  import { ACTIVITY_CTA_BODY } from "./activityCta";
 
   interface Props {
     kind: ActivitySubjectKind;
@@ -80,98 +82,74 @@
       </ActivityPaneState>
     {:else if status === "missing"}
       <ActivityPaneState icon={Ghost} title={missing} data-cta-missing="" />
+    {:else if status === "loading"}
+      <ActivityCtaSkeleton />
     {:else}
-      <div
-        class="mx-auto flex w-full max-w-[40rem] flex-col px-4 pb-10 pt-6 [@container_activity_(min-width:48rem)]:px-6 [@container_activity_(min-width:48rem)]:pt-10"
-        data-cta-body=""
-      >
-        {#if status === "ready"}
-          <section class="flex flex-col" data-cta-bar="">
-            {#if lead}
-              <span
-                class="mb-4 flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-lg text-muted-foreground [&_svg]:size-5"
-                aria-hidden="true"
-                data-cta-lead=""
-              >
-                {@render lead()}
-              </span>
-            {/if}
-            {#if statement}
-              <p
-                class="text-balance text-lg font-semibold leading-7 tracking-tight text-foreground"
-                data-cta-statement=""
-              >
-                {statement}
-              </p>
-            {/if}
-            {#if facts}
-              <ul
-                class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm leading-5 text-muted-foreground first:mt-0 [&:not(:has(li))]:hidden"
-                data-cta-facts=""
-              >
-                {@render facts()}
-              </ul>
-            {/if}
-            {#if context}
-              <p
-                class="mt-1.5 max-w-[60ch] text-pretty text-sm leading-6 text-muted-foreground first:mt-0"
-                data-cta-context=""
-              >
-                {context}
-              </p>
-            {/if}
-            {#if handled}
-              <p
-                class="mt-5 flex items-center gap-2 text-sm leading-5 text-foreground first:mt-0"
-                role="status"
-                data-cta-handled={handledTone}
-              >
-                {#if handledTone === "declined"}
-                  <X class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                {:else}
-                  <Check class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <div class={ACTIVITY_CTA_BODY} data-cta-body="">
+        <section class="flex flex-col" data-cta-bar="">
+          {#if lead}
+            <span
+              class="mb-4 flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-lg text-muted-foreground [&_svg]:size-5"
+              aria-hidden="true"
+              data-cta-lead=""
+            >
+              {@render lead()}
+            </span>
+          {/if}
+          {#if statement}
+            <p
+              class="text-balance text-lg font-semibold leading-7 tracking-tight text-foreground"
+              data-cta-statement=""
+            >
+              {statement}
+            </p>
+          {/if}
+          {#if facts}
+            <ul
+              class="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm leading-5 text-muted-foreground first:mt-0 [&:not(:has(li))]:hidden"
+              data-cta-facts=""
+            >
+              {@render facts()}
+            </ul>
+          {/if}
+          {#if context}
+            <p
+              class="mt-1.5 max-w-[60ch] text-pretty text-sm leading-6 text-muted-foreground first:mt-0"
+              data-cta-context=""
+            >
+              {context}
+            </p>
+          {/if}
+          {#if handled}
+            <p
+              class="mt-5 flex items-center gap-2 text-sm leading-5 text-foreground first:mt-0"
+              role="status"
+              data-cta-handled={handledTone}
+            >
+              {#if handledTone === "declined"}
+                <X class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {:else}
+                <Check class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {/if}
+              <span class="min-w-0">
+                {handled}
+                {#if handledLink}
+                  <span aria-hidden="true"> · </span>{@render handledLink()}
                 {/if}
-                <span class="min-w-0">
-                  {handled}
-                  {#if handledLink}
-                    <span aria-hidden="true"> · </span>{@render handledLink()}
-                  {/if}
-                </span>
-              </p>
-            {:else if actions}
-              <div
-                class="mt-5 flex flex-wrap items-center gap-2 first:mt-0 [&:not(:has(*))]:hidden"
-                data-cta-actions=""
-              >
-                {@render actions()}
-              </div>
-            {/if}
-          </section>
-          {#if source}
-            <div class="mt-10 flex flex-col gap-10 [&:not(:has(*))]:hidden" data-cta-sources="">
-              {@render source()}
+              </span>
+            </p>
+          {:else if actions}
+            <div
+              class="mt-5 flex flex-wrap items-center gap-2 first:mt-0 [&:not(:has(*))]:hidden"
+              data-cta-actions=""
+            >
+              {@render actions()}
             </div>
           {/if}
-        {:else}
-          <div class="flex flex-col" aria-hidden="true" data-cta-skeleton="">
-            <Skeleton class="mb-4 size-10 rounded-lg" />
-            <Skeleton class="h-6 w-72 max-w-full" />
-            <Skeleton class="mt-2 h-4 w-48" />
-            <Skeleton class="mt-2 h-4 w-96 max-w-full" />
-            <div class="mt-5 flex gap-2">
-              <Skeleton class="h-10 w-28 rounded-md" />
-              <Skeleton class="h-10 w-24 rounded-md" />
-            </div>
-            <Skeleton class="mt-10 h-4 w-40" />
-            {#each [0, 1, 2] as row (row)}
-              <div class="mt-3 flex gap-3">
-                <Skeleton class="size-8 shrink-0 rounded-full" />
-                <div class="flex flex-1 flex-col gap-1.5 pt-1">
-                  <Skeleton class="h-3 w-28" />
-                  <Skeleton class="h-3 w-3/4" />
-                </div>
-              </div>
-            {/each}
+        </section>
+        {#if source}
+          <div class="mt-10 flex flex-col gap-10 [&:not(:has(*))]:hidden" data-cta-sources="">
+            {@render source()}
           </div>
         {/if}
       </div>

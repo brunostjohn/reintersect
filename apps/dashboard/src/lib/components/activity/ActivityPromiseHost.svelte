@@ -1,7 +1,7 @@
 <script module lang="ts">
   const NAMES = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
 
-  const OVERDUE = "text-amber-600 dark:text-amber-400";
+  const OVERDUE = "text-tone-warning";
 </script>
 
 <script lang="ts">

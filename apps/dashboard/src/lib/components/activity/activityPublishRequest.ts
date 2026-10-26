@@ -3,7 +3,7 @@ import type { AppAccessListing } from "$lib/components/apps/types";
 import { m } from "@reintersect/copy/messages";
 import { Array, Effect, Option } from "effect";
 import { isAppAccessEmpty } from "$lib/components/apps/appAccess";
-import { AppPublishRequestsRPCClient } from "$lib/effect";
+import { AppPublishRequestsRPCClient, eq } from "$lib/effect";
 
 export type ActivityPublishRequest = typeof AppPublishRequestViewSchema.Type;
 
@@ -46,6 +46,17 @@ export const loadPublishRequest = (requestId: string) =>
       }),
     );
   }).pipe(Effect.provide(AppPublishRequestsRPCClient.Default));
+
+const PUBLISH_REQUEST_STALE_MS = 30_000;
+
+export const publishRequestQueryOptions = (orgId: string, requestId: string) =>
+  eq.queryOptions({
+    queryKey: publishRequestQueryKey(orgId, requestId),
+    staleTime: PUBLISH_REQUEST_STALE_MS,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: () => loadPublishRequest(requestId),
+  });
 
 const STALE = () => Effect.succeed<ActivityPublishOutcome>({ _tag: "stale" });
 

@@ -62,12 +62,21 @@ const decline = Effect.fnUntraced(function* (requestId: string) {
   );
 });
 
+const PUBLISH_REQUEST_STALE_MS = 5000;
+
+export const publishRequestQueryOptions = (requestId: string) =>
+  eq.queryOptions({
+    queryKey: ["activityPublishRequest", requestId],
+    staleTime: PUBLISH_REQUEST_STALE_MS,
+    retry: false,
+    queryFn: () => load(requestId),
+  });
+
 export const usePublishRequest = (requestId: string) => {
   const queryClient = useQueryClient();
-  const queryKey = ["activityPublishRequest", requestId];
-  const query = useQuery(
-    eq.queryOptions({ queryKey, retry: false, queryFn: () => load(requestId) }),
-  );
+  const options = publishRequestQueryOptions(requestId);
+  const { queryKey } = options;
+  const query = useQuery(options);
   const settle = (outcome: PublishOutcome) => {
     if (outcome._tag === "decided") {
       queryClient.setQueryData(queryKey, { _tag: "ready", request: outcome.request });

@@ -51,7 +51,7 @@
       "flex shrink-0 items-center justify-center rounded-2xl",
       pane ? "mb-2.5 size-12" : "mb-1.5 size-9 rounded-xl",
       tone === "done"
-        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+        ? "bg-tone-success/10 text-tone-success"
         : "bg-muted text-muted-foreground",
     )}
     aria-hidden="true"

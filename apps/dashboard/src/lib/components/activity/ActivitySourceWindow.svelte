@@ -1,12 +1,8 @@
-<script module lang="ts">
-  const AROUND = 2;
-</script>
-
 <script lang="ts">
   import type { ActivitySourceOrigin } from "./activitySource";
   import { CallSummarySchema } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
-  import { getCircleChatStreamPageQuery, getDmMessagesPageQuery, queries } from "@reintersect/zero";
+  import { queries } from "@reintersect/zero";
   import { Option, Schema } from "effect";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import CallSummaryPreview from "$lib/components/calls/block/CallSummaryPreview.svelte";
@@ -15,6 +11,13 @@
   import { useZeroQuery } from "$lib/components/zero";
   import ActivitySource from "./ActivitySource.svelte";
   import ActivitySourceMessages from "./ActivitySourceMessages.svelte";
+  import {
+    chatMessageAnchor,
+    chatSourcePage,
+    dmCallAnchor,
+    dmMessageAnchor,
+    dmSourcePage,
+  } from "./activityPaneQueries";
   import { sourceMessagesOfRows } from "./activitySource";
 
   interface Props {
@@ -36,61 +39,31 @@
   const call = $derived(origin?.kind === "call" ? origin : null);
 
   const dmMessageQuery = useZeroQuery(() =>
-    dm ? queries.people.oneSingularMessage({ id: dm.messageId, personId: dm.personId }) : undefined,
+    dm ? dmMessageAnchor(dm.personId, dm.messageId) : undefined,
   );
   const dmCallQuery = useZeroQuery(() =>
-    dmCall
-      ? queries.people.callMessage({ callId: dmCall.callId, personId: dmCall.personId })
-      : undefined,
+    dmCall ? dmCallAnchor(dmCall.personId, dmCall.callId) : undefined,
   );
   const dmAnchorQuery = $derived(dmCall ? dmCallQuery : dmMessageQuery);
   const dmPerson = $derived(dm?.personId ?? dmCall?.personId ?? null);
   const dmAnchor = $derived(dmAnchorQuery.current);
   const dmCursor = $derived(dmAnchor ? { id: dmAnchor.id, createdAt: dmAnchor.createdAt } : null);
   const dmBeforeQuery = useZeroQuery(() =>
-    dmPerson && dmCursor
-      ? getDmMessagesPageQuery({
-          personId: dmPerson,
-          dir: "backward",
-          limit: AROUND,
-          start: dmCursor,
-        })
-      : undefined,
+    dmPerson && dmCursor ? dmSourcePage(dmPerson, "backward", dmCursor) : undefined,
   );
   const dmAfterQuery = useZeroQuery(() =>
-    dmPerson && dmCursor
-      ? getDmMessagesPageQuery({
-          personId: dmPerson,
-          dir: "forward",
-          limit: AROUND,
-          start: dmCursor,
-        })
-      : undefined,
+    dmPerson && dmCursor ? dmSourcePage(dmPerson, "forward", dmCursor) : undefined,
   );
 
   const chatAnchorQuery = useZeroQuery(() =>
-    chat ? queries.circleChat.streamEntry({ teamId: chat.teamId, key: chat.messageId }) : undefined,
+    chat ? chatMessageAnchor(chat.teamId, chat.messageId) : undefined,
   );
   const chatAnchor = $derived(chatAnchorQuery.current);
   const chatBeforeQuery = useZeroQuery(() =>
-    chat && chatAnchor
-      ? getCircleChatStreamPageQuery({
-          teamId: chat.teamId,
-          dir: "backward",
-          limit: AROUND,
-          start: { id: chatAnchor.id },
-        })
-      : undefined,
+    chat && chatAnchor ? chatSourcePage(chat.teamId, "backward", chatAnchor.id) : undefined,
   );
   const chatAfterQuery = useZeroQuery(() =>
-    chat && chatAnchor
-      ? getCircleChatStreamPageQuery({
-          teamId: chat.teamId,
-          dir: "forward",
-          limit: AROUND,
-          start: { id: chatAnchor.id },
-        })
-      : undefined,
+    chat && chatAnchor ? chatSourcePage(chat.teamId, "forward", chatAnchor.id) : undefined,
   );
 
   const callQuery = useZeroQuery(() =>

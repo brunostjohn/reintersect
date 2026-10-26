@@ -71,8 +71,18 @@ const appStreamJob = (target: ActivityPrefetchTarget, priority: PrefetchPriority
       );
 };
 
+const promiseSheetJob = (promiseId: string, priority: PrefetchPriority): PrefetchJob => ({
+  key: `activityPromise:${promiseId}`,
+  priority,
+  run: (zero) => [
+    zero.preload(queries.dmExtras.promise({ id: promiseId }), { ttl: PREFETCH_TTL[priority] }),
+  ],
+});
+
 const destinationJob = (target: ActivityPrefetchTarget, priority: PrefetchPriority) => {
   const { entry } = target;
+
+  if (isOwnPromiseItem(entry)) return promiseSheetJob(entry.subjectId, priority);
 
   return Match.value(entry.subjectKind).pipe(
     Match.whenOr("conversation", "decision", () =>
@@ -100,8 +110,6 @@ export const activityEntryPrefetchJob = (
   target: ActivityPrefetchTarget,
   priority: PrefetchPriority = "intent",
 ): PrefetchJob | null => {
-  if (isOwnPromiseItem(target.entry)) return null;
-
   const destination = destinationJob(target, priority);
   if (destination === null) return null;
 

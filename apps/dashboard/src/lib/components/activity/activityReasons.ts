@@ -38,8 +38,8 @@ import { agentKindName } from "$lib/components/agents/composer/agentKind";
 
 export type ReasonIcon = typeof Bell;
 
-const WAITING_TONE = "text-amber-600 dark:text-amber-400";
-const SETTLED_TONE = "text-emerald-600 dark:text-emerald-400";
+const WAITING_TONE = "text-tone-warning";
+const SETTLED_TONE = "text-tone-success";
 const FAILED_TONE = "text-destructive";
 const QUIET_TONE = "text-muted-foreground";
 

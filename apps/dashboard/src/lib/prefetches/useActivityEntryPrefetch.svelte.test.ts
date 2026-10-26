@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   chat: [] as Array<() => unknown>,
   dm: [] as Array<() => unknown>,
   agent: [] as Array<() => unknown>,
+  activityPane: [] as Array<() => unknown>,
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({
@@ -30,6 +31,9 @@ vi.mock("./useCircleChatPrefetch.svelte", () => ({
 }));
 vi.mock("./useDmPrefetch.svelte", () => ({
   useDmPrefetch: (getOptions: () => unknown) => mocks.dm.push(getOptions),
+}));
+vi.mock("./useActivityPanePrefetch.svelte", () => ({
+  useActivityPanePrefetch: (getOptions: () => unknown) => mocks.activityPane.push(getOptions),
 }));
 vi.mock("./useAgentConversationPrefetch.svelte", () => ({
   useAgentConversationPrefetch: (getOptions: () => unknown) => mocks.agent.push(getOptions),
@@ -86,6 +90,7 @@ const routed = () => ({
 
 beforeEach(() => {
   mocks.prefetches.length = 0;
+  mocks.activityPane.length = 0;
   mocks.pane.length = 0;
   mocks.chat.length = 0;
   mocks.dm.length = 0;
@@ -160,6 +165,9 @@ test("routes a DM at its message, an own promise and an agent chat", () => {
   }));
 
   expect(mocks.dm[0]?.()).toEqual({ personId: "member-2", messageId: "message-1", ttl: "2m" });
-  expect(warmed()).toContain(identity(queries.dmExtras.promise({ id: "promise-1" })));
+  expect(mocks.activityPane[1]?.()).toMatchObject({
+    entry: { subjectKind: "promise", subjectId: "promise-1" },
+    ttl: "2m",
+  });
   expect(mocks.agent[2]?.()).toEqual({ id: "chat-1", ttl: "2m" });
 });

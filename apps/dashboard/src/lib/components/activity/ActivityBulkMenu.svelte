@@ -3,31 +3,41 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { m } from "@reintersect/copy/messages";
-  import { Button, DropdownContextMenu } from "@reintersect/ui";
+  import { Button, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
 
   interface Props {
     canMarkAllRead: boolean;
+    canDeleteAllRead: boolean;
     onmarkallread: () => void;
     ondeleteallread: () => void;
   }
 
-  const { canMarkAllRead, onmarkallread, ondeleteallread }: Props = $props();
+  const { canMarkAllRead, canDeleteAllRead, onmarkallread, ondeleteallread }: Props = $props();
+
+  let open = $state(false);
 </script>
 
-<DropdownContextMenu.Root>
+<DropdownContextMenu.Root bind:dropdownOpen={open}>
   <DropdownContextMenu.Area class="flex" shouldOpen={() => false}>
     <DropdownContextMenu.Button>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          variant="ghost"
-          size="icon"
-          class="size-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-          aria-label={m.activity_more_actions()}
-          data-activity-bulk-menu=""
-        >
-          <Ellipsis class="size-4" />
-        </Button>
+      {#snippet child({ props: menuProps })}
+        <Tooltip.Root disabled={open}>
+          <Tooltip.Trigger id={menuProps.id as string | undefined}>
+            {#snippet child({ props: tipProps })}
+              <Button
+                {...mergeProps(tipProps, menuProps)}
+                variant="ghost"
+                size="icon"
+                class="size-7 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                aria-label={m.activity_more_actions()}
+                data-activity-bulk-menu=""
+              >
+                <Ellipsis class="size-4" />
+              </Button>
+            {/snippet}
+          </Tooltip.Trigger>
+          <Tooltip.Content>{m.activity_more_actions()}</Tooltip.Content>
+        </Tooltip.Root>
       {/snippet}
     </DropdownContextMenu.Button>
   </DropdownContextMenu.Area>
@@ -39,7 +49,11 @@
       <CheckCheck class="mr-2 size-4" aria-hidden="true" />
       {m.activity_mark_all_read()}
     </DropdownContextMenu.Item>
-    <DropdownContextMenu.Item onSelect={ondeleteallread}>
+    <DropdownContextMenu.Item
+      disabled={!canDeleteAllRead}
+      class="text-destructive"
+      onSelect={ondeleteallread}
+    >
       <Trash2 class="mr-2 size-4" aria-hidden="true" />
       {m.activity_delete_all_read()}
     </DropdownContextMenu.Item>

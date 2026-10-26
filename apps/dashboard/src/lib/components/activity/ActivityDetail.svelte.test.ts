@@ -2,6 +2,7 @@ import type { ActivityEntry, ActivityMode } from "./types";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ActivityDetailHarness from "./ActivityDetailHarness.test.svelte";
+import { SETTLE_MS } from "./activityMotion";
 
 const mocks = vi.hoisted(() => ({ viewingDms: [] as string[] }));
 
@@ -110,5 +111,37 @@ describe("ActivityDetail viewing", () => {
     expect(mocks.viewingDms).toStrictEqual(["member-theo"]);
 
     await unmount(detail);
+  });
+});
+
+describe("ActivityDetail preview layer", () => {
+  const previewLayer = () => document.body.querySelector("[data-activity-preview-layer]");
+
+  it("keeps the preview while a row is only being previewed", async () => {
+    vi.useFakeTimers();
+    const detail = mountDetail("preview");
+
+    vi.advanceTimersByTime(SETTLE_MS);
+    flushSync();
+
+    expect(previewLayer()).not.toBeNull();
+
+    await unmount(detail);
+    vi.useRealTimers();
+  });
+
+  it("removes the preview once the live pane has settled over it", async () => {
+    vi.useFakeTimers();
+    const detail = mountDetail("live");
+
+    expect(previewLayer()).not.toBeNull();
+
+    vi.advanceTimersByTime(SETTLE_MS);
+    flushSync();
+
+    expect(previewLayer()).toBeNull();
+
+    await unmount(detail);
+    vi.useRealTimers();
   });
 });

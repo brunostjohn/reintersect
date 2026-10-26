@@ -8,7 +8,10 @@ import { activityEntryPrefetchJob } from "./activityEntryPrefetch";
 
 jest.mock("@reintersect/database/circleChat", () => ({ isChatCapableCircle: () => true }));
 jest.mock("@reintersect/zero", () => ({
-  queries: { activity: { row: (args: unknown) => ({ name: "activity.row", args }) } },
+  queries: {
+    activity: { row: (args: unknown) => ({ name: "activity.row", args }) },
+    dmExtras: { promise: (args: unknown) => ({ name: "dmExtras.promise", args }) },
+  },
 }));
 
 function mockJob(name: string) {
@@ -119,13 +122,21 @@ describe("activityEntryPrefetchJob", () => {
     ).toEqual(["conversation"]);
   });
 
-  it("skips the promise sheet and entries with nowhere to go", () => {
-    expect(
-      activityEntryPrefetchJob({
-        entry: { ...ENTRY, subjectKind: "promise", reason: "promiseDue" },
-        chatEnabled: true,
-      }),
-    ).toBeNull();
+  it("warms the promise the promise sheet reads", () => {
+    const zero = { preload: jest.fn(() => ({ cleanup: jest.fn() })) } as unknown as Zero;
+
+    activityEntryPrefetchJob({
+      entry: { ...ENTRY, subjectKind: "promise", subjectId: "promise-1", reason: "promiseDue" },
+      chatEnabled: true,
+    })?.run(zero);
+
+    expect(zero.preload).toHaveBeenCalledWith(
+      { name: "dmExtras.promise", args: { id: "promise-1" } },
+      { ttl: "2m" },
+    );
+  });
+
+  it("skips entries with nowhere to go", () => {
     expect(
       activityEntryPrefetchJob({
         entry: { ...ENTRY, subjectKind: "moveRequest" },

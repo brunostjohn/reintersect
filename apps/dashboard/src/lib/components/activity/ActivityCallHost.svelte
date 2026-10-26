@@ -5,7 +5,6 @@
 </script>
 
 <script lang="ts">
-  import type { ActivitySourceOrigin } from "./activitySource";
   import type { ActivityEntry, HeaderSlots } from "./types";
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import Phone from "@lucide/svelte/icons/phone";
@@ -29,6 +28,7 @@
   import ActivitySourceWindow from "./ActivitySourceWindow.svelte";
   import { activityCallPeople } from "./activityCallPeople";
   import { ACTIVITY_CTA_PRIMARY, ACTIVITY_CTA_SECONDARY } from "./activityCta";
+  import { callSourceOrigin } from "./activityPaneQueries";
   import { untitledLabel } from "./activityReasons";
 
   interface Props {
@@ -56,18 +56,7 @@
   const decodeSummary = Schema.decodeUnknownOption(CallSummarySchema);
   const summary = $derived(call ? Option.getOrUndefined(decodeSummary(call.summary)) : undefined);
   const note = $derived(call?.note?.trim() || null);
-  const origin = $derived.by((): ActivitySourceOrigin | null => {
-    if (!call) return null;
-    if (call.dmMemberAId && call.dmMemberBId) {
-      const personId = call.dmMemberAId === auth.memberId ? call.dmMemberBId : call.dmMemberAId;
-
-      return { kind: "dmCall", personId, callId: call.id };
-    }
-
-    return call.teamId && entry.circle?.chat
-      ? { kind: "circleChat", teamId: call.teamId, messageId: call.id }
-      : null;
-  });
+  const origin = $derived(callSourceOrigin({ entry, call, viewerId: auth.memberId }));
   const name = $derived(call?.title ?? entry.title ?? untitledLabel(entry.subjectKind));
   const joinable = $derived(
     card === "live" || card === "live_empty" || card === "scheduled_joinable",

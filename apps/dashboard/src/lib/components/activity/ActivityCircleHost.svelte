@@ -1,9 +1,5 @@
 <script module lang="ts">
-  const RECENT_LIMIT = 5;
-
   const NAMES = new Intl.ListFormat(undefined, { style: "short", type: "conjunction" });
-
-  const DECIDED_LIMIT = 3;
 
   const FACEPILE = 3;
 </script>
@@ -24,6 +20,7 @@
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivityFace from "./ActivityFace.svelte";
   import ActivitySource from "./ActivitySource.svelte";
+  import { circleDecidedQuery, circleRecentQuery } from "./activityPaneQueries";
 
   interface Props {
     entry: ActivityEntry;
@@ -58,23 +55,8 @@
   const emoji = $derived(circle?.emoji ?? entry.circle?.emoji ?? "");
   const now = Date.now();
 
-  const recentQuery = useZeroQuery(() =>
-    queries.circleChat.conversations({
-      teamId: entry.subjectId,
-      tab: "all",
-      limit: RECENT_LIMIT,
-      dir: "backward",
-    }),
-  );
-  const decidedQuery = useZeroQuery(() =>
-    queries.circleChat.conversations({
-      teamId: entry.subjectId,
-      tab: "all",
-      phases: ["decided"],
-      limit: DECIDED_LIMIT,
-      dir: "backward",
-    }),
-  );
+  const recentQuery = useZeroQuery(() => circleRecentQuery(entry.subjectId));
+  const decidedQuery = useZeroQuery(() => circleDecidedQuery(entry.subjectId));
   const decided = $derived(decidedQuery.current ?? []);
   const recent = $derived(
     (recentQuery.current ?? []).filter(({ id }) => !decided.some((card) => card.id === id)),

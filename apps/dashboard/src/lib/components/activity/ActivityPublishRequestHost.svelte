@@ -19,10 +19,10 @@
   import {
     approvePublishRequest,
     declinePublishRequest,
-    loadPublishRequest,
     opensInPlace,
     publishAccessSummary,
     publishRequestQueryKey,
+    publishRequestQueryOptions,
   } from "./activityPublishRequest";
   import { untitledLabel } from "./activityReasons";
 
@@ -37,14 +37,7 @@
   const queryClient = useQueryClient();
 
   const queryKey = $derived(publishRequestQueryKey(auth.orgId, entry.subjectId));
-  const requestQuery = createQuery(() =>
-    eq.queryOptions({
-      queryKey,
-      retry: false,
-      refetchOnWindowFocus: false,
-      queryFn: () => loadPublishRequest(entry.subjectId),
-    }),
-  );
+  const requestQuery = createQuery(() => publishRequestQueryOptions(auth.orgId, entry.subjectId));
 
   const settle = (outcome: ActivityPublishOutcome) => {
     if (outcome._tag === "decided") {

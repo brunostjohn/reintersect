@@ -3,7 +3,11 @@
   import Lock from "@lucide/svelte/icons/lock";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Timestamp } from "@reintersect/ui";
+  import ChatListSkeleton from "$lib/components/chatSurface/ChatListSkeleton.svelte";
+  import ActivityCtaSkeleton from "./ActivityCtaSkeleton.svelte";
   import ActivityPaneState from "./ActivityPaneState.svelte";
+  import { isOwnPromiseItem } from "./activityEntry";
+  import { hasLiveHost } from "./activityHref";
   import { untitledLabel } from "./activityReasons";
 
   interface Props {
@@ -13,6 +17,23 @@
   }
 
   const { entry, slots, ondelete }: Props = $props();
+
+  const CTA_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
+    "circle",
+    "call",
+    "moveRequest",
+    "appPublishRequest",
+    "integration",
+    "appStream",
+  ]);
+
+  const skeleton = $derived.by(() => {
+    if (!hasLiveHost(entry)) return null;
+    if (isOwnPromiseItem(entry) || CTA_KINDS.has(entry.subjectKind)) return "cta";
+    if (entry.subjectKind === "dm") return "dm";
+
+    return entry.subjectKind === "chatMessage" && entry.postId === null ? "circle" : "pane";
+  });
 </script>
 
 <header
@@ -55,6 +76,12 @@
         {/if}
       {/snippet}
     </ActivityPaneState>
+  {:else if skeleton === "cta"}
+    <ActivityCtaSkeleton />
+  {:else if skeleton !== null}
+    <div class="mt-auto flex min-h-0 flex-col" data-activity-preview-skeleton={skeleton}>
+      <ChatListSkeleton variant={skeleton} />
+    </div>
   {:else}
     <div
       class="flex w-full max-w-2xl flex-col gap-1 px-3 py-5 text-[13px] text-muted-foreground [@container_activity_(min-width:48rem)]:px-4"

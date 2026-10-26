@@ -2,7 +2,7 @@ import type { TTL } from "@reintersect/database/zero";
 import type { ActivityEntry } from "$lib/components/activity/types";
 import { queries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
-import { isOwnPromiseItem } from "$lib/components/activity/activityEntry";
+import { useActivityPanePrefetch } from "./useActivityPanePrefetch.svelte";
 import { useAgentConversationPrefetch } from "./useAgentConversationPrefetch.svelte";
 import { useCircleChatViewPrefetch } from "./useCircleChatPrefetch.svelte";
 import { useCirclePanePrefetch } from "./useCirclePanePrefetch.svelte";
@@ -35,7 +35,6 @@ export const useActivityEntryPrefetch = (getOptions: () => ActivityEntryPrefetch
   const hostCircle = $derived(
     panePostId !== undefined || chatMessageId !== undefined ? chatCircle : undefined,
   );
-  const promiseId = $derived(entry && isOwnPromiseItem(entry) ? entry.subjectId : undefined);
   const dmPersonId = $derived(entry?.subjectKind === "dm" ? entry.subjectId : undefined);
 
   usePrefetch(() => ({
@@ -74,10 +73,7 @@ export const useActivityEntryPrefetch = (getOptions: () => ActivityEntryPrefetch
     messageId: chatMessageId,
     ttl,
   }));
-  usePrefetch(() => ({
-    queries: promiseId === undefined ? undefined : queries.dmExtras.promise({ id: promiseId }),
-    ttl,
-  }));
+  useActivityPanePrefetch(() => ({ entry, ttl }));
   useDmPrefetch(() => ({
     personId: dmPersonId,
     messageId: dmPersonId === undefined ? undefined : (entry?.target ?? undefined),

@@ -1,5 +1,7 @@
 import { prefersReducedMotion } from "svelte/motion";
 
+export const SETTLE_MS = 200;
+
 const EASE_OUT = (t: number) => 1 - (1 - t) ** 3;
 
 interface SettleOptions {
@@ -7,7 +9,7 @@ interface SettleOptions {
   readonly rise?: number;
 }
 
-export const settle = (_node: Element, { duration = 200, rise = 4 }: SettleOptions = {}) => {
+export const settle = (_node: Element, { duration = SETTLE_MS, rise = 4 }: SettleOptions = {}) => {
   const still = prefersReducedMotion.current;
 
   return {

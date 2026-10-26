@@ -28,7 +28,7 @@
   } from "./types";
   import CloudOff from "@lucide/svelte/icons/cloud-off";
   import Ghost from "@lucide/svelte/icons/ghost";
-  import { Button, cn, IsPhone } from "@reintersect/ui";
+  import { Button, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { untrack } from "svelte";
@@ -36,6 +36,7 @@
   import { analytics } from "$lib/analytics";
   import { useZeroQuery, type ZeroVirtualListController } from "$lib/components/zero";
   import { activationModality } from "$lib/composerAutofocus";
+  import ActivityEntryPrefetch from "$lib/prefetches/ActivityEntryPrefetch.svelte";
   import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import ActivityAllDone from "./ActivityAllDone.svelte";
   import ActivityBulkMenu from "./ActivityBulkMenu.svelte";
@@ -127,6 +128,15 @@
   const showDetail = $derived(wide || pushed);
   const detailMode = $derived(location.landed(selectedId) ? mode : "preview");
   const displayed = $derived(showDetail && detailMode === "live");
+  const neighbours = $derived.by(() => {
+    if (!displayed || entryModality !== "keyboard") return [];
+
+    const index = rows.findIndex((row) => row.id === selectedId);
+
+    return index === -1
+      ? []
+      : [rows[index + 1], rows[index - 1]].flatMap((row) => (row ? [activityEntryOf(row)] : []));
+  });
 
   const opening = { id: null as string | null };
   const linkFocus = { id: initial.item, focus: initial.focus };
@@ -441,12 +451,13 @@
 {/snippet}
 
 {#snippet listEmpty()}
-  <div class={cn("flex", wide && "hidden")}>{@render allDone()}</div>
+  <div class="flex min-h-[60vh]">{@render allDone()}</div>
 {/snippet}
 
 {#snippet bulkMenu()}
   <ActivityBulkMenu
     canMarkAllRead={(unreadQuery.current?.length ?? 0) > 0}
+    canDeleteAllRead={rows.some((row) => !(row.unread || row.hasOpenRequest))}
     onmarkallread={markAllRead}
     ondeleteallread={deleteAllRead}
   />
@@ -515,9 +526,10 @@
       />
     {:else if selectedMissing}
       <ActivityPaneState icon={Ghost} title={m.activity_item_missing()} />
-    {:else if controller?.complete && rows.length === 0}
-      {@render allDone()}
     {/if}
+    {#each neighbours as neighbour (neighbour.id)}
+      <ActivityEntryPrefetch entry={neighbour} />
+    {/each}
   </section>
 {/snippet}
 
