@@ -5,6 +5,7 @@ import { getReplyPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, Schema } from "effect";
+import { movedFromDmSignals } from "#activity/signals/conversationKinds";
 import { createNotification } from "#lib/notifications/index";
 import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { notificationAvatarKey } from "#notifications/avatarKey";
@@ -65,6 +66,7 @@ const firstMovedMessage = Effect.fn("ConversationMovedFromDmNotification.firstMe
 
 export const ConversationMovedFromDmNotification = createNotification({
   id: CONVERSATION_MOVED_FROM_DM_NOTIFICATION,
+  activity: movedFromDmSignals,
   payload: Schema.Struct({
     moveRequestId: Schema.String,
     mentionedMemberIds: Schema.Array(Schema.String),

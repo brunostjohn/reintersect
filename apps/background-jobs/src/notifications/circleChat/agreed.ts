@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Schema } from "effect";
+import { agreedSignals } from "#activity/signals/conversationKinds";
 import { createNotification } from "#lib/notifications/index";
 import {
   ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
@@ -17,6 +18,7 @@ const AGREED_TAGS = ["circles", "chat", "agreed"];
 
 export const ConversationAgreedNotification = createNotification({
   id: AGREED_NOTIFICATION,
+  activity: agreedSignals,
   payload: Schema.Struct({
     teamId: Schema.String,
     postId: Schema.String,

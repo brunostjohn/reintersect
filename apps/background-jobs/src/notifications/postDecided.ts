@@ -3,6 +3,7 @@ import { getConversationPermalink } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, pipe, Schema } from "effect";
+import { postDecidedSignals } from "#activity/signals/conversationKinds";
 import { createNotification } from "#lib/notifications/index";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { conversationInChatCircle } from "#notifications/circleChat/circle";
@@ -10,6 +11,7 @@ import { NotificationKeys } from "#notifications/utils";
 
 export const PostDecidedNotification = createNotification({
   id: "post-decided",
+  activity: postDecidedSignals,
   payload: Schema.Struct({
     postId: Schema.String,
     decisionId: Schema.String,

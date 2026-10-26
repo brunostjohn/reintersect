@@ -108,6 +108,41 @@ describe("notifyConversationStatusChange", () => {
   );
 
   it.effect(
+    "sends nothing when a conversation goes quiet, even with someone still marked waiting",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const flushes = yield* makeFlushes;
+
+        const { postId } = yield* waitingOnFabia;
+        const quiet = yield* db.conversationStatusChange.create({
+          data: {
+            teamId: CHAT_TEAM_ID,
+            postId,
+            fromPhase: "waiting",
+            toPhase: "quiet",
+            source: "machine",
+            evidenceAt: new Date(),
+          },
+          select: { id: true },
+        });
+
+        yield* notifyConversationStatusChange({
+          teamId: CHAT_TEAM_ID,
+          postId,
+          changeId: quiet.id,
+        }).pipe(Effect.provide(schedulingLayer(flushes)));
+
+        expect(yield* scheduledWaiting).toEqual([]);
+        expect(yield* Ref.get(flushes)).toEqual([]);
+      }).pipe(
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(ChatNotificationsTestLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "deletes the Waiting on you notification once the wait clears",
     () =>
       Effect.gen(function* () {

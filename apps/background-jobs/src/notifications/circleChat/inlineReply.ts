@@ -1,6 +1,7 @@
 import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option, pipe, Schema } from "effect";
+import { inlineReplySignals } from "#activity/signals/messageKinds";
 import { createNotification } from "#lib/notifications/index";
 import {
   chatMessageBody,
@@ -49,6 +50,7 @@ const inlineReplyCircleId = Effect.fn("ChatInlineReplyNotification.circleId")(fu
 
 export const ChatInlineReplyNotification = createNotification({
   id: "chat-inline-reply",
+  activity: inlineReplySignals,
   payload: Schema.Struct({
     messageId: Schema.String,
     recipientMemberId: Schema.String,

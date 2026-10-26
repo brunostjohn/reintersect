@@ -43,6 +43,7 @@ export interface LoopChangeEntry {
 export interface WaitingChange {
   readonly id: string;
   readonly postId: string;
+  readonly toPhase: ConversationPhase;
   readonly whyMessageId: string | null;
   readonly evidenceMessageIds: ReadonlyArray<string>;
 }

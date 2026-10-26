@@ -2,6 +2,7 @@ import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/
 import { getReplyPermalink } from "@reintersect/effect/schema";
 import { appUrl, profileName, userDisplayName } from "@reintersect/effect/utils";
 import { Effect, Array as EffectArray, Match, Option, pipe } from "effect";
+import { commentMentionSignals } from "#activity/signals/messageKinds";
 import { PersonMentionedInCommentPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
 import { conversationTitleParts } from "#lib/notifications/notificationText";
@@ -84,6 +85,7 @@ const commentCircleId = Effect.fn("PersonMentionedInCommentNotification.circleId
 
 export const PersonMentionedInCommentNotification = createNotification({
   id: "person-mentioned-in-comment",
+  activity: commentMentionSignals,
   payload: PersonMentionedInCommentPayload,
   membersToNotify: Effect.fn("PersonMentionedInCommentNotification.membersToNotify")(function* (
     payload,

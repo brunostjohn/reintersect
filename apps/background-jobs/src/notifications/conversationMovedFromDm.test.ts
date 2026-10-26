@@ -152,7 +152,7 @@ const itemsOn = (subjectKey: string) =>
 
 describe("ConversationMovedFromDmNotification", () => {
   it.effect(
-    "puts the moved conversation in a bystander's Needs you with a push, and nothing for the movers",
+    "puts the moved conversation in a bystander's Activity as unread without a push, and nothing for the movers",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -193,16 +193,16 @@ describe("ConversationMovedFromDmNotification", () => {
             subjectId: postId,
             circleId: ALL_HANDS_TEAM_ID,
             title: TITLE,
-            tier: "needsYou",
+            tier: "worthKnowing",
             reason: "movedFromDm",
             reasonActorId: BRUNO_MEMBER_ID,
             primaryVerb: null,
             target: movedCommentId(postId, 0),
             state: "new",
-            sourceKeys: [rows[0]?.id],
+            hasOpenRequest: false,
           },
         ]);
-        expect(yield* webPush.getSentNotifications).toHaveLength(1);
+        expect(yield* webPush.getSentNotifications).toHaveLength(0);
       }).pipe(Effect.provide(MovedTestLayer)),
     { timeout: 60_000 },
   );

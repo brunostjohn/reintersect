@@ -3,12 +3,14 @@ import { PrismaService } from "@reintersect/database";
 import { getConversationPermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Schema } from "effect";
+import { pollClosedSignals } from "#activity/signals/conversationKinds";
 import { createNotification } from "#lib/notifications/index";
 import { activeUnmutedNotificationTeamMemberWhere } from "#notifications/notificationRecipientEligibility";
 import { NotificationKeys } from "#notifications/utils";
 
 export const PollClosedNotification = createNotification({
   id: "poll-closed",
+  activity: pollClosedSignals,
   payload: Schema.Struct({ pollId: Schema.String, closureVersion: Schema.Int }),
   membersToNotify: Effect.fn("PollClosedNotification.membersToNotify")(function* ({
     pollId,

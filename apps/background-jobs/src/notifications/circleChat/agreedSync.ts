@@ -1,6 +1,8 @@
 import type { AgreedChange } from "#notifications/circleChat/types";
 import { AGREEMENT_HOLD } from "@reintersect/chat-structuring/status";
+import { activitySubjectKey } from "@reintersect/effect/schema";
 import { Clock, Duration, Effect, Option } from "effect";
+import { settleActivityRequests } from "#activity/settleRows";
 import { Notifications } from "#exports/services/notifications";
 import { deleteNotificationsOfType } from "#lib/notifications/cleanup";
 import { AGREED_NOTIFICATION } from "#notifications/circleChat/agreed";
@@ -33,9 +35,15 @@ export const syncAgreedNotifications = Effect.fn("circleChat.notifications.syncA
     return;
   }
 
-  yield* deleteNotificationsOfType({
-    notificationType: AGREED_NOTIFICATION,
-    deleteKey: NotificationKeys.post(change.postId),
-    keepMemberIds: [],
-  }).pipe(Effect.when(() => change.fromPhase === "agreed"));
+  yield* Effect.all([
+    deleteNotificationsOfType({
+      notificationType: AGREED_NOTIFICATION,
+      deleteKey: NotificationKeys.post(change.postId),
+      keepMemberIds: [],
+    }),
+    settleActivityRequests({
+      subjectKeys: [activitySubjectKey("conversation", change.postId)],
+      settles: ({ reason }) => reason === "agreed",
+    }),
+  ]).pipe(Effect.when(() => change.fromPhase === "agreed"));
 });

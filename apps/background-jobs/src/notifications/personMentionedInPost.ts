@@ -2,6 +2,7 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Array as EffectArray, Option } from "effect";
+import { postMentionSignals } from "#activity/signals/conversationKinds";
 import { PersonMentionedInPostPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
 import { conversationTitleParts } from "#lib/notifications/notificationText";
@@ -42,6 +43,7 @@ export const resolvePostMentionRecipients = Effect.fn(
 
 export const PersonMentionedInPostNotification = createNotification({
   id: "person-mentioned-in-post",
+  activity: postMentionSignals,
   payload: PersonMentionedInPostPayload,
   membersToNotify: Effect.fn("PersonMentionedInPostNotification.membersToNotify")(function* (
     payload,

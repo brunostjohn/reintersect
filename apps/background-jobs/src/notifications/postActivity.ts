@@ -3,6 +3,7 @@ import { decodeUlidTime } from "@reintersect/database/ulid";
 import { getReplyPermalink, UlidSchema } from "@reintersect/effect/schema";
 import { actorIdentity, appUrl } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Array as EffectArray, Option, Schema } from "effect";
+import { postActivitySignals } from "#activity/signals/conversationKinds";
 import { createNotificationEpisode } from "#lib/notifications/index";
 import {
   conversationTitleParts,
@@ -50,6 +51,7 @@ const POST_ACTIVITY_SCHEDULE = {
 
 export const PostActivityNotification = createNotificationEpisode({
   id: "new-post-activity",
+  activity: postActivitySignals,
   payload: Schema.Struct({
     eventId: UlidSchema,
     excludedMemberIds: Schema.Array(Schema.String),

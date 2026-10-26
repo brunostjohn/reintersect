@@ -1,6 +1,8 @@
 import type { WaitingChange } from "#notifications/circleChat/types";
 import { PrismaService } from "@reintersect/database";
+import { activitySubjectKey } from "@reintersect/effect/schema";
 import { Array, Effect, Option, pipe } from "effect";
+import { settleActivityRequests } from "#activity/settleRows";
 import { Notifications } from "#exports/services/notifications";
 import { deleteNotificationsOfType } from "#lib/notifications/cleanup";
 import { WAITING_ON_YOU_NOTIFICATION } from "#notifications/circleChat/waitingOnYou";
@@ -34,6 +36,11 @@ export const syncWaitingNotifications = Effect.fn("circleChat.notifications.sync
       deleteKey: NotificationKeys.post(change.postId),
       keepMemberIds: memberIds,
     });
+    yield* settleActivityRequests({
+      subjectKeys: [activitySubjectKey("conversation", change.postId)],
+      settles: ({ reason }, row) =>
+        reason === "waitingOnYou" && !Array.contains(memberIds, row.memberId),
+    });
     yield* Effect.forEach(
       memberIds,
       (memberId) =>
@@ -48,6 +55,6 @@ export const syncWaitingNotifications = Effect.fn("circleChat.notifications.sync
           idempotencyKey: `${change.postId}-${memberId}-${evidenceId}`,
         }),
       { concurrency: WAITING_SCHEDULING_CONCURRENCY, discard: true },
-    );
+    ).pipe(Effect.when(() => change.toPhase !== "quiet"));
   },
 );

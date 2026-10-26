@@ -10,6 +10,7 @@ import {
 } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Array as EffectArray, Match, Option, Schema } from "effect";
+import { newCirclePostSignals } from "#activity/signals/conversationKinds";
 import { createNotification } from "#lib/notifications/index";
 import { actorNotificationAvatar } from "#notifications/avatarKey";
 import { notificationExcerpt } from "#notifications/notificationExcerpt";
@@ -26,6 +27,7 @@ const UNKNOWN_PROMOTER_NAME = "A member";
 
 export const NewPostNotification = createNotification({
   id: "new-circle-post",
+  activity: newCirclePostSignals,
   payload: Schema.Struct({
     excludedMemberIds: Schema.Array(Schema.String),
     postId: Schema.String,

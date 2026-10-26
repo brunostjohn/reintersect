@@ -4,6 +4,7 @@ import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getConversationPermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Option, pipe, Schema } from "effect";
+import { waitingOnYouSignals } from "#activity/signals/conversationKinds";
 import { createNotification } from "#lib/notifications/index";
 import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { chatMessageBody } from "#notifications/circleChat/message";
@@ -40,6 +41,7 @@ const loadEvidence = Effect.fn("ConversationWaitingOnYouNotification.loadEvidenc
 
 export const ConversationWaitingOnYouNotification = createNotification({
   id: WAITING_ON_YOU_NOTIFICATION,
+  activity: waitingOnYouSignals,
   payload: Schema.Struct({
     teamId: Schema.String,
     postId: Schema.String,
