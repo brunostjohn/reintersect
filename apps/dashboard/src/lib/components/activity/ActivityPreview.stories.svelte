@@ -1,6 +1,5 @@
 <script module lang="ts">
   import type { ActivityEntry } from "./types";
-  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, within } from "storybook/test";
   import ActivityPreviewPlayground from "./ActivityPreviewPlayground.svelte";
@@ -69,17 +68,27 @@
     title: "Board notes",
     summary: "Can you look over the second section before Friday?",
   });
+  const THEIR_PROMISE = previewEntry({
+    subjectKind: "promise",
+    subjectId: "memory-1",
+    reason: "promiseTheirs",
+    circle: null,
+    title: "Send the signed order form",
+    summary: "Due yesterday, from the call with Northwind.",
+  });
   const UNAVAILABLE = previewEntry({ unavailable: true });
 
   const showsSkeleton =
     (selector: string) =>
     async ({ canvasElement }: PlayContext) => {
       await expect(canvasElement.querySelector(selector)).not.toBeNull();
-      await expect(within(canvasElement).queryByText(m.activity_preview_hint())).toBeNull();
+      await expect(canvasElement.querySelector("[data-activity-preview-summary]")).toBeNull();
     };
 
-  const showsHint = async ({ canvasElement }: PlayContext) => {
-    await expect(within(canvasElement).getByText(m.activity_preview_hint())).toBeTruthy();
+  const showsSummary = async ({ canvasElement }: PlayContext) => {
+    await expect(
+      canvasElement.querySelector("[data-activity-preview-summary]")?.textContent,
+    ).toContain("Due yesterday");
   };
 
   const showsPartner = async ({ canvasElement }: PlayContext) => {
@@ -108,6 +117,12 @@
   play={showsSkeleton('[data-activity-preview-skeleton="pane"]')}
 />
 
-<Story name="Opens elsewhere" args={{ entry: LEGACY, theme: "light" }} play={showsHint} />
+<Story
+  name="Feed circle conversation loading"
+  args={{ entry: LEGACY, theme: "light" }}
+  play={showsSkeleton('[data-activity-preview-skeleton="post"]')}
+/>
+
+<Story name="Opens elsewhere" args={{ entry: THEIR_PROMISE, theme: "light" }} play={showsSummary} />
 
 <Story name="Unavailable" args={{ entry: UNAVAILABLE, theme: "dark" }} play={showsUnavailable} />

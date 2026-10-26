@@ -6,6 +6,7 @@ import { usePrefetch } from "@reintersect/zero-svelte";
 import { useQueryClient } from "@tanstack/svelte-query";
 import { isOwnPromiseItem } from "$lib/components/activity/activityEntry";
 import {
+  appStreamEventsQuery,
   appStreamLatestQuery,
   callSourceOrigin,
   chatMessageAnchor,
@@ -130,7 +131,6 @@ export const useActivityPanePrefetch = (getOptions: () => ActivityPanePrefetchOp
       : moveRequest?.requesterMemberId,
   );
   const appTeamId = $derived(kind === "appStream" ? circleId : undefined);
-  const streamKey = $derived(entry?.streamKey ?? null);
 
   useActivitySourcePrefetch(() => ({ origin, ttl }));
 
@@ -183,10 +183,7 @@ export const useActivityPanePrefetch = (getOptions: () => ActivityPanePrefetchOp
     ttl,
   }));
   usePrefetch(() => ({
-    queries:
-      appTeamId && streamKey !== null
-        ? queries.appStreams.logEntry({ teamId: appTeamId, key: streamKey })
-        : undefined,
+    queries: appTeamId ? appStreamEventsQuery(appTeamId, subjectId) : undefined,
     ttl,
   }));
   usePrefetch(() => ({

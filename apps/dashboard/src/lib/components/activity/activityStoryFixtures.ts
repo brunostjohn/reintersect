@@ -23,6 +23,7 @@ import {
 import { memberIdOf, postIdOf } from "$lib/story/chatPlayground/chatRowFixtures";
 import { CTA_ROWS, CTA_VIEWS } from "./activityCtaStoryFixtures";
 import { INTEGRATION_ROWS } from "./activityIntegrationStoryFixtures";
+import { POST_ROWS } from "./activityPostStoryFixtures";
 import { PUBLISH_ROWS } from "./activityPublishStoryFixtures";
 import { SOURCE_VIEWS } from "./activitySourceStoryFixtures";
 import {
@@ -386,6 +387,7 @@ const ALL = [
   ...PUBLISH_ROWS,
   ...MOVE_ROWS,
   ...INTEGRATION_ROWS,
+  ...POST_ROWS,
 ];
 
 const byLatest = (rows: ReadonlyArray<ActivityItemSource>) =>
@@ -395,7 +397,13 @@ const LISTS: Readonly<Record<"ready" | "subjects" | "details", ReadonlyArray<Act
   {
     ready: byLatest([...NEEDS_YOU, ...WORTH_KNOWING]),
     subjects: byLatest([...SUBJECT_NEEDS_YOU, ...SUBJECT_WORTH_KNOWING]),
-    details: byLatest([...CTA_ROWS, ...PUBLISH_ROWS, ...MOVE_ROWS, ...INTEGRATION_ROWS]),
+    details: byLatest([
+      ...CTA_ROWS,
+      ...PUBLISH_ROWS,
+      ...MOVE_ROWS,
+      ...INTEGRATION_ROWS,
+      ...POST_ROWS,
+    ]),
   };
 
 export type ActivityStoryEdit = Partial<

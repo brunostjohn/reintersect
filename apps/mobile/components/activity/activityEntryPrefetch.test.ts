@@ -16,6 +16,7 @@ function mockQuery(name: string) {
 }
 
 jest.mock("@reintersect/zero", () => ({
+  getAppStreamLogPageQuery: mockQuery("appStreams.log"),
   getCircleMembersCountQuery: mockQuery("circles.memberPage"),
   queries: {
     activity: { row: mockQuery("activity.row") },
@@ -168,6 +169,7 @@ describe("activityEntryPrefetchJob", () => {
     expect(sheetQueries({ ...ENTRY, subjectKind: "appStream", subjectId: "stream-1" })).toEqual([
       "appStreams.forCircle",
       "appStreams.conversations",
+      "appStreams.log",
     ]);
     expect(sheetQueries({ ...ENTRY, subjectKind: "circle", subjectId: "circle-2" })).toEqual([
       "circles.byId",

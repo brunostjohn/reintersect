@@ -237,9 +237,11 @@ the move request's DM messages (`people.messagesByIds`), a call's scheduling mar
 message through `people.callMessage`) above its agenda, attendees (participants, then open invites)
 and summary, a
 circle's recent conversations and decisions (`circleChat.conversations`), a publish request's
-description and new access, an integration's connection facts, and an app stream's latest event
-(`appStreams.logEntry` by the row's `lastStreamKey`). A deleted or inaccessible origin shows a
-one-line note instead of hiding the section. Calls hosted in a non-chat conversation have no
+description and new access, an integration's connection facts, and an app stream's latest events
+(the newest three `appStreams.log` entries for the stream, oldest first, with the one at the row's
+`lastStreamKey` highlighted when it is among them, so a backfilled row without a stream key still
+shows what came in) above an "Open in {app}" action and its other recent threads. A deleted or
+inaccessible origin shows a one-line note instead of hiding the section. Calls hosted in a non-chat conversation have no
 scheduling marker to show, only the `callStarted` and `callEnded` events.
 
 Error, unavailable, deleted and empty states render `ActivityPaneState`, centred in the pane (or
@@ -364,9 +366,14 @@ when the message is filed. Replying in the conversation a message was filed into
 
 **Right pane.** Activity shows the real thing for a conversation and for a chat message (the
 conversation pane once filed, the circle chat at the message before), a direct message, an agent
-chat and a promise the member made, but only in a circle where chat can be sent: a posts-only
-circle or one shared live with another workspace gets the preview and its full-page link, which
-opens the circle's own view. A promise item reads the promise with `dmExtras.promise`, shows its
+chat and a promise the member made. A conversation or decision in a circle where chat can't be
+sent (posts-only, or shared live with another workspace) opens the same post view the conversation
+page uses (`ConversationPostView`, mounted by `ActivityPostHost` with its own app shell context so
+the reply list and floating composer scroll inside the pane), landing on the cited reply through the
+`#reply-…` hash Activity already writes; a row without a `postId` falls back to its subject id. It
+is read and warmed like any live row (`usePostPrefetch` in `useActivityEntryPrefetch`). An
+unfiled chat message in such a circle and `promiseTheirs` items still get the preview: the time and
+summary, with no hint line. A promise item reads the promise with `dmExtras.promise`, shows its
 text, due date, who it is to and a link to where it was said, and its check calls `promise.markDone`
 (and Drop calls `promise.drop`), which close the promise and clear the item together; Undo reopens
 the promise. `promiseTheirs` items point at a relationship memory, not a promise, and keep the

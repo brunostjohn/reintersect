@@ -2,11 +2,13 @@ import type { TTL } from "@reintersect/database/zero";
 import type { ActivityEntry } from "$lib/components/activity/types";
 import { queries } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
+import { feedPostOf } from "$lib/components/activity/activityHref";
 import { useActivityPanePrefetch } from "./useActivityPanePrefetch.svelte";
 import { useAgentConversationPrefetch } from "./useAgentConversationPrefetch.svelte";
 import { useCircleChatViewPrefetch } from "./useCircleChatPrefetch.svelte";
 import { useCirclePanePrefetch } from "./useCirclePanePrefetch.svelte";
 import { useDmPrefetch } from "./useDmPrefetch.svelte";
+import { usePostPrefetch } from "./usePostPrefetch.svelte";
 
 interface ActivityEntryPrefetchOptions {
   readonly entry: ActivityEntry | undefined;
@@ -32,8 +34,11 @@ export const useActivityEntryPrefetch = (getOptions: () => ActivityEntryPrefetch
       ? entry.subjectId
       : undefined,
   );
+  const feedPost = $derived(entry === undefined ? null : feedPostOf(entry));
   const hostCircle = $derived(
-    panePostId !== undefined || chatMessageId !== undefined ? chatCircle : undefined,
+    panePostId !== undefined || chatMessageId !== undefined
+      ? chatCircle
+      : (feedPost?.circle ?? undefined),
   );
   const dmPersonId = $derived(entry?.subjectKind === "dm" ? entry.subjectId : undefined);
 
@@ -72,6 +77,15 @@ export const useActivityEntryPrefetch = (getOptions: () => ActivityEntryPrefetch
     teamId: chatMessageId === undefined ? undefined : chatCircle?.id,
     messageId: chatMessageId,
     ttl,
+  }));
+  usePostPrefetch(() => ({
+    active: feedPost !== null,
+    postId: feedPost?.postId,
+    teamId: feedPost?.circle.id,
+    replyId: feedPost === null ? undefined : paneReplyId,
+    includeAgentRuns: true,
+    includeEntryData: true,
+    ttl: ttl ?? "1m",
   }));
   useActivityPanePrefetch(() => ({ entry, ttl }));
   useDmPrefetch(() => ({

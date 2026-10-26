@@ -28,10 +28,14 @@
   } from "./activityCtaStoryFixtures";
   import {
     APP_CONVERSATION_TITLE,
+    APP_EARLIER_EVENT_TEXT,
     APP_EVENT_TEXT,
+    APP_STREAM_EMPTY_ID,
     APP_STREAM_EVENT_GONE_ID,
     APP_STREAM_GONE_ID,
     APP_STREAM_ID,
+    APP_STREAM_NAME,
+    APP_STREAM_QUIET_ID,
     APP_STREAM_REVOKED_ID,
     INTEGRATION_BACK_ID,
     INTEGRATION_GONE_ID,
@@ -42,6 +46,12 @@
     MODEL_ACCOUNT_LOST_ID,
     MODEL_ACCOUNT_SHARED_ID,
   } from "./activityIntegrationStoryFixtures";
+  import {
+    POST_FEED_BODY,
+    POST_FEED_ID,
+    POST_FEED_MISSING_ID,
+    POST_FEED_TITLE,
+  } from "./activityPostStoryFixtures";
   import {
     PUBLISH_APP_NAME,
     PUBLISH_DECIDED_ID,
@@ -215,6 +225,19 @@
     expect(reconnect.getAttribute("href")).toBe("/settings/workspace/integrations/granola");
   };
 
+  const postPaneShows =
+    (selector: string, text?: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      await waitFor(() => {
+        const pane = canvasElement.querySelector<HTMLElement>('[data-activity-live="post"]');
+        const shown = pane?.querySelector<HTMLElement>(selector);
+
+        expect(pane?.querySelector("h2")?.textContent).toContain(POST_FEED_TITLE);
+        expect(shown).not.toBeNull();
+        if (text) expect(shown?.textContent).toContain(text);
+      }, SETTLE);
+    };
+
   const appShowsItsLatest = async ({ canvasElement }: PlayContext) => {
     const pane = await paneOf(canvasElement, "appStream", "ready");
 
@@ -227,8 +250,34 @@
       );
       expect(latest?.textContent).not.toContain(APP_CONVERSATION_TITLE);
     }, SETTLE);
-    expect(pane.querySelector("[data-cta-actions]")).toBeNull();
+
+    const open = within(pane).getByRole("link", {
+      name: m.activity_app_stream_open({ app: APP_STREAM_NAME }),
+    });
+
+    expect(open.getAttribute("href")).toContain("stream=stream-launchpad");
   };
+
+  const appShowsItsEvents =
+    (highlighted: string | null) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, "appStream", "ready");
+
+      await waitFor(() => {
+        const source = pane.querySelector<HTMLElement>('[data-cta-source="ready"]');
+        const messages = [...(source?.querySelectorAll("[data-cta-source-message]") ?? [])];
+
+        expect(messages.map((message) => message.textContent?.includes(APP_EVENT_TEXT))).toEqual([
+          false,
+          true,
+        ]);
+        expect(messages[0]?.textContent).toContain(APP_EARLIER_EVENT_TEXT);
+        expect(
+          source?.querySelector("[data-highlighted]")?.getAttribute("data-cta-source-message") ??
+            null,
+        ).toBe(highlighted);
+      }, SETTLE);
+    };
 
   const sourceHidden =
     (kind: string) =>
@@ -682,6 +731,46 @@
 />
 
 <Story
+  name="Feed conversation: the post"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(POST_FEED_ID)}
+  globals={DESKTOP}
+  play={postPaneShows(".post-body-content", POST_FEED_BODY)}
+/>
+
+<Story
+  name="Feed conversation: phone"
+  args={{ state: "details", theme: "light" }}
+  parameters={atItem(POST_FEED_ID)}
+  globals={PHONE}
+  play={postPaneShows(".post-body-content", POST_FEED_BODY)}
+/>
+
+<Story
+  name="Feed conversation: loading"
+  args={{ state: "details", theme: "dark", detailState: "loading" }}
+  parameters={atItem(POST_FEED_ID)}
+  globals={DESKTOP}
+  play={postPaneShows("[data-post-skeleton]")}
+/>
+
+<Story
+  name="Feed conversation: couldn't load"
+  args={{ state: "details", theme: "dark", detailState: "failed" }}
+  parameters={atItem(POST_FEED_ID)}
+  globals={DESKTOP}
+  play={postPaneShows("[data-conversation-load-failed]", m.circles_conversation_load_failed())}
+/>
+
+<Story
+  name="Feed conversation: no longer there"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(POST_FEED_MISSING_ID)}
+  globals={DESKTOP}
+  play={postPaneShows("[data-conversation-not-found]", m.circles_conversation_not_found())}
+/>
+
+<Story
   name="App: latest activity"
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_ID)}
@@ -988,19 +1077,35 @@
 />
 
 <Story
-  name="Source: app, the event that came in"
+  name="Source: app, the events that came in"
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_ID)}
   globals={DESKTOP}
-  play={sourceIs("appStream", "ready", APP_EVENT_TEXT)}
+  play={appShowsItsEvents("log-launch-1")}
 />
 
 <Story
-  name="Source: app, event deleted"
+  name="Source: app, row without a stream position"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(APP_STREAM_QUIET_ID)}
+  globals={DESKTOP}
+  play={appShowsItsEvents(null)}
+/>
+
+<Story
+  name="Source: app, cited event deleted"
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_EVENT_GONE_ID)}
   globals={DESKTOP}
-  play={sourceIs("appStream", "unavailable", m.activity_source_event_unavailable())}
+  play={appShowsItsEvents(null)}
+/>
+
+<Story
+  name="Source: app, no events yet"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(APP_STREAM_EMPTY_ID)}
+  globals={DESKTOP}
+  play={sourceIs("appStream", "unavailable", m.activity_app_stream_no_events())}
 />
 
 <Story

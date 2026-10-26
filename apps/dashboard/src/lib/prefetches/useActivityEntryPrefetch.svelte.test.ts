@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   dm: [] as Array<() => unknown>,
   agent: [] as Array<() => unknown>,
   activityPane: [] as Array<() => unknown>,
+  post: [] as Array<() => unknown>,
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({
@@ -34,6 +35,9 @@ vi.mock("./useDmPrefetch.svelte", () => ({
 }));
 vi.mock("./useActivityPanePrefetch.svelte", () => ({
   useActivityPanePrefetch: (getOptions: () => unknown) => mocks.activityPane.push(getOptions),
+}));
+vi.mock("./usePostPrefetch.svelte", () => ({
+  usePostPrefetch: (getOptions: () => unknown) => mocks.post.push(getOptions),
 }));
 vi.mock("./useAgentConversationPrefetch.svelte", () => ({
   useAgentConversationPrefetch: (getOptions: () => unknown) => mocks.agent.push(getOptions),
@@ -95,6 +99,7 @@ beforeEach(() => {
   mocks.chat.length = 0;
   mocks.dm.length = 0;
   mocks.agent.length = 0;
+  mocks.post.length = 0;
 });
 
 test("opens a filed chat message in its conversation pane at that message", () => {
@@ -140,14 +145,34 @@ test("opens a conversation at its target reply, or at the end without one", () =
   ]);
 });
 
-test("warms nothing hosted for a conversation in a circle without chat", () => {
+test("warms the post view at its target reply for a conversation in a circle without chat", () => {
   useActivityEntryPrefetch(() => ({
-    entry: entry({ postId: "post-3", circle: { ...CIRCLE, chat: false } }),
+    entry: entry({ postId: "post-3", target: "reply-2", circle: { ...CIRCLE, chat: false } }),
     ttl: "2m",
   }));
 
   expect(routed().pane).toEqual({ target: undefined, ttl: "2m" });
-  expect(warmed()).toEqual([identity(queries.activity.row({ id: "item-1" }))]);
+  expect(mocks.post[0]?.()).toEqual({
+    active: true,
+    postId: "post-3",
+    teamId: "team-1",
+    replyId: "reply-2",
+    includeAgentRuns: true,
+    includeEntryData: true,
+    ttl: "2m",
+  });
+  expect(warmed()).toEqual([
+    identity(queries.activity.row({ id: "item-1" })),
+    identity(queries.circles.meMember({ teamSlug: "product" })),
+    identity(queries.circles.thisCircle({ circleSlug: "product" })),
+    identity(queries.connect.forCircle({ teamId: "team-1" })),
+  ]);
+});
+
+test("leaves the post view cold for a conversation in a chat circle", () => {
+  useActivityEntryPrefetch(() => ({ entry: entry({ postId: "post-3" }), ttl: "2m" }));
+
+  expect(mocks.post[0]?.()).toMatchObject({ active: false });
 });
 
 test("routes a DM at its message, an own promise and an agent chat", () => {

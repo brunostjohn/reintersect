@@ -2,8 +2,11 @@
   import type { ActivityEntry, HeaderSlots } from "./types";
   import Blocks from "@lucide/svelte/icons/blocks";
   import { m } from "@reintersect/copy/messages";
+  import { appStreamsPath } from "@reintersect/effect/schema";
   import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
+  import { Button } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { Array, Option, pipe } from "effect";
   import { appLogEvent } from "$lib/components/circleChat/apps/appLogRows";
   import { useZeroQuery } from "$lib/components/zero";
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
@@ -11,7 +14,8 @@
   import ActivitySource from "./ActivitySource.svelte";
   import ActivitySourceMessages from "./ActivitySourceMessages.svelte";
   import ActivityTime from "./ActivityTime.svelte";
-  import { appStreamLatestQuery } from "./activityPaneQueries";
+  import { ACTIVITY_CTA_SECONDARY } from "./activityCta";
+  import { appStreamEventsQuery, appStreamLatestQuery } from "./activityPaneQueries";
   import { untitledLabel } from "./activityReasons";
   import { sourceMessageOfAppEvent } from "./activitySource";
 
@@ -29,26 +33,38 @@
   const conversationsQuery = useZeroQuery(() =>
     teamId === "" ? undefined : appStreamLatestQuery(teamId, entry.subjectId),
   );
+  const eventsQuery = useZeroQuery(() =>
+    teamId === "" ? undefined : appStreamEventsQuery(teamId, entry.subjectId),
+  );
 
-  const eventQuery = useZeroQuery(() =>
-    teamId === "" || entry.streamKey === null
-      ? undefined
-      : queries.appStreams.logEntry({ teamId, key: entry.streamKey }),
+  const rows = $derived(Array.reverse(eventsQuery.current ?? []));
+  const events = $derived(
+    Option.match(Option.fromNullable(entry.circle), {
+      onNone: () => [],
+      onSome: ({ slug }) =>
+        Array.filterMap(rows, (row) => Option.fromNullable(appLogEvent(row, slug))),
+    }),
   );
-  const event = $derived(
-    eventQuery.current && entry.circle
-      ? appLogEvent(eventQuery.current, entry.circle.slug)
-      : undefined,
+  const highlightId = $derived(
+    pipe(
+      Option.fromNullable(entry.streamKey),
+      Option.flatMap((key) =>
+        Array.findFirst(rows, ({ id, commentId }) => id === key || commentId === key),
+      ),
+      Option.map(({ id }) => id),
+      Option.getOrNull,
+    ),
   );
+  const newest = $derived(Option.getOrUndefined(Array.last(events)));
+  const shownThreads = $derived(new Set(Array.map(events, ({ thread }) => thread.id)));
   const stream = $derived(streamsQuery.current?.find(({ id }) => id === entry.subjectId));
   const latest = $derived(
-    (conversationsQuery.current ?? []).filter(({ id }) => id !== event?.thread.id),
+    (conversationsQuery.current ?? []).filter(({ id }) => !shownThreads.has(id)),
   );
   const eventState = $derived.by(() => {
-    if (event) return "ready";
-    if (entry.streamKey === null) return "empty";
+    if (events.length > 0) return "ready";
 
-    return eventQuery.complete || eventQuery.error !== undefined ? "unavailable" : "loading";
+    return eventsQuery.complete || eventsQuery.error !== undefined ? "unavailable" : "loading";
   });
   const status = $derived.by(() => {
     if (stream) return "ready";
@@ -56,6 +72,11 @@
 
     return teamId === "" || streamsQuery.complete ? "missing" : "loading";
   });
+  const streamHref = $derived(
+    entry.circle === null
+      ? null
+      : appStreamsPath({ teamSlug: entry.circle.slug, streamId: entry.subjectId }),
+  );
 </script>
 
 <ActivityCtaHost
@@ -82,22 +103,33 @@
     {/if}
   {/snippet}
 
+  {#snippet actions()}
+    {#if streamHref && stream}
+      <Button
+        variant="outline"
+        size="sm"
+        class={ACTIVITY_CTA_SECONDARY}
+        href={streamHref}
+        data-cta-app-open=""
+      >
+        {m.activity_app_stream_open({ app: stream.name })}
+      </Button>
+    {/if}
+  {/snippet}
+
   {#snippet source()}
     <ActivitySource
-      label={m.activity_source_event()}
+      label={m.activity_source_app_events({ count: Math.max(events.length, 1) })}
       state={eventState}
-      note={eventQuery.error === undefined
-        ? m.activity_source_event_unavailable()
+      note={eventsQuery.error === undefined
+        ? m.activity_app_stream_no_events()
         : m.activity_source_failed()}
-      onretry={eventQuery.error === undefined ? undefined : eventQuery.refetch}
+      onretry={eventsQuery.error === undefined ? undefined : eventsQuery.refetch}
     >
-      {#if event}
-        <ActivitySourceMessages
-          messages={[sourceMessageOfAppEvent(event)]}
-          highlightId={event.key}
-        />
+      <ActivitySourceMessages messages={Array.map(events, sourceMessageOfAppEvent)} {highlightId} />
+      {#if newest}
         <p class="text-[13px] leading-5 text-muted-foreground" data-cta-app-thread="">
-          {m.activity_app_stream_posted_in({ title: event.thread.title })}
+          {m.activity_app_stream_posted_in({ title: newest.thread.title })}
         </p>
       {/if}
     </ActivitySource>

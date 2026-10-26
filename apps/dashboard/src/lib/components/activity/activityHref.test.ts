@@ -6,6 +6,7 @@ import {
   activityFullHref,
   activityHash,
   activityOpenTarget,
+  feedPostOf,
   hasLiveHost,
 } from "./activityHref";
 
@@ -134,27 +135,29 @@ describe("hasLiveHost", () => {
     expect(hasLiveHost({ ...decision, postId: null })).toBe(false);
   });
 
-  it("never opens a chat pane in a circle where chat can't be sent", () => {
+  it("opens a posts-only circle's conversation as its post, never as a chat pane", () => {
     const postsOnly = { ...CIRCLE, chat: false };
+    const conversation = {
+      ...CHAT_MESSAGE,
+      subjectKind: "conversation" as const,
+      subjectId: "post-7",
+      postId: "post-7",
+      circle: postsOnly,
+    };
 
     expect(hasLiveHost({ ...CHAT_MESSAGE, circle: postsOnly })).toBe(false);
-    expect(
-      hasLiveHost({
-        ...CHAT_MESSAGE,
-        subjectKind: "conversation",
-        subjectId: "post-7",
-        postId: "post-7",
-        circle: postsOnly,
-      }),
-    ).toBe(false);
-    expect(
-      hasLiveHost({
-        ...CHAT_MESSAGE,
-        subjectKind: "conversation",
-        subjectId: "post-7",
-        postId: "post-7",
-      }),
-    ).toBe(true);
+    expect(hasLiveHost(conversation)).toBe(true);
+    expect(hasLiveHost({ ...conversation, circle: CIRCLE })).toBe(true);
+    expect(feedPostOf(conversation)).toEqual({ circle: postsOnly, postId: "post-7" });
+    expect(feedPostOf({ ...conversation, postId: null })).toEqual({
+      circle: postsOnly,
+      postId: "post-7",
+    });
+    expect(feedPostOf({ ...CHAT_MESSAGE, postId: "post-7", circle: postsOnly })).toEqual({
+      circle: postsOnly,
+      postId: "post-7",
+    });
+    expect(feedPostOf({ ...conversation, circle: CIRCLE })).toBeNull();
   });
 
   it("opens a promise you made, and leaves someone else's promise as a preview", () => {

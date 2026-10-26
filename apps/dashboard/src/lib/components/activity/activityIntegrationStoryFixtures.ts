@@ -2,6 +2,7 @@
 
 import type { StoryZeroView } from "$lib/components/agents/storyZero";
 import type { ActivityItemSource } from "./activityEntry";
+import { Option, Schema } from "effect";
 import { STORY_NOW } from "$lib/components/circleChat/pane/paneStorySpecs";
 import {
   circleRow,
@@ -37,6 +38,10 @@ export const APP_STREAM_GONE_ID = "activity-app-stream-gone";
 export const APP_STREAM_EVENT_GONE_ID = "activity-app-stream-event-gone";
 
 export const APP_STREAM_QUIET_ID = "activity-app-stream-quiet";
+
+export const APP_STREAM_EMPTY_ID = "activity-app-stream-empty";
+
+export const APP_EARLIER_EVENT_TEXT = "Launch checklist opened with 6 items for Thursday.";
 
 export const APP_EVENT_TEXT =
   "Launch checklist: 4 of 6 done. Pricing page and invite email are still open.";
@@ -183,6 +188,7 @@ export const INTEGRATION_ROWS: ReadonlyArray<ActivityItemSource> = [
   appStreamItem(APP_STREAM_GONE_ID, "stream-gone"),
   appStreamItem(APP_STREAM_EVENT_GONE_ID, "stream-launchpad", "log-gone"),
   appStreamItem(APP_STREAM_QUIET_ID, "stream-launchpad", null),
+  appStreamItem(APP_STREAM_EMPTY_ID, "stream-empty", null),
 ];
 
 const doc = (text: string) => ({
@@ -197,23 +203,51 @@ const APP_PERSONA = {
   appStream: { id: "stream-launchpad", name: APP_STREAM_NAME, avatarToolkitSlug: null },
 };
 
-const LOG_ENTRY = {
-  id: "log-launch-1",
+interface LogEntryOptions {
+  readonly id: string;
+  readonly postId: string;
+  readonly text: string;
+  readonly hoursAgo: number;
+}
+
+const logEntry = ({ id, postId, text, hoursAgo }: LogEntryOptions) => ({
+  id,
   appStreamId: "stream-launchpad",
   commentId: null,
-  createdAt: STORY_NOW - 2 * HOUR,
+  createdAt: STORY_NOW - hoursAgo * HOUR,
   appStream: APP_PERSONA.appStream,
   post: {
-    id: "post-launch-checklist",
+    id: postId,
     title: doc(APP_CONVERSATION_TITLE),
     aiGeneratedTitle: null,
-    content: doc(APP_EVENT_TEXT),
+    content: doc(text),
     promotedAt: null,
-    updatedAt: STORY_NOW - 2 * HOUR,
+    updatedAt: STORY_NOW - hoursAgo * HOUR,
     author: APP_PERSONA,
     reactions: [],
   },
-};
+});
+
+const LOG_ENTRIES = [
+  logEntry({
+    id: "log-launch-1",
+    postId: "post-launch-checklist",
+    text: APP_EVENT_TEXT,
+    hoursAgo: 2,
+  }),
+  logEntry({
+    id: "log-launch-0",
+    postId: "post-launch-checklist",
+    text: APP_EARLIER_EVENT_TEXT,
+    hoursAgo: 3,
+  }),
+];
+
+const readsStream = (args: unknown, streamId: string) =>
+  Option.exists(
+    Schema.decodeUnknownOption(Schema.Struct({ streamIds: Schema.Array(Schema.String) }))(args),
+    ({ streamIds }) => streamIds.includes(streamId),
+  );
 
 const conversation = (id: string, aiGeneratedTitle: string, hoursAgo: number) => ({
   id,
@@ -237,15 +271,17 @@ export const integrationViewsFor = (
     "modelPool.workspaceAccounts": () => or(view(MODEL_ACCOUNTS)),
     "modelPool.shares": () => or(view(MODEL_SHARES)),
     "appStreams.forCircle": () =>
-      or(view([stream("stream-launchpad", false), stream("stream-revoked", true)])),
-    "appStreams.logEntry": (args) =>
+      or(
+        view([
+          stream("stream-launchpad", false),
+          stream("stream-revoked", true),
+          stream("stream-empty", false),
+        ]),
+      ),
+    "appStreams.log": (args) =>
       detail === "sourceFailed"
         ? FAILED
-        : view(
-            typeof args === "object" && args !== null && "key" in args && args.key === LOG_ENTRY.id
-              ? LOG_ENTRY
-              : undefined,
-          ),
+        : view(readsStream(args, "stream-launchpad") ? LOG_ENTRIES : []),
     "appStreams.conversations": () =>
       view([
         conversation("post-launch-checklist", APP_CONVERSATION_TITLE, 2),

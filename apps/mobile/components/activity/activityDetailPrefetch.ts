@@ -4,6 +4,7 @@ import { getCircleMembersCountQuery, queries } from "@reintersect/zero";
 import { Match } from "effect";
 import { PREFETCH_TTL } from "@/lib/prefetch/types";
 import {
+  appStreamEventsQuery,
   appStreamLatestQuery,
   chatMessageAnchor,
   circleDecidedQuery,
@@ -38,6 +39,7 @@ export const preloadDetailSheet = ({
         : [
             zero.preload(queries.appStreams.forCircle({ teamId: circle.id }), options),
             zero.preload(appStreamLatestQuery(circle.id, subjectId), options),
+            zero.preload(appStreamEventsQuery(circle.id, subjectId), options),
           ],
     ),
     Match.when("circle", () => [

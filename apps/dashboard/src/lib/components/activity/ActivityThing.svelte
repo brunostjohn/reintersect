@@ -11,9 +11,12 @@
   import ActivityIntegrationHost from "./ActivityIntegrationHost.svelte";
   import ActivityModelAccountHost from "./ActivityModelAccountHost.svelte";
   import ActivityMoveRequestHost from "./ActivityMoveRequestHost.svelte";
+  import ActivityPostHost from "./ActivityPostHost.svelte";
   import ActivityPromiseHost from "./ActivityPromiseHost.svelte";
   import ActivityPublishRequestHost from "./ActivityPublishRequestHost.svelte";
   import { isOwnPromiseItem } from "./activityEntry";
+  import { activityPostId, feedPostOf } from "./activityHref";
+  import { untitledLabel } from "./activityReasons";
 
   interface Props {
     entry: ActivityEntry;
@@ -35,16 +38,25 @@
       entry.subjectKind === "decision" ||
       (entry.subjectKind === "chatMessage" && !openedUnfiled),
   );
+  const postId = $derived(activityPostId(entry));
+  const feedPost = $derived(feedPostOf(entry));
 </script>
 
-{#if inConversation && entry.circle?.chat && entry.postId}
+{#if inConversation && entry.circle?.chat && postId}
   <ActivityConversationHost
     circle={entry.circle}
-    postId={entry.postId}
+    {postId}
     {autofocus}
     {focusRequest}
     {slots}
     {onclose}
+  />
+{:else if feedPost}
+  <ActivityPostHost
+    circle={feedPost.circle}
+    postId={feedPost.postId}
+    title={entry.title ?? untitledLabel(entry.subjectKind)}
+    {slots}
   />
 {:else if entry.subjectKind === "chatMessage" && entry.circle?.chat}
   <ActivityChatMessageHost circle={entry.circle} {autofocus} {focusRequest} {slots} />

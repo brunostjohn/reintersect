@@ -60,6 +60,15 @@ describe("activityRoute", () => {
     ).toEqual({ kind: "preview" });
   });
 
+  it("opens a conversation by its subject when the row carries no post id", () => {
+    expect(
+      routeOf({ ...CHAT_MESSAGE, subjectKind: "conversation", subjectId: "post-9", postId: null }),
+    ).toEqual({
+      pathname: "/conversation/[id]",
+      params: { id: "post-9", replyId: "message-1", activity: "item-2" },
+    });
+  });
+
   it("opens the circle chat at a message that isn't filed", () => {
     expect(routeOf(CHAT_MESSAGE)).toEqual({
       pathname: "/circle/[slug]",

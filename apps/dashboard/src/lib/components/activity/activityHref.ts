@@ -146,6 +146,25 @@ export const activityOpenTarget = (entry: ActivityEntry): ActivityOpenTarget | n
 
 const inChatCircle = ({ circle }: ActivityEntry) => circle?.chat === true;
 
+const POST_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
+  "conversation",
+  "decision",
+  "chatMessage",
+]);
+
+export const activityPostId = ({ subjectKind, subjectId, postId }: ActivityEntry) =>
+  postId ?? (subjectKind === "conversation" ? subjectId : null);
+
+export const feedPostOf = (entry: ActivityEntry) =>
+  pipe(
+    Option.fromNullable(entry.circle),
+    Option.filter((circle) => !circle.chat && POST_KINDS.has(entry.subjectKind)),
+    Option.flatMap((circle) =>
+      Option.map(Option.fromNullable(activityPostId(entry)), (postId) => ({ circle, postId })),
+    ),
+    Option.getOrNull,
+  );
+
 const DETAIL_PANE_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
   "agentChat",
   "dm",
@@ -164,8 +183,9 @@ export const hasDetailPaneAction = ({ subjectKind }: Pick<ActivityEntry, "subjec
 export const hasLiveHost = (entry: ActivityEntry) =>
   ((entry.subjectKind === "conversation" || entry.subjectKind === "decision") &&
     inChatCircle(entry) &&
-    entry.postId !== null) ||
+    activityPostId(entry) !== null) ||
   (entry.subjectKind === "chatMessage" && inChatCircle(entry)) ||
+  feedPostOf(entry) !== null ||
   isOwnPromiseItem(entry) ||
   DETAIL_PANE_KINDS.has(entry.subjectKind);
 

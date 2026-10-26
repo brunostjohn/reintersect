@@ -3,7 +3,7 @@
 </script>
 
 <!-- <SkeletonContext group="messageBoardPostView" timeToShowMs={1000}> -->
-<div>
+<div data-post-skeleton="">
   <!-- Header skeleton -->
   <div class="sticky top-0 z-10">
     <div class="relative h-full w-full p-4 sm:px-6 lg:px-8">

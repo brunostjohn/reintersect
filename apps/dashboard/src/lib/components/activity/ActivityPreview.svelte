@@ -4,11 +4,12 @@
   import { m } from "@reintersect/copy/messages";
   import { Button, cn, Timestamp } from "@reintersect/ui";
   import ChatListSkeleton from "$lib/components/chatSurface/ChatListSkeleton.svelte";
+  import { PostSkeleton } from "$lib/components/teams/postView";
   import ActivityCtaSkeleton from "./ActivityCtaSkeleton.svelte";
   import ActivityFace from "./ActivityFace.svelte";
   import ActivityPaneState from "./ActivityPaneState.svelte";
   import { isOwnPromiseItem } from "./activityEntry";
-  import { hasLiveHost } from "./activityHref";
+  import { feedPostOf, hasLiveHost } from "./activityHref";
   import { untitledLabel } from "./activityReasons";
   import { useDmPartner } from "./dmPartner.svelte";
 
@@ -35,6 +36,7 @@
     if (!hasLiveHost(entry)) return null;
     if (isOwnPromiseItem(entry) || CTA_KINDS.has(entry.subjectKind)) return "cta";
     if (entry.subjectKind === "dm") return "dm";
+    if (feedPostOf(entry) !== null) return "post";
 
     return entry.subjectKind === "chatMessage" && entry.postId === null ? "circle" : "pane";
   });
@@ -105,6 +107,10 @@
     </ActivityPaneState>
   {:else if skeleton === "cta"}
     <ActivityCtaSkeleton />
+  {:else if skeleton === "post"}
+    <div data-activity-preview-skeleton="post">
+      <PostSkeleton />
+    </div>
   {:else if skeleton !== null}
     <div class="mt-auto flex min-h-0 flex-col" data-activity-preview-skeleton={skeleton}>
       <ChatListSkeleton variant={skeleton} />
@@ -121,7 +127,6 @@
           {entry.summary}
         </p>
       {/if}
-      <p>{m.activity_preview_hint()}</p>
     </div>
   {/if}
 </article>

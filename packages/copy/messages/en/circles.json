@@ -316,6 +316,7 @@
   "circles_feed_error": "Error: {error}",
   "circles_conversation_page_title": "{title} | {emoji}{name} | Reintersect",
   "circles_conversation_not_found": "This post does not exist or has been deleted.",
+  "circles_conversation_load_failed": "Couldn't load this conversation.",
   "circles_this_circle_fallback": "this circle",
   "circles_bookmarks_title": "Bookmarks",
   "circles_bookmarks_list_label": "Circle bookmarks",

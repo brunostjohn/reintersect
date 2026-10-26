@@ -1,5 +1,10 @@
 import type { ActivityEntry } from "./types";
-import { getCircleChatStreamPageQuery, getDmMessagesPageQuery, queries } from "@reintersect/zero";
+import {
+  getAppStreamLogPageQuery,
+  getCircleChatStreamPageQuery,
+  getDmMessagesPageQuery,
+  queries,
+} from "@reintersect/zero";
 
 const SOURCE_AROUND = 2;
 
@@ -8,6 +13,8 @@ const CIRCLE_RECENT_LIMIT = 5;
 const CIRCLE_DECIDED_LIMIT = 3;
 
 const APP_LATEST_LIMIT = 3;
+
+const APP_EVENTS_LIMIT = 3;
 
 export type ActivitySourceOrigin =
   | { readonly kind: "dmCall"; readonly personId: string; readonly callId: string }
@@ -54,6 +61,15 @@ export const appStreamLatestQuery = (teamId: string, appStreamId: string) =>
     excludedStreamIds: [],
     limit: APP_LATEST_LIMIT,
     dir: "backward",
+    start: null,
+  });
+
+export const appStreamEventsQuery = (teamId: string, appStreamId: string) =>
+  getAppStreamLogPageQuery({
+    teamId,
+    streamIds: [appStreamId],
+    dir: "backward",
+    limit: APP_EVENTS_LIMIT,
     start: null,
   });
 

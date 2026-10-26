@@ -26,6 +26,7 @@
   import { installFakeBackend } from "$lib/story/fakeBackend";
   import { Pace } from "$lib/story/fakeBackend/pace.svelte";
   import { rpcRoute } from "$lib/story/fakeBackend/rpcFraming";
+  import ActivityStoryAppContext from "./ActivityStoryAppContext.svelte";
   import ActivitySurface from "./ActivitySurface.svelte";
   import {
     type ActivityDetailState,
@@ -33,6 +34,7 @@
   } from "./activityIntegrationStoryFixtures";
   import { ACTIVITY_LIST_WIDTH_DEFAULT_PX } from "./activityListWidth";
   import { activityListWidthStorageKey } from "./activityListWidth.svelte";
+  import { postViewsFor } from "./activityPostStoryFixtures";
   import { PUBLISH_RPC } from "./activityPublishStoryFixtures";
   import {
     type ActivityStoryBulk,
@@ -89,7 +91,10 @@
   const mutate = async (mutation: { mutatorName: string; args: unknown }) =>
     applyActivityMutation(store, mutation);
 
-  const detailViews = integrationViewsFor(untrack(() => detailState));
+  const detailViews = {
+    ...integrationViewsFor(untrack(() => detailState)),
+    ...postViewsFor(untrack(() => detailState)),
+  };
 
   const viewFor = (queryName: string | undefined, args: unknown) =>
     detailViews[queryName ?? ""]?.(args) ??
@@ -145,7 +150,9 @@
   >
     <QueryClientProvider client={queryClient}>
       <PendingSendProvider>
-        <ActivitySurface />
+        <ActivityStoryAppContext>
+          <ActivitySurface />
+        </ActivityStoryAppContext>
       </PendingSendProvider>
     </QueryClientProvider>
   </div>

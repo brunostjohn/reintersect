@@ -31,10 +31,10 @@ const RECAP_REASONS: ReadonlySet<ActivityEntry["reason"]> = new Set([
 export const opensCallRecap = ({ reason }: Pick<ActivityEntry, "reason">) =>
   RECAP_REASONS.has(reason);
 
-const inCircle = ({ circle, postId }: ActivityEntry) =>
+const inCircle = ({ circle, postId, subjectKind, subjectId }: ActivityEntry) =>
   Option.all({
     teamSlug: Option.map(Option.fromNullable(circle), ({ slug }) => slug),
-    postId: Option.fromNullable(postId),
+    postId: Option.fromNullable(postId ?? (subjectKind === "conversation" ? subjectId : null)),
   });
 
 interface ConversationHrefOptions {

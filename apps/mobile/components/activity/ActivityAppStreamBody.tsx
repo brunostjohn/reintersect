@@ -7,7 +7,7 @@ import { conversationTitleText } from "@reintersect/effect/clientUtils";
 import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
 import { Text } from "@reintersect/ui-react-native";
 import { queries } from "@reintersect/zero";
-import { Option } from "effect";
+import { Array, Option } from "effect";
 import { Blocks } from "lucide-react-native";
 import { ActivityIndicator, View } from "react-native";
 import { appLogEvent } from "@/components/circleChat/apps/appLogEvent";
@@ -16,7 +16,7 @@ import { clockTime } from "@/lib/calendarTime";
 import { ActivityDetailFact, ActivityDetailFrame, detailStatus } from "./ActivityDetailFrame";
 import { ActivitySourceLines } from "./ActivitySourceLines";
 import { ActivitySourceSection, sourceNoteOf } from "./ActivitySourceSection";
-import { appStreamLatestQuery } from "./activityDetailQueries";
+import { appStreamEventsQuery, appStreamLatestQuery } from "./activityDetailQueries";
 
 interface ThreadTitleSource {
   readonly title?: unknown;
@@ -35,38 +35,41 @@ const threadTitle = ({ title, aiGeneratedTitle }: ThreadTitleSource) =>
 type AppEvent = NonNullable<ReturnType<typeof appLogEvent>>;
 
 interface EventSourceProps {
-  readonly event: AppEvent | undefined;
+  readonly events: ReadonlyArray<AppEvent>;
+  readonly highlightId: string | null;
   readonly loaded: SourceLoad;
 }
 
-const EventSource = ({ event, loaded }: EventSourceProps) => (
-  <ActivitySourceSection
-    label={m.activity_source_event()}
-    note={event === undefined ? sourceNoteOf(loaded, m.activity_source_event_unavailable) : null}
-  >
-    {event === undefined ? (
-      <ActivityIndicator testID="activitySourceLoading" />
-    ) : (
-      <View className="gap-2">
-        <ActivitySourceLines
-          lines={[
-            {
+const EventSource = ({ events, highlightId, loaded }: EventSourceProps) => {
+  const newest = events.at(-1);
+
+  return (
+    <ActivitySourceSection
+      label={m.activity_source_app_events({ count: Math.max(events.length, 1) })}
+      note={newest === undefined ? sourceNoteOf(loaded, m.activity_app_stream_no_events) : null}
+    >
+      {newest === undefined ? (
+        <ActivityIndicator testID="activitySourceLoading" />
+      ) : (
+        <View className="gap-2">
+          <ActivitySourceLines
+            lines={events.map((event) => ({
               id: event.key,
               identity: event.identity,
               name: event.name,
               at: event.createdAt,
               text: event.text,
-            },
-          ]}
-          highlightId={event.key}
-        />
-        <Text className="text-[13px] text-muted-foreground leading-5">
-          {m.activity_app_stream_posted_in({ title: event.thread.title })}
-        </Text>
-      </View>
-    )}
-  </ActivitySourceSection>
-);
+            }))}
+            highlightId={highlightId}
+          />
+          <Text className="text-[13px] text-muted-foreground leading-5">
+            {m.activity_app_stream_posted_in({ title: newest.thread.title })}
+          </Text>
+        </View>
+      )}
+    </ActivitySourceSection>
+  );
+};
 
 interface LatestThread extends ThreadTitleSource {
   readonly id: string;
@@ -99,15 +102,22 @@ export const ActivityAppStreamBody = ({ entry }: ActivityDetailBodyProps) => {
   const streamKey = item?.id === entry.id ? (item.lastStreamKey ?? null) : null;
   const [streams, details] = useQuery(teamId !== "" && queries.appStreams.forCircle({ teamId }));
   const [conversations] = useQuery(teamId !== "" && appStreamLatestQuery(teamId, entry.subjectId));
-  const [eventRow, eventDetails] = useQuery(
-    teamId !== "" && streamKey !== null && queries.appStreams.logEntry({ teamId, key: streamKey }),
+  const [eventRows, eventDetails] = useQuery(
+    teamId !== "" && appStreamEventsQuery(teamId, entry.subjectId),
   );
-  const event =
-    eventRow === undefined || entry.circle === null
-      ? undefined
-      : appLogEvent({ row: eventRow, teamSlug: entry.circle.slug, card: undefined });
+  const rows = [...(eventRows ?? [])].reverse();
+  const slug = entry.circle?.slug;
+  const events =
+    slug === undefined
+      ? []
+      : Array.filterMap(rows, (row) =>
+          Option.fromNullable(appLogEvent({ row, teamSlug: slug, card: undefined })),
+        );
+  const highlightId =
+    rows.find(({ id, commentId }) => id === streamKey || commentId === streamKey)?.id ?? null;
+  const threads = new Set(events.map(({ thread }) => thread.id));
   const stream = streams?.find(({ id }) => id === entry.subjectId);
-  const latest = (conversations ?? []).filter(({ id }) => id !== event?.thread.id);
+  const latest = (conversations ?? []).filter(({ id }) => !threads.has(id));
   const status = teamId === "" ? "missing" : detailStatus(stream !== undefined, details);
 
   return (
@@ -125,7 +135,7 @@ export const ActivityAppStreamBody = ({ entry }: ActivityDetailBodyProps) => {
         )
       }
     >
-      {streamKey === null ? null : <EventSource event={event} loaded={eventDetails.type} />}
+      <EventSource events={events} highlightId={highlightId} loaded={eventDetails.type} />
       {latest.length === 0 ? null : <LatestThreads threads={latest} />}
     </ActivityDetailFrame>
   );
