@@ -161,6 +161,20 @@ export const useActivityPanePrefetch = (getOptions: () => ActivityPanePrefetchOp
     ttl,
   }));
   usePrefetch(() => ({
+    queries:
+      kind === "modelAccount" && entry?.target !== "shared"
+        ? queries.modelPool.workspaceAccounts()
+        : undefined,
+    ttl,
+  }));
+  usePrefetch(() => ({
+    queries:
+      kind === "modelAccount" && entry?.target === "shared"
+        ? queries.modelPool.shares()
+        : undefined,
+    ttl,
+  }));
+  usePrefetch(() => ({
     queries: appTeamId ? queries.appStreams.forCircle({ teamId: appTeamId }) : undefined,
     ttl,
   }));

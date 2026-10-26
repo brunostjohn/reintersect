@@ -19,6 +19,7 @@
   interface Props {
     entry: ActivityEntry;
     mode: ActivityMode;
+    wide: boolean;
     opened: boolean;
     entryModality: InputModality;
     focusRequest: number;
@@ -34,6 +35,7 @@
   const {
     entry: source,
     mode,
+    wide,
     opened,
     entryModality,
     focusRequest,
@@ -112,11 +114,13 @@
       {column}
       class="flex-1 [[data-pane-header-bar]_&]:flex-initial [[data-pane-header-bar]_&]:shrink"
     />
-    <div
-      class="flex shrink-0 [[data-pane-header-bar]_&]:order-last [[data-pane-header-bar]_&]:ms-auto [@container_activity_(min-width:48rem)]:hidden"
-    >
-      <ActivityHeaderActions {entry} {open} compact {onmarkunread} {ondelete} {onsnooze} />
-    </div>
+    {#if !wide}
+      <div
+        class="flex shrink-0 [[data-pane-header-bar]_&]:order-last [[data-pane-header-bar]_&]:ms-auto"
+      >
+        <ActivityHeaderActions {entry} {open} compact {onmarkunread} {ondelete} {onsnooze} />
+      </div>
+    {/if}
   </div>
 {/snippet}
 
@@ -129,9 +133,11 @@
 {/snippet}
 
 {#snippet actions()}
-  <div class="hidden shrink-0 [@container_activity_(min-width:48rem)]:flex">
-    <ActivityHeaderActions {entry} {open} {onmarkunread} {ondelete} {onsnooze} />
-  </div>
+  {#if wide}
+    <div class="flex shrink-0">
+      <ActivityHeaderActions {entry} {open} {onmarkunread} {ondelete} {onsnooze} />
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet leading()}
@@ -151,7 +157,7 @@
         inert={live}
         aria-hidden={live ? "true" : undefined}
       >
-        <ActivityPreview {entry} {slots} {ondelete} />
+        <ActivityPreview {entry} {slots} underLive={live} {ondelete} />
       </div>
     {/if}
     {#if live}

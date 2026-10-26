@@ -75,13 +75,15 @@ export const activityRowMenu = ({
     : {
         label: m.activity_mark_unread(),
         icon: "mail",
+        disabled: entry.deleted,
         onPress: () => actions.markUnread(entry),
       },
-  activitySnoozeSection(entry, actions),
+  { ...activitySnoozeSection(entry, actions), disabled: entry.deleted },
   {
     label: m.activity_delete(),
     icon: "trash-2",
     destructive: true,
+    disabled: entry.deleted,
     onPress: () => actions.remove(entry),
   },
 ];

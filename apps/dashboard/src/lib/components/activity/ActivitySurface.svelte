@@ -19,6 +19,7 @@
   import type { ActivityRowActions, ActivitySnoozeChoice } from "./types";
   import CloudOff from "@lucide/svelte/icons/cloud-off";
   import Ghost from "@lucide/svelte/icons/ghost";
+  import Inbox from "@lucide/svelte/icons/inbox";
   import { Button, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
@@ -238,6 +239,7 @@
       <ActivityDetail
         entry={selection.selected}
         mode={selection.detailMode}
+        {wide}
         opened={selection.displayed}
         entryModality={selection.entryModality}
         focusRequest={selection.focusRequest}
@@ -251,6 +253,8 @@
       />
     {:else if selection.selectedMissing}
       <ActivityPaneState icon={Ghost} title={m.activity_item_missing()} />
+    {:else if wide && selection.autoSelectHeld && selection.selectedId === null}
+      <ActivityPaneState icon={Inbox} title={m.activity_pick_item()} />
     {/if}
     {#each selection.neighbours as neighbour (neighbour.id)}
       <ActivityEntryPrefetch entry={neighbour} />

@@ -9,6 +9,7 @@
   import ActivityConversationHost from "./ActivityConversationHost.svelte";
   import ActivityDmHost from "./ActivityDmHost.svelte";
   import ActivityIntegrationHost from "./ActivityIntegrationHost.svelte";
+  import ActivityModelAccountHost from "./ActivityModelAccountHost.svelte";
   import ActivityMoveRequestHost from "./ActivityMoveRequestHost.svelte";
   import ActivityPromiseHost from "./ActivityPromiseHost.svelte";
   import ActivityPublishRequestHost from "./ActivityPublishRequestHost.svelte";
@@ -59,6 +60,8 @@
   <ActivityPublishRequestHost {entry} {slots} />
 {:else if entry.subjectKind === "integration"}
   <ActivityIntegrationHost {entry} {slots} />
+{:else if entry.subjectKind === "modelAccount"}
+  <ActivityModelAccountHost {entry} {slots} />
 {:else if entry.subjectKind === "appStream"}
   <ActivityAppStreamHost {entry} {slots} />
 {:else if entry.subjectKind === "circle"}

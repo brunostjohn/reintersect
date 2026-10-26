@@ -112,7 +112,11 @@ export const ActivityIntegrationBody = ({ entry, onOpen }: ActivityDetailBodyPro
           <ActivityDetailAction
             testID="activityIntegrationReconnect"
             primary
-            label={m.activity_integration_reconnect()}
+            label={
+              connect.connecting
+                ? m.activity_integration_reconnecting()
+                : m.activity_integration_reconnect()
+            }
             disabled={connect.connecting}
             onPress={reconnect}
           />

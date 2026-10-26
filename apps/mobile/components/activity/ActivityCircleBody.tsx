@@ -1,4 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import type { SourceLoad } from "./ActivitySourceSection";
 import type { ActivityDetailBodyProps, ActivityPersonView } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
@@ -6,14 +7,14 @@ import { cn, Text } from "@reintersect/ui-react-native";
 import { getCircleMembersCountQuery, MEMBER_COUNT_LIMIT, queries } from "@reintersect/zero";
 import { UsersRound } from "lucide-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { MachineText } from "@/components/circleChat/machine/MachineText";
 import { Icon } from "@/components/native/Icon";
 import { compactTimeAgo } from "@/components/posts/compactTime";
 import { MACHINE_TITLE_TONE } from "@/components/posts/conversationText";
 import { ActivityDetailFact, ActivityDetailFrame, detailStatus } from "./ActivityDetailFrame";
 import { ActivityFace, ActivitySubjectGlyph } from "./ActivityGlyphs";
-import { ActivitySourceSection } from "./ActivitySourceSection";
+import { ActivitySourceSection, sourceNoteOf } from "./ActivitySourceSection";
 import { circleDecidedQuery, circleRecentQuery } from "./activityDetailQueries";
 import { promiseRecipients } from "./activityPromise";
 
@@ -41,6 +42,27 @@ interface ConversationListProps {
   readonly cards: ReadonlyArray<CircleCard>;
   readonly onOpen: ActivityDetailBodyProps["onOpen"];
 }
+
+interface RecentConversationsProps extends ConversationListProps {
+  readonly loaded: SourceLoad;
+}
+
+const RecentConversations = ({ cards, loaded, onOpen }: RecentConversationsProps) => {
+  if (cards.length === 0 && loaded === "complete") return null;
+
+  return (
+    <ActivitySourceSection
+      label={m.activity_circle_recent()}
+      note={cards.length === 0 ? sourceNoteOf(loaded) : null}
+    >
+      {cards.length === 0 ? (
+        <ActivityIndicator testID="activitySourceLoading" />
+      ) : (
+        <ConversationList cards={cards} onOpen={onOpen} />
+      )}
+    </ActivitySourceSection>
+  );
+};
 
 const ConversationList = ({ cards, onOpen }: ConversationListProps) => {
   const [now] = useState(Date.now);
@@ -140,11 +162,7 @@ export const ActivityCircleBody = ({ entry, onOpen }: ActivityDetailBodyProps) =
           {circle.description}
         </Text>
       ) : null}
-      {recent.length === 0 && recentDetails.type === "complete" ? null : (
-        <ActivitySourceSection label={m.activity_circle_recent()} note={null}>
-          <ConversationList cards={recent} onOpen={onOpen} />
-        </ActivitySourceSection>
-      )}
+      <RecentConversations cards={recent} loaded={recentDetails.type} onOpen={onOpen} />
       {decided.length === 0 ? null : (
         <ActivitySourceSection label={m.activity_circle_decisions()} note={null}>
           <ConversationList cards={decided} onOpen={onOpen} />

@@ -60,6 +60,7 @@ export interface ActivityPromiseView {
   readonly to: ReadonlyArray<ActivityPersonView>;
   readonly source: MemberPromiseSource;
   readonly href: Href | null;
+  readonly callId: string | null;
   readonly closedByReintersect: ActivityPromiseClosed | null;
   readonly probable: boolean;
   readonly cited: PromiseCitedRef | null;
@@ -223,6 +224,7 @@ export const activityPromiseOf = (
   to: Array.filterMap(row.counterparts, ({ member }) => personOf(member)),
   source: row.source,
   href: sourceHref(row, viewerId),
+  callId: row.callId,
   closedByReintersect: closedByReintersect(row),
   probable: row.probable,
   cited: citedOf(row, viewerId),

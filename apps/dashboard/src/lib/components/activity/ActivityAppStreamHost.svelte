@@ -87,8 +87,9 @@
       label={m.activity_source_event()}
       state={eventState}
       note={eventQuery.error === undefined
-        ? m.activity_source_unavailable()
+        ? m.activity_source_event_unavailable()
         : m.activity_source_failed()}
+      onretry={eventQuery.error === undefined ? undefined : eventQuery.refetch}
     >
       {#if event}
         <ActivitySourceMessages

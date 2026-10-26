@@ -220,6 +220,10 @@ class ActivitySelection {
     return this.#displayed;
   }
 
+  get autoSelectHeld() {
+    return this.#autoSelectHeld;
+  }
+
   get pushed() {
     return this.#pushed;
   }
@@ -245,13 +249,26 @@ class ActivitySelection {
   }
 
   #land({ id, push = false, entry = this.#entryOf(id) }: LandOptions) {
-    this.#location.land({
-      filter: this.#filter,
-      item: id,
-      entry,
-      push,
-      focus: id !== null && id === this.#linkFocus.id ? this.#linkFocus.focus : null,
+    const focus = id !== null && id === this.#linkFocus.id ? this.#linkFocus.focus : null;
+
+    if (focus === null) this.#linkFocus.id = null;
+    this.#location.land({ filter: this.#filter, item: id, entry, push, focus });
+  }
+
+  #refocusIfLost(id: string) {
+    requestAnimationFrame(() => {
+      if (document.activeElement !== null && document.activeElement !== document.body) return;
+
+      void this.#sources.list()?.focusRow(id);
     });
+  }
+
+  keepFocusAfterRemoving(entry: ActivityEntry) {
+    const rows = this.#sources.rows();
+    const index = rows.findIndex((row) => row.id === entry.id);
+    const next = rows[index + 1] ?? rows[index - 1];
+
+    if (next) this.#refocusIfLost(next.id);
   }
 
   #indexOfSelected() {
@@ -333,7 +350,9 @@ class ActivitySelection {
     if (this.#location.pushedItem !== undefined) history.back();
     else this.#land({ id: this.#chosenId });
     this.#pushed = false;
-    if (this.#entryModality === "keyboard" && next) void this.#sources.list()?.focusRow(next.id);
+    if (!next) return;
+    if (this.#entryModality === "keyboard") void this.#sources.list()?.focusRow(next.id);
+    else this.#refocusIfLost(next.id);
   }
 
   back() {

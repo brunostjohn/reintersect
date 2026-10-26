@@ -143,6 +143,13 @@ const CALLS = {
     processingStatus: "ready",
     summary: CALL_SUMMARY_FIXTURE,
   }),
+  "call-bramble": callFixture({
+    id: "call-bramble",
+    teamId: "circle-partners",
+    postId: "post-bramble",
+    status: "ended",
+    title: "Bramble rate limits",
+  }),
   "call-bare": callFixture({
     id: "call-bare",
     status: "scheduled",

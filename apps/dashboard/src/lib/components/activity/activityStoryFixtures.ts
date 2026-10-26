@@ -27,6 +27,7 @@ import { PUBLISH_ROWS } from "./activityPublishStoryFixtures";
 import { SOURCE_VIEWS } from "./activitySourceStoryFixtures";
 import {
   MOVE_ROWS,
+  SUBJECT_FOLLOW_UP,
   SUBJECT_NEEDS_YOU,
   SUBJECT_VIEWS,
   SUBJECT_WORTH_KNOWING,
@@ -380,6 +381,7 @@ const ALL = [
   ...WORTH_KNOWING,
   ...SUBJECT_NEEDS_YOU,
   ...SUBJECT_WORTH_KNOWING,
+  SUBJECT_FOLLOW_UP,
   ...CTA_ROWS,
   ...PUBLISH_ROWS,
   ...MOVE_ROWS,

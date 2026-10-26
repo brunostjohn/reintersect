@@ -9,6 +9,8 @@
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
+  import { toast } from "svelte-sonner";
+  import { createMemberCallApi } from "$lib/components/calls/room/callApi";
   import PromiseWhySummary from "$lib/components/dms/promises/PromiseWhySummary.svelte";
   import { isPromisePastDue, promiseDueLabel } from "$lib/components/dms/promises/promises";
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
@@ -38,6 +40,21 @@
   const overdue = $derived(
     view !== null && view.state === "open" && isPromisePastDue(view.dueAt, now),
   );
+  const followsUp = $derived(
+    entry.verb === "nudge" && entry.needsYou && view !== null && !view.mine,
+  );
+  const followUpCallId = $derived(view?.origin?.kind === "call" ? view.origin.callId : null);
+
+  let markingFollowedUp = $state(false);
+
+  const markFollowedUp = async (callId: string) => {
+    markingFollowedUp = true;
+
+    const outcome = await createMemberCallApi({ callId }).markPromiseNudged(entry.subjectId);
+
+    markingFollowedUp = false;
+    if (outcome !== "nudged") toast.error(m.activity_follow_up_failed());
+  };
   const toNames = $derived(NAMES.format(view?.to.map(({ firstName }) => firstName) ?? []));
   const probableMark = $derived(view?.probable ? "" : undefined);
   const status = $derived.by(() => {
@@ -126,7 +143,26 @@
   {/snippet}
 
   {#snippet actions()}
-    {#if view?.state === "open"}
+    {#if view?.state === "open" && followsUp}
+      <div class="flex items-center gap-2" data-promise-actions="followUp">
+        {#if view.href}
+          <Button size="sm" class={ACTIVITY_CTA_PRIMARY} href={view.href}>
+            {m.activity_open_conversation()}
+          </Button>
+        {/if}
+        {#if followUpCallId}
+          <Button
+            variant="ghost"
+            size="sm"
+            class={ACTIVITY_CTA_SECONDARY}
+            disabled={markingFollowedUp}
+            onclick={() => markFollowedUp(followUpCallId)}
+          >
+            {m.activity_mark_followed_up()}
+          </Button>
+        {/if}
+      </div>
+    {:else if view?.state === "open"}
       <div class="flex items-center gap-2" data-promise-actions="">
         <Button size="sm" class={ACTIVITY_CTA_PRIMARY} onclick={ondone}>
           {m.dm_extras_promise_action_done()}

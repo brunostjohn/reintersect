@@ -37,6 +37,20 @@ const sendRecapRequest = Effect.fn("calls.sendRecapToGuests")(function* ({
   yield* client.Calls.sendCallRecapToGuests({ path: { callId }, payload: { inviteIds } });
 });
 
+interface PromiseNudgedOptions {
+  callId: string;
+  memoryId: string;
+}
+
+const promiseNudgedRequest = Effect.fn("calls.markPromiseNudged")(function* ({
+  callId,
+  memoryId,
+}: PromiseNudgedOptions) {
+  const client = yield* APIClient;
+
+  yield* client.Calls.markCallPromiseNudged({ path: { callId, memoryId } });
+});
+
 interface RunOptions {
   failure: string;
   success?: string;
@@ -71,3 +85,6 @@ export const sendCallRecapToGuests = (callId: string, inviteIds: readonly string
         success: m.calls_recap_send_done({ count: inviteIds.length }),
       })
     : Promise.resolve(false);
+
+export const markCallPromiseNudged = (options: PromiseNudgedOptions) =>
+  run(promiseNudgedRequest(options), { failure: m.activity_follow_up_failed() });

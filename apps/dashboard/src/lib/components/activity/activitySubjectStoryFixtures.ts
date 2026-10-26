@@ -58,6 +58,8 @@ export const PROMISE_THEIRS_ID = "activity-promise-theirs";
 
 export const PROMISE_PROBABLE_ID = "activity-promise-probable";
 
+export const PROMISE_FOLLOW_UP_ID = "activity-promise-follow-up";
+
 export const MOVE_REQUEST_ID = "activity-move-request";
 
 export const MOVE_MOVED_ID = "activity-move-moved";
@@ -215,6 +217,21 @@ const PROMISES = [
     place: { callId: "call-partner-sync", teamId: CIRCLE.id, team: CIRCLE, postId: "post-sync" },
     probable: true,
   }),
+  promiseRow({
+    id: "promise-theo-bramble-quota",
+    text: "Send Bramble the new quota numbers",
+    dueAt: NOW - DAY,
+    source: "call",
+    to: [KAI],
+    place: {
+      ownerMemberId: THEO.id,
+      owner: THEO,
+      callId: "call-bramble",
+      teamId: "circle-partners",
+      team: { slug: "partners" },
+      postId: "post-bramble",
+    },
+  }),
 ];
 
 const promiseItem = (
@@ -266,6 +283,24 @@ export const SUBJECT_NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     card: null,
   },
 ];
+
+export const SUBJECT_FOLLOW_UP: ActivityItemSource = {
+  id: PROMISE_FOLLOW_UP_ID,
+  subjectKind: "promise",
+  subjectId: "promise-theo-bramble-quota",
+  hasOpenRequest: true,
+  reason: "promiseTheirs",
+  postId: null,
+  title: "Send Bramble the new quota numbers",
+  titleByMachine: false,
+  primaryVerb: "nudge",
+  target: null,
+  unread: true,
+  lastEventAt: STORY_NOW - 6 * HOUR,
+  reasonActor: THEO,
+  circle: null,
+  card: null,
+};
 
 export const SUBJECT_WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
   {

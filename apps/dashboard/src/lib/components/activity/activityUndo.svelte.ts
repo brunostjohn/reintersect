@@ -62,6 +62,7 @@ class ActivityUndo {
       return;
     }
 
+    this.#sources.selection.keepFocusAfterRemoving(entry);
     this.#sources.visit.dismiss(entry.id);
     this.#sources.controller()?.remove([entry.id]);
     this.#quietUndo = entry.id;

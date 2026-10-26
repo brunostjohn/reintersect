@@ -219,6 +219,8 @@ export type CallNudgeOutcome = "sent" | "already" | "failed";
 
 export type CallPromiseKeepOutcome = "kept" | "gone" | "failed";
 
+export type CallPromiseNudgeOutcome = "nudged" | "gone" | "failed";
+
 export interface CallAgendaItem {
   readonly id: string;
   readonly kind: CallAgendaItemKind;

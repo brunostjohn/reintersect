@@ -37,6 +37,10 @@
     INTEGRATION_GONE_ID,
     INTEGRATION_KEY_ID,
     INTEGRATION_LOST_ID,
+    MODEL_ACCOUNT_BACK_ID,
+    MODEL_ACCOUNT_GONE_ID,
+    MODEL_ACCOUNT_LOST_ID,
+    MODEL_ACCOUNT_SHARED_ID,
   } from "./activityIntegrationStoryFixtures";
   import {
     PUBLISH_APP_NAME,
@@ -58,6 +62,8 @@
     MOVE_PARTIAL_ID,
     MOVE_REQUEST_ID,
     PROMISE_DONE_ID,
+    PROMISE_FOLLOW_UP_ID,
+    PROMISE_NO_LINK_ID,
     PROMISE_OPEN_ID,
     PROMISE_OVERDUE_ID,
     PROMISE_REINTERSECT_ID,
@@ -190,6 +196,17 @@
       SETTLE,
     );
   };
+
+  const modelAccountReconnectsAt =
+    (href: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, "modelAccount", "ready");
+      const reconnect = within(pane).getByRole("link", {
+        name: m.activity_integration_reconnect(),
+      });
+
+      expect(reconnect.getAttribute("href")).toBe(href);
+    };
 
   const reconnectIsALink = async ({ canvasElement }: PlayContext) => {
     const pane = await paneOf(canvasElement, "integration", "ready");
@@ -617,6 +634,54 @@
 />
 
 <Story
+  name="Model subscription: reconnect"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(MODEL_ACCOUNT_LOST_ID)}
+  globals={DESKTOP}
+  play={modelAccountReconnectsAt("/settings/workspace/agents")}
+/>
+
+<Story
+  name="Model subscription: reconnect a shared one"
+  args={{ state: "details", theme: "light" }}
+  parameters={atItem(MODEL_ACCOUNT_SHARED_ID)}
+  globals={DESKTOP}
+  play={modelAccountReconnectsAt("/settings/agents")}
+/>
+
+<Story
+  name="Model subscription: already reconnected"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(MODEL_ACCOUNT_BACK_ID)}
+  globals={DESKTOP}
+  play={handledAs("modelAccount", m.activity_integration_reconnected())}
+/>
+
+<Story
+  name="Model subscription: loading"
+  args={{ state: "details", theme: "dark", detailState: "loading" }}
+  parameters={atItem(MODEL_ACCOUNT_LOST_ID)}
+  globals={DESKTOP}
+  play={statusIs("modelAccount", "loading")}
+/>
+
+<Story
+  name="Model subscription: couldn't load"
+  args={{ state: "details", theme: "dark", detailState: "failed" }}
+  parameters={atItem(MODEL_ACCOUNT_LOST_ID)}
+  globals={DESKTOP}
+  play={statusIs("modelAccount", "failed")}
+/>
+
+<Story
+  name="Model subscription: no longer connected"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(MODEL_ACCOUNT_GONE_ID)}
+  globals={DESKTOP}
+  play={statusIs("modelAccount", "missing")}
+/>
+
+<Story
   name="App: latest activity"
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_ID)}
@@ -694,6 +759,32 @@
   parameters={atItem(PROMISE_REINTERSECT_ID)}
   globals={DESKTOP}
   play={sourceIs("promise", "unavailable", m.activity_source_unavailable())}
+/>
+
+<Story
+  name="Promise: follow up on theirs"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(PROMISE_FOLLOW_UP_ID)}
+  globals={DESKTOP}
+  play={async ({ canvasElement }: PlayContext) => {
+    const pane = await paneOf(canvasElement, "promise", "ready");
+
+    await waitFor(() => {
+      const group = pane.querySelector<HTMLElement>('[data-promise-actions="followUp"]');
+
+      expect(group?.textContent).toContain(m.activity_open_conversation());
+      expect(group?.textContent).toContain(m.activity_mark_followed_up());
+      expect(group?.textContent).not.toContain(m.dm_extras_promise_action_done());
+    }, SETTLE);
+  }}
+/>
+
+<Story
+  name="Source: promise from a call, no recap yet"
+  args={{ state: "details", theme: "dark" }}
+  parameters={atItem(PROMISE_NO_LINK_ID)}
+  globals={DESKTOP}
+  play={sourceIs("promise", "unavailable", m.activity_source_no_recap())}
 />
 
 <Story
@@ -909,7 +1000,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_EVENT_GONE_ID)}
   globals={DESKTOP}
-  play={sourceIs("appStream", "unavailable", m.activity_source_unavailable())}
+  play={sourceIs("appStream", "unavailable", m.activity_source_event_unavailable())}
 />
 
 <Story
@@ -917,5 +1008,12 @@
   args={{ state: "details", theme: "dark", detailState: "sourceFailed" }}
   parameters={atItem(APP_STREAM_ID)}
   globals={DESKTOP}
-  play={sourceIs("appStream", "unavailable", m.activity_source_failed())}
+  play={async (context: PlayContext) => {
+    await sourceIs("appStream", "unavailable", m.activity_source_failed())(context);
+    const pane = await paneOf(context.canvasElement, "appStream", "ready");
+
+    expect(pane.querySelector("[data-cta-source-retry]")?.textContent).toContain(
+      m.common_actions_try_again(),
+    );
+  }}
 />

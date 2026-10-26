@@ -22,6 +22,7 @@
 <ActivityDetail
   {entry}
   {mode}
+  wide
   opened={false}
   entryModality="keyboard"
   focusRequest={0}

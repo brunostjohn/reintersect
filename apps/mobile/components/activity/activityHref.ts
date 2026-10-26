@@ -93,6 +93,11 @@ const agentHref = (entry: ActivityEntry): Href => ({
   params: { id: entry.subjectId, activity: entry.id },
 });
 
+export const modelAccountSettingsHref = (entry: ActivityEntry): Href => ({
+  pathname: entry.target === "shared" ? "/settings/agents/providers" : "/settings/agents/workspace",
+  params: { activity: entry.id },
+});
+
 const integrationsHref = (entry: ActivityEntry): Href => ({
   pathname: "/settings/integrations",
   params: { activity: entry.id },
@@ -116,6 +121,7 @@ export const activityRoute = (entry: ActivityEntry) =>
     Match.when("agentChat", () => Option.some(agentHref(entry))),
     Match.when("call", () => callHref(entry)),
     Match.when("integration", () => Option.some(integrationsHref(entry))),
+    Match.when("modelAccount", () => Option.some(modelAccountSettingsHref(entry))),
     Match.when("appStream", () =>
       Option.map(Option.fromNullable(entry.circle), ({ slug }) => appStreamHref(entry, slug)),
     ),
@@ -149,6 +155,7 @@ export const focusedActivityEntry = (
 const DETAIL_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
   "call",
   "integration",
+  "modelAccount",
   "appStream",
   "circle",
   "moveRequest",
@@ -178,7 +185,7 @@ export const activityOpenLabel = (entry: ActivityEntry) =>
     Match.when("call", () =>
       opensCallRecap(entry) ? m.activity_open_recap() : m.activity_open_call(),
     ),
-    Match.when("integration", () => m.activity_open_settings()),
+    Match.whenOr("integration", "modelAccount", () => m.activity_open_settings()),
     Match.when("circle", () => m.activity_open_circle()),
     Match.when("appStream", () => m.activity_open_app()),
     Match.orElse(() => m.activity_open_message()),

@@ -18,7 +18,7 @@ import { useDmMoveAnswers } from "@/components/dms/useDmSystemActions";
 import { useMyMemberId } from "@/lib/member";
 import { ActivityDetailAction, ActivityDetailFrame, detailStatus } from "./ActivityDetailFrame";
 import { ActivitySourceLines } from "./ActivitySourceLines";
-import { ActivitySourceSection } from "./ActivitySourceSection";
+import { ActivitySourceSection, sourceNoteOf } from "./ActivitySourceSection";
 import { sourceLinesOfRows } from "./activitySourceRows";
 
 const handledLine = (state: ReturnType<typeof moveRequestState> | null) => {
@@ -43,9 +43,6 @@ const contextLine = (state: ReturnType<typeof moveRequestState> | null, malforme
 
   return malformed ? m.activity_move_nothing_to_move() : m.activity_move_context();
 };
-
-const sourceNote = (malformed: boolean) =>
-  malformed ? m.activity_move_no_messages() : m.activity_source_deleted();
 
 type MoveRequest = NonNullable<QueryResultType<typeof queries.dmExtras.moveRequest>>;
 
@@ -102,6 +99,7 @@ const MoveSource = ({ request, viewerId, label }: MoveSourceProps) => {
   );
   const messages = sourceLinesOfRows(dmChatRows(messageRows ?? [], { viewerId }));
   const settled = messageDetails.type === "complete" || messageDetails.type === "error";
+  const note = malformed ? m.activity_move_no_messages() : sourceNoteOf(messageDetails.type);
   const source = moveSourceContent({
     malformed,
     settled,
@@ -112,7 +110,7 @@ const MoveSource = ({ request, viewerId, label }: MoveSourceProps) => {
   });
 
   return (
-    <ActivitySourceSection label={label} note={source === null ? sourceNote(malformed) : null}>
+    <ActivitySourceSection label={label} note={source === null ? note : null}>
       {source}
     </ActivitySourceSection>
   );

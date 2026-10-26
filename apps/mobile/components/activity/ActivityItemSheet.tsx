@@ -4,9 +4,10 @@ import type { ActivityActions } from "./useActivityActions";
 import { m } from "@reintersect/copy/messages";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { GlassSheet } from "@/components/native/GlassSheet";
 import { ActivityDetailAction } from "./ActivityDetailFrame";
+import { ActivityFollowUpActions } from "./ActivityFollowUpActions";
 import { ActivityReasonLine } from "./ActivityReasonLine";
 import { ActivitySheetBody, publishPath } from "./ActivitySheetBody";
 import { ActivitySheetHeader } from "./ActivitySheetHeader";
@@ -61,6 +62,11 @@ const ActivityItemSheetBody = ({
   const openPromise =
     request.kind === "promise" && promise.current?.state === "open" ? promise.current : null;
 
+  const followUp =
+    openPromise !== null && entry.verb === "nudge" && entry.needsYou && !openPromise.mine
+      ? openPromise
+      : null;
+
   const openTarget = ((): OpenTarget | null => {
     const view = request.kind === "promise" ? promise.current : null;
 
@@ -89,7 +95,7 @@ const ActivityItemSheetBody = ({
       : (entry.title ?? untitledLabel(entry.subjectKind));
 
   return (
-    <View className="pb-6" accessibilityViewIsModal onAccessibilityEscape={onClose}>
+    <View className="shrink pb-6" accessibilityViewIsModal onAccessibilityEscape={onClose}>
       <ActivitySheetHeader
         title={title}
         titleLines={request.kind === "promise" ? PROMISE_TITLE_LINES : TITLE_LINES}
@@ -104,7 +110,7 @@ const ActivityItemSheetBody = ({
         closeThen={closeThen}
         onCustomSnooze={onCustomSnooze}
       />
-      <View className="gap-4 px-4 pt-1">
+      <ScrollView className="shrink grow-0" contentContainerClassName="gap-4 px-4 pt-1">
         <ActivityReasonLine entry={entry} />
         <ActivitySheetBody
           request={request}
@@ -113,7 +119,15 @@ const ActivityItemSheetBody = ({
           onOpen={push}
           closeThen={closeThen}
         />
-        {openPromise === null ? null : (
+        {followUp === null ? null : (
+          <ActivityFollowUpActions
+            href={followUp.href}
+            callId={followUp.callId}
+            memoryId={entry.subjectId}
+            onOpen={push}
+          />
+        )}
+        {openPromise === null || followUp !== null ? null : (
           <View testID="activitySheetActions" className="flex-row items-center gap-2">
             <ActivityDetailAction
               testID="activitySheetDone"
@@ -136,7 +150,7 @@ const ActivityItemSheetBody = ({
             ) : null}
           </View>
         )}
-      </View>
+      </ScrollView>
     </View>
   );
 };

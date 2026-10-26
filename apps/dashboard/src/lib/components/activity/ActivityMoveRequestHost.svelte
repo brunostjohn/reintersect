@@ -174,6 +174,7 @@
       label={m.activity_source_dm_with({ name: asker?.firstName ?? m.common_labels_member() })}
       state={sourceState}
       note={sourceNote}
+      onretry={messagesQuery.error === undefined ? undefined : messagesQuery.refetch}
     >
       {#if shown === "thread"}
         <ActivitySourceMessages {messages} />

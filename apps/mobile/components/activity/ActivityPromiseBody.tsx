@@ -14,7 +14,7 @@ import { Icon } from "@/components/native/Icon";
 import { Timestamp } from "@/components/Timestamp";
 import { useStatusColor } from "@/hooks/useStatusColor";
 import { ActivityFace } from "./ActivityGlyphs";
-import { ActivitySourceSection } from "./ActivitySourceSection";
+import { ActivitySourceSection, sourceNoteOf } from "./ActivitySourceSection";
 import {
   isPromisePastDue,
   promiseClosedLabel,
@@ -107,8 +107,7 @@ const PromiseSource = ({ view }: PromiseSourceProps) => {
   const [, circleDetails] = useQuery(
     circle !== null && queries.citations.citedMessage({ ref: circle.messageId }),
   );
-  const settled = (direct ? directDetails : circleDetails).type === "complete";
-  const note = line === null && settled ? m.activity_source_deleted() : null;
+  const note = line === null ? sourceNoteOf((direct ? directDetails : circleDetails).type) : null;
   const label = (() => {
     if (cited?.source === "circleChat") return m.activity_source_circle_chat();
 

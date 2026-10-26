@@ -20,6 +20,14 @@ export const INTEGRATION_BACK_ID = "activity-integration-back";
 
 export const INTEGRATION_GONE_ID = "activity-integration-gone";
 
+export const MODEL_ACCOUNT_LOST_ID = "activity-model-account-lost";
+
+export const MODEL_ACCOUNT_SHARED_ID = "activity-model-account-shared";
+
+export const MODEL_ACCOUNT_BACK_ID = "activity-model-account-back";
+
+export const MODEL_ACCOUNT_GONE_ID = "activity-model-account-gone";
+
 export const APP_STREAM_ID = "activity-app-stream";
 
 export const APP_STREAM_REVOKED_ID = "activity-app-stream-revoked";
@@ -84,6 +92,51 @@ const integrationItem = (id: string, subjectId: string): ActivityItemSource => (
   card: null,
 });
 
+const modelAccount = (id: string, lost: boolean) => ({
+  id,
+  organizationId: "organization-story",
+  provider: "AnthropicClaudeCode",
+  accountEmail: "ops@acme.example",
+  refreshFailedAt: lost ? STORY_NOW - 6 * HOUR : null,
+  createdAt: STORY_NOW - 60 * 24 * HOUR,
+  scopedLimits: [],
+  connectedByMember: { user: { name: "Kai Lindqvist" } },
+});
+
+const MODEL_ACCOUNTS = [modelAccount("auth-lost", true), modelAccount("auth-back", false)];
+
+const MODEL_SHARES = [
+  {
+    authId: "auth-shared",
+    organizationId: "organization-story",
+    createdAt: STORY_NOW - 30 * 24 * HOUR,
+    auth: modelAccount("auth-shared", true),
+    sharedByMember: { user: { name: "Kai Lindqvist" } },
+  },
+];
+
+const modelAccountItem = (
+  id: string,
+  subjectId: string,
+  target: "workspace" | "shared",
+): ActivityItemSource => ({
+  id,
+  subjectKind: "modelAccount",
+  subjectId,
+  hasOpenRequest: subjectId !== "auth-back",
+  reason: "modelAccountLapsed",
+  postId: null,
+  title: "Claude subscription",
+  titleByMachine: false,
+  primaryVerb: "reconnect",
+  target,
+  unread: true,
+  lastEventAt: STORY_NOW - 6 * HOUR,
+  reasonActor: null,
+  circle: null,
+  card: null,
+});
+
 const stream = (id: string, revoked: boolean) => ({
   id,
   teamId: circleRow.id,
@@ -121,6 +174,10 @@ export const INTEGRATION_ROWS: ReadonlyArray<ActivityItemSource> = [
   integrationItem(INTEGRATION_KEY_ID, "integration-granola"),
   integrationItem(INTEGRATION_BACK_ID, "integration-back"),
   integrationItem(INTEGRATION_GONE_ID, "integration-gone"),
+  modelAccountItem(MODEL_ACCOUNT_LOST_ID, "auth-lost", "workspace"),
+  modelAccountItem(MODEL_ACCOUNT_SHARED_ID, "auth-shared", "shared"),
+  modelAccountItem(MODEL_ACCOUNT_BACK_ID, "auth-back", "workspace"),
+  modelAccountItem(MODEL_ACCOUNT_GONE_ID, "auth-gone", "workspace"),
   appStreamItem(APP_STREAM_ID, "stream-launchpad"),
   appStreamItem(APP_STREAM_REVOKED_ID, "stream-revoked"),
   appStreamItem(APP_STREAM_GONE_ID, "stream-gone"),
@@ -177,6 +234,8 @@ export const integrationViewsFor = (
 
   return {
     "integrations.workspaceIntegrations": () => or(view(INTEGRATIONS)),
+    "modelPool.workspaceAccounts": () => or(view(MODEL_ACCOUNTS)),
+    "modelPool.shares": () => or(view(MODEL_SHARES)),
     "appStreams.forCircle": () =>
       or(view([stream("stream-launchpad", false), stream("stream-revoked", true)])),
     "appStreams.logEntry": (args) =>

@@ -474,6 +474,17 @@
     await rowOf(canvasElement, "activity-decided");
   };
 
+  const deleteAllReadAsksForAPick = async ({ canvasElement }: PlayContext) => {
+    const canvas = within(canvasElement);
+
+    await rowOf(canvasElement, "activity-decided");
+    await runBulk(canvasElement, m.activity_delete_all_read());
+    await canvas.findByText(m.activity_pick_item(), {}, SETTLE);
+    await AFTER_MENU.click(await canvas.findByRole("button", { name: m.common_actions_undo() }));
+    await rowOf(canvasElement, "activity-decided");
+    expect(canvas.getByText(m.activity_pick_item())).toBeTruthy();
+  };
+
   const markAllReadThenUndo = async ({ canvasElement }: PlayContext) => {
     const canvas = within(canvasElement);
     const unreadTitle = () =>
@@ -1002,6 +1013,14 @@
   args={{ theme: "dark" }}
   parameters={atUrl("")}
   play={deleteAllReadThenUndo}
+  globals={DESKTOP}
+/>
+
+<Story
+  name="Delete all read while a read row is open"
+  args={{ theme: "dark" }}
+  parameters={atUrl("?item=activity-decided")}
+  play={deleteAllReadAsksForAPick}
   globals={DESKTOP}
 />
 

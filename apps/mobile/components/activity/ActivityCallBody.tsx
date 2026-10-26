@@ -55,12 +55,11 @@ const statementOf = ({ call, card, now }: StatementOptions) => {
 
 interface CallActionsOptions {
   readonly card: CallCardState | null;
-  readonly sendRecap: boolean;
   readonly join: (() => void) | null;
   readonly readRecap: () => void;
 }
 
-const callActions = ({ card, sendRecap, join, readRecap }: CallActionsOptions) => {
+const callActions = ({ card, join, readRecap }: CallActionsOptions) => {
   if (card !== null && JOINABLE.has(card) && join !== null) {
     return (
       <ActivityDetailAction
@@ -72,23 +71,6 @@ const callActions = ({ card, sendRecap, join, readRecap }: CallActionsOptions) =
     );
   }
   if (card !== "ended_summary") return null;
-  if (sendRecap) {
-    return (
-      <>
-        <ActivityDetailAction
-          testID="activityCallSendRecap"
-          primary
-          label={m.activity_call_send_recap()}
-          onPress={readRecap}
-        />
-        <ActivityDetailAction
-          testID="activityCallReadRecap"
-          label={m.activity_call_read_summary()}
-          onPress={readRecap}
-        />
-      </>
-    );
-  }
 
   return (
     <ActivityDetailAction
@@ -149,7 +131,6 @@ export const ActivityCallBody = ({ entry, onOpen, closeThen }: ActivityDetailBod
     place === null ? null : () => closeThen(() => void joinCall({ ...place, source: "direct" }));
   const actions = callActions({
     card,
-    sendRecap: entry.reason === "callRecapToSend",
     join,
     readRecap: () => onOpen(recap),
   });

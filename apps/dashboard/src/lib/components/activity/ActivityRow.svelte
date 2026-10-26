@@ -100,7 +100,7 @@
             </span>
           {/snippet}
         </Tooltip.Trigger>
-        <Tooltip.Content>{needsYou}</Tooltip.Content>
+        <Tooltip.Content side="left">{needsYou}</Tooltip.Content>
       </Tooltip.Root>
     {/if}
     <time

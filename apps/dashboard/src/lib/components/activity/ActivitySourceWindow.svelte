@@ -124,7 +124,12 @@
   });
 </script>
 
-<ActivitySource {label} {state} {note}>
+<ActivitySource
+  {label}
+  {state}
+  {note}
+  onretry={anchorQuery.error === undefined ? undefined : anchorQuery.refetch}
+>
   {#if messages.length > 0}
     <ActivitySourceMessages {messages} {highlightId} />
   {:else if summary}

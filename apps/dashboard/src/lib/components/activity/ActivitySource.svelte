@@ -4,16 +4,18 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { Skeleton } from "@reintersect/ui";
+  import { m } from "@reintersect/copy/messages";
+  import { Button, Skeleton } from "@reintersect/ui";
 
   interface Props {
     label: string;
     state: ActivitySourceState;
     note?: string;
+    onretry?: () => void;
     children?: Snippet;
   }
 
-  const { label, state, note, children }: Props = $props();
+  const { label, state, note, onretry, children }: Props = $props();
 
   const headingId = $props.id();
 </script>
@@ -41,6 +43,17 @@
       <p class="text-sm leading-6 text-muted-foreground" role="status" data-cta-source-note="">
         {note}
       </p>
+      {#if onretry}
+        <Button
+          variant="outline"
+          size="sm"
+          class="relative h-8 self-start px-3 text-[13px] after:absolute after:-inset-1.5 after:content-['']"
+          onclick={onretry}
+          data-cta-source-retry=""
+        >
+          {m.common_actions_try_again()}
+        </Button>
+      {/if}
     {/if}
   </section>
 {/if}

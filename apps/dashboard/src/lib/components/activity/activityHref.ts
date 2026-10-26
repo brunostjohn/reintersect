@@ -32,6 +32,9 @@ const chatMessageHash = ({ postId, subjectId }: ActivityEntry) =>
     ? formatChatMessagePermalinkHash(subjectId)
     : formatReplyPermalinkHash({ replyId: subjectId });
 
+export const modelAccountSettingsHref = ({ target }: Pick<ActivityEntry, "target">) =>
+  target === "shared" ? "/settings/agents" : "/settings/workspace/agents";
+
 export const activityHash = (entry: ActivityEntry) => {
   if (entry.subjectKind === "chatMessage") return chatMessageHash(entry);
   if (entry.target === null) return "";
@@ -85,6 +88,7 @@ export const activityFullHref = (entry: ActivityEntry): string | null =>
       ),
     ),
     Match.when("integration", () => "/settings/workspace/integrations"),
+    Match.when("modelAccount", () => modelAccountSettingsHref(entry)),
     Match.when("circle", () =>
       pipe(
         Option.fromNullable(entry.circle),
@@ -127,7 +131,7 @@ export const activityOpenLabel = (entry: ActivityEntry) =>
     Match.when("call", () =>
       RECAP_REASONS.has(entry.reason) ? m.activity_open_recap() : m.activity_open_call(),
     ),
-    Match.when("integration", () => m.activity_open_settings()),
+    Match.whenOr("integration", "modelAccount", () => m.activity_open_settings()),
     Match.when("circle", () => m.activity_open_circle()),
     Match.whenOr("appStream", "appPublishRequest", () => m.activity_open_app()),
     Match.orElse(() => m.activity_open_message()),
@@ -150,6 +154,7 @@ const DETAIL_PANE_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
   "moveRequest",
   "appPublishRequest",
   "integration",
+  "modelAccount",
   "appStream",
 ]);
 

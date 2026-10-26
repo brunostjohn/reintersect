@@ -10,6 +10,7 @@ import type {
   CallLiveState,
   CallNudgeOutcome,
   CallPromiseKeepOutcome,
+  CallPromiseNudgeOutcome,
 } from "$lib/components/calls/types";
 import type { CallCredentials, CallRoomApi, PreconnectApi, PreconnectUpload } from "./types";
 import { FetchHttpClient, HttpApiClient, HttpClient, HttpClientRequest } from "@effect/platform";
@@ -220,6 +221,15 @@ export const createMemberCallApi = ({ callId, roomDevice = false }: MemberCallAp
         );
       },
     } satisfies PreconnectApi,
+    markPromiseNudged: (memoryId: string): Promise<CallPromiseNudgeOutcome> =>
+      withMember((calls) =>
+        calls.markCallPromiseNudged({ path: { callId, memoryId } }).pipe(
+          Effect.as<CallPromiseNudgeOutcome>("nudged"),
+          Effect.catchTags({
+            CallPromiseNotFoundError: () => Effect.succeed<CallPromiseNudgeOutcome>("gone"),
+          }),
+        ),
+      ).catch((): CallPromiseNudgeOutcome => "failed"),
     retryProcessing: async () => {
       await withMember((calls) =>
         calls.retryCallProcessing({ path }).pipe(

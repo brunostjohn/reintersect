@@ -15,10 +15,11 @@
   interface Props {
     entry: ActivityEntry;
     slots: HeaderSlots;
+    underLive?: boolean;
     ondelete: () => void;
   }
 
-  const { entry, slots, ondelete }: Props = $props();
+  const { entry, slots, underLive = false, ondelete }: Props = $props();
 
   const CTA_KINDS: ReadonlySet<ActivityEntry["subjectKind"]> = new Set([
     "circle",
@@ -26,6 +27,7 @@
     "moveRequest",
     "appPublishRequest",
     "integration",
+    "modelAccount",
     "appStream",
   ]);
 
@@ -75,7 +77,9 @@
       {@render slots.reason()}
     </div>
   </div>
-  {@render slots.actions()}
+  {#if !underLive}
+    {@render slots.actions()}
+  {/if}
 </header>
 
 <article

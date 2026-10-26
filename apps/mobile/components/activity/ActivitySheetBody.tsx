@@ -9,6 +9,7 @@ import { ActivityAppStreamBody } from "./ActivityAppStreamBody";
 import { ActivityCallBody } from "./ActivityCallBody";
 import { ActivityCircleBody } from "./ActivityCircleBody";
 import { ActivityIntegrationBody } from "./ActivityIntegrationBody";
+import { ActivityModelAccountBody } from "./ActivityModelAccountBody";
 import { ActivityMoveRequestBody } from "./ActivityMoveRequestBody";
 import { ActivityPromiseBody } from "./ActivityPromiseBody";
 import { ActivityPublishRequestBody } from "./ActivityPublishRequestBody";
@@ -26,6 +27,7 @@ const ActivityDetailBody = (props: ActivityDetailBodyProps) => {
   if (props.entry.subjectKind === "circle") return <ActivityCircleBody {...props} />;
   if (props.entry.subjectKind === "moveRequest") return <ActivityMoveRequestBody {...props} />;
   if (props.entry.subjectKind === "integration") return <ActivityIntegrationBody {...props} />;
+  if (props.entry.subjectKind === "modelAccount") return <ActivityModelAccountBody {...props} />;
 
   return <ActivityAppStreamBody {...props} />;
 };

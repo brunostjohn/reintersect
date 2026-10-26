@@ -9,6 +9,10 @@ import { Icon } from "@/components/native/Icon";
 import { activitySnoozeItems } from "./activityMenu";
 import { snoozeLabel } from "./activityReasons";
 
+const SHEET_ICON_SIZE = 18;
+
+const SHEET_ICON_STROKE = 2;
+
 interface SheetIconButtonProps {
   readonly icon: typeof Trash2;
   readonly label: string;
@@ -30,7 +34,7 @@ const SheetIconButton = ({ icon, label, testID, disabled, onPress }: SheetIconBu
       disabled && "opacity-40",
     )}
   >
-    <Icon icon={icon} size={18} tone="secondary" />
+    <Icon icon={icon} size={SHEET_ICON_SIZE} strokeWidth={SHEET_ICON_STROKE} tone="secondary" />
   </Pressable>
 );
 
@@ -60,72 +64,79 @@ export const ActivitySheetHeader = ({
   closeThen,
   onCustomSnooze,
 }: ActivitySheetHeaderProps) => (
-  <View className="flex-row items-center gap-0.5 pt-3 pr-2 pb-1 pl-4">
+  <View className="flex-row items-start gap-3 pt-3 pr-[3px] pb-1 pl-4">
     <Text
       accessibilityRole="header"
       numberOfLines={titleLines}
-      className="min-w-0 flex-1 pr-2 font-semibold text-[17px] leading-[22px]"
+      className="min-w-0 flex-1 py-[11px] font-semibold text-[17px] leading-[22px]"
     >
       {title}
     </Text>
-    {open === null ? null : (
-      <>
-        <SheetIconButton
-          icon={ArrowUpRight}
-          label={open.label}
-          testID="activitySheetOpen"
-          onPress={open.onPress}
-        />
-        <View className="mx-1 h-4 w-px bg-border" />
-      </>
-    )}
-    <SheetIconButton
-      icon={Mail}
-      label={m.activity_mark_unread()}
-      testID="activitySheetMarkUnread"
-      disabled={entry.unread || entry.deleted}
-      onPress={() => {
-        actions.markUnread(entry);
-        onClose();
-      }}
-    />
-    {entry.deleted ? (
+    <View className="flex-row items-center">
+      {open === null ? null : (
+        <>
+          <SheetIconButton
+            icon={ArrowUpRight}
+            label={open.label}
+            testID="activitySheetOpen"
+            onPress={open.onPress}
+          />
+          <View className="h-5 w-px bg-border" />
+        </>
+      )}
       <SheetIconButton
-        icon={AlarmClock}
-        label={snoozeLabel(entry)}
-        testID="activitySheetSnooze"
-        disabled
-        onPress={() => undefined}
+        icon={Mail}
+        label={m.activity_mark_unread()}
+        testID="activitySheetMarkUnread"
+        disabled={entry.unread || entry.deleted}
+        onPress={() => {
+          actions.markUnread(entry);
+          onClose();
+        }}
       />
-    ) : (
-      <NativeDropdown
-        label={snoozeLabel(entry)}
-        items={activitySnoozeItems({
-          entry,
-          actions,
-          onCustomSnooze: (target) => closeThen(() => onCustomSnooze(target)),
-          onSnoozed: onClose,
-        })}
-      >
-        <View
+      {entry.deleted ? (
+        <SheetIconButton
+          icon={AlarmClock}
+          label={snoozeLabel(entry)}
           testID="activitySheetSnooze"
-          accessibilityRole="button"
-          accessibilityLabel={snoozeLabel(entry)}
-          className="size-11 items-center justify-center rounded-full"
+          disabled
+          onPress={() => undefined}
+        />
+      ) : (
+        <NativeDropdown
+          label={snoozeLabel(entry)}
+          items={activitySnoozeItems({
+            entry,
+            actions,
+            onCustomSnooze: (target) => closeThen(() => onCustomSnooze(target)),
+            onSnoozed: onClose,
+          })}
         >
-          <Icon icon={AlarmClock} size={18} tone="secondary" />
-        </View>
-      </NativeDropdown>
-    )}
-    <SheetIconButton
-      icon={Trash2}
-      label={m.activity_delete()}
-      testID="activitySheetDelete"
-      disabled={entry.deleted}
-      onPress={() => {
-        actions.remove(entry);
-        onClose();
-      }}
-    />
+          <View
+            testID="activitySheetSnooze"
+            accessibilityRole="button"
+            accessibilityLabel={snoozeLabel(entry)}
+            className="size-11 items-center justify-center rounded-full"
+          >
+            <Icon
+              icon={AlarmClock}
+              size={SHEET_ICON_SIZE}
+              strokeWidth={SHEET_ICON_STROKE}
+              tone="secondary"
+            />
+          </View>
+        </NativeDropdown>
+      )}
+      <SheetIconButton
+        icon={Trash2}
+        label={m.activity_delete()}
+        testID="activitySheetDelete"
+        disabled={entry.deleted}
+        onPress={() => {
+          actions.remove(entry);
+          onClose();
+        }}
+      />
+    </View>
   </View>
 );

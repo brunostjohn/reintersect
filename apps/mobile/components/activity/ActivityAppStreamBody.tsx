@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { SourceLoad } from "./ActivitySourceSection";
 import type { ActivityDetailBodyProps } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { useQuery } from "@reintersect/database/zero/react";
@@ -14,7 +15,7 @@ import { Icon } from "@/components/native/Icon";
 import { clockTime } from "@/lib/calendarTime";
 import { ActivityDetailFact, ActivityDetailFrame, detailStatus } from "./ActivityDetailFrame";
 import { ActivitySourceLines } from "./ActivitySourceLines";
-import { ActivitySourceSection } from "./ActivitySourceSection";
+import { ActivitySourceSection, sourceNoteOf } from "./ActivitySourceSection";
 import { appStreamLatestQuery } from "./activityDetailQueries";
 
 interface ThreadTitleSource {
@@ -35,13 +36,13 @@ type AppEvent = NonNullable<ReturnType<typeof appLogEvent>>;
 
 interface EventSourceProps {
   readonly event: AppEvent | undefined;
-  readonly settled: boolean;
+  readonly loaded: SourceLoad;
 }
 
-const EventSource = ({ event, settled }: EventSourceProps) => (
+const EventSource = ({ event, loaded }: EventSourceProps) => (
   <ActivitySourceSection
     label={m.activity_source_event()}
-    note={event === undefined && settled ? m.activity_source_deleted() : null}
+    note={event === undefined ? sourceNoteOf(loaded, m.activity_source_event_unavailable) : null}
   >
     {event === undefined ? (
       <ActivityIndicator testID="activitySourceLoading" />
@@ -124,9 +125,7 @@ export const ActivityAppStreamBody = ({ entry }: ActivityDetailBodyProps) => {
         )
       }
     >
-      {streamKey === null ? null : (
-        <EventSource event={event} settled={eventDetails.type !== "unknown"} />
-      )}
+      {streamKey === null ? null : <EventSource event={event} loaded={eventDetails.type} />}
       {latest.length === 0 ? null : <LatestThreads threads={latest} />}
     </ActivityDetailFrame>
   );
