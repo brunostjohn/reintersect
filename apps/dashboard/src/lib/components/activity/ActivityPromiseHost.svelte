@@ -15,6 +15,7 @@
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivityFace from "./ActivityFace.svelte";
   import ActivitySourceWindow from "./ActivitySourceWindow.svelte";
+  import { ACTIVITY_CTA_PRIMARY, ACTIVITY_CTA_SECONDARY } from "./activityCta";
   import { useActivityPromise } from "./activityPromise.svelte";
   import { untitledLabel } from "./activityReasons";
 
@@ -45,6 +46,19 @@
 
     return promise.settled ? "missing" : "loading";
   });
+  const sourceLabel = $derived.by(() => {
+    if (view?.origin?.kind === "circleChat") {
+      return m.activity_source_in_circle({
+        circle: entry.circle?.name ?? m.common_labels_circle(),
+      });
+    }
+    if (view?.origin?.kind === "call" || view?.source === "call")
+      return m.activity_source_from_call();
+
+    const partner = view?.mine ? view.to[0] : view?.owner;
+
+    return m.activity_source_dm_with({ name: partner?.firstName ?? m.common_labels_member() });
+  });
   const handled = $derived.by(() => {
     if (!view || view.state === "open" || view.closedByReintersect) return null;
 
@@ -59,8 +73,13 @@
   {status}
   missing={m.activity_promise_missing()}
   {handled}
+  handledTone={view?.state === "dropped" ? "declined" : "done"}
   onretry={promise.retry}
 >
+  {#snippet lead()}
+    <CalendarClock />
+  {/snippet}
+
   {#snippet facts()}
     {#if view}
       {#if dueLabel}
@@ -109,11 +128,11 @@
   {#snippet actions()}
     {#if view?.state === "open"}
       <div class="flex items-center gap-2" data-promise-actions="">
-        <Button size="sm" class="h-8 px-3 text-[13px]" onclick={ondone}>
+        <Button size="sm" class={ACTIVITY_CTA_PRIMARY} onclick={ondone}>
           {m.dm_extras_promise_action_done()}
         </Button>
         {#if view.mine}
-          <Button variant="ghost" size="sm" class="h-8 px-3 text-[13px]" onclick={ondrop}>
+          <Button variant="ghost" size="sm" class={ACTIVITY_CTA_SECONDARY} onclick={ondrop}>
             {m.dm_extras_promise_action_drop()}
           </Button>
         {/if}
@@ -133,7 +152,11 @@
 
   {#snippet source()}
     {#if view}
-      <ActivitySourceWindow origin={view.origin} teamSlug={entry.circle?.slug ?? null} />
+      <ActivitySourceWindow
+        origin={view.origin}
+        teamSlug={entry.circle?.slug ?? null}
+        label={sourceLabel}
+      />
     {/if}
   {/snippet}
 </ActivityCtaHost>

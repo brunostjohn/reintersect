@@ -11,7 +11,9 @@
   const { lead, class: className, children, ...rest }: Props = $props();
 </script>
 
-<li {...rest} class={cn("flex min-h-6 min-w-0 items-center gap-2", className)}>
-  <span class="flex w-4 shrink-0 items-center justify-center">{@render lead?.()}</span>
+<li {...rest} class={cn("flex min-w-0 items-center gap-1.5", className)}>
+  {#if lead}
+    <span class="flex shrink-0 items-center justify-center">{@render lead()}</span>
+  {/if}
   <span class="min-w-0 truncate">{@render children()}</span>
 </li>

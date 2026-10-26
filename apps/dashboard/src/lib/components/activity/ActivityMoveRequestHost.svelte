@@ -3,6 +3,7 @@
   import FolderInput from "@lucide/svelte/icons/folder-input";
   import { createId } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
+  import { conversationPath } from "@reintersect/effect/schema";
   import { Button } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -16,11 +17,10 @@
     requestPreviewLines,
   } from "$lib/components/dms/move/moveRequests";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
-  import ActivityCtaFact from "./ActivityCtaFact.svelte";
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
-  import ActivityFace from "./ActivityFace.svelte";
   import ActivitySource from "./ActivitySource.svelte";
   import ActivitySourceMessages from "./ActivitySourceMessages.svelte";
+  import { ACTIVITY_CTA_PRIMARY, ACTIVITY_CTA_SECONDARY } from "./activityCta";
   import { untitledLabel } from "./activityReasons";
   import { sourceMessagesOfRows } from "./activitySource";
 
@@ -85,8 +85,6 @@
   });
   const sourceState = $derived.by(() => {
     if (shown === "thread" || shown === "preview") return "ready";
-    if (shown === "malformed") return "empty";
-
     return shown === "loading" ? "loading" : "unavailable";
   });
   const count = $derived(messageIds.length);
@@ -96,6 +94,24 @@
 
     return requestQuery.complete ? "missing" : "loading";
   });
+  const context = $derived.by(() => {
+    if (state !== "needsYou") return null;
+
+    return malformed ? m.activity_move_nothing_to_move() : m.activity_move_context();
+  });
+  const circleName = $derived(request?.team ? circleLabel(request.team) : null);
+  const statement = $derived.by(() => {
+    if (malformed) return circleName ? m.activity_move_to_circle({ circle: circleName }) : null;
+
+    return circleName
+      ? m.dm_extras_move_request_title({ count, circle: circleName })
+      : m.dm_extras_move_request_title_unknown({ count });
+  });
+  const movedTo = $derived(
+    state === "moved" && request?.team && request.postId
+      ? conversationPath({ teamSlug: request.team.slug, postId: request.postId })
+      : null,
+  );
   const handled = $derived.by(() => {
     if (state === "moved") return m.dm_extras_move_request_moved();
     if (state === "declined") return m.dm_extras_move_request_declined();
@@ -120,53 +136,42 @@
   };
 </script>
 
+{#snippet movedLink()}
+  <a
+    href={movedTo}
+    class="font-medium underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  >
+    {m.activity_move_approved_to({ circle: circleName ?? "" })}
+  </a>
+{/snippet}
+
 <ActivityCtaHost
   kind="moveRequest"
   title={request?.title ?? entry.title ?? untitledLabel(entry.subjectKind)}
   {slots}
   {status}
   missing={m.dm_extras_move_request_unavailable()}
-  context={state === "needsYou" && !malformed ? m.activity_move_context() : null}
+  {context}
+  {statement}
   {handled}
+  handledTone={state === "declined" ? "declined" : "done"}
+  handledLink={movedTo ? movedLink : undefined}
   onretry={requestQuery.refetch}
 >
-  {#snippet facts()}
-    {#if asker}
-      <ActivityCtaFact>
-        {#snippet lead()}
-          <ActivityFace person={asker} class="size-4" />
-        {/snippet}
-        {m.activity_move_asked_by({ name: asker.firstName })}
-      </ActivityCtaFact>
-    {/if}
-    {#if !malformed}
-      <ActivityCtaFact data-move-count={count}>
-        {#snippet lead()}
-          <FolderInput class="size-3.5" aria-hidden="true" />
-        {/snippet}
-        {request?.team
-          ? m.dm_extras_move_request_title({ count, circle: circleLabel(request.team) })
-          : m.dm_extras_move_request_title_unknown({ count })}
-      </ActivityCtaFact>
-    {:else if request?.team}
-      <ActivityCtaFact>
-        {#snippet lead()}
-          <FolderInput class="size-3.5" aria-hidden="true" />
-        {/snippet}
-        {m.activity_move_to_circle({ circle: circleLabel(request.team) })}
-      </ActivityCtaFact>
-    {/if}
+  {#snippet lead()}
+    <FolderInput />
   {/snippet}
 
   {#snippet source()}
     <ActivitySource
+      label={m.activity_source_dm_with({ name: asker?.firstName ?? m.common_labels_member() })}
       state={sourceState}
       note={malformed ? m.activity_move_no_messages() : m.activity_source_deleted()}
     >
       {#if shown === "thread"}
         <ActivitySourceMessages {messages} />
       {:else}
-        <div class="rounded-lg border border-border/60 px-3 py-2.5" data-cta-move-preview="">
+        <div data-cta-move-preview="">
           <MovePreviewList
             {lines}
             {now}
@@ -181,20 +186,18 @@
 
   {#snippet actions()}
     {#if state === "needsYou"}
-      {#if !malformed}
-        <Button
-          size="sm"
-          class="h-8 px-3 text-[13px]"
-          disabled={resolve.isPending}
-          onclick={() => answer(true)}
-        >
-          {m.dm_extras_move_approve()}
-        </Button>
-      {/if}
+      <Button
+        size="sm"
+        class={ACTIVITY_CTA_PRIMARY}
+        disabled={resolve.isPending || malformed}
+        onclick={() => answer(true)}
+      >
+        {m.dm_extras_move_approve()}
+      </Button>
       <Button
         variant="ghost"
         size="sm"
-        class="h-8 px-3 text-[13px]"
+        class={ACTIVITY_CTA_SECONDARY}
         disabled={resolve.isPending}
         onclick={() => answer(false)}
       >

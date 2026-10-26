@@ -6,9 +6,8 @@
   import type { ActivityEntry, HeaderSlots } from "./types";
   import Blocks from "@lucide/svelte/icons/blocks";
   import { m } from "@reintersect/copy/messages";
-  import { appStreamsPath } from "@reintersect/effect/schema";
   import { conversationTitleLabel } from "@reintersect/tiptap-svelte";
-  import { Button, Timestamp } from "@reintersect/ui";
+  import { Timestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { appLogEvent } from "$lib/components/circleChat/apps/appLogRows";
   import { useZeroQuery } from "$lib/components/zero";
@@ -54,10 +53,11 @@
       : undefined,
   );
   const stream = $derived(streamsQuery.current?.find(({ id }) => id === entry.subjectId));
-  const latest = $derived(conversationsQuery.current ?? []);
-  const eventMissing = $derived(entry.streamKey !== null && eventQuery.complete && !event);
+  const latest = $derived(
+    (conversationsQuery.current ?? []).filter(({ id }) => id !== event?.thread.id),
+  );
   const eventState = $derived.by(() => {
-    if (event || latest.length > 0) return "ready";
+    if (event) return "ready";
     if (entry.streamKey === null) return "empty";
 
     return eventQuery.complete ? "unavailable" : "loading";
@@ -68,11 +68,6 @@
 
     return teamId === "" || streamsQuery.complete ? "missing" : "loading";
   });
-  const href = $derived(
-    entry.circle
-      ? appStreamsPath({ teamSlug: entry.circle.slug, streamId: entry.subjectId })
-      : null,
-  );
 </script>
 
 <ActivityCtaHost
@@ -84,6 +79,10 @@
   handled={stream?.revokedAt ? m.activity_app_stream_revoked() : null}
   onretry={streamsQuery.refetch}
 >
+  {#snippet lead()}
+    <Blocks />
+  {/snippet}
+
   {#snippet facts()}
     {#if entry.circle}
       <ActivityCtaFact>
@@ -97,14 +96,11 @@
 
   {#snippet source()}
     <ActivitySource
+      label={m.activity_source_event()}
       state={eventState}
-      note={entry.streamKey === null ? m.activity_app_stream_no_event() : m.activity_source_deleted()}
+      note={m.activity_source_deleted()}
     >
-      {#if eventMissing}
-        <p class="text-[13px] leading-5 text-muted-foreground" role="status">
-          {m.activity_source_deleted()}
-        </p>
-      {:else if event}
+      {#if event}
         <ActivitySourceMessages
           messages={[sourceMessageOfAppEvent(event)]}
           highlightId={event.key}
@@ -113,15 +109,14 @@
           {m.activity_app_stream_posted_in({ title: event.thread.title })}
         </p>
       {/if}
-      {#if latest.length > 0}
-        <ul
-          class="flex flex-col divide-y divide-border/60 rounded-lg border border-border/60"
-          data-cta-app-latest=""
-        >
+    </ActivitySource>
+    {#if latest.length > 0}
+      <ActivitySource label={m.activity_app_stream_latest()} state="ready">
+        <ul class="flex flex-col" data-cta-app-latest="">
           {#each latest as conversation (conversation.id)}
-            <li class="flex min-w-0 items-center gap-2 px-3 py-2 text-[13px] leading-5">
+            <li class="flex min-w-0 items-center gap-2 py-1.5 text-sm leading-5">
               <Blocks class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate text-foreground/85">
+              <span class="min-w-0 flex-1 truncate text-foreground">
                 {conversationTitleLabel(conversation, m.activity_untitled())}
               </span>
               {#if conversation.lastAppActivityAt}
@@ -136,13 +131,7 @@
             </li>
           {/each}
         </ul>
-      {/if}
-    </ActivitySource>
-  {/snippet}
-
-  {#snippet actions()}
-    {#if href}
-      <Button size="sm" class="h-8 px-3 text-[13px]" {href}>{m.activity_open_app()}</Button>
+      </ActivitySource>
     {/if}
   {/snippet}
 </ActivityCtaHost>

@@ -23,6 +23,7 @@
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivitySource from "./ActivitySource.svelte";
+  import { ACTIVITY_CTA_PRIMARY } from "./activityCta";
   import { untitledLabel } from "./activityReasons";
 
   interface Props {
@@ -64,10 +65,15 @@
   {slots}
   {status}
   missing={m.activity_integration_missing()}
+  statement={live || !definition ? null : m.activity_integration_statement({ name: definition.title })}
   context={live ? null : m.activity_integration_context()}
   handled={live ? m.activity_integration_reconnected() : null}
   onretry={integrationsQuery.refetch}
 >
+  {#snippet lead()}
+    <Unplug />
+  {/snippet}
+
   {#snippet facts()}
     {#if row && definition}
       <ActivityCtaFact class={live ? undefined : "text-foreground"}>
@@ -81,12 +87,11 @@
 
   {#snippet source()}
     {#if row && definition}
-      <ActivitySource state="ready">
+      <ActivitySource label={m.activity_source_connection()} state="ready">
         <ul
           class="flex flex-col gap-1 text-[13px] leading-5 text-muted-foreground"
           data-cta-integration=""
         >
-          <li class="text-pretty text-foreground/85">{definition.description}</li>
           {#if row.accountLabel || installedBy}
             <li>
               {m.activity_integration_connected({
@@ -132,14 +137,14 @@
       {#if definition.auth === "oauth"}
         <Button
           size="sm"
-          class="h-8 px-3 text-[13px]"
+          class={ACTIVITY_CTA_PRIMARY}
           disabled={connect.isConnecting(row.provider)}
           onclick={() => connect.start(definition)}
         >
           {m.activity_integration_reconnect()}
         </Button>
       {:else}
-        <Button size="sm" class="h-8 px-3 text-[13px]" href={providerHref(row.provider)}>
+        <Button size="sm" class={ACTIVITY_CTA_PRIMARY} href={providerHref(row.provider)}>
           {m.activity_integration_reconnect()}
         </Button>
       {/if}

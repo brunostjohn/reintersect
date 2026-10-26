@@ -15,11 +15,13 @@
   import ActivityCtaFact from "./ActivityCtaFact.svelte";
   import ActivityCtaHost from "./ActivityCtaHost.svelte";
   import ActivitySource from "./ActivitySource.svelte";
+  import { ACTIVITY_CTA_PRIMARY, ACTIVITY_CTA_SECONDARY } from "./activityCta";
   import {
     approvePublishRequest,
     declinePublishRequest,
     loadPublishRequest,
     opensInPlace,
+    publishAccessSummary,
     publishRequestQueryKey,
   } from "./activityPublishRequest";
   import { untitledLabel } from "./activityReasons";
@@ -124,20 +126,29 @@
   {slots}
   {status}
   missing={m.activity_publish_missing()}
+  statement={request && handled === null
+    ? m.activity_publish_statement({ app: request.app.name, version: request.version.number })
+    : null}
   {context}
   {handled}
+  handledTone={request?.status === "declined" ? "declined" : "done"}
   onretry={() => void requestQuery.refetch()}
 >
   {#snippet facts()}
     {#if request}
-      <ActivityCtaFact>
+      {@const firstPublish = request.published === null}
+      {@const shown = firstPublish ? request.access : request.added}
+      <ActivityCtaFact data-cta-access="">
         {#snippet lead()}
           <PackageCheck class="size-3.5" aria-hidden="true" />
         {/snippet}
-        {m.activity_publish_version({ app: request.app.name, version: request.version.number })}
-      </ActivityCtaFact>
-      <ActivityCtaFact>
-        {m.activity_publish_asked_by({ name: request.requester.name })}
+        {#if isAppAccessEmpty(shown)}
+          {m.activity_publish_nothing_new()}
+        {:else if firstPublish}
+          {m.activity_publish_asks({ parts: publishAccessSummary(shown) })}
+        {:else}
+          {m.activity_publish_adds({ parts: publishAccessSummary(shown) })}
+        {/if}
       </ActivityCtaFact>
     {/if}
   {/snippet}
@@ -146,38 +157,37 @@
     {#if request}
       {@const firstPublish = request.published === null}
       {@const shown = firstPublish ? request.access : request.added}
-      <ActivitySource state="ready">
-        {#if request.app.description}
-          <p class="line-clamp-3 text-pretty text-[13px] leading-5 text-foreground/85">
+      {#if !isAppAccessEmpty(shown)}
+        <ActivitySource
+          label={firstPublish
+            ? m.activity_publish_asks_label()
+            : m.activity_publish_new_label({ version: request.version.number })}
+          state="ready"
+        >
+          <div data-cta-access-list="">
+            <AppAccessGroups appName={request.app.name} access={shown} variant="section" />
+          </div>
+        </ActivitySource>
+      {/if}
+      {#if request.app.description}
+        <ActivitySource label={m.activity_publish_about({ app: request.app.name })} state="ready">
+          <p class="line-clamp-4 text-pretty text-sm leading-6 text-muted-foreground">
             {request.app.description}
           </p>
-        {/if}
-        <h4 class="text-[13px] font-medium leading-5 text-foreground">
-          {firstPublish
-            ? m.apps_install_publish_first_heading({ app: request.app.name })
-            : m.apps_install_publish_added_heading({ version: request.version.number })}
-        </h4>
-        {#if isAppAccessEmpty(shown)}
-          <p class="text-[13px] leading-5 text-muted-foreground">
-            {m.apps_install_publish_added_none()}
-          </p>
-        {:else}
-          <AppAccessGroups
-            appName={request.app.name}
-            access={shown}
-            variant="section"
-            blockCatalog={request.access.blocks}
-          />
-        {/if}
-      </ActivitySource>
+        </ActivitySource>
+      {/if}
     {/if}
+  {/snippet}
+
+  {#snippet lead()}
+    <PackageCheck />
   {/snippet}
 
   {#snippet actions()}
     {#if inPlace}
       <Button
         size="sm"
-        class="h-8 px-3 text-[13px]"
+        class={ACTIVITY_CTA_PRIMARY}
         disabled={pending}
         onclick={() => approve.mutate(undefined)}
       >
@@ -186,14 +196,14 @@
       <Button
         variant="ghost"
         size="sm"
-        class="h-8 px-3 text-[13px]"
+        class={ACTIVITY_CTA_SECONDARY}
         disabled={pending}
         onclick={() => decline.mutate(undefined)}
       >
         {decline.isPending ? m.apps_install_publish_declining() : m.apps_install_publish_decline()}
       </Button>
     {:else}
-      <Button size="sm" class="h-8 px-3 text-[13px]" href={reviewHref}>
+      <Button size="sm" class={ACTIVITY_CTA_PRIMARY} href={reviewHref}>
         {m.activity_publish_review()}
       </Button>
     {/if}

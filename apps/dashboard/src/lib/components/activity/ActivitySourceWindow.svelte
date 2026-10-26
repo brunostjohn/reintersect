@@ -3,7 +3,6 @@
 </script>
 
 <script lang="ts">
-  import type { Snippet } from "svelte";
   import type { ActivitySourceOrigin } from "./activitySource";
   import { CallSummarySchema } from "@reintersect/calls";
   import { m } from "@reintersect/copy/messages";
@@ -21,20 +20,11 @@
   interface Props {
     origin: ActivitySourceOrigin | null;
     teamSlug: string | null;
-    note?: string;
+    label: string;
     missing?: "empty" | "unavailable";
-    extra?: Snippet;
-    hasExtra?: boolean;
   }
 
-  const {
-    origin,
-    teamSlug,
-    note,
-    missing = "unavailable",
-    extra,
-    hasExtra = false,
-  }: Props = $props();
+  const { origin, teamSlug, label, missing = "unavailable" }: Props = $props();
 
   const decodeSummary = Schema.decodeUnknownOption(CallSummarySchema);
 
@@ -149,22 +139,17 @@
     if (origin !== null && anchorQuery.error === undefined && !anchorQuery.complete) {
       return "loading";
     }
-    if (hasExtra) return "ready";
 
     return origin === null ? "empty" : missing;
   });
 </script>
 
-<ActivitySource
-  {state}
-  note={note ?? (origin === null ? m.activity_source_unlinked() : m.activity_source_deleted())}
->
+<ActivitySource {label} {state} note={m.activity_source_deleted()}>
   {#if messages.length > 0}
     <ActivitySourceMessages {messages} {highlightId} />
   {:else if summary}
-    <div class="rounded-lg border border-border/60 px-3 py-2.5" data-cta-call-summary="">
+    <div data-cta-call-summary="">
       <CallSummaryPreview {summary} />
     </div>
   {/if}
-  {@render extra?.()}
 </ActivitySource>

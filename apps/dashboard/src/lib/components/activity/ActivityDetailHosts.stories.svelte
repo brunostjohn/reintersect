@@ -111,12 +111,13 @@
 
     await waitFor(
       () =>
-        expect(pane.querySelector("[data-cta-facts]")?.textContent).toContain(
-          m.activity_circle_members({ count: circleRow.teamMembers.length }),
+        expect(pane.querySelector("[data-cta-members]")?.getAttribute("data-cta-members")).toBe(
+          String(circleRow.teamMembers.length),
         ),
       SETTLE,
     );
-    expect(pane.textContent).toContain(m.activity_circle_added_by({ name: "Fabia" }));
+    expect(pane.querySelector("[data-cta-context]")).toBeNull();
+    expect(pane.querySelector("[data-cta-actions]")).toBeNull();
     expect(pane.querySelector("[data-cta-description]")?.textContent).toContain(CIRCLE_DESCRIPTION);
     expect(pane.querySelector("[data-activity-preview]")).toBeNull();
   };
@@ -200,21 +201,43 @@
   const appShowsItsLatest = async ({ canvasElement }: PlayContext) => {
     const pane = await paneOf(canvasElement, "appStream", "ready");
 
-    await waitFor(
-      () =>
-        expect(pane.querySelector("[data-cta-app-latest]")?.textContent).toContain(
-          APP_CONVERSATION_TITLE,
-        ),
-      SETTLE,
-    );
-    expect(
-      within(pane.querySelector<HTMLElement>("[data-cta-actions]") as HTMLElement)
-        .getByRole("link", {
-          name: m.activity_open_app(),
-        })
-        .getAttribute("href"),
-    ).toContain("app-streams?stream=stream-launchpad");
+    await waitFor(() => {
+      const latest = pane.querySelector("[data-cta-app-latest]");
+
+      expect(latest).not.toBeNull();
+      expect(pane.querySelector("[data-cta-app-thread]")?.textContent).toContain(
+        APP_CONVERSATION_TITLE,
+      );
+      expect(latest?.textContent).not.toContain(APP_CONVERSATION_TITLE);
+    }, SETTLE);
+    expect(pane.querySelector("[data-cta-actions]")).toBeNull();
   };
+
+  const sourceHidden =
+    (kind: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, kind, "ready");
+
+      await new Promise((settle) => setTimeout(settle, 600));
+      expect(pane.querySelector("[data-cta-source]")).toBeNull();
+    };
+
+  const callPeopleAre =
+    (label: string, people: ReadonlyArray<string>) =>
+    async ({ canvasElement }: PlayContext) => {
+      const pane = await paneOf(canvasElement, "call", "ready");
+
+      await waitFor(() => {
+        const section = pane.querySelector<HTMLElement>("[data-cta-people]");
+
+        expect(section?.querySelector("h3")?.textContent?.trim()).toBe(label);
+        expect(
+          [...(section?.querySelectorAll("[data-cta-person]") ?? [])].map((row) =>
+            row.querySelector("span.truncate")?.textContent?.trim(),
+          ),
+        ).toEqual(people);
+      }, SETTLE);
+    };
 
   const sourceIs =
     (kind: string, state: string, text?: string) =>
@@ -289,8 +312,10 @@
           expect(source?.querySelector("[data-cta-source-messages]")).toBeNull();
         }
       }, SETTLE);
-      expect(pane.querySelector("[data-move-count]")?.getAttribute("data-move-count")).toBe(
-        count === null ? undefined : String(count),
+      expect(pane.querySelector("[data-cta-statement]")?.textContent).toContain(
+        count === null
+          ? m.activity_move_to_circle({ circle: "" }).trim()
+          : m.dm_extras_move_request_title_unknown({ count }).split(" ").slice(0, 3).join(" "),
       );
     };
 
@@ -303,9 +328,7 @@
       expect(highlighted?.textContent).toContain("I'll send you the pricing page copy");
       expect(pane.querySelectorAll("[data-cta-source-message]").length).toBeGreaterThan(2);
     }, SETTLE);
-    expect(pane.querySelector("[data-cta-bar]")?.textContent).not.toContain(
-      "Send Fabia the pricing page copy",
-    );
+    expect(pane.querySelector("[data-cta-statement]")).toBeNull();
   };
 
   const callIsHandled =
@@ -363,7 +386,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_LIVE_ID)}
   globals={DESKTOP}
-  play={callOffers([m.calls_action_join()], m.activity_call_live_now())}
+  play={callOffers([m.calls_action_join()])}
 />
 
 <Story
@@ -678,7 +701,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(PROMISE_UNLINKED_ID)}
   globals={DESKTOP}
-  play={sourceIs("promise", "empty", m.activity_source_unlinked())}
+  play={sourceHidden("promise")}
 />
 
 <Story
@@ -702,7 +725,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(CIRCLE_QUIET_ID)}
   globals={DESKTOP}
-  play={sourceIs("circle", "empty", m.activity_circle_quiet())}
+  play={sourceHidden("circle")}
 />
 
 <Story
@@ -710,7 +733,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_RECAP_ID)}
   globals={DESKTOP}
-  play={sourceIs("call", "ready", m.activity_call_attendees())}
+  play={callPeopleAre(m.activity_call_people_joined(), ["Ada Lovelace", "Sam Lovelace", "Noor Lovelace"])}
 />
 
 <Story
@@ -718,7 +741,17 @@
   args={{ state: "details", theme: "light" }}
   parameters={atItem(CALL_AGENDA_ID)}
   globals={DESKTOP}
-  play={sourceIs("call", "ready", "Anything blocking Thursday")}
+  play={async ({ canvasElement }: PlayContext) => {
+    const pane = await paneOf(canvasElement, "call", "ready");
+
+    await waitFor(
+      () =>
+        expect(pane.querySelector("[data-cta-call-note]")?.textContent).toContain(
+          "Anything blocking Thursday",
+        ),
+      SETTLE,
+    );
+  }}
 />
 
 <Story
@@ -726,7 +759,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_BARE_ID)}
   globals={DESKTOP}
-  play={sourceIs("call", "empty", m.activity_call_no_source())}
+  play={sourceHidden("call")}
 />
 
 <Story
@@ -750,7 +783,21 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(CALL_INVITED_ID)}
   globals={DESKTOP}
-  play={sourceIs("call", "ready", "jo@bramble.dev, rui@bramble.dev")}
+  play={async (context: PlayContext) => {
+    await callPeopleAre(m.activity_call_people_invited(), [
+      "jo@bramble.dev",
+      "rui@bramble.dev",
+      "mae@bramble.dev",
+    ])(context);
+
+    const rows = [...context.canvasElement.querySelectorAll("[data-cta-person]")];
+
+    expect(rows.map((row) => row.querySelector("[role=img]")?.getAttribute("aria-label") ?? null)).toEqual([
+      m.activity_call_person_going(),
+      m.activity_call_person_declined(),
+      null,
+    ]);
+  }}
 />
 
 <Story
@@ -838,7 +885,7 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(MOVE_EMPTY_ID)}
   globals={DESKTOP}
-  play={moveSourceIs("empty", { count: null, text: m.activity_move_no_messages() })}
+  play={moveSourceIs("unavailable", { count: null, text: m.activity_move_no_messages() })}
 />
 
 <Story
@@ -862,5 +909,5 @@
   args={{ state: "details", theme: "dark" }}
   parameters={atItem(APP_STREAM_EVENT_GONE_ID)}
   globals={DESKTOP}
-  play={sourceIs("appStream", "ready", m.activity_source_deleted())}
+  play={sourceIs("appStream", "unavailable", m.activity_source_deleted())}
 />

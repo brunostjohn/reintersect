@@ -1,5 +1,7 @@
 import type { AppPublishRequestViewSchema } from "@reintersect/backend/client";
-import { Effect } from "effect";
+import type { AppAccessListing } from "$lib/components/apps/types";
+import { m } from "@reintersect/copy/messages";
+import { Array, Effect, Option } from "effect";
 import { isAppAccessEmpty } from "$lib/components/apps/appAccess";
 import { AppPublishRequestsRPCClient } from "$lib/effect";
 
@@ -81,3 +83,22 @@ export const declinePublishRequest = (requestId: string) =>
       }),
     );
   }).pipe(Effect.provide(AppPublishRequestsRPCClient.Default));
+
+const ACCESS_PARTS = [
+  ["scopes", m.activity_publish_part_scopes],
+  ["egressHosts", m.activity_publish_part_hosts],
+  ["events", m.activity_publish_part_events],
+  ["actions", m.activity_publish_part_actions],
+  ["blocks", m.activity_publish_part_blocks],
+  ["domains", m.activity_publish_part_domains],
+  ["references", m.activity_publish_part_references],
+  ["messageActions", m.activity_publish_part_message_actions],
+] as const;
+
+export const publishAccessSummary = (access: AppAccessListing) =>
+  [
+    ...Array.filterMap(ACCESS_PARTS, ([key, label]) =>
+      access[key].length > 0 ? Option.some(label({ count: access[key].length })) : Option.none(),
+    ),
+    ...(access.mcpUrl === null ? [] : [m.activity_publish_part_mcp()]),
+  ].join(" · ");
