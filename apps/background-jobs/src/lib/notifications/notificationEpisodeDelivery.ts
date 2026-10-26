@@ -1,11 +1,11 @@
 import type { NotificationEncoded } from "@reintersect/effect/schema";
 import type { NotificationQueueData } from "#services/notificationWorker";
+import type { ActivityPushPolicy } from "./activityPush";
 import type { OpenNotificationEpisode } from "./notificationEpisode";
 import type { ScheduledNotificationEpisodeWindow } from "./notificationEpisodeWindow";
 import { createId } from "@paralleldrive/cuid2";
 import { Array, Clock, type Duration, Effect, HashSet, Option, pipe } from "effect";
 import { NotificationsOnWorker } from "#services/notificationsOnWorker";
-import { pushPolicyForRows } from "./activityEpisode";
 import { completeNotificationEpisodeWindow } from "./notificationEpisodeWindow";
 import { createNotificationDeliveries, sendNotificationAlerts } from "./util";
 
@@ -42,11 +42,14 @@ interface CompleteNotificationEpisodeDigestWindowOptions {
   window: ScheduledNotificationEpisodeWindow;
 }
 
+interface DeliverNotificationEpisodesOptions {
+  readonly notifications: ReadonlyArray<NotificationEncoded>;
+  readonly alertMemberIds: ReadonlyArray<string>;
+  readonly pushPolicy: ActivityPushPolicy;
+}
+
 export const deliverNotificationEpisodes = Effect.fn("notifications.deliverEpisodeNotifications")(
-  function* (
-    notifications: ReadonlyArray<NotificationEncoded>,
-    alertMemberIds: ReadonlyArray<string>,
-  ) {
+  function* ({ notifications, alertMemberIds, pushPolicy }: DeliverNotificationEpisodesOptions) {
     const alertMemberIdSet = HashSet.fromIterable(alertMemberIds);
     const alertNotifications = pipe(
       notifications,
@@ -54,7 +57,6 @@ export const deliverNotificationEpisodes = Effect.fn("notifications.deliverEpiso
     );
     if (alertNotifications.length === 0) return;
 
-    const pushPolicy = yield* pushPolicyForRows(alertNotifications);
     const deliveries = yield* createNotificationDeliveries(alertNotifications);
 
     yield* sendNotificationAlerts({ deliveries, pushPolicy });

@@ -7,7 +7,7 @@ import type { CreateNotificationContext, Notification, NotificationEpisodeFollow
 import { captureException } from "@sentry/bun";
 import { Array, Cause, Effect, Option, pipe, Schema } from "effect";
 import { buildNotificationSignals, recordNotificationSignals } from "#activity/notificationSignals";
-import { joinedEpisodeRows, recordEpisodeActivity } from "./activityEpisode";
+import { NO_ACTIVITY_PUSHES } from "./activityPush";
 import { createOrLoadNotificationEpisodes } from "./notificationEpisode";
 import {
   deliverNotificationEpisodes,
@@ -150,14 +150,22 @@ export const createNotificationEpisode = <
           context,
           memberIds: members,
         });
-        const { acceptedEpisodes, created, episodes } = yield* createOrLoadNotificationEpisodes({
+        const {
+          acceptedEpisodes,
+          created,
+          episodes,
+          recorded: pushPolicy,
+        } = yield* createOrLoadNotificationEpisodes({
           activityId: activity.id,
           groupId,
           memberIds: members,
           memberIdsToCreate: creationMembers,
           notification: createFirst(payload),
           notificationType: id,
-          recordsActivity: Option.isNone(activitySignals),
+          recordActivity: Option.match(activitySignals, {
+            onNone: () => Effect.succeed(NO_ACTIVITY_PUSHES),
+            onSome: (signals) => recordNotificationSignals(signals),
+          }),
           revalidateMemberIdsToCreate: revalidateMembersToCreate
             ? (memberIds) => revalidateMembersToCreate(memberIds, payload)
             : undefined,
@@ -167,13 +175,6 @@ export const createNotificationEpisode = <
           episodes: acceptedEpisodes,
           groupId,
           notificationType: id,
-        });
-        yield* Option.match(activitySignals, {
-          onNone: () =>
-            recordEpisodeActivity(
-              joinedEpisodeRows({ acceptedEpisodes, created, episodes, notificationType: id }),
-            ),
-          onSome: (signals) => recordNotificationSignals(signals),
         });
 
         yield* Effect.gen(function* () {
@@ -185,7 +186,11 @@ export const createNotificationEpisode = <
             ? yield* filterAlertRecipients(createdMemberIds, payload)
             : createdMemberIds;
 
-          yield* deliverNotificationEpisodes(created, alertMemberIds);
+          yield* deliverNotificationEpisodes({
+            notifications: created,
+            alertMemberIds,
+            pushPolicy,
+          });
         }).pipe(
           Effect.catchAllCause((cause) =>
             reportInitialEpisodeAlertError({

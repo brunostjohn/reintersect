@@ -13,6 +13,10 @@ import {
   type RunnableCallNotification,
 } from "#testFixtures/calls";
 
+vi.mock("#activity/signals/calls", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const notification = CallRecapSendNotification as unknown as RunnableCallNotification<{
   callId: string;
 }>;

@@ -14,6 +14,10 @@ import {
   type RunnableCallNotification,
 } from "#testFixtures/calls";
 
+vi.mock("#activity/signals/dmExtras", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 interface OverdueTestPayload {
   callId: string;
   memoryId: string;

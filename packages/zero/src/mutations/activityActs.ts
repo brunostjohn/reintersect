@@ -1,17 +1,12 @@
 import type {
   ActivityDomainAct,
   ActivityOpenRequest,
-  ActivityReason,
   ActivityRequestRecord,
   ActivityRow,
   ActivitySubjectRef,
 } from "@reintersect/effect/schema";
-import {
-  activitySubjectKey,
-  applyActivityDomainAct,
-  withOpenRequests,
-} from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option, Record } from "effect";
+import { activitySubjectKey, applyActivityDomainAct } from "@reintersect/effect/schema";
+import { Array, Clock, Effect, Option, Order, Record } from "effect";
 import {
   loadActivityBySubject,
   upsertActivityRequestRecords,
@@ -55,8 +50,11 @@ export const applyActivityActs = Effect.fn("activity.zero.applyActs")(function* 
   acts: ReadonlyArray<ActivityDomainAct>,
 ) {
   yield* Effect.forEach(
-    Record.values(Array.groupBy(acts, (act) => `${act.memberId}:${subjectKeyOf(act)}`)),
-    applySubjectActs,
+    Array.sort(
+      Record.toEntries(Array.groupBy(acts, (act) => `${act.memberId}:${subjectKeyOf(act)}`)),
+      Order.mapInput(Order.string, ([key]: readonly [string, unknown]) => key),
+    ),
+    ([, subjectActs]) => applySubjectActs(subjectActs),
     { discard: true },
   );
 });
@@ -95,7 +93,7 @@ export const resolveMemberRequest = Effect.fn("activity.zero.resolveMemberReques
 });
 
 export interface ResolveRowRequestsOptions extends MemberSubjectOptions {
-  readonly owns: (requestIdentity: string) => boolean;
+  readonly owns: (request: ActivityOpenRequest) => boolean;
 }
 
 export const resolveRowRequests = Effect.fn("activity.zero.resolveRowRequests")(function* ({
@@ -107,8 +105,8 @@ export const resolveRowRequests = Effect.fn("activity.zero.resolveRowRequests")(
   const identities = Option.match(activity, {
     onNone: () => [],
     onSome: ({ row }) =>
-      Array.filterMap(row.openRequests, ({ identity }) =>
-        owns(identity) ? Option.some(identity) : Option.none(),
+      Array.filterMap(row.openRequests, (request) =>
+        owns(request) ? Option.some(request.identity) : Option.none(),
       ),
   });
 
@@ -121,35 +119,4 @@ export const resolveRowRequests = Effect.fn("activity.zero.resolveRowRequests")(
     })),
     readThroughAt(target, at),
   ]);
-});
-
-export interface DropRowRequestsOptions extends MemberSubjectOptions {
-  readonly reasons: ReadonlyArray<ActivityReason>;
-}
-
-export const dropRowRequests = Effect.fn("activity.zero.dropRowRequests")(function* ({
-  reasons,
-  ...target
-}: DropRowRequestsOptions) {
-  const at = yield* Clock.currentTimeMillis;
-  const activity = yield* loadActivityBySubject(target.memberId, subjectKeyOf(target));
-
-  yield* Effect.transposeMapOption(activity, (current) => {
-    const dropped = withOpenRequests(
-      current.row,
-      Array.filter(
-        current.row.openRequests,
-        ({ reason }: ActivityOpenRequest) => !Array.contains(reasons, reason),
-      ),
-    );
-    const read = applyActivityDomainAct({
-      act: readThroughAt(target, at),
-      row: Option.some(dropped),
-    });
-
-    return writeActivityIfChanged(current, {
-      ...current,
-      row: Option.getOrElse(read.row, () => dropped),
-    });
-  });
 });

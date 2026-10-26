@@ -8,8 +8,6 @@ import {
   isLegacyRequestEntry,
   legacyOpenRequest,
   legacyRequestIdentity,
-  settleLegacyActivityAct,
-  undoLegacyActivityDone,
 } from "./activityRowLegacy";
 
 const T0 = 1_760_000_000_000;
@@ -103,43 +101,6 @@ describe("legacyRequestIdentity", () => {
     expect(identity({ reason: "callLive", subjectKind: "dm" })).toBe("legacy:n-1");
     expect(identity({ sourceKey: "" })).toBe(`legacy:conversation:post-1:waitingOnYou:${T0}`);
     expect(identity({ sourceKey: "", at: T0 + 1 })).not.toBe(identity({ sourceKey: "" }));
-  });
-});
-
-describe("settleLegacyActivityAct", () => {
-  it("settles only the requests the act clears and reads the row", () => {
-    const settled = settleLegacyActivityAct({
-      row: rowOf([MENTION, WAITING]),
-      act: "markDone",
-      now: T0 + 10,
-    });
-    const replied = settleLegacyActivityAct({
-      row: rowOf([MENTION, WAITING]),
-      act: "reply",
-      now: T0 + 10,
-    });
-
-    expect(settled.openRequests.map(({ reason }) => reason)).toEqual(["mentioned", "waitingOnYou"]);
-    expect(settled).toMatchObject({ unread: false, readAt: T0 + 10 });
-    expect(replied).toMatchObject({ hasOpenRequest: false, unread: false });
-    expect(replied.reasons).toHaveLength(2);
-  });
-});
-
-describe("undoLegacyActivityDone", () => {
-  it("restores the requests that done dismissed and leaves an unrelated dismissal", () => {
-    const deleted = { ...withOpenRequests(rowOf([MENTION, WAITING]), []), deletedAt: T0 + 10 };
-    const undone = undoLegacyActivityDone({
-      row: deleted,
-      records: [
-        { memberId: "ada", requestIdentity: "mention:c-1", kind: "dismissed", at: T0 + 10 },
-        { memberId: "ada", requestIdentity: "legacy:n-waiting", kind: "dismissed", at: T0 + 3 },
-      ],
-    });
-
-    expect(undone.row).toMatchObject({ deletedAt: null, hasOpenRequest: true });
-    expect(undone.row.openRequests.map(({ identity }) => identity)).toEqual(["mention:c-1"]);
-    expect(undone.removedRecordIdentities).toEqual(["mention:c-1"]);
   });
 });
 

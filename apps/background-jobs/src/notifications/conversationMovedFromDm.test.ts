@@ -27,7 +27,8 @@ import { appUrl } from "@reintersect/effect/utils";
 import { CircleChatFlag, dmClientMutators, movedCommentId } from "@reintersect/zero/mutations";
 import { BRUNO_CTX, createAllDbsLayer, FABIA_CTX, runMutator } from "@reintersect/zero/test";
 import { Array, Clock, Effect, Layer } from "effect";
-import { clearActivityForActs } from "#lib/notifications/activityWriter";
+import { applyActivityActs } from "#activity/applyActs";
+import { commentMentionSignals } from "#activity/signals/messageKinds";
 import { createNotifications } from "#lib/notifications/util";
 import {
   CONVERSATION_MOVED_FROM_DM_NOTIFICATION,
@@ -208,7 +209,7 @@ describe("ConversationMovedFromDmNotification", () => {
   );
 
   it.effect(
-    "makes one item per person however many messages moved, and settles it when they open it",
+    "makes one item per person however many messages moved, and reads it when they open it",
     () =>
       Effect.gen(function* () {
         const { moveRequestId, subjectKey } = yield* moveIntoAllHands(10);
@@ -220,10 +221,17 @@ describe("ConversationMovedFromDmNotification", () => {
           { memberId: AUSTIN_MEMBER_ID, reason: "movedFromDm", state: "new" },
         ]);
 
-        yield* clearActivityForActs({
-          refs: [{ memberId: AUSTIN_MEMBER_ID, subjectKey }],
-          acts: ["open"],
-        });
+        const [moved] = yield* itemsOn(subjectKey);
+
+        yield* applyActivityActs([
+          {
+            _tag: "readThrough",
+            memberId: AUSTIN_MEMBER_ID,
+            subject: { kind: "conversation", id: subjectKey.slice("conversation:".length) },
+            position: null,
+            at: moved?.lastEventAt.getTime() ?? 0,
+          },
+        ]);
 
         expect(yield* itemsOn(subjectKey)).toMatchObject([
           { memberId: AUSTIN_MEMBER_ID, state: "seen", hasOpenRequest: false },
@@ -322,15 +330,25 @@ describe("a person mentioned in a moved message", () => {
           }),
         ).toStrictEqual([AUSTIN_MEMBER_ID]);
 
-        yield* createNotifications([AUSTIN_MEMBER_ID], {
-          notificationType: MENTION_NOTIFICATION,
-          tags: ["circles", "posts", "mentions"],
-          deleteKeys: [NotificationKeys.post(postId), NotificationKeys.reply(mentioningCopy)],
-          readKeys: [NotificationKeys.post(postId)],
-          subject: "Fabia mentioned you in a reply to Standup plan",
-          body: "Standup line 2",
-          data: { circleId: ALL_HANDS_TEAM_ID, postId, replyId: mentioningCopy },
-        }).pipe(Effect.provide(FlagOn));
+        const mentionSignals = yield* commentMentionSignals({
+          payload: { commentId: mentioningCopy },
+          context: {},
+          memberIds: [AUSTIN_MEMBER_ID],
+        });
+
+        yield* createNotifications(
+          [AUSTIN_MEMBER_ID],
+          {
+            notificationType: MENTION_NOTIFICATION,
+            tags: ["circles", "posts", "mentions"],
+            deleteKeys: [NotificationKeys.post(postId), NotificationKeys.reply(mentioningCopy)],
+            readKeys: [NotificationKeys.post(postId)],
+            subject: "Fabia mentioned you in a reply to Standup plan",
+            body: "Standup line 2",
+            data: { circleId: ALL_HANDS_TEAM_ID, postId, replyId: mentioningCopy },
+          },
+          { activitySignals: mentionSignals },
+        );
         yield* runMoved({ moveRequestId, mentionedMemberIds: [AUSTIN_MEMBER_ID] });
 
         expect(yield* movedRows).toStrictEqual([]);

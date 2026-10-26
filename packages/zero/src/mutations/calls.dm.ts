@@ -208,7 +208,7 @@ export const callDmClientMutators = {
       yield* resolveRowRequests({
         memberId: ctx.memberId,
         subject: { kind: "dm", id: partnerMemberId },
-        owns: (identity) => identity.startsWith("call:") && identity.endsWith(":callBack"),
+        owns: ({ identity }) => identity.startsWith("call:") && identity.endsWith(":callBack"),
       });
       yield* insertDmCallMessage.effect({
         args: {

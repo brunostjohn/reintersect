@@ -1,7 +1,6 @@
 import type { ActivityOpenRequest, ActivityRow } from "@reintersect/effect/schema";
 import { applyActivityDomainAct, withOpenRequests } from "@reintersect/effect/schema";
 import { Array, Effect, Option } from "effect";
-import { activityInstalled } from "#lib/notifications/activityGate";
 import { selectActivityRowsWhere } from "./rows";
 import { updateActivityRowsWhere } from "./updateRows";
 
@@ -16,8 +15,6 @@ export const settleActivityRequests = Effect.fn("activity.settleRequests")(funct
   settles,
   ...where
 }: SettleActivityRequestsOptions) {
-  if (!(yield* activityInstalled)) return;
-
   yield* updateActivityRowsWhere({
     select: selectActivityRowsWhere(where),
     update: (row) =>
@@ -51,8 +48,6 @@ export const markActivityUnavailable = Effect.fn("activity.markUnavailable")(fun
   at,
   ...where
 }: MarkActivityUnavailableOptions) {
-  if (!(yield* activityInstalled)) return;
-
   yield* updateActivityRowsWhere({
     select: selectActivityRowsWhere({ memberIds: [memberId], ...where }),
     update: (row) =>

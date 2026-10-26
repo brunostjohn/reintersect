@@ -61,27 +61,28 @@ current implementation.
 
 ## Activity items
 
-Under the `circle-chat` flag every notification also maintains one `ActivityItem` per member and
-subject, which Activity and Home read. See `docs/architecture/notifications.mdx` ("Activity and
-Home").
+Every notification kind with an Activity placement records an `ActivitySignal`, and Activity keeps
+one `ActivityItem` per member and subject, which Activity and Home read. See
+`docs/architecture/notifications.mdx` ("Activity and Home").
 
-- Every registered kind needs an entry in `ACTIVITY_KINDS`
-  (`lib/notifications/activityClassifier.ts`): its facts source and a classifier that returns the
-  subject, tier, reason, verb and target, or `NONE` when the kind has no item. The record is
-  exhaustive over `NotificationIds`, so typecheck fails until a new kind is placed. Add a case to
-  `activityClassifier.test.ts`.
-- `planActivity` then `recordActivity` (`lib/notifications/activityWriter.ts`) is the only writer.
-  Durable rows, episodes and ephemeral alerts already go through it, inside the notification's
-  transaction. Never write `ActivityItem` rows from a definition.
-- A durable notification's id is its entry's source key, so deleting the notification removes that
-  reason. Delete through `lib/notifications/cleanup.ts`, never with a bare `deleteMany`.
-- Acting on the thing clears it: `clearActivityItemOnAct` inside a Zero mutator,
-  `clearActivityForActs` in the worker.
-- Inside the flag, Web Push and Expo fire only for needs-you classifications; worth-knowing and
-  unplaced kinds never push. Delivery derives the policy from the rows when a caller passes none.
+- A new kind passes `activity: <builder>` to `createNotification` or `createNotificationEpisode`.
+  Write the builder under `apps/background-jobs/src/activity/signals/`, owned by the producing
+  domain: subject, occurrence key from the domain (never a notification id), placement, read and
+  reply snapshots, watching members, and a request identity when the member is asked to act. Add
+  a focused builder test. A kind with no builder writes no Activity and never pushes.
+- The row reducer (`admitActivitySignal`, `applyActivityDomainAct`) is the only thing that computes
+  a row. Never write `ActivityItem` rows from a definition, and never settle Activity by deleting a
+  notification.
+- Settle a request through its owning action with a typed act: `applyActivityActs` (or the
+  `resolveMemberRequest` / `resolveRowRequests` helpers, which settle only identities the action
+  owns and read only the actor's row) inside a Zero mutator,
+  `resolveActivityRequest` or `resolveMemberActivityRequest` in the backend and worker. A delete
+  key settles only through `activity/deleteKeySettlements.ts`.
+- Web Push and Expo fire only for members the recorded signal placed in a needs-you subject;
+  digests and deferred deliveries pass `NO_ACTIVITY_PUSHES`.
 
 ## Handoff
 
-Report the definition kind, its `ACTIVITY_KINDS` placement, registry change, recipient rules, read/delete behavior, transport
+Report the definition kind, its Activity signal builder (or why it has none), registry change, recipient rules, read/delete behavior, transport
 impact, and exact focused tests. If Push behavior changed, report the additional `web-push`
 validation separately.

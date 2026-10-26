@@ -6,6 +6,10 @@ import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { PollClosedNotification } from "./pollClosed";
 
+vi.mock("#activity/signals/conversationKinds", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const poll = {
   id: "poll-1",
   postId: "post-1",

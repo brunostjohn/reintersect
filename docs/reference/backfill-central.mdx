@@ -571,17 +571,16 @@ types:
 `call-recap-send`, `app-stream-activity` and `workspace-integration-needs-reconnect`. Kinds whose
 subject has gone stale, such as call reminders and live calls, are left out.
 
-Each notification goes through the worker's Activity classifier and facts loader
+Each notification goes through the notification-era Activity classifier and facts loader
 (`activityKindOf`, `loadActivityFacts`), so its subject, reason, tier, action, title, circle, card
-and agent kind are what a live write would produce. A notification the classifier would not turn
-into an item, such as new activity in a conversation the member is not part of, is dropped. The
-notifications of one subject become one item:
+and agent kind match what the live writer produced before signals replaced it; the classifier now
+exists only for this backfill. A notification the classifier would not turn into an item, such as
+new activity in a conversation the member is not part of, is dropped. The notifications of one
+subject become one item:
 
-- The notifications are merged oldest first with `applyActivityEvent`, the merge the live writer
-  uses, so the item carries every notification's reason and source key (up to
-  `ACTIVITY_ITEM_MAX_REASONS`), and its delete keys are the union of theirs. Withdrawing one
-  notification later (`removeActivityBySourceKeys`) drops only its reason, and the item clears
-  only when none is left, the way a live item behaves.
+- The notifications are merged oldest first with `applyActivityEvent`, so the item carries every
+  notification's reason and source key (up to
+  `ACTIVITY_ITEM_MAX_REASONS`), and its delete keys are the union of theirs.
 - The strongest reason places the item (`placementOf`: needs you before worth knowing, then the
   newest), and its notification supplies the item's id (`act_<notificationId>`).
 - With any unread notification the item arrives `new` with `newCount` set to the unread count.

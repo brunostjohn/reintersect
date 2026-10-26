@@ -9,6 +9,13 @@ import { RemovePostDecisionNotifications } from "#jobs/removePostDecisionNotific
 import { RemoveWorkspaceMemberNotifications } from "#jobs/removeWorkspaceMemberNotifications";
 import { jobs } from "#jobsList";
 
+vi.mock("#activity/settleRows", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+vi.mock("#activity/deleteKeySettlements", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 interface MakePrismaLayerOptions {
   circleAccessRestored?: boolean;
   workspaceAccessRestored?: boolean;

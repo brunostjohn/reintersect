@@ -239,12 +239,6 @@ export const ACTIVITY_ACT_CLEARS: Readonly<Record<ActivityAct, ReadonlyArray<Act
   ],
 };
 
-export const AGENT_QUESTION_REASONS: ReadonlyArray<ActivityReason> = [
-  "agentQuestion",
-  "agentNeedsInput",
-  "agentApproval",
-];
-
 export const activitySubjectKey = (kind: ActivitySubjectKind, id: string) => `${kind}:${id}`;
 
 export const isNeedsYouVisible = (state: ActivityItemState) => state === "new" || state === "seen";

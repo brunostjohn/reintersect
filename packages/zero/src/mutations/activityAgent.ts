@@ -1,5 +1,9 @@
 import { Clock, Effect } from "effect";
-import { applyActivityActs, dropRowRequests, resolveMemberRequest } from "#mutations/activityActs";
+import {
+  applyActivityActs,
+  resolveMemberRequest,
+  resolveRowRequests,
+} from "#mutations/activityActs";
 
 export interface AgentChatActOptions {
   readonly memberId: string;
@@ -12,10 +16,10 @@ const targetOf = ({ memberId, conversationId }: AgentChatActOptions) => ({
 });
 
 export const retryAgentChatActivity = (options: AgentChatActOptions) =>
-  dropRowRequests({ ...targetOf(options), reasons: ["agentFailed"] });
+  resolveRowRequests({ ...targetOf(options), owns: ({ reason }) => reason === "agentFailed" });
 
 export const reviewAgentChatActivity = (options: AgentChatActOptions) =>
-  dropRowRequests({ ...targetOf(options), reasons: ["agentChanges"] });
+  resolveRowRequests({ ...targetOf(options), owns: ({ reason }) => reason === "agentChanges" });
 
 export interface AgentRunActOptions extends AgentChatActOptions {
   readonly runKey: string;

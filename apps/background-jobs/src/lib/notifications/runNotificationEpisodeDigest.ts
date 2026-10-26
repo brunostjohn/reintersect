@@ -8,6 +8,7 @@ import type {
 import type { NotificationEpisodeWindow } from "./notificationEpisodeWindow";
 import type { Notification, NotificationEpisodeFollowUp } from "./types";
 import { Clock, Effect, Option } from "effect";
+import { NO_ACTIVITY_PUSHES } from "./activityPush";
 import {
   NotificationEpisodeChangedError,
   RECONCILE_NOTIFICATION_EPISODE_SCHEDULE,
@@ -81,7 +82,11 @@ const deliverUpdatedEpisode = Effect.fn("notifications.deliverUpdatedEpisode")(f
     ? yield* context.filterAlertRecipients([context.memberId], context.payload)
     : [context.memberId];
 
-  yield* deliverNotificationEpisodes([notification], alertMemberIds);
+  yield* deliverNotificationEpisodes({
+    notifications: [notification],
+    alertMemberIds,
+    pushPolicy: NO_ACTIVITY_PUSHES,
+  });
 });
 
 const digestNotificationEpisodeWindow = Effect.fn("notifications.digestEpisodeWindow")(function* <

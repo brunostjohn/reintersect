@@ -429,24 +429,4 @@ describe("applyWaitingSeams", () => {
       }).pipe(Effect.provide(Layer.merge(testLayer, FlagOn))),
     { timeout: 60_000 },
   );
-
-  it.effect(
-    "leaves Activity alone while circle chat isn't installed",
-    () =>
-      Effect.gen(function* () {
-        yield* applyWaitingSeams({
-          marks: [
-            {
-              memberId: FABIA_MEMBER_ID,
-              partnerMemberId: BRUNO_MEMBER_ID,
-              evidenceMessageId: "dm-question",
-            },
-          ],
-          clears: [{ memberId: BRUNO_MEMBER_ID, partnerMemberId: FABIA_MEMBER_ID }],
-        });
-
-        expect(yield* dmItemsFor(FABIA_MEMBER_ID)).toStrictEqual([]);
-      }).pipe(Effect.provide(testLayer)),
-    { timeout: 60_000 },
-  );
 });

@@ -1,8 +1,7 @@
-import type { ActivityReasonEntry } from "./activity";
+import type { ActivityReason, ActivityReasonEntry } from "./activity";
 import type { ActivityItemFields } from "./activityItem";
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
-import { AGENT_QUESTION_REASONS } from "./activity";
 import {
   applyActivityEvent,
   clearActivityOnAct,
@@ -53,6 +52,12 @@ const record = (existing: Option.Option<ActivityItemFields>, next: ActivityReaso
   applyActivityEvent({ existing, entry: next, now: next.at });
 
 const fresh = (first: ActivityReasonEntry) => record(Option.none(), first);
+
+const AGENT_REQUEST_REASONS: ReadonlyArray<ActivityReason> = [
+  "agentQuestion",
+  "agentNeedsInput",
+  "agentApproval",
+];
 
 describe("applyActivityEvent", () => {
   it("starts a fresh item as new with the event's placement", () => {
@@ -237,7 +242,7 @@ describe("clearing", () => {
     });
     const cleared = removeActivityReasons({
       existing: record(Option.some(fresh(shared)), needsInput),
-      reasons: AGENT_QUESTION_REASONS,
+      reasons: AGENT_REQUEST_REASONS,
       now: T0 + 9000,
     });
 
@@ -253,7 +258,7 @@ describe("clearing", () => {
     const question = entry({ reason: "agentQuestion", tier: "needsYou", sourceKey: "n-q" });
     const cleared = removeActivityReasons({
       existing: fresh(question),
-      reasons: AGENT_QUESTION_REASONS,
+      reasons: AGENT_REQUEST_REASONS,
       now: T0 + 9000,
     });
 

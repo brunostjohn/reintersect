@@ -21,6 +21,10 @@ import { Clock, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { AgentNeedsAttentionNotification } from "#notifications/agentNeedsAttention";
 
+vi.mock("#activity/signals/agentRequests", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const CONVERSATION_ID = "conversation-1";
 const OWNER_ID = "owner-1";
 

@@ -18,12 +18,18 @@ import {
 } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Clock, Effect, Layer } from "effect";
+import { vi } from "vitest";
 import { notificationKey } from "#lib/notifications/util";
 import { MoveRequestActivitySource } from "#notifications/activitySources";
 import {
   MOVE_REQUESTED_NOTIFICATION,
   MoveRequestedNotification,
 } from "#notifications/moveRequested";
+
+vi.mock(
+  "#activity/notificationSignals",
+  async () => (await import("#testFixtures/activitySignals")).everyRecipientNeedsYou,
+);
 
 interface RunnableNotification {
   run: (

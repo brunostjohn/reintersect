@@ -1,8 +1,14 @@
+import type { ActivitySignal } from "@reintersect/effect/schema";
 import type { RedisClientService, WebPush } from "@reintersect/effect/services";
 import type { JSONContent } from "@tiptap/core";
 import type { CreatedNotificationEpisodeWindow, CreatedNotificationRow } from "./types";
 import { describe, expect, it } from "@effect/vitest";
-import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
 import {
   AnalyticsTestLayer,
   observeRedisPublications,
@@ -10,9 +16,11 @@ import {
   WebPushTestLayer,
 } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Duration, Effect, Layer, Option, Ref, Schema, TestClock } from "effect";
+import { Array, Duration, Effect, Exit, Layer, Option, Ref, Schema, TestClock } from "effect";
 import { parse } from "superjson";
+import { contextOfFacts } from "#activity/signals/conversation";
 import { NotificationsOnWorker } from "#services/notificationsOnWorker";
+import { EMPTY_ACTIVITY_FACTS } from "./activityFields";
 import { createNotificationEpisode } from "./createNotificationEpisode";
 import { decodeNotificationEpisode } from "./notificationEpisode";
 import { updateNotificationEpisode } from "./notificationEpisodePersistence";
@@ -36,6 +44,7 @@ interface EpisodeFollowUpCall {
 }
 
 interface MakeDefinitionOptions {
+  activityCircleId?: string;
   onAfterCreate?: (
     rows: ReadonlyArray<CreatedNotificationRow>,
     payload: unknown,
@@ -84,7 +93,29 @@ const makeQueueLayer = () => {
   return { jobs, layer };
 };
 
+const circleNotice = (circleId: string, eventAt: number): ActivitySignal => ({
+  kind: "new-circle-post",
+  organizationId: REINTERSECT_ORG_ID,
+  context: contextOfFacts({ ...EMPTY_ACTIVITY_FACTS, circleId: Option.some(circleId) }),
+  subject: { kind: "conversation", id: `post-${circleId}` },
+  occurrenceKey: `circleMember:${circleId}:${eventAt}`,
+  actorId: null,
+  occurredAt: eventAt,
+  watchingMemberIds: [],
+  audience: [
+    {
+      memberId: BRUNO_MEMBER_ID,
+      reason: "followingCircle",
+      tier: "worthKnowing",
+      verb: null,
+      target: null,
+      readAt: null,
+    },
+  ],
+});
+
 const makeDefinition = ({
+  activityCircleId,
   onAfterCreate,
   onCreateFirst = () => Effect.void,
   selectAlertMembers,
@@ -92,6 +123,12 @@ const makeDefinition = ({
 }: MakeDefinitionOptions = {}) =>
   createNotificationEpisode({
     ...(onAfterCreate ? { afterCreate: onAfterCreate } : {}),
+    ...(activityCircleId === undefined
+      ? {}
+      : {
+          activity: ({ payload }: { payload: { eventAt: number } }) =>
+            Effect.succeed([circleNotice(activityCircleId, payload.eventAt)]),
+        }),
     id: "episode-test",
     payload: Schema.Struct({
       eventAt: Schema.Number,
@@ -171,6 +208,50 @@ const TestServices = (queueLayer: Layer.Layer<NotificationsOnWorker>) =>
   );
 
 describe("notification episodes", () => {
+  it.effect(
+    "records the episode's Activity in the transaction that opens it",
+    () => {
+      const queue = makeQueueLayer();
+
+      return Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const failed = yield* runFirst(makeDefinition({ activityCircleId: "missing-circle" }), {
+          eventAt: 1000,
+          eventId: "activity-1",
+          excludedMemberIds: [],
+          groupId: "post-1",
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(failed)).toBe(true);
+        expect(yield* db.notification.count({ where: { notificationType: "episode-test" } })).toBe(
+          0,
+        );
+        expect(yield* db.activityItem.count({ where: { memberId: BRUNO_MEMBER_ID } })).toBe(0);
+
+        yield* runFirst(makeDefinition({ activityCircleId: ALL_HANDS_TEAM_ID }), {
+          eventAt: 2000,
+          eventId: "activity-2",
+          excludedMemberIds: [],
+          groupId: "post-1",
+        });
+
+        expect(yield* db.notification.count({ where: { notificationType: "episode-test" } })).toBe(
+          1,
+        );
+        expect(
+          yield* db.activityItem.count({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              subjectKey: `conversation:post-${ALL_HANDS_TEAM_ID}`,
+            },
+          }),
+        ).toBe(1);
+      }).pipe(Effect.provide(TestServices(queue.layer)));
+    },
+    { timeout: 30_000 },
+  );
+
   it.effect(
     "lets excluded activity advance an open episode without creating one",
     () => {

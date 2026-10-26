@@ -11,6 +11,10 @@ const sentryMock = vi.hoisted(() => ({ captureException: vi.fn() }));
 const webPushMock = vi.hoisted(() => ({ sendNewNotificationPushes: vi.fn() }));
 
 vi.mock("@sentry/bun", () => sentryMock);
+vi.mock(
+  "#activity/notificationSignals",
+  async () => (await import("#testFixtures/activitySignals")).everyRecipientNeedsYou,
+);
 vi.mock("./webPush", async () => {
   const { Effect: EffectModule } = await import("effect");
 
@@ -19,6 +23,8 @@ vi.mock("./webPush", async () => {
       EffectModule.sync(() => webPushMock.sendNewNotificationPushes(deliveries)),
   };
 });
+
+const NEEDS_BOTH = [{ memberId: "alerted-member" }, { memberId: "muted-member" }] as never;
 
 const notification = {
   id: "notification-id",
@@ -83,6 +89,7 @@ const makeCreateNotificationsLayer = () => {
         ]),
     },
     notification: { createManyAndReturn },
+    $transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => effect,
   } as never);
   const redisLayer = Layer.succeed(RedisClientService, {
     getConnection: {
@@ -125,6 +132,7 @@ describe("createNotifications", () => {
     return Effect.gen(function* () {
       yield* createNotifications(["alerted-member", "muted-member"], notificationContent, {
         alertMemberIds: ["alerted-member"],
+        activitySignals: NEEDS_BOTH,
       });
 
       expect(createManyAndReturn).toHaveBeenCalledWith({
@@ -148,7 +156,9 @@ describe("createNotifications", () => {
     const { layer, publish } = makeCreateNotificationsLayer();
 
     return Effect.gen(function* () {
-      yield* createNotifications(["alerted-member", "muted-member"], notificationContent);
+      yield* createNotifications(["alerted-member", "muted-member"], notificationContent, {
+        activitySignals: NEEDS_BOTH,
+      });
 
       expect(publish).toHaveBeenCalledTimes(2);
       expect(webPushMock.sendNewNotificationPushes).toHaveBeenCalledWith([

@@ -94,95 +94,77 @@ items are still written and clear when the reader reads past them (see
 
 ## Activity and Home
 
-`Notification` rows stay the event log; mobile and push read them as before. Under the
-`circle-chat` flag every notification also maintains one `ActivityItem` per member and subject
-(`activity.prisma`), which the Activity route and Home read through Zero.
+`Notification` rows stay the event log; mobile and push read them as before. Every notification
+kind that has an Activity placement also records an `ActivitySignal`, and Activity keeps one
+`ActivityItem` per member and subject (`activity.prisma`), which the Activity route and Home read
+through Zero. Notification read, expiry and deletion never touch Activity.
 
-**One writer.** Durable rows (`createNotifications` in `lib/notifications/util.ts`), episodes
-(`createOrLoadNotificationEpisodes` and joined episode activity) and ephemeral alerts
-(`recordEphemeralActivity`) all go through `planActivity` and `recordActivity` in
-`lib/notifications/activityWriter.ts`. `planActivity` loads the subject's facts once
-(`activityFacts.ts`) and classifies each recipient with `ACTIVITY_KINDS`
-(`activityClassifier.ts`): an exhaustive record over every registered kind, so a new kind must
-decide its subject, tier, reason and verb, or opt out with `NONE`. `recordActivity` runs in the
-same transaction as the notification insert: it takes an advisory lock per member and subject,
-reads the existing rows `FOR UPDATE`, computes the next state with the pure machine in
-`@reintersect/effect/schema` (`applyActivityEvent`) and writes every row in one
-`INSERT … ON CONFLICT` statement. Members whose workspace doesn't have the flag, and workers that
-don't provide `CircleChatFlag`, take exactly the old path.
+**Signals.** A definition passes `activity: <builder>` to `createNotification` or
+`createNotificationEpisode`. The builder lives beside its domain under
+`apps/background-jobs/src/activity/signals/` and returns the signal for the members the
+notification goes to: the subject, an occurrence key taken from the domain (a message's stream key,
+`status:{changeId}`, `toolCall:{messageId}:{toolCallId}`, `call:{id}:live:{startedAt}` and so on,
+never a notification id), the placement (reason, tier, verb, target), the member's read and reply
+snapshots, the members watching the subject, and an optional request with an identity and a mode.
+`recordNotificationSignals` writes them in the notification's transaction through the pure reducer
+in `@reintersect/effect/schema` (`admitActivitySignal`), which is the only thing that computes a
+row. A replayed occurrence changes nothing; an occurrence at or before the read watermark, or seen
+while the member watches the subject, keeps the row read; a request already settled (by a record,
+or by a reply after its key) arrives settled. A new request wakes a snoozed row. Kinds without a
+builder (`added-to-circle`, `app-publish-requested`, `connect-conversion-reminder`) have no
+Activity yet. Producers outside notifications record signals directly (`recordActivitySignals`,
+for example DM structuring's waiting on you in `notifications/dmActivity.ts`).
 
-**Reasons, not one reason.** An item keeps up to eight live reason entries
-(`{ reason, tier, actorId, at, sourceKey, target, verb }`). Its tier, reason, verb, target and
-urgency are always those of the strongest entry: needs you first, then a live call or a call
-starting soon, then the newest. A durable notification's entry uses the notification id as its
-`sourceKey`, so deleting the notification (`deleteMatchingNotifications`, which every cleanup path
-uses) removes exactly that reason: the item drops to worth knowing when other reasons remain, and is
-done when none do. Ephemeral and seam sources key their own entries (`direct:<partner>`,
-`call:<callId>`, `waiting:dm:<partner>`, `agentAnswered:<partner>`).
+**Requests.** A row holds `openRequests`; `hasOpenRequest` drives the Needs you chip, and the
+legacy `tier` column is derived from it while deployed mobile builds read it. Conversational
+requests (mentions, replies, DMs, waiting on you, missed calls) settle when the member replies
+after them. Exact requests settle only through their owning action, as typed acts
+(`requestResolved`, `requestCancelled`) that also write an `ActivityRequestRecord`, so a late or
+retried signal for the same identity arrives settled: client tool answers, approval decisions and
+MCP input answers (`resolveActivityRequest`, every holder plus the actor), joins
+(`resolveMemberActivityRequest`, the joining member only), recap sends, promise close, move
+responses, follow-up cancellation, integration reconnects. Reopening a promise deletes its record.
+Delete keys still settle by key in `deleteNotificationsByDeleteKeyForAllMembers`
+(`activity/deleteKeySettlements.ts`): a `call::` or `callMirror::` key settles that join, an
+`agentConversation::` key (a new run, a resumed connection, a skipped question) settles every
+request on the chat, and a share key marks the unshared member's row unavailable unless they can
+still read the chat.
 
-**Acts.** Acting on the thing clears the reasons that act answers (`ACTIVITY_ACT_CLEARS`): a reply
-clears waiting on you, mentions, replies, DMs, questions, missed calls, follow-ups, Reintersect's
-DM answers and conversations moved from a DM; approve, decide, join, review, retry, reconnect, mark
-done, respond and send recap clear their own; open clears missed calls, Reintersect's DM answers,
-conversations moved from a DM and every informational agent chat reason (shared, started,
-finished, done, failed, changes). Reading a conversation is its open:
-`notifications.markReadByReadKey` calls `clearActivityOnConversationOpen`, which maps a post key to
-its `conversation:` item and an `agentConversation::<id>` key (never a share key) to its
-`agentChat:` item, in the client mutator and in the backend override. It acts only on an item that
-holds a reason open clears, so reading a conversation never closes a waiting on you, mention or
-worth knowing item. Opening an agent chat keeps only what the agent is still waiting on (question,
-needs input, approval): the item stays in Needs you with those, and is done when nothing is left.
-The circle chat pane has to make that call for the conversation it shows; the circle's stream
-watermark (`circleChat.markRead`) says nothing about one conversation. An agent chat counts as
-opened (`useConversationAttention`'s `opened`) on its own page, which is also where every agent
-push lands, and when the person opens or switches to the Review tab (`ConversationPanelState`'s
-`onReviewOpened`). In Activity it follows where the selection came from
-(`activitySelection.ts`): a click, Enter or j/k is `user`, an `?item=` or `?subject=` the person
-followed is `link`, Activity's own first row, its advance after Done and Undo are `auto`, and a
-reload or back/forward to a URL Activity wrote is `restored`. Only `user` and `link` open, and only
-once the live pane shows the chat, so a row passed over with j/k inside the 250ms settle isn't
-opened and rows don't vanish on arrival. Activity writes its selection into the URL, so a link is
-told apart by the navigation, not the URL: an in-app link or `goto`, or a fresh document load,
-is a link; a `popstate`, or a document whose navigation type is `reload` or `back_forward`, isn't.
-Agent chat mutators clear the actor's own `agentChat:` item: `startGeneration`, steering
-(`insertSteerRows`) and `enqueueMessage` reply; `rejectClientTool` replies and approves
-(`AGENT_CLIENT_TOOL_ACTS`), as `resolveClientToolCall` does in the worker for an answered question
-or a finished connection; `continueGeneration`, `regenerateAssistantMessage`, `resumeQueue` and
-`resumeWhenAvailable` retry; `reviewComment.add` reviews. Resolving the agent's question settles it
-for everyone: the `rejectClientTool` server override (deferred) and `resolveClientToolCall` run
-`clearAgentQuestionForAll`, which drops `AGENT_QUESTION_REASONS` (question, needs input, approval)
-from every member's item on that chat, by reason because those entries carry no tool call id, and
-settles it like a removed source. Each member's informational reasons stay until they open it.
-Inside Zero mutators use `clearActivityItemOnAct` or `clearActivityOnChatReply`
-(`@reintersect/zero/mutations`), so the item clears optimistically; circle chat `send` already
-does. Worker code uses `clearActivityForActs`. Sending a DM clears the sender's own DM item through
-the kind's `actorRefs`. DM structuring calls `clearDmDirect` and `markDmWaiting`
-(`notifications/dmActivity.ts`).
+**Reading.** Reading and requests are independent. Source views emit `readThrough` acts:
+`message.readMessages` at the newest incoming DM key, `circleChat.markRead` for caught-up
+conversations and unfiled chat messages, `notifications.markReadByReadKey` for a conversation or
+agent chat key (`readActivityForReadKey`), and `ai.markConversationRead` at its read time. Acting
+(reply, retry, review, approve, answer, join, respond, close) also reads the actor's row, and only
+the actor's: closing someone else's promise settles their request without reading their row. An
+action settles only the request identities it owns (calling a DM partner back settles that pair's
+`call:{id}:callBack` requests, never a planned call's Join); retrying or reviewing an agent run
+whose run key the action doesn't know drops the request from the row without writing a record. A circle
+read that stops partway through a conversation leaves the conversation row unread: circle stream
+entries don't map cleanly onto the conversation's post events. Zero mutators apply acts through
+`applyActivityActs` (`@reintersect/zero/mutations`); on the client it only touches rows in the
+local cache and never fails the mutation, and the server run is authoritative. Worker code uses
+`applyActivityActs` in `apps/background-jobs/src/activity/applyActs.ts`.
 
-**Reading past a message.** Reading clears what the message itself brought, separately from
-opening (`mutations/activityRead.ts`). `circleChat.markRead` removes the `mentioned` and
-`repliedToYou` entries whose message is at or before the new watermark, and the `inConversation`
-entries of conversations with nothing in the stream after it; a mention further down stays until
-the read marker passes it, and Waiting on you and Agreed stay. `message.readMessages` removes the
-DM item's `direct` reason; Waiting on you stays until a reply or DM structuring clears it. In the
-worker, `settleSeenChatMessageNotifications` (`notifications/circleChat/seen.ts`) reads a mention
-or inline reply row, and drops its entry, when the reader's watermark passed the message before
-the row landed or they have its conversation open in the pane.
+**Migrated rows.** Rows written before signals carry their requests as `legacy:{occurrenceKey}`
+identities (or the catalogue identity where one is derivable). A typed exact act also settles an
+open `legacy:` request of the family its identity implies (`settlesLegacyRequest`), until no open
+request identity starts with `legacy:`. Moved-from-DM reasons never became requests.
 
-**State.** `new`, `seen`, `done` and `snoozed`. Done keeps the reasons but ignores everything older
-than `doneAt`, so Undo restores the item and any new event reopens it with only what came after.
-A snoozed item wakes at `snoozedUntil` (`sweep-activity`, every minute), or early when a different
-needs-you reason arrives, a new mention or reply to you arrives, or, for until-reply, anyone else
-posts. The same sweep drops call entries once the call ends or goes stale.
+**State.** The row stores `unread`, `manualUnread`, `snoozedUntil`, `deletedAt`,
+`deletedThroughKey` and `deleteUndo`; the legacy `state` column is derived (`legacyActivityColumns`).
+Delete hides the row until something new happens and writes dismissed records for its open
+requests, skipping any identity that already has a record, so a dismissal never replaces a
+settlement (the worker's record upsert refuses it too). `deleteUndo` keeps the requests that delete
+dismissed and the delete boundary before it. Undo (`activity.undone`) restores those requests whose
+records are still dismissed, removes their records and restores the boundary, even after a new
+signal brought the row back. Deleting a row that is already deleted changes nothing. `sweep-activity` (every minute) wakes due snoozes through the row writer and
+cancels join requests on calls that ended or went stale.
 
-**Push.** Inside the flag, Web Push and Expo fire only for events whose classification is needs
-you, every time, viewing suppression intact; the browser tag and the Expo `threadKey` are the
-subject key, so pushes stack per subject. Realtime publication is unchanged. A caller that delivers
-later (`processPollClosures`) passes no policy, and delivery derives it from the rows. A live call
-with invitees (or a DM pair) is needs you only for them, and worth knowing for other followers; a
-call nobody was invited to, and a mirrored Connect call, is needs you for every follower. A
-muted DM is worth knowing. Integration items clear when `refresh-integration-tokens` finds the
-integration healthy again.
+**Push.** Web Push and Expo fire only for members whose recorded signal placed them in a needs-you
+subject (`interruptibleMembers`), every time, viewing suppression intact; the browser tag and the
+Expo `threadKey` are the subject key, so pushes stack per subject. Realtime publication is
+unchanged. Episode digests and deferred deliveries (`processPollClosures`) pass
+`NO_ACTIVITY_PUSHES`: none of those kinds carries a request.
 
 **Home.** `MemberActivityState` holds the watermarks, never `Member`. Focused presence heartbeats
 call `touchMemberActivity` (throttled to one write per five minutes in SQL); a gap of eight hours

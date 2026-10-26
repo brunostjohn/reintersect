@@ -2,7 +2,6 @@ import type { NotificationEpisodeReceipt } from "./notificationEpisodeReceipt";
 import type { Notification } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, HashMap, HashSet, Option, pipe, Schedule, Schema } from "effect";
-import { recordEpisodeActivity } from "./activityEpisode";
 import { captureCreatedNotifications } from "./notificationAnalytics";
 import { notificationContentFields } from "./notificationContent";
 import { readNotificationEpisodeReceipts } from "./notificationEpisodeReceipt";
@@ -34,6 +33,9 @@ interface CreateOrLoadNotificationEpisodesOptions<
   NotificationRequirements,
   RevalidationError,
   RevalidationRequirements,
+  Recorded,
+  RecordError,
+  RecordRequirements,
 > {
   activityId: string;
   groupId: string;
@@ -41,7 +43,7 @@ interface CreateOrLoadNotificationEpisodesOptions<
   memberIdsToCreate: string[];
   notification: Effect.Effect<Notification, NotificationError, NotificationRequirements>;
   notificationType: string;
-  recordsActivity?: boolean;
+  recordActivity: Effect.Effect<Recorded, RecordError, RecordRequirements>;
   revalidateMemberIdsToCreate?: (
     memberIds: string[],
   ) => Effect.Effect<string[], RevalidationError, RevalidationRequirements>;
@@ -101,6 +103,9 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
     NotificationRequirements,
     RevalidationError,
     RevalidationRequirements,
+    Recorded,
+    RecordError,
+    RecordRequirements,
   >({
     activityId,
     groupId,
@@ -108,13 +113,16 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
     memberIdsToCreate,
     notification,
     notificationType,
-    recordsActivity = true,
+    recordActivity,
     revalidateMemberIdsToCreate,
   }: CreateOrLoadNotificationEpisodesOptions<
     NotificationError,
     NotificationRequirements,
     RevalidationError,
-    RevalidationRequirements
+    RevalidationRequirements,
+    Recorded,
+    RecordError,
+    RecordRequirements
   >) {
     const db = yield* PrismaService;
 
@@ -211,6 +219,7 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
           Array.map(({ id: notificationId, memberId }) => ({ memberId, notificationId })),
         ),
         created: [],
+        recorded: yield* recordActivity,
         episodes: pipe(
           memberIds,
           Array.filterMap((memberId) => HashMap.get(episodesByMemberId, memberId)),
@@ -219,14 +228,16 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
     }
 
     const resolvedNotification = yield* notification;
-    const created = yield* membersAllowedToOpen.length === 0
-      ? Effect.succeed([])
+    const { created, recorded } = yield* membersAllowedToOpen.length === 0
+      ? Effect.map(recordActivity, (result) => ({ created: [], recorded: result }))
       : db.$transaction(
           Effect.gen(function* () {
             const revalidatedMemberIds = revalidateMemberIdsToCreate
               ? yield* revalidateMemberIdsToCreate(membersAllowedToOpen)
               : membersAllowedToOpen;
-            if (revalidatedMemberIds.length === 0) return [];
+            if (revalidatedMemberIds.length === 0) {
+              return { created: [], recorded: yield* recordActivity };
+            }
 
             const rows = yield* db.notification.createManyAndReturn({
               data: pipe(
@@ -241,9 +252,7 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
               skipDuplicates: true,
             });
 
-            yield* recordEpisodeActivity(rows).pipe(Effect.when(() => recordsActivity));
-
-            return rows;
+            return { created: rows, recorded: yield* recordActivity };
           }),
         );
     yield* captureCreatedNotifications(created);
@@ -356,6 +365,7 @@ export const createOrLoadNotificationEpisodes = Effect.fn("notifications.createO
       ),
       created,
       episodes: orderedEpisodes,
+      recorded,
     };
   },
 );

@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Exit, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
+import { NO_ACTIVITY_PUSHES } from "#lib/notifications/activityPush";
 import { ProcessPollClosures } from "./processPollClosures";
 
 const delivery = vi.hoisted(() => ({ run: vi.fn(), send: vi.fn() }));
@@ -108,6 +109,7 @@ describe("poll closure worker", () => {
         expect(delivery.send).toHaveBeenCalledWith({
           notifications: [{ id: "notification", memberId: "voter" }],
           alertMemberIds: ["voter"],
+          pushPolicy: NO_ACTIVITY_PUSHES,
         });
         expect(capture).toHaveBeenCalledWith(
           expect.objectContaining({

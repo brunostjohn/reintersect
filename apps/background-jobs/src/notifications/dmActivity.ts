@@ -6,7 +6,6 @@ import { recordActivitySignals } from "#activity/recordSignals";
 import { settleActivityRequests } from "#activity/settleRows";
 import { contextOfFacts } from "#activity/signals/conversation";
 import { EMPTY_ACTIVITY_FACTS } from "#lib/notifications/activityFields";
-import { activityInstalled } from "#lib/notifications/activityGate";
 
 export interface DmActivityOptions {
   readonly memberId: string;
@@ -23,8 +22,6 @@ export const markDmWaiting = Effect.fn("activity.dm.markWaiting")(function* ({
   evidenceMessageId,
 }: MarkDmWaitingOptions) {
   const db = yield* PrismaService;
-
-  if (!(yield* activityInstalled)) return;
 
   const member = yield* db.member.findUnique({
     where: { id: memberId },

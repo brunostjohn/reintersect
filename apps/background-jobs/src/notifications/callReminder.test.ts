@@ -11,6 +11,10 @@ import {
   type RunnableCallNotification,
 } from "#testFixtures/calls";
 
+vi.mock("#activity/signals/calls", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const notification = CallReminderNotification as unknown as RunnableCallNotification<{
   callId: string;
   declinedMemberIds: readonly string[];

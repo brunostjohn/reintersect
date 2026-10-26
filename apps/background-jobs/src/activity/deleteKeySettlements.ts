@@ -2,7 +2,6 @@ import type { ActivityOpenRequest } from "@reintersect/effect/schema";
 import { PrismaService, READABLE_SHARE_PERMISSIONS } from "@reintersect/database";
 import { activitySubjectKey } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option } from "effect";
-import { activityInstalled } from "#lib/notifications/activityGate";
 import { markActivityUnavailable, settleActivityRequests } from "./settleRows";
 
 interface RequestSettlement {
@@ -40,8 +39,6 @@ const markAgentShareUnavailable = Effect.fn("activity.markAgentShareUnavailable"
   memberId,
 }: AgentShareOptions) {
   const db = yield* PrismaService;
-
-  if (!(yield* activityInstalled)) return;
 
   const access = yield* db.memberAgentConversation.findFirst({
     where: {

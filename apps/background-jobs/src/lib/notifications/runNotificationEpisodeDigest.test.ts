@@ -250,7 +250,7 @@ describe("runNotificationEpisodeDigest", () => {
   );
 
   it.effect(
-    "publishes and pushes the updated row when the schedule alerts on update",
+    "publishes the updated row without an Activity push when the schedule alerts on update",
     () => {
       const definition = makeDefinition();
       const queue = makeQueueLayer();
@@ -285,7 +285,7 @@ describe("runNotificationEpisodeDigest", () => {
             ],
           }),
         );
-        expect(sendNewNotificationPushes).toHaveBeenCalledTimes(1);
+        expect(sendNewNotificationPushes).not.toHaveBeenCalled();
       }).pipe(Effect.provide(TestServices(queue.layer)));
     },
     { timeout: 30_000 },

@@ -6,6 +6,13 @@ import { vi } from "vitest";
 import { NotificationKeys } from "#notifications/utils";
 import { removeCommentSubtreeArtifacts } from "./removeCommentSubtreeArtifacts";
 
+vi.mock("#activity/settleRows", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+vi.mock("#activity/deleteKeySettlements", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const notificationFindMany = vi.fn(() => Effect.succeed([]));
 
 const PrismaLayer = Layer.succeed(PrismaService, {

@@ -1,7 +1,7 @@
 import type { RedisClientService, S3Service, WebPush } from "@reintersect/effect/services";
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
-import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { PrismaService } from "@reintersect/database";
 import {
   getMessagePermalink,
   messageViewingRedisKey,
@@ -18,17 +18,19 @@ import {
   WebPushTestLayer,
 } from "@reintersect/effect/test";
 import { appUrl } from "@reintersect/effect/utils";
-import { CircleChatFlag } from "@reintersect/zero/mutations";
-import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Clock, Effect, HashMap, Layer, Option, Schema } from "effect";
+import { Clock, Effect, Layer, Schema } from "effect";
 import { parse } from "superjson";
-import { recordEphemeralActivity } from "#lib/notifications/activityEphemeral";
-import { clearActivityForActs } from "#lib/notifications/activityWriter";
+import { vi } from "vitest";
 import { notificationKey } from "#lib/notifications/util";
 import {
   DM_AGENT_REPLIED_NOTIFICATION,
   DmAgentRepliedNotification,
 } from "#notifications/dmAgentReplied";
+
+vi.mock(
+  "#activity/notificationSignals",
+  async () => (await import("#testFixtures/activitySignals")).everyRecipientNeedsYou,
+);
 
 const ASKER_ID = "asker-1";
 
@@ -211,71 +213,5 @@ describe("DmAgentRepliedNotification delivery", () => {
       expect(publications).toStrictEqual([]);
       expect(yield* webPush.getSentNotifications).toStrictEqual([]);
     }).pipe(Effect.provide(stubbedLayer(null))),
-  );
-});
-
-const FlagOn = Layer.succeed(
-  CircleChatFlag,
-  CircleChatFlag.of({ isEnabled: () => Effect.succeed(true) }),
-);
-
-const itemsFor = (memberId: string) =>
-  Effect.flatMap(PrismaService, (db) =>
-    db.activityItem.findMany({ where: { memberId }, orderBy: { subjectKey: "asc" } }),
-  );
-
-describe("DmAgentRepliedNotification activity", () => {
-  it.effect(
-    "puts the answer in the asker's Needs you, leaves the partner alone and settles once the DM is opened",
-    () =>
-      Effect.gen(function* () {
-        const policy = yield* recordEphemeralActivity({
-          notificationType: DM_AGENT_REPLIED_NOTIFICATION,
-          notification: {
-            tags: ["messages"],
-            deleteKeys: [],
-            readKeys: [],
-            subject: "Reintersect answered in your conversation with Fabia",
-            body: ANSWER,
-            data: {
-              messageId: MESSAGE_ID,
-              partnerMemberId: FABIA_MEMBER_ID,
-              workflow: DM_AGENT_REPLIED_NOTIFICATION,
-            },
-          },
-          memberIds: [BRUNO_MEMBER_ID],
-          actorId: undefined,
-        }).pipe(Effect.provide(FlagOn));
-
-        expect(yield* itemsFor(BRUNO_MEMBER_ID)).toMatchObject([
-          {
-            subjectKey: `dm:${FABIA_MEMBER_ID}`,
-            subjectKind: "dm",
-            subjectId: FABIA_MEMBER_ID,
-            tier: "needsYou",
-            reason: "agentAnswered",
-            reasonActorId: null,
-            primaryVerb: "reply",
-            target: MESSAGE_ID,
-            state: "new",
-            sourceKeys: [`agentAnswered:${FABIA_MEMBER_ID}`],
-          },
-        ]);
-        expect(yield* itemsFor(FABIA_MEMBER_ID)).toStrictEqual([]);
-        expect(HashMap.get(policy.needsYouSubjects, BRUNO_MEMBER_ID)).toStrictEqual(
-          Option.some(`dm:${FABIA_MEMBER_ID}`),
-        );
-
-        yield* clearActivityForActs({
-          refs: [{ memberId: BRUNO_MEMBER_ID, subjectKey: `dm:${FABIA_MEMBER_ID}` }],
-          acts: ["open"],
-        });
-
-        expect((yield* itemsFor(BRUNO_MEMBER_ID))[0]).toMatchObject({
-          state: "seen",
-          hasOpenRequest: false,
-        });
-      }).pipe(Effect.provide(Layer.mergeAll(createAllDbsLayer({ seed: true }), RedisTestLayer))),
-    { timeout: 60_000 },
   );
 });

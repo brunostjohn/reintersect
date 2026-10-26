@@ -19,10 +19,7 @@ import { captureException } from "@sentry/bun";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
 import { recordNotificationSignals } from "#activity/notificationSignals";
-import { pushPolicyForRows } from "./activityEpisode";
-import { activityMemberIds } from "./activityGate";
-import { activityPushPolicy, pushDeliveries } from "./activityPush";
-import { planActivity, recordActivity } from "./activityWriter";
+import { NO_ACTIVITY_PUSHES, pushDeliveries } from "./activityPush";
 import { withoutDndSilencedPushes } from "./dndMembers";
 import { sendExpoNotificationPushes } from "./expoPush";
 import { resolveFocusedMembers } from "./focusedMembers";
@@ -190,8 +187,6 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     activitySignals,
   }: CreateNotificationsOptions = {},
 ) {
-  const db = yield* PrismaService;
-
   if (activitySignals !== undefined) {
     return yield* createSignalledNotifications({
       memberIds,
@@ -203,46 +198,14 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     });
   }
 
-  const activityMembers = yield* activityMemberIds(memberIds);
-  const plan = yield* Effect.transposeMapOption(
-    Option.liftPredicate(
-      Array.filter(memberIds, (memberId) => HashSet.has(activityMembers, memberId)),
-      Array.isNonEmptyReadonlyArray,
-    ),
-    (planned) =>
-      planActivity({
-        notificationType,
-        data: content.data,
-        deleteKeys: content.deleteKeys,
-        memberIds: planned,
-      }),
-  );
-  const insert = insertNotifications(memberIds, { ...content, notificationType });
-  const notifications = yield* Option.match(plan, {
-    onNone: () => insert,
-    onSome: (activityPlan) =>
-      db.$transaction(
-        Effect.gen(function* () {
-          const rows = yield* insert;
-
-          yield* recordActivity({
-            plan: activityPlan,
-            sourceKeyByMemberId: HashMap.fromIterable(
-              Array.map(rows, ({ id, memberId }) => [memberId, id] as const),
-            ),
-          });
-
-          return rows;
-        }),
-      ),
-  });
+  const notifications = yield* insertNotifications(memberIds, { ...content, notificationType });
 
   yield* deliverCreatedNotifications({
     notifications,
     alertMemberIds,
     badge,
     actor: content.data.actor,
-    pushPolicy: activityPushPolicy({ activityMemberIds: activityMembers, plan }),
+    pushPolicy: NO_ACTIVITY_PUSHES,
   }).pipe(Effect.unless(() => deferDelivery));
 
   return notifications;
@@ -346,7 +309,7 @@ interface DeliverCreatedNotificationsOptions {
   readonly alertMemberIds: ReadonlyArray<string>;
   readonly badge?: PushBadgeDefinition | undefined;
   readonly actor?: NotificationActor | undefined;
-  readonly pushPolicy?: ActivityPushPolicy | undefined;
+  readonly pushPolicy: ActivityPushPolicy;
 }
 
 export const deliverCreatedNotifications = Effect.fn("notifications.deliverCreatedNotifications")(
@@ -367,15 +330,11 @@ export const deliverCreatedNotifications = Effect.fn("notifications.deliverCreat
 
     if (alertNotifications.length === 0) return;
 
-    const policy = yield* Option.match(Option.fromNullable(pushPolicy), {
-      onNone: () => pushPolicyForRows(alertNotifications),
-      onSome: Effect.succeed,
-    });
     const alertDeliveries = yield* createNotificationDeliveries(alertNotifications);
 
     yield* sendNotificationAlerts({
       deliveries: alertDeliveries,
-      pushPolicy: policy,
+      pushPolicy,
       badge,
       actor,
     });

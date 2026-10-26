@@ -3,7 +3,7 @@ import type { CreateNotificationContext, CreateNotificationJobOptions } from "./
 import { Effect, Option, Schema } from "effect";
 import { buildNotificationSignals, recordNotificationSignals } from "#activity/notificationSignals";
 import { createNotifications, runNotificationFollowUp } from "#lib/notifications/util";
-import { recordEphemeralActivity } from "./activityEphemeral";
+import { NO_ACTIVITY_PUSHES } from "./activityPush";
 import { createEphemeralNotifications } from "./createEphemeralNotifications";
 
 export const createNotification = <
@@ -68,13 +68,7 @@ export const createNotification = <
         : members;
       if (ephemeral) {
         const pushPolicy = yield* Option.match(activitySignals, {
-          onNone: () =>
-            recordEphemeralActivity({
-              notificationType: id,
-              notification,
-              memberIds: members,
-              actorId: context.actorId,
-            }),
+          onNone: () => Effect.succeed(NO_ACTIVITY_PUSHES),
           onSome: (signals) => recordNotificationSignals(signals, notification.deleteKeys),
         });
 

@@ -14,6 +14,10 @@ import {
   type RunnableCallNotification,
 } from "#testFixtures/calls";
 
+vi.mock("#activity/signals/calls", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const extras = vi.hoisted(() => ({ enabled: true }));
 
 vi.mock("#memory/extrasFlag", async () => {

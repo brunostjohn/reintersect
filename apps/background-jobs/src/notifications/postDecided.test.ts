@@ -14,6 +14,10 @@ import { vi } from "vitest";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 import { PostDecidedNotification } from "#notifications/postDecided";
 
+vi.mock("#activity/signals/conversationKinds", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const POST_ID = "post-1";
 const DECISION_ID = "decision-1";
 const RESOLVER_ID = "member-1";

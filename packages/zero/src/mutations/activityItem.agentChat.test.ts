@@ -466,9 +466,11 @@ describe("[zero.client] acting in an agent chat", () => {
   );
 
   it.effect(
-    "continuing a failed reply or resuming the queue is a retry",
+    "continuing a failed reply or resuming the queue is a retry that settles the failure",
     Effect.fn(
       function* () {
+        const db = yield* PrismaService;
+
         const continued = yield* seedLatestReply([]);
         const resumed = yield* brunoChat;
 
@@ -498,6 +500,12 @@ describe("[zero.client] acting in an agent chat", () => {
           reason: "agentChanges",
           open: ["agentChanges"],
         });
+        expect(
+          yield* db.activityRequestRecord.findMany({
+            where: { memberId: BRUNO_MEMBER_ID },
+            select: { requestIdentity: true, kind: true },
+          }),
+        ).toEqual([{ requestIdentity: "legacy:n-failed", kind: "settled" }]);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -3,6 +3,7 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { Cause, Clock, Effect, Exit, Schema } from "effect";
 import { ProcessPollClosuresDefinition } from "#jobDefinitions/processPollClosures";
 import { implementJob } from "#lib/jobs/index";
+import { NO_ACTIVITY_PUSHES } from "#lib/notifications/activityPush";
 import { deliverCreatedNotifications } from "#lib/notifications/util";
 import { PollClosedNotification } from "#notifications/pollClosed";
 
@@ -62,6 +63,7 @@ const processPoll = Effect.fn("ProcessPollClosuresJob.processPoll")(function* (p
   yield* deliverCreatedNotifications({
     notifications: result.notifications,
     alertMemberIds: result.notifications.map(({ memberId }) => memberId),
+    pushPolicy: NO_ACTIVITY_PUSHES,
   }).pipe(Effect.when(() => current !== null));
 
   yield* analytics

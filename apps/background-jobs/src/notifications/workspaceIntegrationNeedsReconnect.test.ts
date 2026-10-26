@@ -6,6 +6,10 @@ import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { WorkspaceIntegrationNeedsReconnectNotification } from "./workspaceIntegrationNeedsReconnect";
 
+vi.mock("#activity/signals/integrations", async (importOriginal) =>
+  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
+);
+
 const FAILED_AT = new Date("2026-10-02T09:00:00.000Z").getTime();
 
 const PAYLOAD = { integrationId: "integration-linear", failedAt: FAILED_AT };

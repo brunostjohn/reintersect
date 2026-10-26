@@ -250,11 +250,13 @@ Both take at most 20 ids and skip ids the caller can't read. Neither uses a scal
 both row sets to `HomeBriefSourceRow`. Activity rows carry `agentKind` for agent chat subjects.
 
 The `activity`, `home` and `brief` mutators change only the caller's rows. `done`, `snooze`,
-`unsnooze` and `markSeen` touch state columns; `undone` and act clears also rewrite the placement
-from the stored reasons. Use `clearActivityItemOnAct` inside another mutator when the member acts
-on a subject, so the item clears in the same optimistic transaction; the agent chat mutators do
-this for the `agentChat:` subject, and `notifications.markReadByReadKey` applies the open act for a
-post or agent chat key. `snooze({ id, preset, until })`
+`unsnooze` and `markSeen` apply row controls through the reducer; `done` loads the request records
+for the row's open requests first, and `undone` applies the typed undo from the row's `deleteUndo`,
+restoring exactly what the delete wrote. When the member acts on a subject inside another mutator, apply a typed act with
+`applyActivityActs` (`mutations/activityActs.ts`) so the row changes in the same optimistic
+transaction: DM sends and reads, circle chat sends and reads (`activityChat.ts`), agent chat
+actions (`activityAgent.ts`), and `notifications.markReadByReadKey` for a post or agent chat key
+all do. On the client an act touches only rows in the local cache. `snooze({ id, preset, until })`
 takes a preset with its computed `until`, `untilReply` with a null `until`, or a null `preset` for a
 typed time; every `until` must be ahead of now and within `ACTIVITY_SNOOZE_MAX_MS`.
 

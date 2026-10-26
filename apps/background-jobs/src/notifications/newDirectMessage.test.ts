@@ -29,6 +29,11 @@ import {
   NewDirectMessageNotification,
 } from "#notifications/newDirectMessage";
 
+vi.mock(
+  "#activity/notificationSignals",
+  async () => (await import("#testFixtures/activitySignals")).everyRecipientNeedsYou,
+);
+
 const SENDER_ID = "sender-1";
 const RECIPIENT_ID = "recipient-1";
 const MESSAGE_ID = "message-1";
