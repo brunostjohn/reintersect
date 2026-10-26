@@ -1,9 +1,9 @@
 import { m } from "@reintersect/copy/messages";
 import { Effect, Option, Schema } from "effect";
 import { moveRequestedSignals } from "#activity/signals/dmExtras";
+import { isRecipientViewingConversation } from "#lib/notifications/dmViewing";
 import { createNotification } from "#lib/notifications/index";
 import { MoveRequestActivitySource } from "#notifications/activitySources";
-import { isRecipientViewingConversation } from "#notifications/newDirectMessage";
 
 export const MOVE_REQUESTED_NOTIFICATION = "move-requested";
 

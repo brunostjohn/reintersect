@@ -20,6 +20,7 @@ vi.mock("#memory/extrasFlag", async () => {
 const {
   AgentConversationInitiatedNotification,
   agentConversationInitiatedContent,
+  agentConversationInitiatedCreationMembers,
   agentConversationInitiatedRecipients,
   agentConversationInitiatedRelevance,
 } = await import("#notifications/agentConversationInitiated");
@@ -90,9 +91,10 @@ describe("agent-conversation-initiated recipients", () => {
     ),
   );
 
-  it.effect("only notifies once per conversation", () =>
+  it.effect("creates one notification per conversation but still reaches Activity", () =>
     Effect.gen(function* () {
-      expect(yield* agentConversationInitiatedRecipients(payload)).toEqual([]);
+      expect(yield* agentConversationInitiatedRecipients(payload)).toEqual([OWNER_ID]);
+      expect(yield* agentConversationInitiatedCreationMembers([OWNER_ID], payload)).toEqual([]);
     }).pipe(
       Effect.provide(
         prismaLayer(

@@ -142,6 +142,17 @@ export const runCallFollowUp = Effect.fn("connect.calls.runFollowUp")(function* 
               payload: { deleteKey: NotificationKeys.callMirror(mirrorId) },
               idempotencyKey: `connect-${deliveryId}`,
             }),
+          ).pipe(
+            Effect.zipRight(
+              tolerate(
+                schedule("cancel-activity-requests", {
+                  payload: { requestIdentity: `mirror:${mirrorId}:join` },
+                  idempotencyKey: `connect-${deliveryId}-mirror-join`,
+                  attempts: 3,
+                  backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+                }),
+              ),
+            ),
           ),
         ),
     }),

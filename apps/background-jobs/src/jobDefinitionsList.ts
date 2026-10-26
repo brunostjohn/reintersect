@@ -16,6 +16,7 @@ import { BindChatMessageReferencesDefinition } from "#jobDefinitions/bindChatMes
 import { BindDirectMessageReferencesDefinition } from "#jobDefinitions/bindDirectMessageReferences";
 import { BindPostLinksDefinition } from "#jobDefinitions/bindPostLinks";
 import { BindPostResourcesDefinition } from "#jobDefinitions/bindPostResources";
+import { CancelActivityRequestsDefinition } from "#jobDefinitions/cancelActivityRequests";
 import { CaptionCustomEmojiDefinition } from "#jobDefinitions/captionCustomEmoji";
 import { CaptureCodingReviewSnapshotDefinition } from "#jobDefinitions/captureCodingReviewSnapshot";
 import { ChatImportAvatarsDefinition } from "#jobDefinitions/chatImportAvatars";
@@ -445,6 +446,7 @@ export const jobDefinitions = [
   RemoveCircleMemberNotificationsDefinition,
   RemoveCommentSubtreeArtifactsDefinition,
   RemoveNotificationsDefinition,
+  CancelActivityRequestsDefinition,
   RemovePostDecisionNotificationsDefinition,
   RemoveWorkspaceMemberNotificationsDefinition,
   ResolveConnectorResourcesDefinition,

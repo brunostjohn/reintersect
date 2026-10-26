@@ -5,6 +5,7 @@ import { Clock, Effect } from "effect";
 import { recordActivitySignals } from "#activity/recordSignals";
 import { settleActivityRequests } from "#activity/settleRows";
 import { contextOfFacts } from "#activity/signals/conversation";
+import { dmSnapshot } from "#activity/signals/directMessages";
 import { EMPTY_ACTIVITY_FACTS } from "#lib/notifications/activityFields";
 
 export interface DmActivityOptions {
@@ -36,11 +37,7 @@ export const markDmWaiting = Effect.fn("activity.dm.markWaiting")(function* ({
   });
   const occurredAt = evidence?.createdAt.getTime() ?? (yield* Clock.currentTimeMillis);
 
-  const reply = yield* db.memberChatMessage.findFirst({
-    where: { fromMemberId: memberId, toMemberId: partnerMemberId, kind: "message" },
-    orderBy: { createdAt: "desc" },
-    select: { createdAt: true },
-  });
+  const snapshot = yield* dmSnapshot({ memberId, partnerId: partnerMemberId });
   const identity = `waiting:${activitySubjectKey("dm", partnerMemberId)}:${evidenceMessageId}`;
   const signal: ActivitySignal = {
     kind: "conversation-waiting-on-you",
@@ -58,8 +55,8 @@ export const markDmWaiting = Effect.fn("activity.dm.markWaiting")(function* ({
         tier: "needsYou",
         verb: "reply",
         target: evidenceMessageId,
-        readAt: null,
-        repliedAt: reply?.createdAt.getTime() ?? null,
+        readAt: snapshot.readAt,
+        repliedAt: snapshot.repliedAt,
         request: { identity, mode: "conversational" },
       },
     ],

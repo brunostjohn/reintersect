@@ -9,12 +9,12 @@ import { RemovePostDecisionNotifications } from "#jobs/removePostDecisionNotific
 import { RemoveWorkspaceMemberNotifications } from "#jobs/removeWorkspaceMemberNotifications";
 import { jobs } from "#jobsList";
 
-vi.mock("#activity/settleRows", async (importOriginal) =>
-  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
-);
-vi.mock("#activity/deleteKeySettlements", async (importOriginal) =>
-  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
-);
+const { markActivityUnavailable, unavailable } = vi.hoisted(() => ({
+  markActivityUnavailable: vi.fn(),
+  unavailable: [] as Array<unknown>,
+}));
+
+vi.mock("#activity/settleRows", () => ({ markActivityUnavailable }));
 
 interface MakePrismaLayerOptions {
   circleAccessRestored?: boolean;
@@ -25,6 +25,10 @@ const makePrismaLayer = ({
   circleAccessRestored = false,
   workspaceAccessRestored = false,
 }: MakePrismaLayerOptions = {}) => {
+  unavailable.length = 0;
+  markActivityUnavailable.mockImplementation((options: unknown) =>
+    Effect.sync(() => unavailable.push(options)),
+  );
   const findMany = vi.fn(() => Effect.succeed([]));
   const findTeamMember = vi.fn(() =>
     Effect.succeed(circleAccessRestored ? { id: "team-member-id" } : null),
@@ -113,6 +117,7 @@ describe("notification cleanup jobs", () => {
         },
         select: notificationSelection,
       });
+      expect(unavailable).toEqual([{ memberId: "member-id", circleId: "team-id", at: revokedAt }]);
     }).pipe(Effect.provide(Layer.merge(layer, RedisTestLayer)));
   });
 
@@ -150,6 +155,7 @@ describe("notification cleanup jobs", () => {
         select: { id: true },
       });
       expect(findMany).not.toHaveBeenCalled();
+      expect(unavailable).toEqual([]);
     }).pipe(Effect.provide(Layer.merge(layer, RedisTestLayer)));
   });
 

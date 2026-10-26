@@ -5,16 +5,14 @@ import { getMessagePermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { dmAgentRepliedSignals } from "#activity/signals/directMessages";
+import { recipientIsViewing } from "#lib/notifications/dmViewing";
 import { createNotification } from "#lib/notifications/index";
 import {
   inline,
   NOTIFICATION_EXCERPT_MAX_LENGTH,
   notificationText,
 } from "#lib/notifications/notificationText";
-import {
-  directMessagePushBody,
-  isRecipientViewingConversation,
-} from "#notifications/newDirectMessage";
+import { directMessagePushBody } from "#notifications/newDirectMessage";
 import { NotificationKeys } from "#notifications/utils";
 
 export const DM_AGENT_REPLIED_NOTIFICATION = "dm-agent-replied";
@@ -39,16 +37,6 @@ const loadAgentReply = Effect.fn("DmAgentRepliedNotification.loadReply")(functio
   return Option.fromNullable(message);
 });
 
-const askerIsViewing = (askerId: string, partnerId: string) =>
-  isRecipientViewingConversation(partnerId, askerId).pipe(
-    Effect.catchAll((cause) =>
-      Effect.logWarning("Failed to check direct-message viewing presence", {
-        cause,
-        recipientId: askerId,
-      }).pipe(Effect.as(false)),
-    ),
-  );
-
 export const DmAgentRepliedNotification = createNotification({
   id: DM_AGENT_REPLIED_NOTIFICATION,
   activity: dmAgentRepliedSignals,
@@ -60,10 +48,19 @@ export const DmAgentRepliedNotification = createNotification({
     const reply = yield* loadAgentReply(messageId);
     if (Option.isNone(reply)) return [];
 
-    const { fromMemberId: askerId, toMemberId: partnerId } = reply.value;
-    const viewing = yield* askerIsViewing(askerId, partnerId);
+    return [reply.value.fromMemberId];
+  }),
+  filterAlertRecipients: Effect.fn("DmAgentRepliedNotification.filterAlertRecipients")(function* (
+    memberIds,
+    { messageId },
+  ) {
+    const reply = yield* loadAgentReply(messageId);
+    if (Option.isNone(reply)) return [];
 
-    return viewing ? [] : [askerId];
+    const { fromMemberId: askerId, toMemberId: partnerId } = reply.value;
+    const viewing = yield* recipientIsViewing(partnerId, askerId);
+
+    return viewing ? [] : memberIds;
   }),
   create: Effect.fn("DmAgentRepliedNotification.create")(function* ({ messageId }) {
     const reply = yield* loadAgentReply(messageId);

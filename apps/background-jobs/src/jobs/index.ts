@@ -14,6 +14,7 @@ export * from "./backupHarnessSession";
 export * from "./bindAgentMessageReferences";
 export * from "./bindPostLinks";
 export * from "./bindPostResources";
+export * from "./cancelActivityRequests";
 export * from "./captionCustomEmoji";
 export * from "./captureCodingReviewSnapshot";
 export * from "./chatImportAvatars";

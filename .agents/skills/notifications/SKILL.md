@@ -76,8 +76,9 @@ one `ActivityItem` per member and subject, which Activity and Home read. See
 - Settle a request through its owning action with a typed act: `applyActivityActs` (or the
   `resolveMemberRequest` / `resolveRowRequests` helpers, which settle only identities the action
   owns and read only the actor's row) inside a Zero mutator,
-  `resolveActivityRequest` or `resolveMemberActivityRequest` in the backend and worker. A delete
-  key settles only through `activity/deleteKeySettlements.ts`.
+  `resolveActivityRequest` or `resolveMemberActivityRequest` in the backend and worker. When a
+  subject ends without the member acting (a call ends, a new agent run starts, access goes), the
+  producer cancels through `activity/cancelRequests.ts` or the `cancel-activity-requests` job.
 - Web Push and Expo fire only for members the recorded signal placed in a needs-you subject;
   digests and deferred deliveries pass `NO_ACTIVITY_PUSHES`.
 

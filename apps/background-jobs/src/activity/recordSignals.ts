@@ -5,7 +5,6 @@ import type {
   ActivityRequestRecord,
   ActivitySignal,
   ActivitySubjectContext,
-  ActivityTier,
 } from "@reintersect/effect/schema";
 import type { StoredActivity } from "./rows";
 import { createId } from "@paralleldrive/cuid2";
@@ -31,7 +30,6 @@ export interface ActivitySignalInput {
 export interface RecordedActivitySignal {
   readonly memberId: string;
   readonly subjectKey: string;
-  readonly tier: ActivityTier;
   readonly outcome: ActivityAdmissionOutcome;
   readonly request: ActivityRequestAdmission;
 }
@@ -71,6 +69,8 @@ const entryOf = (signal: ActivityMemberSignal) => ({
 const isApplied = (outcome: ActivityAdmissionOutcome) =>
   outcome === "applied" || outcome === "alreadyRead";
 
+const ACTIVITY_DELETE_KEYS_MAX = 50;
+
 const step =
   (records: ReadonlyArray<ActivityRequestRecord>) =>
   (fold: Fold, { signal, context, deleteKeys }: ActivitySignalInput): Fold => {
@@ -86,7 +86,6 @@ const step =
     const recorded = Array.append(fold.recorded, {
       memberId: signal.memberId,
       subjectKey,
-      tier: signal.tier,
       outcome: admission.outcome,
       request: admission.request,
     });
@@ -106,9 +105,12 @@ const step =
           onNone: () => placementOfEntry(entryOf(signal)),
           onSome: ({ placement }) => placement,
         }),
-        deleteKeys: Array.union(
-          Option.match(current, { onNone: () => [], onSome: (stored) => stored.deleteKeys }),
-          deleteKeys,
+        deleteKeys: Array.takeRight(
+          Array.union(
+            Option.match(current, { onNone: () => [], onSome: (stored) => stored.deleteKeys }),
+            deleteKeys,
+          ),
+          ACTIVITY_DELETE_KEYS_MAX,
         ),
         snoozedReason: Option.flatMapNullable(current, ({ snoozedReason }) => snoozedReason).pipe(
           Option.getOrNull,
@@ -209,10 +211,7 @@ export const recordActivitySignals = (signals: ReadonlyArray<ActivitySignal>) =>
 export const interruptibleMembers = (recorded: ReadonlyArray<RecordedActivitySignal>) =>
   pipe(
     recorded,
-    Array.filter(
-      ({ tier, outcome }) =>
-        tier === "needsYou" && outcome !== "belowDeleteBoundary" && outcome !== "unavailable",
-    ),
+    Array.filter(({ request }) => request === "open"),
     Array.map(({ memberId, subjectKey }) => [memberId, subjectKey] as const),
     HashMap.fromIterable,
   );

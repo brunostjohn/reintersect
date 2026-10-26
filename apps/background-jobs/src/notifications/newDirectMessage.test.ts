@@ -158,24 +158,25 @@ describe("NewDirectMessageNotification recipients", () => {
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
 
-  it.effect("leaves out a recipient who has the DM open, so they get no item either", () => {
-    const prismaLayer = Layer.succeed(PrismaService, {
-      memberChatMessage: { findFirst: () => Effect.succeed({ toMemberId: RECIPIENT_ID }) },
-    } as never);
+  it.effect(
+    "keeps a recipient who has the DM open in the audience, so Activity stays current",
+    () => {
+      const prismaLayer = Layer.succeed(PrismaService, {
+        memberChatMessage: { findFirst: () => Effect.succeed({ toMemberId: RECIPIENT_ID }) },
+      } as never);
 
-    return Effect.gen(function* () {
-      const membersToNotify = NewDirectMessageNotification.membersToNotify(
-        { messageId: MESSAGE_ID },
-        { actorId: SENDER_ID },
-      );
+      return Effect.gen(function* () {
+        yield* addViewingPresence(RECIPIENT_ID, yield* Clock.currentTimeMillis);
 
-      expect(yield* membersToNotify).toStrictEqual([RECIPIENT_ID]);
-
-      yield* addViewingPresence(RECIPIENT_ID, yield* Clock.currentTimeMillis);
-
-      expect(yield* membersToNotify).toStrictEqual([]);
-    }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
-  });
+        expect(
+          yield* NewDirectMessageNotification.membersToNotify(
+            { messageId: MESSAGE_ID },
+            { actorId: SENDER_ID },
+          ),
+        ).toStrictEqual([RECIPIENT_ID]);
+      }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
+    },
+  );
 
   it.effect("does not query without an actor", () => {
     const findFirst = vi.fn();

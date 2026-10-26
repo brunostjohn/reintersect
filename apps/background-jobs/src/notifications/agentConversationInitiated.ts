@@ -74,14 +74,18 @@ export const agentConversationInitiatedRecipients = Effect.fn(
   const recipient = conversation.value.memberId;
   const muted = yield* readMutedMemberIds(conversationId, [recipient]);
 
-  if (muted.has(recipient)) return [];
+  return muted.has(recipient) ? [] : [recipient];
+});
 
-  return yield* filterAlreadyNotified({
+export const agentConversationInitiatedCreationMembers = (
+  memberIds: ReadonlyArray<string>,
+  { conversationId }: AgentConversationInitiatedPayload,
+) =>
+  filterAlreadyNotified({
     conversationId,
     notificationType: AGENT_CONVERSATION_INITIATED_TYPE,
-    memberIds: [recipient],
+    memberIds,
   });
-});
 
 export const agentConversationInitiatedContent = Effect.fn("agentConversationInitiated.create")(
   function* ({ body, conversationId, reason }: AgentConversationInitiatedPayload) {
@@ -166,6 +170,7 @@ export const AgentConversationInitiatedNotification = createNotification({
   activity: conversationInitiatedSignals,
   payload: AgentConversationInitiatedPayloadSchema,
   membersToNotify: agentConversationInitiatedRecipients,
+  membersToCreate: agentConversationInitiatedCreationMembers,
   create: agentConversationInitiatedContent,
   afterCreate: agentConversationInitiatedRelevance,
 });

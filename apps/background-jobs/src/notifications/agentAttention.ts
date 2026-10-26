@@ -300,6 +300,33 @@ export const readViewingMemberIds = Effect.fn("agentAttention.readViewingMemberI
   );
 });
 
+export const withoutAgentChatViewers = Effect.fn("agentAttention.withoutViewers")(function* (
+  memberIds: ReadonlyArray<string>,
+  conversationId: string,
+) {
+  const viewing = yield* readViewingMemberIds(conversationId);
+
+  return Array.filter(memberIds, (memberId) => !viewing.has(memberId));
+});
+
+interface WithoutNotifiedAgentChatViewersOptions {
+  readonly memberIds: ReadonlyArray<string>;
+  readonly conversationId: string;
+  readonly notificationType: string;
+}
+
+export const withoutNotifiedAgentChatViewers = Effect.fn("agentAttention.withoutNotifiedViewers")(
+  function* ({
+    memberIds,
+    conversationId,
+    notificationType,
+  }: WithoutNotifiedAgentChatViewersOptions) {
+    const visible = yield* withoutAgentChatViewers(memberIds, conversationId);
+
+    return yield* filterAlreadyNotified({ conversationId, notificationType, memberIds: visible });
+  },
+);
+
 export const readMutedMemberIds = Effect.fn("agentAttention.readMutedMemberIds")(function* (
   conversationId: string,
   memberIds: ReadonlyArray<string>,

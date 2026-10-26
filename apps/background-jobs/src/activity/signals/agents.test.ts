@@ -12,10 +12,12 @@ import {
   summarizeTranscript,
 } from "@reintersect/database/agentTranscript";
 import { NotificationKeys } from "@reintersect/effect/schema";
+import { RedisTestLayer } from "@reintersect/effect/test";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
-import { settleActivityForDeleteKeys } from "#activity/deleteKeySettlements";
+import { applyActivityActs } from "#activity/applyActs";
+import { cancelSubjectRequests, loseAgentChatAccess } from "#activity/cancelRequests";
 import { recordNotificationSignals } from "#activity/notificationSignals";
 import { conversationSharedSignals } from "./agentNotices";
 import { runAttentionSignals, taskOutcomeSignals } from "./agents";
@@ -29,7 +31,9 @@ const FlagOn = Layer.succeed(
 );
 
 const withDbs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(Effect.provide(Layer.merge(createAllDbsLayer({ seed: true }), FlagOn)));
+  effect.pipe(
+    Effect.provide(Layer.mergeAll(createAllDbsLayer({ seed: true }), FlagOn, RedisTestLayer)),
+  );
 
 const summaryOf = (parts: ReadonlyArray<unknown>) =>
   summarizeTranscript({ fold: foldAssistantTranscript(parts as ReadonlyArray<TranscriptPart>) });
@@ -132,7 +136,44 @@ describe("agent signal builders", () => {
   );
 
   it.effect(
-    "asks each pending tool on a resumed message by its tool call and settles it when the conversation's notifications clear",
+    "settles an agent question when the person replies in the chat",
+    () =>
+      withDbs(
+        Effect.gen(function* () {
+          const eventId = "01JAGENTRUNQUESTIONEVENT00";
+          const { conversationId } = yield* seedRun({
+            parts: pendingChoiceMessage().parts,
+            eventId,
+          });
+          const signals = yield* runAttentionSignals({
+            payload: { conversationId, runEventId: eventId },
+            context: {},
+            memberIds: [FABIA_MEMBER_ID],
+          });
+
+          yield* recordNotificationSignals(signals);
+          yield* applyActivityActs([
+            {
+              _tag: "replied",
+              memberId: FABIA_MEMBER_ID,
+              subject: { kind: "agentChat", id: conversationId },
+              position: null,
+              at: Date.now(),
+            },
+          ]);
+
+          expect(signals[0]?.audience[0]?.request?.mode).toBe("conversational");
+          expect(yield* agentRow(FABIA_MEMBER_ID, conversationId)).toMatchObject({
+            hasOpenRequest: false,
+            openRequests: [],
+          });
+        }),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "asks each pending tool on a resumed message by its tool call and cancels it when a new run starts",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -151,7 +192,7 @@ describe("agent signal builders", () => {
           yield* recordNotificationSignals(signals, [deleteKey]);
           const asked = yield* agentRow(FABIA_MEMBER_ID, conversationId);
 
-          yield* settleActivityForDeleteKeys([deleteKey]);
+          yield* cancelSubjectRequests({ kind: "agentChat", id: conversationId });
           const settled = yield* agentRow(FABIA_MEMBER_ID, conversationId);
 
           yield* Effect.flatMap(PrismaService, (db) =>
@@ -222,7 +263,7 @@ describe("agent signal builders", () => {
 
           yield* recordNotificationSignals(signals, [shareKey]);
           yield* db.sharedMemberToMemberAgentConversation.delete({ where: { id: grant.id } });
-          yield* settleActivityForDeleteKeys([shareKey]);
+          yield* loseAgentChatAccess({ conversationId, memberId: BRUNO_MEMBER_ID });
 
           expect(signals).toMatchObject([
             {

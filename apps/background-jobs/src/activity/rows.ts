@@ -194,6 +194,7 @@ interface SelectRowsWhereOptions {
   readonly subjectKeys?: ReadonlyArray<string>;
   readonly circleId?: string;
   readonly deleteKeys?: ReadonlyArray<string>;
+  readonly openRequestIdentity?: string;
 }
 
 export const selectActivityRowsWhere = Effect.fn("activity.rows.selectWhere")(function* ({
@@ -201,6 +202,7 @@ export const selectActivityRowsWhere = Effect.fn("activity.rows.selectWhere")(fu
   subjectKeys,
   circleId,
   deleteKeys,
+  openRequestIdentity,
 }: SelectRowsWhereOptions) {
   const db = yield* PrismaService;
 
@@ -218,6 +220,10 @@ export const selectActivityRowsWhere = Effect.fn("activity.rows.selectWhere")(fu
       Option.map(
         Option.fromNullable(deleteKeys),
         (keys) => Prisma.sql`"deleteKeys" && ${[...keys]}::text[]`,
+      ),
+      Option.map(
+        Option.fromNullable(openRequestIdentity),
+        (identity) => Prisma.sql`"openRequests" @> ${JSON.stringify([{ identity }])}::jsonb`,
       ),
     ],
     (condition) => condition,

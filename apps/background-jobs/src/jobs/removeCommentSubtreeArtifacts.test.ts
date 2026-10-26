@@ -6,14 +6,15 @@ import { vi } from "vitest";
 import { NotificationKeys } from "#notifications/utils";
 import { removeCommentSubtreeArtifacts } from "./removeCommentSubtreeArtifacts";
 
-vi.mock("#activity/settleRows", async (importOriginal) =>
-  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
-);
-vi.mock("#activity/deleteKeySettlements", async (importOriginal) =>
-  (await import("#testFixtures/activitySignals")).withoutActivitySignals(await importOriginal()),
-);
+const { settleActivityRequests } = vi.hoisted(() => ({
+  settleActivityRequests: vi.fn(),
+}));
+
+vi.mock("#activity/settleRows", () => ({ settleActivityRequests }));
 
 const notificationFindMany = vi.fn(() => Effect.succeed([]));
+
+settleActivityRequests.mockImplementation(() => Effect.void);
 
 const PrismaLayer = Layer.succeed(PrismaService, {
   notification: {
@@ -31,6 +32,20 @@ describe("removeCommentSubtreeArtifacts", () => {
       });
 
       expect((yield* meilisearch.getComments).deleted).toEqual(["parent-comment", "child-comment"]);
+      expect(settleActivityRequests).toHaveBeenCalledWith(
+        expect.objectContaining({
+          deleteKeys: [
+            NotificationKeys.reply("parent-comment"),
+            NotificationKeys.reply("child-comment"),
+          ],
+        }),
+      );
+
+      const [{ settles }] = settleActivityRequests.mock.calls[0] ?? [];
+
+      expect(settles({ identity: "mention:child-comment" })).toBe(true);
+      expect(settles({ identity: "reply:parent-comment" })).toBe(true);
+      expect(settles({ identity: "mention:other-comment" })).toBe(false);
       expect(yield* meilisearch.getWaitedTaskUids).toEqual([0]);
       expect(notificationFindMany).toHaveBeenCalledWith({
         where: {

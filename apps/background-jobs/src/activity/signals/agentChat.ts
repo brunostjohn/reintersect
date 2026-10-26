@@ -6,8 +6,10 @@ import type {
   AgentRequestSignalSchema,
 } from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
+import { legacyRequestMode } from "@reintersect/effect/schema";
 import { Array, Effect, HashMap, Option } from "effect";
 import { loadActivityFacts } from "#lib/notifications/activityFacts";
+import { readViewingMemberIds } from "#notifications/agentAttention";
 import { contextOfFacts } from "./conversation";
 
 type AgentRequestSignal = typeof AgentRequestSignalSchema.Type;
@@ -45,12 +47,14 @@ export const loadAgentChat = Effect.fn("activity.signals.agentChat")(function* (
     where: { conversationId, memberId: { in: [...memberIds] }, markedUnreadAt: null },
     select: { memberId: true, lastReadAt: true },
   });
+  const viewing = yield* readViewingMemberIds(conversationId);
 
   return Option.some({
     conversationId,
     ownerId: conversation.memberId,
     organizationId: conversation.organizationId,
     context: contextOfFacts(facts),
+    viewingMemberIds: Array.filter(memberIds, (memberId) => viewing.has(memberId)),
     readAts: HashMap.fromIterable(
       Array.map(reads, ({ memberId, lastReadAt }) => [memberId, lastReadAt.getTime()] as const),
     ),
@@ -88,7 +92,7 @@ const signalBase = (occurrence: AgentOccurrence, actorId: string | null) => ({
   occurrenceKey: occurrence.occurrenceKey,
   actorId,
   occurredAt: occurrence.occurredAt,
-  watchingMemberIds: [],
+  watchingMemberIds: occurrence.chat.viewingMemberIds,
 });
 
 const readAtOf = (chat: AgentChat, memberId: string) =>
@@ -117,7 +121,10 @@ export const agentRequestSignals = ({
           ...placement,
           readAt: readAtOf(occurrence.chat, memberId),
           repliedAt: null,
-          request: request === null ? null : { identity: request, mode: "exact" as const },
+          request:
+            request === null
+              ? null
+              : { identity: request, mode: legacyRequestMode(placement.reason) },
         };
       }),
     }),

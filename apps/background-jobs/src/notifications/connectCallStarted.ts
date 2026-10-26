@@ -1,6 +1,6 @@
 import { m } from "@reintersect/copy/messages";
 import { Effect, Option, pipe, Schema } from "effect";
-import { connectCallStartedSignals } from "#activity/signals/calls";
+import { connectCallStartedSignals } from "#activity/signals/callMirrors";
 import { createNotification } from "#lib/notifications/index";
 import {
   loadCallMirrorNotificationContent,

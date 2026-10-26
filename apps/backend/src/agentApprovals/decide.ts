@@ -1,4 +1,7 @@
-import { resolveActivityRequest } from "@reintersect/background-jobs";
+import {
+  ACTIVITY_SETTLE_RETRY_SCHEDULE,
+  resolveActivityRequest,
+} from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
@@ -69,7 +72,23 @@ export const decideAgentToolApproval = Effect.fn("agentApprovals.decide")(functi
     return yield* new AgentToolApprovalNotApproverError({ approvalId });
   }
 
-  if (approval.status !== "Pending") return { approvalId, status: approval.status };
+  const settleInActivity = resolveActivityRequest({
+    subject: { kind: "agentChat", id: approval.conversationId },
+    requestIdentity: `approval:${approvalId}`,
+    actorId: approval.memberId,
+  }).pipe(
+    Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
+    logAndIgnoreFailure({
+      label: "Failed to settle the approval in Activity",
+      context: { approvalId },
+    }),
+  );
+
+  if (approval.status !== "Pending") {
+    yield* settleInActivity;
+
+    return { approvalId, status: approval.status };
+  }
 
   const now = yield* Clock.currentTimeMillis;
   const status: typeof AgentToolApprovalDecidedStatus.Type =
@@ -81,7 +100,11 @@ export const decideAgentToolApproval = Effect.fn("agentApprovals.decide")(functi
     })
     .pipe(Effect.mapError(dbFailure("Failed to record the approval decision")));
 
-  if (count === 0) return yield* storedOutcome(approvalId);
+  if (count === 0) {
+    yield* settleInActivity;
+
+    return yield* storedOutcome(approvalId);
+  }
 
   yield* analytics.sessionFromAuth(current).capture("agent_tool_approval_decided", {
     conversation_id: approval.conversationId,
@@ -103,16 +126,7 @@ export const decideAgentToolApproval = Effect.fn("agentApprovals.decide")(functi
       context: { approvalId },
     }),
   );
-  yield* resolveActivityRequest({
-    subject: { kind: "agentChat", id: approval.conversationId },
-    requestIdentity: `approval:${approvalId}`,
-    actorId: approval.memberId,
-  }).pipe(
-    logAndIgnoreFailure({
-      label: "Failed to settle the approval in Activity",
-      context: { approvalId },
-    }),
-  );
+  yield* settleInActivity;
 
   return { approvalId, status };
 });

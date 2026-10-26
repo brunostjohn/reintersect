@@ -6,10 +6,9 @@ import {
   AGENT_ATTENTION_BODY_LENGTH_LIMIT,
   AGENT_ATTENTION_TAGS,
   describePendingTool,
-  filterAlreadyNotified,
   loadPendingAttention,
   readMutedMemberIds,
-  readViewingMemberIds,
+  withoutNotifiedAgentChatViewers,
 } from "#notifications/agentAttention";
 import { loadAttentionRequest } from "#notifications/agentAttentionRequests";
 import { NotificationKeys } from "#notifications/utils";
@@ -38,18 +37,17 @@ export const AgentNeedsAttentionNotification = createNotification({
       if (Option.isNone(pending)) return [];
 
       const recipient = pending.value.memberId;
-      const viewing = yield* readViewingMemberIds(conversationId);
       const muted = yield* readMutedMemberIds(conversationId, [recipient]);
 
-      if (viewing.has(recipient) || muted.has(recipient)) return [];
-
-      return yield* filterAlreadyNotified({
-        conversationId,
-        notificationType: "agent-needs-attention",
-        memberIds: [recipient],
-      });
+      return muted.has(recipient) ? [] : [recipient];
     },
   ),
+  membersToCreate: (memberIds, { conversationId }) =>
+    withoutNotifiedAgentChatViewers({
+      memberIds,
+      conversationId,
+      notificationType: "agent-needs-attention",
+    }),
   create: Effect.fn("AgentNeedsAttentionNotification.create")(function* (payload) {
     const { conversationId } = payload;
     const pending = yield* loadAttention(payload);

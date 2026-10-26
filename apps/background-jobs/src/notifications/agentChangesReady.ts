@@ -66,12 +66,14 @@ export const AgentChangesReadyNotification = createNotification({
     const recipients = Array.dedupe([starter, ...participants]);
     const muted = yield* readMutedMemberIds(conversationId, recipients);
 
-    return yield* filterAlreadyNotified({
+    return Array.filter(recipients, (memberId) => !muted.has(memberId));
+  }),
+  membersToCreate: (memberIds, { conversationId }) =>
+    filterAlreadyNotified({
       conversationId,
       notificationType: AGENT_CHANGES_READY_NOTIFICATION,
-      memberIds: Array.filter(recipients, (memberId) => !muted.has(memberId)),
-    });
-  }),
+      memberIds,
+    }),
   filterAlertRecipients: Effect.fn("AgentChangesReadyNotification.filterAlertRecipients")(
     function* (memberIds, { conversationId }) {
       const viewing = yield* readViewingMemberIds(conversationId);

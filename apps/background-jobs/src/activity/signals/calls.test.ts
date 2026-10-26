@@ -10,7 +10,7 @@ import { NotificationKeys } from "@reintersect/effect/schema";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, TestClock } from "effect";
-import { settleActivityForDeleteKeys } from "#activity/deleteKeySettlements";
+import { cancelActivityRequest } from "#activity/cancelRequests";
 import { recordNotificationSignals } from "#activity/notificationSignals";
 import {
   callRecapSendSignals,
@@ -55,7 +55,7 @@ const brunosDmRow = Effect.flatMap(PrismaService, (db) =>
 
 describe("call signal builders", () => {
   it.effect(
-    "rings on the caller's DM row with a join request that the call's delete key settles",
+    "rings on the caller's DM row with a join request that the call's end cancels",
     () =>
       withDbs(
         Effect.gen(function* () {
@@ -69,7 +69,7 @@ describe("call signal builders", () => {
           yield* recordNotificationSignals(signals, [NotificationKeys.call(callId)]);
           const ringing = yield* brunosDmRow;
 
-          yield* settleActivityForDeleteKeys([NotificationKeys.call(callId)]);
+          yield* cancelActivityRequest(`call:${callId}:join`);
 
           expect(signals).toMatchObject([
             {

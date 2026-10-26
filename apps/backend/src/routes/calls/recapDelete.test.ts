@@ -142,6 +142,12 @@ describe("deleteCallRecap", () => {
         (yield* jobs.getScheduledJobs).filter(({ jobId }) => jobId === "purge-call-recap"),
       ).toMatchObject([{ payload: { callId: call.id } }, { payload: { callId: call.id } }]);
       expect(
+        (yield* jobs.getScheduledJobs).filter(({ jobId }) => jobId === "cancel-activity-requests"),
+      ).toMatchObject([
+        { payload: { requestIdentity: `call:${call.id}:recap` } },
+        { payload: { requestIdentity: `call:${call.id}:recap` } },
+      ]);
+      expect(
         (yield* posthog.getCapturedEvents).filter(
           ({ event, properties }) =>
             event === "call_recap_deleted" && properties?.call_id === call.id,

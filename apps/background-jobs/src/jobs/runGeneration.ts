@@ -26,6 +26,7 @@ import {
   pipe,
   Ref,
 } from "effect";
+import { cancelSubjectRequests } from "#activity/cancelRequests";
 import { trackGenerationHeartbeat } from "#ai/generationHeartbeat";
 import { finishMismatchedAgentTurn } from "#ai/harness/mismatchedAgentTurn";
 import { harnessTurnPrompt, runHarnessAgent } from "#ai/harness/runHarnessAgent";
@@ -425,6 +426,7 @@ export const RunGeneration = implementJob(RunGenerationDefinition, {
     yield* deleteNotificationsByDeleteKeyForAllMembers(
       NotificationKeys.agentConversation(chatId),
     ).pipe(
+      Effect.zipRight(cancelSubjectRequests({ kind: "agentChat", id: chatId })),
       Effect.catchAllCause((cause) =>
         Effect.logError("Failed to clear agent attention notifications", cause),
       ),

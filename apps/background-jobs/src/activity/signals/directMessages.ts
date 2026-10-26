@@ -3,6 +3,7 @@ import type { ActivitySignalBuilderInput } from "#activity/notificationSignals";
 import { PrismaService } from "@reintersect/database";
 import { dmStreamKey } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option } from "effect";
+import { recipientIsViewing } from "#lib/notifications/dmViewing";
 import { activeNotificationMuteWhere } from "#lib/notifications/notificationMute";
 
 interface DmPair {
@@ -43,6 +44,8 @@ export const dmSnapshot = Effect.fn("activity.signals.dmSnapshot")(function* ({
       Option.map(Option.fromNullable(conversation?.lastReadMessage), keyOf),
     ),
     repliedThroughKey: Option.getOrNull(Option.map(Option.fromNullable(replied), keyOf)),
+    readAt: conversation?.lastReadMessage?.createdAt.getTime() ?? null,
+    repliedAt: replied?.createdAt.getTime() ?? null,
     muted: muted !== null,
   };
 });
@@ -83,6 +86,7 @@ const directSignals = Effect.fn("activity.signals.direct")(function* ({
   if (!Array.contains(memberIds, pair.memberId)) return [];
 
   const snapshot = yield* dmSnapshot(pair);
+  const viewing = yield* recipientIsViewing(pair.partnerId, pair.memberId);
   const key = keyOf(message);
   const agentAnswer = kind === "dm-agent-replied";
 
@@ -102,7 +106,7 @@ const directSignals = Effect.fn("activity.signals.direct")(function* ({
       occurrenceKey: key,
       actorId: agentAnswer ? null : message.fromMemberId,
       occurredAt: message.createdAt.getTime(),
-      watchingMemberIds: [],
+      watchingMemberIds: viewing ? [pair.memberId] : [],
       audience: [
         {
           memberId: pair.memberId,

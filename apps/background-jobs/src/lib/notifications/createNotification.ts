@@ -16,6 +16,7 @@ export const createNotification = <
   AfterCreateDependencies = never,
   AlertDependencies extends LayersProvidedByMainLive = never,
   ActivityDependencies extends LayersProvidedByMainLive = never,
+  CreateDependencies extends LayersProvidedByMainLive = never,
 >({
   id,
   payload: payloadSchema,
@@ -25,6 +26,7 @@ export const createNotification = <
   ephemeral = false,
   badge,
   filterAlertRecipients,
+  membersToCreate = (memberIds) => Effect.succeed(memberIds),
   activity,
 }: CreateNotificationJobOptions<
   Id,
@@ -35,7 +37,8 @@ export const createNotification = <
   Dependencies,
   AfterCreateDependencies,
   AlertDependencies,
-  ActivityDependencies
+  ActivityDependencies,
+  CreateDependencies
 >) =>
   ({
     id,
@@ -63,9 +66,10 @@ export const createNotification = <
         context,
         memberIds: members,
       });
+      const creationMembers = yield* membersToCreate(members, payload);
       const alertMemberIds = filterAlertRecipients
-        ? yield* filterAlertRecipients(members, payload, context)
-        : members;
+        ? yield* filterAlertRecipients(creationMembers, payload, context)
+        : creationMembers;
       if (ephemeral) {
         const pushPolicy = yield* Option.match(activitySignals, {
           onNone: () => Effect.succeed(NO_ACTIVITY_PUSHES),
@@ -87,7 +91,7 @@ export const createNotification = <
         return;
       }
       const created = yield* createNotifications(
-        members,
+        creationMembers,
         { ...notificationWithType, badge },
         {
           alertMemberIds,

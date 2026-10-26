@@ -2,8 +2,9 @@ import type { ActivitySignal } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { dmStreamKey, memberSignalsOf } from "@reintersect/effect/schema";
+import { RedisTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Effect } from "effect";
+import { Array, Effect, Layer } from "effect";
 import { recordActivityMemberSignals } from "#activity/recordSignals";
 import { dmAgentRepliedSignals, newDirectMessageSignals } from "./directMessages";
 
@@ -38,7 +39,7 @@ const record = (signals: ReadonlyArray<ActivitySignal>) =>
   );
 
 const withDbs = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(Effect.provide(createAllDbsLayer({ seed: true })));
+  effect.pipe(Effect.provide(Layer.merge(createAllDbsLayer({ seed: true }), RedisTestLayer)));
 
 describe("direct message signal builders", () => {
   it.effect(

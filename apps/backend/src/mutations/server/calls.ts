@@ -131,6 +131,12 @@ export const callServerMutators = {
           payload: { deleteKey: NotificationKeys.call(callId) },
           idempotencyKey: `remove-call-notifications:${callId}`,
         }),
+        schedule("cancel-activity-requests", {
+          payload: { requestIdentity: `call:${callId}:join` },
+          idempotencyKey: `cancel-call-join:${callId}`,
+          attempts: 3,
+          backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+        }),
         session.capture("call_cancelled", {
           call_id: callId,
           lead_minutes: callLeadMinutes({ scheduledFor: call.scheduledFor?.getTime(), nowMs }),

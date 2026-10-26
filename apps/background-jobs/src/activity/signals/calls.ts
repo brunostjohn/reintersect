@@ -10,6 +10,7 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option, Record } from "effect";
 import { loadActivityFacts } from "#lib/notifications/activityFacts";
 import { contextOfFacts } from "./conversation";
+import { dmSnapshot } from "./directMessages";
 
 type CallSubjectRule = "caller" | "partnerOrCall" | "call";
 
@@ -207,28 +208,35 @@ export const callMissedSignals = ({
   memberIds,
 }: ActivitySignalBuilderInput<{ readonly callId: string }>) =>
   withCall(callId, (call) =>
-    Effect.map(loadActivityFacts("call", { callId }), (facts) => [
-      {
-        kind: "call-missed" as const,
-        organizationId: call.organizationId,
-        context: contextOfFacts(facts),
-        subject: { kind: "dm" as const, id: call.createdById },
-        occurrenceKey: `call:${callId}:missed`,
-        actorId: call.createdById,
-        occurredAt: call.createdAt.getTime(),
-        watchingMemberIds: [],
-        audience: Array.map(memberIds, (memberId) => ({
-          memberId,
-          reason: "callMissed" as const,
-          tier: "needsYou" as const,
-          verb: "callBack" as const,
-          target: callId,
-          readAt: null,
-          repliedAt: null,
-          request: { identity: `call:${callId}:callBack`, mode: "conversational" as const },
-        })),
-      },
-    ]),
+    Effect.gen(function* () {
+      const facts = yield* loadActivityFacts("call", { callId });
+      const snapshots = yield* Effect.forEach(memberIds, (memberId) =>
+        dmSnapshot({ memberId, partnerId: call.createdById }),
+      );
+
+      return [
+        {
+          kind: "call-missed" as const,
+          organizationId: call.organizationId,
+          context: contextOfFacts(facts),
+          subject: { kind: "dm" as const, id: call.createdById },
+          occurrenceKey: `call:${callId}:missed`,
+          actorId: call.createdById,
+          occurredAt: call.createdAt.getTime(),
+          watchingMemberIds: [],
+          audience: Array.map(Array.zip(memberIds, snapshots), ([memberId, snapshot]) => ({
+            memberId,
+            reason: "callMissed" as const,
+            tier: "needsYou" as const,
+            verb: "callBack" as const,
+            target: callId,
+            readAt: null,
+            repliedAt: snapshot.repliedAt,
+            request: { identity: `call:${callId}:callBack`, mode: "conversational" as const },
+          })),
+        },
+      ];
+    }),
   );
 
 export const callStartedSignals = ({
@@ -287,16 +295,18 @@ export const callMovedSignals = ({
   readonly scheduleSequence: number;
 }>) =>
   withCall(callId, (call) =>
-    noticeSignals({
-      kind: "call-moved",
-      call,
-      memberIds,
-      rule: "partnerOrCall",
-      occurrenceKey: `call:${callId}:schedule:${scheduleSequence}`,
-      actorId: movedByMemberId,
-      occurredAt: call.scheduledFor?.getTime() ?? call.createdAt.getTime(),
-      placement: { reason: "callMoved", tier: "worthKnowing", verb: "join" },
-    }),
+    Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      noticeSignals({
+        kind: "call-moved",
+        call,
+        memberIds,
+        rule: "partnerOrCall",
+        occurrenceKey: `call:${callId}:schedule:${scheduleSequence}`,
+        actorId: movedByMemberId,
+        occurredAt: now,
+        placement: { reason: "callMoved", tier: "worthKnowing", verb: "join" },
+      }),
+    ),
   );
 
 export const callReminderSignals = ({
@@ -306,21 +316,23 @@ export const callReminderSignals = ({
   readonly callId: string;
   readonly recipientMemberId?: string | undefined;
 }>) =>
-  withCall(callId, (call) => {
-    const scheduledFor = call.scheduledFor?.getTime() ?? call.createdAt.getTime();
+  withCall(callId, (call) =>
+    Effect.flatMap(Clock.currentTimeMillis, (now) => {
+      const scheduledFor = call.scheduledFor?.getTime() ?? call.createdAt.getTime();
 
-    return joinSignals({
-      kind: "call-reminder",
-      call,
-      memberIds: recipientMemberId === undefined ? memberIds : [recipientMemberId],
-      rule: "partnerOrCall",
-      occurrenceKey: `call:${callId}:reminder:${scheduledFor}`,
-      requestIdentity: `call:${callId}:join`,
-      actorId: null,
-      occurredAt: scheduledFor,
-      placementOf: () => ({ reason: "callSoon", tier: "needsYou", verb: "join" }),
-    });
-  });
+      return joinSignals({
+        kind: "call-reminder",
+        call,
+        memberIds: recipientMemberId === undefined ? memberIds : [recipientMemberId],
+        rule: "partnerOrCall",
+        occurrenceKey: `call:${callId}:reminder:${scheduledFor}`,
+        requestIdentity: `call:${callId}:join`,
+        actorId: null,
+        occurredAt: Math.min(now, scheduledFor),
+        placementOf: () => ({ reason: "callSoon", tier: "needsYou", verb: "join" }),
+      });
+    }),
+  );
 
 export const callNudgeSignals = ({
   payload: { callId, askedByMemberId },
@@ -383,93 +395,3 @@ export const callSummaryReadySignals = ({
       }),
     ),
   );
-
-type MirrorKind = "connect-call-started" | "connect-call-summary-ready";
-
-const MIRROR_PLACEMENTS: Readonly<Record<MirrorKind, CallPlacement>> = {
-  "connect-call-started": LIVE,
-  "connect-call-summary-ready": { reason: "callSummary", tier: "worthKnowing", verb: "readRecap" },
-};
-
-const mirrorSignals = Effect.fn("activity.signals.callMirror")(function* (
-  kind: MirrorKind,
-  { payload: { mirrorId }, memberIds }: ActivitySignalBuilderInput<{ readonly mirrorId: string }>,
-) {
-  const db = yield* PrismaService;
-
-  const mirror = yield* db.connectCallMirror.findUnique({
-    where: { id: mirrorId },
-    select: {
-      teamId: true,
-      postId: true,
-      startedAt: true,
-      summaryAt: true,
-      createdAt: true,
-      team: { select: { orgId: true } },
-    },
-  });
-
-  if (mirror === null) return [];
-
-  const facts = yield* loadActivityFacts("conversation", { postId: mirror.postId });
-  const placement = MIRROR_PLACEMENTS[kind];
-  const at =
-    kind === "connect-call-started"
-      ? (mirror.startedAt ?? mirror.createdAt).getTime()
-      : (mirror.summaryAt ?? mirror.createdAt).getTime();
-  const subject = { kind: "call" as const, id: mirrorId };
-  const occurrenceKey =
-    kind === "connect-call-started"
-      ? `mirror:${mirrorId}:live:${at}`
-      : `mirror:${mirrorId}:summary:${at}`;
-
-  if (kind === "connect-call-summary-ready") {
-    return [
-      {
-        kind,
-        organizationId: mirror.team.orgId,
-        context: contextOfFacts(facts),
-        subject,
-        occurrenceKey,
-        actorId: null,
-        occurredAt: at,
-        watchingMemberIds: [],
-        audience: Array.map(memberIds, (memberId) => ({
-          memberId,
-          ...placement,
-          target: mirrorId,
-          readAt: null,
-        })),
-      } satisfies CallNoticeSignal,
-    ];
-  }
-
-  return [
-    {
-      kind,
-      organizationId: mirror.team.orgId,
-      context: contextOfFacts(facts),
-      subject,
-      occurrenceKey,
-      actorId: null,
-      occurredAt: at,
-      watchingMemberIds: [],
-      audience: Array.map(memberIds, (memberId) => ({
-        memberId,
-        ...placement,
-        target: mirrorId,
-        readAt: null,
-        repliedAt: null,
-        request: { identity: `mirror:${mirrorId}:join`, mode: "exact" as const },
-      })),
-    } satisfies CallJoinSignal,
-  ];
-});
-
-export const connectCallStartedSignals = (
-  input: ActivitySignalBuilderInput<{ readonly mirrorId: string }>,
-) => mirrorSignals("connect-call-started", input);
-
-export const connectCallSummaryReadySignals = (
-  input: ActivitySignalBuilderInput<{ readonly mirrorId: string }>,
-) => mirrorSignals("connect-call-summary-ready", input);

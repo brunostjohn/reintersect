@@ -65,6 +65,15 @@ describe("CallSchedulerLive", () => {
           options: {},
         },
         {
+          jobId: "cancel-activity-requests",
+          payload: { requestIdentity: "call:c1:join" },
+          idempotencyKey: "cancel-call-join:c1",
+          options: {
+            attempts: 3,
+            backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+          },
+        },
+        {
           jobId: "send-call-recap-email",
           payload: { callInviteId: "i1" },
           idempotencyKey: "recap-email:i1",

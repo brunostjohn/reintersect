@@ -104,6 +104,12 @@ export const deleteCallRecap = Effect.fn("calls.recap.delete")(
         .capture("call_recap_deleted", { call_id: callId }),
       () => erased.first,
     );
+    yield* schedule("cancel-activity-requests", {
+      payload: { requestIdentity: `call:${callId}:recap` },
+      idempotencyKey: `cancel-call-recap:${callId}`,
+      attempts: 3,
+      backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+    });
 
     return { recapDeletedAt: erased.deletedAt.getTime() };
   },

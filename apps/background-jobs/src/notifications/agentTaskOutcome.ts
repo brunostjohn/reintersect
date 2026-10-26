@@ -6,11 +6,10 @@ import { createNotification } from "#lib/notifications/index";
 import {
   AGENT_ATTENTION_BODY_LENGTH_LIMIT,
   AGENT_ATTENTION_TAGS,
-  filterAlreadyNotified,
   loadParticipantCandidates,
   loadTaskOutcome,
   readMutedMemberIds,
-  readViewingMemberIds,
+  withoutNotifiedAgentChatViewers,
 } from "#notifications/agentAttention";
 import { NotificationKeys } from "#notifications/utils";
 
@@ -42,18 +41,16 @@ export const AgentTaskOutcomeNotification = createNotification({
     const participants = yield* loadParticipantCandidates(conversationId, turnStarter);
     const recipients = Array.dedupe([turnStarter, ...participants]);
 
-    const viewing = yield* readViewingMemberIds(conversationId);
     const muted = yield* readMutedMemberIds(conversationId, recipients);
 
-    return yield* filterAlreadyNotified({
+    return Array.filter(recipients, (memberId) => !muted.has(memberId));
+  }),
+  membersToCreate: (memberIds, { conversationId }) =>
+    withoutNotifiedAgentChatViewers({
+      memberIds,
       conversationId,
       notificationType: "agent-task-outcome",
-      memberIds: Array.filter(
-        recipients,
-        (memberId) => !(viewing.has(memberId) || muted.has(memberId)),
-      ),
-    });
-  }),
+    }),
   create: Effect.fn("AgentTaskOutcomeNotification.create")(function* ({ conversationId }) {
     const attention = yield* loadTaskOutcome(conversationId);
 

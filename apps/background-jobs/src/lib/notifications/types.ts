@@ -84,6 +84,7 @@ export interface CreateNotificationJobOptions<
   AfterCreateDependencies = never,
   AlertDependencies extends LayersProvidedByMainLive = never,
   ActivityDependencies extends LayersProvidedByMainLive = never,
+  CreateDependencies extends LayersProvidedByMainLive = never,
 > {
   id: Id;
   payload: Schema.Struct<Fields>;
@@ -110,6 +111,10 @@ export interface CreateNotificationJobOptions<
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
     context: CreateNotificationContext,
   ) => Effect.Effect<string[], unknown, AlertDependencies>;
+  membersToCreate?: (
+    memberIds: string[],
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+  ) => Effect.Effect<string[], unknown, CreateDependencies>;
 }
 
 export type ActivityCircleKind = "chat" | "posts";

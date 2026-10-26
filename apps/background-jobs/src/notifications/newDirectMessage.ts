@@ -1,11 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
 import { m } from "@reintersect/copy/messages";
 import { PrismaService } from "@reintersect/database";
-import { messageViewingRedisKey, REALTIME_ACTIVITY_VIEWING_TTL } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Clock, Effect, Schema } from "effect";
 import { newDirectMessageSignals } from "#activity/signals/directMessages";
+import { recipientIsViewing } from "#lib/notifications/dmViewing";
 import { createNotification } from "#lib/notifications/index";
 import { activeNotificationMuteWhere } from "#lib/notifications/notificationMute";
 import {
@@ -13,30 +13,8 @@ import {
   NOTIFICATION_EXCERPT_MAX_LENGTH,
   notificationText,
 } from "#lib/notifications/notificationText";
-import { readLivePresenceInstances } from "#lib/notifications/redis";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
-
-export const isRecipientViewingConversation = Effect.fn(
-  "NewDirectMessageNotification.isRecipientViewingConversation",
-)(function* (senderId: string, recipientId: string) {
-  const instances = yield* readLivePresenceInstances(
-    messageViewingRedisKey(senderId, recipientId),
-    REALTIME_ACTIVITY_VIEWING_TTL,
-  );
-
-  return instances.some((instance) => instance.split(":", 1)[0] === recipientId);
-});
-
-const recipientIsViewing = (senderId: string, recipientId: string) =>
-  isRecipientViewingConversation(senderId, recipientId).pipe(
-    Effect.catchTag("RedisError", (cause) =>
-      Effect.logWarning("Failed to check direct-message viewing presence", {
-        cause,
-        recipientId,
-      }).pipe(Effect.as(false)),
-    ),
-  );
 
 const docContainsNodeType = (node: JSONContent, type: string): boolean =>
   node.type === type || (node.content ?? []).some((child) => docContainsNodeType(child, type));
@@ -74,9 +52,7 @@ export const NewDirectMessageNotification = createNotification({
 
     if (!message || message.toMemberId === actorId) return [];
 
-    const viewing = yield* recipientIsViewing(actorId, message.toMemberId);
-
-    return viewing ? [] : [message.toMemberId];
+    return [message.toMemberId];
   }),
   filterAlertRecipients: Effect.fn("NewDirectMessageNotification.filterAlertRecipients")(function* (
     memberIds,

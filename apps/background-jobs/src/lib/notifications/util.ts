@@ -216,24 +216,26 @@ const insertNotifications = (
   { notificationType, ...content }: NotificationContent & { notificationType: string },
 ) =>
   Effect.flatMap(PrismaService, (db) =>
-    db.notification.createManyAndReturn({
-      data: pipe(
-        memberIds,
-        Array.map((memberId) => ({
-          ...(content.deduplicationKey === undefined
-            ? {}
-            : {
-                id: createHash("sha256")
-                  .update(JSON.stringify([content.deduplicationKey, memberId]))
-                  .digest("hex"),
-              }),
-          ...notificationContentFields(content),
-          memberId,
-          notificationType,
-        })),
-      ),
-      ...(content.deduplicationKey === undefined ? {} : { skipDuplicates: true }),
-    }),
+    Array.isEmptyReadonlyArray(memberIds)
+      ? Effect.succeed([])
+      : db.notification.createManyAndReturn({
+          data: pipe(
+            memberIds,
+            Array.map((memberId) => ({
+              ...(content.deduplicationKey === undefined
+                ? {}
+                : {
+                    id: createHash("sha256")
+                      .update(JSON.stringify([content.deduplicationKey, memberId]))
+                      .digest("hex"),
+                  }),
+              ...notificationContentFields(content),
+              memberId,
+              notificationType,
+            })),
+          ),
+          ...(content.deduplicationKey === undefined ? {} : { skipDuplicates: true }),
+        }),
   );
 
 interface CreateSignalledNotificationsOptions {

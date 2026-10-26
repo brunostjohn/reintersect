@@ -78,14 +78,14 @@ export const AgentToolApprovalNotification = createNotification({
 
     const recipient = pending.value.memberId;
     const muted = yield* readMutedMemberIds(conversationId, [recipient]);
-    if (muted.has(recipient)) return [];
-
-    return yield* filterAlreadyNotified({
+    return muted.has(recipient) ? [] : [recipient];
+  }),
+  membersToCreate: (memberIds, { conversationId }) =>
+    filterAlreadyNotified({
       conversationId,
       notificationType: AGENT_TOOL_APPROVAL_NOTIFICATION,
-      memberIds: [recipient],
-    });
-  }),
+      memberIds,
+    }),
   filterAlertRecipients: Effect.fn("AgentToolApprovalNotification.filterAlertRecipients")(
     function* (memberIds, { conversationId }) {
       const viewing = yield* readViewingMemberIds(conversationId);

@@ -1,3 +1,4 @@
+export { loseAgentChatAccess } from "#activity/cancelRequests";
 export { resolveActivityRequest, resolveMemberActivityRequest } from "#activity/resolveRequest";
 export {
   AppReferencesLayer,

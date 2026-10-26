@@ -2,7 +2,10 @@ import type { ToolApprovalEndedBy, ToolApprovalSummary, ToolApprovalTurn } from 
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Option } from "effect";
+import { cancelSubjectRequest } from "#activity/cancelRequests";
+import { ACTIVITY_SETTLE_RETRY_SCHEDULE } from "#activity/resolveRequest";
 import { toolArgumentsDigest } from "./digest";
 
 const TOOL_APPROVAL_TTL = Duration.minutes(15);
@@ -128,6 +131,16 @@ export const expireToolApproval = Effect.fn("ai.toolApproval.expire")(function* 
     agent_kind: turn.agentKind,
     $insert_id: `agent-tool-approval-decided-${approval.id}`,
   });
+  yield* cancelSubjectRequest({
+    subject: { kind: "agentChat", id: turn.conversationId },
+    requestIdentity: `approval:${approval.id}`,
+  }).pipe(
+    Effect.retry(ACTIVITY_SETTLE_RETRY_SCHEDULE),
+    logAndIgnoreFailure({
+      label: "Failed to end an expired approval in Activity",
+      context: { approvalId: approval.id },
+    }),
+  );
 
   return "Expired" as const;
 });

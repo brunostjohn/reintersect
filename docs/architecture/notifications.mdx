@@ -124,11 +124,11 @@ retried signal for the same identity arrives settled: client tool answers, appro
 MCP input answers (`resolveActivityRequest`, every holder plus the actor), joins
 (`resolveMemberActivityRequest`, the joining member only), recap sends, promise close, move
 responses, follow-up cancellation, integration reconnects. Reopening a promise deletes its record.
-Delete keys still settle by key in `deleteNotificationsByDeleteKeyForAllMembers`
-(`activity/deleteKeySettlements.ts`): a `call::` or `callMirror::` key settles that join, an
-`agentConversation::` key (a new run, a resumed connection, a skipped question) settles every
-request on the chat, and a share key marks the unshared member's row unavailable unless they can
-still read the chat.
+When a subject ends without the member acting, its producer cancels the requests
+(`requestCancelled`, `activity/cancelRequests.ts`): a call's end or cancellation and a Connect
+mirror's removal schedule `cancel-activity-requests` for the join identity, a new agent run cancels
+every request on the chat, and unsharing or leaving an agent chat marks the member's row
+unavailable unless they can still read it.
 
 **Reading.** Reading and requests are independent. Source views emit `readThrough` acts:
 `message.readMessages` at the newest incoming DM key, `circleChat.markRead` for caught-up

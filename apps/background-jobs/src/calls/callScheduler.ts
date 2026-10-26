@@ -83,6 +83,12 @@ export const CallSchedulerLive = Layer.effect(
             payload: { deleteKey: NotificationKeys.call(callId) },
             idempotencyKey: `remove-call-notifications:${callId}`,
           });
+          yield* schedule("cancel-activity-requests", {
+            payload: { requestIdentity: `call:${callId}:join` },
+            idempotencyKey: `cancel-call-join:${callId}`,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+          });
         },
       ),
       scheduleRecapEmail: Effect.fn("calls.scheduleRecapEmail")(function* ({

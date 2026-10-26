@@ -81,7 +81,6 @@ describe("recordActivityMemberSignals", () => {
             {
               memberId: BRUNO_MEMBER_ID,
               subjectKey: SUBJECT_KEY,
-              tier: "needsYou",
               outcome: "applied",
               request: "open",
             },
