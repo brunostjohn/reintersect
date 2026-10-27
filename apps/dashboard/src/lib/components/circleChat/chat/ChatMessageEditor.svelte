@@ -70,7 +70,6 @@
     tables: true,
     polls: hasNode(draft, "poll"),
     quotes: surface.quotes || Array.isNonEmptyReadonlyArray(getQuoteNodes(draft)),
-    disableDefaultExtensions: true,
     autofocus: "end",
     placeholder: m.common_forms_edit_message_placeholder(),
     extensions: [

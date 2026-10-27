@@ -14,7 +14,7 @@ import {
 import { getIntegrationInsertTarget } from "@reintersect/tiptap-svelte";
 import { Option } from "effect";
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editDrafts } from "$lib/stores/editDrafts.svelte";
 import ChatMessageEditorHarness from "./ChatMessageEditorHarness.test.svelte";
 
@@ -270,9 +270,21 @@ const removePoll = (editor: Editor) => {
   flushSync();
 };
 
+beforeEach(() => {
+  const createRange = document.createRange.bind(document);
+
+  vi.spyOn(document, "createRange").mockImplementation(() =>
+    Object.assign(createRange(), {
+      getClientRects: () => [new DOMRect(20, 20, 80, 20)],
+      getBoundingClientRect: () => new DOMRect(20, 20, 80, 20),
+    }),
+  );
+});
+
 afterEach(async () => {
   for (const dispose of mounted.splice(0)) await dispose();
 
+  vi.restoreAllMocks();
   mocks.quotes = false;
   mocks.pane = false;
   mocks.edits.length = 0;
@@ -283,6 +295,34 @@ afterEach(async () => {
 });
 
 describe("ChatMessageEditor", () => {
+  it("offers formatting for selected text and saves the applied mark", async () => {
+    const { target, editor } = open(messageWith());
+
+    editor.view.dom.focus();
+    editor.commands.setTextSelection({ from: 1, to: 3 });
+    await settle();
+
+    const bold = await vi.waitFor(() => {
+      const button = target.querySelector<HTMLButtonElement>(
+        `[data-tiptap-bubble-menu="formatBubbleMenu"] button[aria-label="${m.editor_bubble_bold()}"]`,
+      );
+
+      expect(button).not.toBeNull();
+
+      return button;
+    });
+
+    bold?.click();
+    flushSync();
+    save(target);
+
+    expect(mocks.edits[0]?.content.content?.[0]?.content?.[0]).toEqual({
+      type: "text",
+      text: "On",
+      marks: [{ type: "bold" }],
+    });
+  });
+
   it("keeps a 1:1 call quote byte-identical when a DM's own words are edited", () => {
     const { target, editor } = open(messageWith(CALL_QUOTE));
 

@@ -3,7 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { makeCallQuoteNode, makePollNode } from "@reintersect/tiptap/isomorphic";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, userEvent, waitFor } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
   import ChatMessageEditorPlayground from "./ChatMessageEditorPlayground.svelte";
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
@@ -133,6 +133,27 @@
     }, SETTLE);
   };
 
+  const formatsSelection = async ({ canvasElement }: PlayContext) => {
+    const editor = await waitFor(() => {
+      const mounted = canvasElement.querySelector<HTMLElement & { editor?: Editor }>(
+        '[contenteditable="true"]',
+      )?.editor;
+
+      if (!mounted) throw new Error("The message editor did not mount");
+
+      return mounted;
+    }, SETTLE);
+
+    editor.chain().focus().setTextSelection({ from: 1, to: 9 }).run();
+
+    const toolbar = await within(canvasElement).findByRole("toolbar", {
+      name: m.editor_bubble_toolbar_label(),
+    });
+
+    await userEvent.click(within(toolbar).getByRole("button", { name: m.editor_bubble_bold() }));
+    await waitFor(() => expect(editor.isActive("bold")).toBe(true), SETTLE);
+  };
+
   const offersNoReintersect = async (context: PlayContext) => {
     await waitFor(async () => {
       await expect(
@@ -150,6 +171,18 @@
 <Story name="Plain message" args={{ content: PLAIN, theme: "dark" }} />
 
 <Story name="Plain message, light" args={{ content: PLAIN, theme: "light" }} />
+
+<Story
+  name="Format selected text"
+  args={{ content: PLAIN, theme: "dark" }}
+  play={formatsSelection}
+/>
+
+<Story
+  name="Format selected text, light"
+  args={{ content: PLAIN, theme: "light" }}
+  play={formatsSelection}
+/>
 
 <Story name="Holds a call quote" args={{ content: WITH_QUOTE, theme: "dark" }} />
 
