@@ -10,6 +10,12 @@ describe("reactionKeyFor", () => {
     expect(reactionKeyFor({ usable, input: "👍🏽" })).toEqual(Option.some("👍🏽"));
   });
 
+  it("stores a standard emoji in its emoji presentation", () => {
+    expect(reactionKeyFor({ usable, input: "\u2764" })).toEqual(Option.some("\u2764\uFE0F"));
+    expect(reactionKeyFor({ usable, input: "\u2764\uFE0F" })).toEqual(Option.some("\u2764\uFE0F"));
+    expect(reactionKeyFor({ usable, input: ":heart:" })).toEqual(Option.some("\u2764\uFE0F"));
+  });
+
   it("resolves a usable custom emoji by name or alias", () => {
     expect(reactionKeyFor({ usable, input: ":party_parrot:" })).toEqual(
       Option.some("custom:emoji_parrot"),

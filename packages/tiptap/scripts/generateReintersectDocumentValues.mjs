@@ -122,7 +122,11 @@ const standardEmojiCatalog = pipe(
       throw new Error(`Emoji ${emoji.name} must define a numeric version.`);
     }
 
-    return [emoji.name, emoji.emoji, emoji.shortcodes, emoji.version, fallbackImageFile(emoji)];
+    const character = emoji.name.startsWith("regional_indicator_")
+      ? emoji.emoji
+      : canonicalEmojiCharacter(emoji);
+
+    return [emoji.name, character, emoji.shortcodes, emoji.version, fallbackImageFile(emoji)];
   }),
 );
 const mimeTypes = pipe(Object.keys(mimeDatabase), Array.sort(Order.string));

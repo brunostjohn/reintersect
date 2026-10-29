@@ -359,7 +359,8 @@ characters. `GROUPING_PROMPT_VERSION` (`2026-10-03.2`) changes whenever a groupi
 
 `applyReview({ named, review, partition })` keeps the first named circle for each community in the
 partition and drops any whose cleaned name is empty. It keys each `k<communityId>`, normalises the
-emoji (one pictographic grapheme, else 💬), caps the description, applies the merges and then the
+emoji (one pictographic grapheme in its standard emoji presentation, so `🛠` becomes `🛠️`, else
+💬), caps the description, applies the merges and then the
 renames, merges circles whose names match case-insensitively, and keeps community order.
 
 ### Sort and escalation

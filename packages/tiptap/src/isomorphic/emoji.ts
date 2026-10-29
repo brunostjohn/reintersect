@@ -155,15 +155,39 @@ const emojiAlternation = lazily(() =>
 export const emojiCharToName = (character: string) =>
   Option.getOrUndefined(HashMap.get(emojiNamesByCharacter(), character));
 
+const EMOJI_PRESENTATION_SELECTOR = "\uFE0F";
+
+const withoutEmojiPresentation = (character: string) =>
+  character.replaceAll(EMOJI_PRESENTATION_SELECTOR, "");
+
+const standardEmojiCharactersByBase = lazily(() =>
+  pipe(
+    StandardEmojiCatalog,
+    Array.map(([, character]) => [withoutEmojiPresentation(character), character] as const),
+    Array.reverse,
+    HashMap.fromIterable,
+  ),
+);
+
+export const standardEmojiPresentation = (character: string) =>
+  HashMap.get(standardEmojiCharactersByBase(), withoutEmojiPresentation(character));
+
 const SEQUENCE_CODE_POINTS = new Set([0x20_0d, 0xfe_0e, 0xfe_0f, 0x20_e3]);
 
 const isSequenceCodePoint = (codePoint: number | undefined) =>
   codePoint !== undefined &&
   (SEQUENCE_CODE_POINTS.has(codePoint) || (codePoint >= 0x1_f3_fb && codePoint <= 0x1_f3_ff));
 
-const isMidSequence = (text: string, start: number, end: number) => {
+interface MidSequenceOptions {
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+  readonly previousEnd: number;
+}
+
+const isMidSequence = ({ text, start, end, previousEnd }: MidSequenceOptions) => {
   if (isSequenceCodePoint(text.codePointAt(end))) return true;
-  if (start === 0) return false;
+  if (start === 0 || start === previousEnd) return false;
   const beforeLow = text.codePointAt(start - 1);
   const beforeHigh = start >= 2 ? text.codePointAt(start - 2) : undefined;
 
@@ -191,7 +215,11 @@ export const splitTextByEmoji = (text: string): EmojiTextSegment[] => {
       const name = emojiCharToName(match[0]);
       const index = match.index ?? 0;
       const end = index + match[0].length;
-      if (name === undefined || index < state.consumedUpTo || isMidSequence(text, index, end)) {
+      if (
+        name === undefined ||
+        index < state.consumedUpTo ||
+        isMidSequence({ text, start: index, end, previousEnd: state.consumedUpTo })
+      ) {
         return state;
       }
 

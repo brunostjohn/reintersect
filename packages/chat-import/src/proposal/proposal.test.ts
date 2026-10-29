@@ -76,6 +76,7 @@ describe("liveness", () => {
 describe("text", () => {
   it("accepts only single pictographic emoji", () => {
     expect(normalizeEmoji(" 🛠️ ")).toBe("🛠️");
+    expect(normalizeEmoji("\u{1F6E0}")).toBe("\u{1F6E0}\uFE0F");
     expect(normalizeEmoji("👩‍💻")).toBe("👩‍💻");
     expect(normalizeEmoji("A")).toBe("💬");
     expect(normalizeEmoji("🚀🚀")).toBe("💬");

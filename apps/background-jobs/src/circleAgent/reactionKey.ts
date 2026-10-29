@@ -1,5 +1,5 @@
 import { customReactionKey } from "@reintersect/effect/schema";
-import { standardEmojiCharacter } from "@reintersect/tiptap/isomorphic";
+import { standardEmojiCharacter, standardEmojiPresentation } from "@reintersect/tiptap/isomorphic";
 import { Array, Option, String } from "effect";
 
 export interface ReactableCustomEmoji {
@@ -27,7 +27,9 @@ const customKey = (usable: ReadonlyArray<ReactableCustomEmoji>, name: string) =>
 export const reactionKeyFor = ({ usable, input }: ReactionKeyForOptions) => {
   const trimmed = String.trim(input);
 
-  if (SINGLE_EMOJI.test(trimmed)) return Option.some(trimmed);
+  if (SINGLE_EMOJI.test(trimmed)) {
+    return Option.orElse(standardEmojiPresentation(trimmed), () => Option.some(trimmed));
+  }
 
   const name = String.toLowerCase(trimmed.replace(SHORTCODE_WRAPPER, ""));
 

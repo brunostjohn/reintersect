@@ -501,8 +501,10 @@ extensions define it with the same schema:
   `:name:`. It imports nothing from `@tiptap/extension-emoji`.
 - `Emoji` (`@reintersect/tiptap/isomorphic/emojiExtension`) is the upstream
   `@tiptap/extension-emoji` node with its storage cached per `emojis` array, so every editor
-  configured with the same emoji list shares one storage. The server extensions and the Svelte
-  editor's `sharedEmoji()` import it from this leaf.
+  configured with the same emoji list shares one storage. Its default `emojis` are upstream's
+  items with each `emoji` replaced by the `StandardEmojiCatalog` character, so the editor node,
+  its plain text and the `:` suggestion list all show the emoji presentation. The server
+  extensions and the Svelte editor's `sharedEmoji()` import it from this leaf.
 
 `StandardEmojiCatalog` (`isomorphic/standardEmojis.generated.ts`) holds every standard emoji in
 upstream order as `[name, character, shortcodes, version, fallbackImage]`, where `version` is the
@@ -513,6 +515,21 @@ Unicode emoji version and `fallbackImage` is a file under `STANDARD_EMOJI_FALLBA
 `@tiptap/extension-emoji`'s `emojis`, alongside the document value catalogs for `@reintersect/jsx`
 and `@reintersect/api`, and fails when a fallback image sits outside that base.
 
+`character` is the fully qualified sequence, the code points of the fallback image (`‼️` is
+`U+203C U+FE0F`). Upstream strips U+FE0F, and about 340 emoji, such as ‼ ❤ ☺ ✌ © ™ ↔ ▶ and the
+gendered ZWJ sequences, default to text presentation without it: SF Pro, Geist, Segoe UI and
+Liberation Sans draw them as monochrome glyphs ahead of the colour emoji font in the `sans` stack.
+Every renderer that reads the catalog, including the static renderer, plain text, previews, the
+React Native renderer, Slack and Discord text and the agent reaction key, therefore writes the
+emoji presentation.
+
+The editor turns typed or pasted Unicode into `emoji` nodes with upstream's `emojiToShortcode`.
+`patches/@tiptap__extension-emoji@3.23.1.patch` makes it compare the character exactly instead of
+stripping one variation selector first, so `‼️` becomes the `bangbang` node while a bare `‼`, `©` or
+`™` (including the `(c)` and `(tm)` Typography rules) stays text. This matches
+`normalizeDocumentEmojis`, which only turns a text-default character into a node when it carries
+U+FE0F. Re-create the patch when upgrading `@tiptap/extension-emoji`.
+
 `@reintersect/tiptap/isomorphic/emoji` reads the catalog through lookup maps built on first use:
 
 | Export | Returns |
@@ -521,6 +538,8 @@ and `@reintersect/api`, and fails when a fallback image sits outside that base.
 | `emojiNodeCharacter(name)` | The presentation's `character` as an `Option` |
 | `emojiVersionSample(version)` | The first catalog character of that Unicode emoji version as an `Option`, the sample the Svelte renderers' [emoji fallbacks](/packages/tiptap-svelte#emoji-fallbacks) probe |
 | `standardEmojiName`, `standardEmojiCharacter`, `isStandardEmojiShortcode` | Case-insensitive name and shortcode lookups, described under [Custom emoji](#custom-emoji) |
+| `standardEmojiPresentation(character)` | The catalog character whose code points match `character` once U+FE0F is ignored, as an `Option`, so `❤` gives `❤️`. The circle agent stores unicode reactions through it so they group with members' picker reactions |
+| `splitTextByEmoji(text)` | Text and `emoji` segments for every catalog character in `text`, used by the React Native editor. A match that continues into a longer sequence stays text, unless it starts exactly where the previous emoji ended |
 
 ## Custom emoji
 

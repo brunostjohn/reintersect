@@ -1,4 +1,5 @@
-import { Array } from "effect";
+import { standardEmojiPresentation } from "@reintersect/tiptap/isomorphic/emoji";
+import { Array, Option } from "effect";
 import { DEFAULT_CIRCLE_EMOJI } from "./deterministic.ts";
 
 const MAX_NAME_LENGTH = 60;
@@ -19,5 +20,7 @@ export const normalizeEmoji = (emoji: string) => {
   const trimmed = emoji.trim();
   const graphemes = Array.fromIterable(GRAPHEMES.segment(trimmed));
 
-  return graphemes.length === 1 && PICTOGRAPHIC.test(trimmed) ? trimmed : DEFAULT_CIRCLE_EMOJI;
+  if (graphemes.length !== 1 || !PICTOGRAPHIC.test(trimmed)) return DEFAULT_CIRCLE_EMOJI;
+
+  return Option.getOrElse(standardEmojiPresentation(trimmed), () => trimmed);
 };

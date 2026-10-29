@@ -1,5 +1,5 @@
 import type { PanelTabRow } from "./types.ts";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ConversationPanelDrawerHarness from "./ConversationPanelDrawerHarness.test.svelte";
@@ -46,7 +46,7 @@ describe("ConversationPanelDrawer", () => {
     await fireEvent.click(screen.getByTestId("toggle"));
     await settle();
 
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(probe.isConnected).toBe(true);
     expect(screen.getByTestId("probe-tab-one")).toBe(probe);
     expect(probe.dataset.active).toBe("false");

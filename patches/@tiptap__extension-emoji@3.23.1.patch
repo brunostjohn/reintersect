@@ -1,0 +1,38 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index f9c00c0bdaa5c2c715b345f89589ce19ed41be1a..c1dba1661ba21cb8d8b115bd85ab5c2a722c2fa5 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -21861,7 +21861,7 @@ function removeVariationSelector(value) {
+ // src/helpers/emojiToShortcode.ts
+ function emojiToShortcode(emoji, emojis2) {
+   var _a;
+-  return (_a = emojis2.find((item) => item.emoji === removeVariationSelector(emoji))) == null ? void 0 : _a.shortcodes[0];
++  return (_a = emojis2.find((item) => item.emoji === emoji)) == null ? void 0 : _a.shortcodes[0];
+ }
+ 
+ // src/helpers/removeDuplicates.ts
+diff --git a/dist/index.js b/dist/index.js
+index 4dae3dd966732fa578541d95fdf3580112df455e..4822d4998766089c3162a1d96c5ac55206b305d7 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -21826,7 +21826,7 @@ function removeVariationSelector(value) {
+ // src/helpers/emojiToShortcode.ts
+ function emojiToShortcode(emoji, emojis2) {
+   var _a;
+-  return (_a = emojis2.find((item) => item.emoji === removeVariationSelector(emoji))) == null ? void 0 : _a.shortcodes[0];
++  return (_a = emojis2.find((item) => item.emoji === emoji)) == null ? void 0 : _a.shortcodes[0];
+ }
+ 
+ // src/helpers/removeDuplicates.ts
+diff --git a/src/helpers/emojiToShortcode.ts b/src/helpers/emojiToShortcode.ts
+index 622ada28e0ecce8f2ef36b43be5d48c43d521e1a..10eec305baa7e32fdaed06fc6631a29fc39058c9 100644
+--- a/src/helpers/emojiToShortcode.ts
++++ b/src/helpers/emojiToShortcode.ts
+@@ -1,6 +1,5 @@
+ import type { EmojiItem } from '../emoji.js'
+-import { removeVariationSelector } from './removeVariationSelector.js'
+ 
+ export function emojiToShortcode(emoji: string, emojis: EmojiItem[]): string | undefined {
+-  return emojis.find(item => item.emoji === removeVariationSelector(emoji))?.shortcodes[0]
++  return emojis.find(item => item.emoji === emoji)?.shortcodes[0]
+ }
