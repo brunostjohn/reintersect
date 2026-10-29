@@ -634,7 +634,9 @@ returns the circle itself plus every circle in the workspace whose active member
 this circle's active members, capped at 200. It is computed once per turn and carried as
 `Audience.Circle({ circleId, allowedCircleIds, sourcePostId, sourceReplyId, publicMemoryScopes })`
 in the `ToolAudience` context reference (`apps/background-jobs/src/ai/tools/audience.ts`). The default is
-`Audience.Caller`, which behaves exactly as the tools did before.
+`Audience.Caller`, which behaves exactly as the tools did before, except in a shared agent chat, where
+the `ChatReaders` reference narrows it to what every reader can see (see
+[What a shared conversation gets](/architecture/ai#what-a-shared-conversation-gets)).
 
 Tools that honour it:
 
@@ -674,6 +676,11 @@ Tools that honour it:
 - `GetCalls`, `GetCall`, `ReadCallTranscript` and `ReadCallChat` (`ai/tools/`, over `ai/calls/`)
   read calls through `readableCallsWhere`, which scopes by organization and `readableCircleWhere`,
   the same active circle membership the dashboard's call queries use. Guests never run an agent.
+- `GetStories` and `ReadStory` (`ai/tools/stories/access.ts`) list workspace stories (for a circle
+  that isn't external or connected), stories of the audience's circles and stories of agent chats
+  shared with those circles, plus the pair's own
+  story under `Audience.Pair`. `ReadStory` reads only the gates everyone in the audience can read
+  (`storyGatesFor`). Neither is offered in an external or connected circle.
 - `ListEmojis`, `LookupEmoji` and the per-turn legend only see workspace emoji plus this circle's
   own; an emoji scoped to any other circle reads as not found. The model output for `ViewAsset` resolves the file under the same
   circle audience before it reads any bytes.
@@ -764,6 +771,7 @@ The inline turn offers a closed, statically declared list (`circleAgent/toolkit.
 | Toolkit | Tools | Offered when |
 | --- | --- | --- |
 | Read | `ReadCapabilityGuide`, `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `RenderAssetPage`, `ListEmojis`, `LookupEmoji` | Always |
+| Stories | `GetStories`, `ReadStory` | Outside external and connected circles (`STORY_TOOL_NAMES`) |
 | Videos | `WaitForVideo` (`CircleWaitForVideo`, at most 60 s, untimed) | Always; only person-triggered turns schedule a come back (see [Videos](#videos)) |
 | Memory read | `SearchMemories`, `ExploreRelations`, plus `FindPeople` with memory extras | Memory flag on |
 | Memory write | `Remember`, `Forget` | Memory flag on, mentions and follow-ups, not in a connected circle |
@@ -931,8 +939,12 @@ read from the constant the code enforces (`CIRCLE_AGENT_MAX_STEPS`, `CIRCLE_AGEN
   an `overlap`, or the `routine` or `watch` brief (`originSections`, `promptOrigin.ts`), and on a
   proactive turn the reply hint already shown under the question (`hintSection`). Every material
   section sits in its own tag (`CIRCLE_AGENT_MATERIAL_TAGS`: `conversation`, `thread`, `memory`,
-  `people`, `emoji`, `notes`, `instructions`, `reason`, `overlap`, `routine`, `watch`, `hint`,
-  `run`, `statuses`, `request`), and `fence` neutralises any of those tags written inside material.
+  `stories`, `people`, `emoji`, `notes`, `instructions`, `reason`, `overlap`, `routine`, `watch`,
+  `hint`, `run`, `statuses`, `request`), and `fence` neutralises any of those tags written inside
+  material. `stories` holds up to 3 lines for the stories the conversation belongs to (emoji, title,
+  phase or who it waits on, where it stands, link), from `storyContextLines`, and is left out in an
+  external or connected circle; see
+  [Stories: every agent gets smarter](/architecture/stories#every-agent-gets-smarter).
 - **Surfaced notes.** Under each reply in the brief, each chat message in its stream window and
   each thread reply, a `↳` line carries what Reintersect surfaced under that message, so people
   can ask "is that hint right?": an answered `PostReplyHint` with its memory and Decision ids, why
@@ -1747,6 +1759,11 @@ and `unowned` 3 hours later (`MEETING_UNOWNED_STEP_DELAY`) when a step has no ow
 5. Picks the home: the side whose card is older. Checks the home circle's budget and that both
    conversations are free (`voiceFree`), then logs and schedules an `overlap` turn keyed by the
    pair and the UTC day.
+6. When both conversations are active, ungated sources of one live workspace story, the brief it
+   logs names that story and cites its permalink (`storyContextLines` with the `SharedConversations`
+   source, under the home circle's audience). The overlap turn's stories section lists that story
+   first, then the home conversation's other stories (`unpromptedStoryLines`). The `same_topic`
+   judge doesn't see the story; giving it that hint is gated on `pnpm evals structuring overlap`.
 
 `overlap/dedupe.ts` blocks a pair when an overlap note exists within 14 days, when someone
 dismissed it or marked it unhelpful (forever), when the shared conversation already has a person

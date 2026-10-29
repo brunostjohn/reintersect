@@ -12,7 +12,7 @@ import { ACTOR_IDENTITY_SELECT } from "@reintersect/database";
 import { profileName } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
-import { promotedFromPrivateSource } from "#memory/archivePrivacy";
+import { privatePostSource } from "#memory/archivePrivacy";
 import { withCustomEmojiLegend } from "#memory/customEmojiSource";
 import { memoryOwner } from "#memory/memoryOwner";
 import { observedOnFor } from "#memory/observedOn";
@@ -46,7 +46,7 @@ export const POST_SELECT = {
   author: { select: ACTOR_IDENTITY_SELECT },
   promotedByMember: { select: { id: true, userId: true } },
   appStream: { select: { createdByMember: { select: { id: true, userId: true } } } },
-  team: { select: { name: true, orgId: true, org: { select: { name: true } } } },
+  team: { select: { name: true, orgId: true, visibility: true, org: { select: { name: true } } } },
 } satisfies Prisma.TeamMessageBoardPostSelect;
 
 export type MemoryPost = Prisma.TeamMessageBoardPostGetPayload<{ select: typeof POST_SELECT }>;
@@ -86,7 +86,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
         loadPostAttachments({ contents: newContents, organizationId }),
         loadPostLinks({ contents: newContents, organizationId, postId: post.id }),
         loadPostFirewall(post, events),
-        promotedFromPrivateSource(post.id),
+        privatePostSource(post),
         documentVoiceMemoTexts({ organizationId, documents }),
         memoOutsidePersons({ organizationId, documents }),
       ],
@@ -146,6 +146,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       organizationId,
       teamId: post.teamId,
       circleName: post.team.name,
+      privateSource,
       run: run.run,
       memberIds: Array.map(activeMembers, ({ id }) => id),
       entries,

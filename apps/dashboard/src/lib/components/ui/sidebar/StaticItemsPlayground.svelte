@@ -10,21 +10,42 @@
   interface Props {
     theme?: StoryTheme;
     drafts?: number;
+    unreadStories?: number;
     loading?: boolean;
   }
 
-  const { theme, drafts = 2, loading = false }: Props = $props();
+  const { theme, drafts = 2, unreadStories = 0, loading = false }: Props = $props();
 
   const DRAFTS_QUERY = "postDrafts.mine";
+
+  const STORY_READER_QUERY = "stories.reader";
+
+  const UNREAD_STORIES_QUERY = "stories.unreadCount";
+
+  const HOUR_MS = 60 * 60 * 1000;
 
   const SESSION = { memberId: "member-story", orgId: "organization-story", userId: "user-story" };
 
   setContext(AUTH_CTX_KEY, SESSION);
 
-  const rowsFor = (queryName: string | undefined) =>
-    queryName === DRAFTS_QUERY
+  const unreadStory = (index: number) => ({
+    id: `story-${index}`,
+    createdAt: 0,
+    readThroughAt: null,
+    memberReads: undefined,
+    revisions: [{ at: 2 * HOUR_MS }],
+    phaseChanges: [],
+  });
+
+  const rowsFor = (queryName: string | undefined) => {
+    if (queryName === STORY_READER_QUERY) return { id: SESSION.memberId, createdAt: HOUR_MS };
+    if (queryName === UNREAD_STORIES_QUERY)
+      return Array.from({ length: unreadStories }, (_, index) => unreadStory(index));
+
+    return queryName === DRAFTS_QUERY
       ? Array.from({ length: drafts }, (_, index) => ({ id: `draft-${index}` }))
       : [];
+  };
 
   setStoryZero((queryName) =>
     loading

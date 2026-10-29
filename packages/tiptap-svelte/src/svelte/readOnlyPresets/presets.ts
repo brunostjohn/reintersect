@@ -2,13 +2,16 @@ import type { Extensions } from "@tiptap/core";
 import type { PresetConfig, PresetType } from "#svelte/editor/presets/presets.ts";
 import {
   getDecisionDetailsExtensions,
+  getStoryExtensions,
   getTableExtensions,
   MediaPlaceholder,
   Provenance,
   Quote as QuoteBase,
   ReadOnlyEmoji,
   ReferenceBlock as ReferenceBlockBase,
+  STORY_GATE_MARK,
 } from "@reintersect/tiptap/isomorphic";
+import { Array } from "effect";
 import { AgentBlock } from "#svelte/nodes/agentBlock/extension.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import { CustomEmoji } from "#svelte/nodes/customEmoji/extension.ts";
@@ -20,6 +23,7 @@ import { ImagePlaceholder } from "#svelte/nodes/image/imagePlaceholderNode.ts";
 import { IntegrationBlock } from "#svelte/nodes/integrationBlock/extension.ts";
 import { Mention } from "#svelte/nodes/mention/extension.ts";
 import { Poll } from "#svelte/nodes/poll/extension.ts";
+import { StaticGateMark } from "#svelte/nodes/story/gate/extension.ts";
 import { Video } from "#svelte/nodes/video/videoNode.ts";
 import { VideoPlaceholder } from "#svelte/nodes/video/videoPlaceholderNode.ts";
 import { VideoMoment } from "#svelte/nodes/videoMoment/extension.ts";
@@ -28,6 +32,7 @@ import {
   agentPromptStarterKit,
   readOnlyLink,
   richTextStarterKit,
+  storyStarterKit,
   titleStarterKit,
 } from "./starterKits";
 
@@ -130,6 +135,29 @@ const readOnlyPresets = {
     ExternalReference,
     ReadOnlyEmoji,
     CustomEmoji,
+  ],
+  story: () => [
+    storyStarterKit(),
+    MediaPlaceholder,
+    readOnlyLink(),
+    createCodeBlock(new Map()),
+    Quote,
+    ...getTableExtensions(),
+    FileNode,
+    FilePlaceholder,
+    ImagePlaceholder,
+    Image,
+    VideoPlaceholder,
+    Video,
+    Mention,
+    ExternalReference,
+    ReferenceBlock,
+    ReadOnlyEmoji,
+    CustomEmoji,
+    Provenance().baseMarkCreate(),
+    ...Array.map(getStoryExtensions(), (extension) =>
+      extension.name === STORY_GATE_MARK ? StaticGateMark : extension,
+    ),
   ],
 } satisfies Record<PresetType, (config: PresetConfig) => Extensions>;
 

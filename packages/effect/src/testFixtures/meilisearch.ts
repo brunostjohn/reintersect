@@ -25,6 +25,7 @@ import type {
   ImportedMessagesIndexDocument,
   LinksIndexDocument,
   MeiliIndexName,
+  MeiliStoryDocument,
   MembersIndexDocument,
   MemoriesIndexDocument,
   PostsIndexDocument,
@@ -74,6 +75,7 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
     getDirectMessages: Effect.Effect<MeilisearchTestIndexDocuments<DirectMessagesIndexDocument>>;
     getAppObjects: Effect.Effect<MeilisearchTestIndexDocuments<AppObjectsIndexDocument>>;
     getConnectorTools: Effect.Effect<MeilisearchTestIndexDocuments<ConnectorToolsIndexDocument>>;
+    getStories: Effect.Effect<MeilisearchTestIndexDocuments<MeiliStoryDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
@@ -132,6 +134,7 @@ const MeilisearchTestStateLive = Layer.effect(
     const directMessages = createMeilisearchTestIndexDocuments<DirectMessagesIndexDocument>();
     const appObjects = createMeilisearchTestIndexDocuments<AppObjectsIndexDocument>();
     const connectorTools = createMeilisearchTestIndexDocuments<ConnectorToolsIndexDocument>();
+    const stories = createMeilisearchTestIndexDocuments<MeiliStoryDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
     const documentIds = yield* Ref.make(
@@ -153,6 +156,7 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("directMessages"),
         emptyDocumentIdsEntry("appObjects"),
         emptyDocumentIdsEntry("connectorTools"),
+        emptyDocumentIdsEntry("stories"),
       ),
     );
     const searchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
@@ -216,6 +220,7 @@ const MeilisearchTestStateLive = Layer.effect(
       getDirectMessages: Effect.succeed(directMessages),
       getAppObjects: Effect.succeed(appObjects),
       getConnectorTools: Effect.succeed(connectorTools),
+      getStories: Effect.succeed(stories),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
       getDocumentIds,
@@ -419,6 +424,11 @@ const MeilisearchTestService = Layer.effect(
       connectorTools: createMeilisearchTestIndexEffects({
         getDocs: meili.getConnectorTools,
         indexName: "connectorTools",
+        state,
+      }),
+      stories: createMeilisearchTestIndexEffects({
+        getDocs: meili.getStories,
+        indexName: "stories",
         state,
       }),
     };

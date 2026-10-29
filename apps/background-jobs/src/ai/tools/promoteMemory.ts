@@ -6,6 +6,7 @@ import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser, currentUserSubject } from "@reintersect/effect/services";
 import { Array, Effect, Option, Ref, Schema } from "effect";
+import { requireWithinChatReaders } from "#ai/tools/chatReaders";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import {
   EntityId,
@@ -111,6 +112,8 @@ export const PromoteMemoryLive = Effect.fn("ai.PromoteMemoryLive")(function* ({
       scope === "workspace" ? PROMOTE_GUIDANCE.workspaceDenied : PROMOTE_GUIDANCE.circleNotTheirs,
     );
   }
+
+  yield* requireWithinChatReaders(targetScope.value);
 
   const row = yield* withSafeToolFailure(
     db.agentMemory.findFirst({

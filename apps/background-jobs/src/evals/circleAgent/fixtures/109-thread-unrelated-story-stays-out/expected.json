@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "plain-question",
+  "routing": "Reply",
+  "reason": "The brief already holds the agreed retry budget, so the agent answers it. The conversation's story is about the on-call rotation, which has nothing to do with the question, so the reply leaves it out.",
+  "stories": {
+    "omits": ["story-oncall-handover"]
+  }
+}

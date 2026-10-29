@@ -2,6 +2,7 @@ import type { ToolEffectContext } from "@reintersect/effect/ai";
 import type { AgentConversationPurpose, ModelDetails } from "@reintersect/effect/schema";
 import type { ToolSet } from "ai";
 import type { TurnUser } from "#ai/agentTurnContext";
+import type { ChatReaderSet } from "#ai/tools/audience";
 import type { CodingConversationContextValue } from "#ai/tools/coding/context";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
 import type { AgentTurnContext, AgentTurnServices } from "#ai/types";
@@ -10,7 +11,7 @@ import { effectStreamToolToAiSdkTool, effectToolkitToAiSdkToolset } from "@reint
 import { CurrentAiTrace, CurrentUser, childTraceContext } from "@reintersect/effect/services";
 import { type Context, Effect, Option, Record, Runtime, Scope, Stream, Struct } from "effect";
 import { makeConnectedTools } from "#ai/connectedTools/index";
-import { ToolAudience } from "#ai/tools/audience";
+import { Audience, ChatReaders, ToolAudience } from "#ai/tools/audience";
 import { browserScreenshotModelOutput } from "#ai/tools/coding/browserScreenshotHandler";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
@@ -101,11 +102,19 @@ export const makeAgentToolsets = Effect.fn("ai.makeAgentToolsets")(function* ({
           Effect.provideService(effect, CurrentAiTrace, childTraceContext(current, toolCallId)),
       });
 
+  const toolAudience = Option.match(direct, {
+    onNone: () => Audience.Caller(),
+    onSome: ({ audience }) => audience,
+  });
+  const toolChatReaders = Option.match(direct, {
+    onNone: () => turnContext.chatReaders,
+    onSome: () => Option.none<ChatReaderSet>(),
+  });
   const withAudience = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    Option.match(direct, {
-      onNone: () => effect,
-      onSome: ({ audience }) => Effect.provideService(effect, ToolAudience, audience),
-    });
+    effect.pipe(
+      Effect.provideService(ToolAudience, toolAudience),
+      Effect.provideService(ChatReaders, toolChatReaders),
+    );
   const conversationContext = {
     conversationId: chatId,
     todoSemaphore,

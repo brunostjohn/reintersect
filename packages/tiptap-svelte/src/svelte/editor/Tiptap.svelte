@@ -9,6 +9,7 @@
   import BubbleMenu from "#svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
   import BubbleMenuWrapper from "#svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkBubbleMenu from "#svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
+  import StoryBubbleMenu from "#svelte/editor/ui/storyBubbleMenu/StoryBubbleMenu.svelte";
   import GalleryHost from "#svelte/nodes/image/gallery/GalleryHost.svelte";
   import TableBar from "#svelte/nodes/table/TableBar.svelte";
   import TableEdgeAdd from "#svelte/nodes/table/TableEdgeAdd.svelte";
@@ -150,6 +151,14 @@
     >
       <BubbleMenu editor={controller.editor} />
     </BubbleMenuWrapper>
+  {/if}
+
+  {#if selectedOnce && controller.isAttached && controller.editable && controller.hasDefaultExtensions && !disableBubbleMenu && !isPhone.current && controller.type === "story"}
+    <StoryBubbleMenu
+      editor={controller.editor}
+      appendTo={getBubbleMenuAppendTarget}
+      options={getBubbleMenuOptions()}
+    />
   {/if}
 
   {#if controller.isAttached && controller.editable && controller.hasDefaultExtensions && (controller.type === "posts" || controller.type === "comments")}

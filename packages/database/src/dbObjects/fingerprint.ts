@@ -7,6 +7,7 @@ const KIND_RANK: Record<DbObjectKind, number> = {
   check: 1,
   partialIndex: 2,
   trigger: 3,
+  publication: 4,
 };
 
 const byKind = Order.mapInput(Order.number, (object: DbObject) => KIND_RANK[object.kind]);
@@ -18,6 +19,7 @@ export const objectsOf = (group: DbObjectGroup): ReadonlyArray<DbObject> => [
   ...group.checks.map((object) => ({ kind: "check" as const, ...object })),
   ...group.partialIndexes.map((object) => ({ kind: "partialIndex" as const, ...object })),
   ...group.triggers.map((object) => ({ kind: "trigger" as const, ...object })),
+  ...(group.publications ?? []).map((object) => ({ kind: "publication" as const, ...object })),
 ];
 
 export const inDependencyOrder = (objects: ReadonlyArray<DbObject>) => Array.sort(objects, byKind);

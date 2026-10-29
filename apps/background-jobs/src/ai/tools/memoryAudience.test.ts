@@ -1,7 +1,7 @@
 import type { MemoryScope, MemoryScopeCircle } from "@reintersect/agent-memory";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import { Audience, ToolAudience } from "./audience";
+import { Audience, ChatReaders, ToolAudience } from "./audience";
 import { circleScopeRefusal, memoryAudience } from "./memoryAudience";
 
 const ORG_ID = "org-1";
@@ -43,6 +43,30 @@ describe("memoryAudience", () => {
       expect(scopes.filter(asCaller.allows)).toStrictEqual(scopes);
       expect(inCircle.sources).toBe("omit");
       expect(asCaller.sources).toBe("include");
+    }),
+  );
+});
+
+const IN_SHARED_CHAT = Effect.provideService(
+  ChatReaders,
+  Option.some({
+    conversationId: "conversation-1",
+    organizationId: ORG_ID,
+    memberIds: ["member-1", "member-2"],
+    circleIds: ["circle-1"],
+  }),
+);
+
+describe("memoryAudience in a shared agent chat", () => {
+  it.effect("keeps the caller's granted scopes and hides where each fact was learned", () =>
+    Effect.gen(function* () {
+      const shared = yield* memoryAudience.pipe(IN_SHARED_CHAT);
+      const scopes = [WORKSPACE_SCOPE, CIRCLE_SCOPE];
+
+      expect(scopes.filter(shared.allows)).toStrictEqual(scopes);
+      expect(shared.readable(scopes)).toStrictEqual(scopes);
+      expect(shared.sources).toBe("omit");
+      expect((yield* memoryAudience).sources).toBe("include");
     }),
   );
 });

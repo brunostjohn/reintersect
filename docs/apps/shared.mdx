@@ -9,8 +9,9 @@ link is pasted into Slack, iMessage, or a social feed: the call recap at `/call/
 guest's call invite at `/rsvp/<token>`, the Connect read-only viewer at
 `/connect/<connectionId>/<key>` (see [Connect viewer](#connect-viewer)), the Connect invite
 landing at `/connect/join/<token>` (see [Connect invite landing](#connect-invite-landing)), and
-public links to a post, a decision, an agent chat or a passport at `/post/<token>`,
-`/decision/<token>`, `/chat/<token>` and `/passport/<token>` (see [Public links](#public-links)).
+public links to a post, a decision, an agent chat, a passport or a story at `/post/<token>`,
+`/decision/<token>`, `/chat/<token>`, `/passport/<token>` and `/story/<token>` (see
+[Public links](#public-links)).
 
 It exists so the dashboard can stay what it is. `apps/dashboard` is a pure SPA (`adapter-static`,
 fallback `index.html`, root `ssr = false`), and the desktop shell and the PWA service worker serve
@@ -37,7 +38,7 @@ change all three, so they live here instead, on their own origin, with no sessio
 | `/rsvp/[token]` | A guest's answer to an emailed call invite, cached with ISR like the recap. See [Guest RSVP](#guest-rsvp). |
 | `/rsvp/[token]/og.png` | The invite's 1200×630 sharing image (`src/lib/server/rsvpOg.ts`), cached like the recap's. |
 | `/rsvp/[token]/invite.ics` | The invite's calendar file, proxied from the backend (`src/lib/server/rsvpIcs.ts`). Not cached. |
-| `/[kind=publicLinkKind]/[token=publicLinkToken]` | A public link: `/post/<token>`, `/decision/<token>`, `/chat/<token>` or `/passport/<token>`, cached with ISR. See [Public links](#public-links). |
+| `/[kind=publicLinkKind]/[token=publicLinkToken]` | A public link: `/post/<token>`, `/decision/<token>`, `/chat/<token>`, `/passport/<token>` or `/story/<token>`, cached with ISR. See [Public links](#public-links). |
 | `/[kind=publicLinkKind]/[token=publicLinkToken]/og.png` | The public link's 1200×630 card (`src/lib/server/publicLinkOg.ts`), cached like the recap's. |
 | `/embed/[kind=publicLinkKind]/[token=publicLinkToken]` | The 560×188 compact card for iframes, server rendered only (`csr = false`) and frameable from any site. |
 | `/oembed` | The oEmbed endpoint for public links (`?url=&format=json&maxwidth=`). Not cached by ISR. |
@@ -843,13 +844,13 @@ seeds an open, an expired and a used invite (`e2e/fixtures/connectJoinSeed.ts`).
 ## Public links
 
 A public link is a frozen snapshot of a post, a decision, a chat message, a chat conversation (whole
-or only its outcome), an agent chat or a member's passport that
+or only its outcome), an agent chat, a member's passport or a story that
 anyone can read; the product rules, the backend and the invalidation are in
 [Public links](/architecture/public-links).
 This app serves the pages, the cards, the embed and oEmbed.
 
 **Routes and data.** `[kind=publicLinkKind]` matches the segments in `PUBLIC_LINK_SEGMENTS`
-(`post`, `decision`, `chat`, `passport`, `message`, `conversation`) and `[token=publicLinkToken]` uses `isPublicLinkTokenShape`, so any
+(`post`, `decision`, `chat`, `passport`, `message`, `conversation`, `story`) and `[token=publicLinkToken]` uses `isPublicLinkTokenShape`, so any
 other shape is the app's plain 404. The page and the embed share `loadPublicLinkPage`
 (`src/lib/server/publicLinkPage.ts`), which reads `GET /public-links/:token` on the server through
 `readSharedPublicLink` (`publicLinkApi.ts`: plain `HttpClient` plus
@@ -919,6 +920,38 @@ fetches:
 `POST /public-links/:token/open` (`publicLinkOpenBeaconUrl`), once after hydration through
 `postBeacon` (`src/lib/recapOpen.ts`), which the recap's open request uses too.
 
+**The story page.** A story renders inside the same frame, masthead ("Shared by" plus the date,
+with the audience circle beside the workspace) and resource scope as a chat conversation; the
+snapshot's own `resources` feed images, files, videos, mentions and the agent chat prompts.
+`PublicStoryView` (`src/lib/publicLinks/story/`) draws:
+
+- `PublicStoryHeader`: the story emoji inline before the title (the app's "Untitled story" when the
+  title is blank), where it stands as muted machine text, the phase chip (the shared `PhaseGlyph`
+  from `@reintersect/ui/phaseGlyph` and `circle_chat_status_phase`) and up to four faces.
+- The document: `storyEntries` (`storyBlocks.ts`) turns `payload.blocks` into rows, drops any block
+  the read left empty, puts a "Now" and a "History" label above the first block of those regions
+  that is still shown, and spaces neighbouring prose like one document. `storyProseParts`
+  (`storyProse.ts`) leaves out an image, file or video whose file has no `resources.files` entry
+  and any blank paragraph, and splits each `storyQuote` into its own part.
+- `PublicStoryProse`: each part through `MaybeStaticContent` with the read-only `story` preset; a
+  block Reintersect wrote (`machine`) is muted with a screen-reader "Written by Reintersect" label
+  and no glyph. `PublicStoryQuote` draws a `storyQuote` in the editor's quote grammar (rail,
+  "Quoted", the words) with a caption: the author's face and name for a message, "Call", "Call chat
+  · name" or "Call summary" with a phone glyph, or "Video" with a video glyph, then the circle and
+  the day. There is never a player.
+- `PublicStoryMessageRun`: the circle as a caption, then `PublicChatRow` rows (day separator, chat
+  grouping, the attachment tray from `fileIds`). A message's frozen voice memos render after it as
+  `PublicStoryMemo`: a "Voice memo" caption with a mic glyph and the transcript as a quote, one
+  turn per run of lines from the same voice, each led by its speaker (`storyMemoTurns`, a guessed
+  voice marked probably), with no audio. `PublicStoryAgentRun`: the chat's title and agent,
+  then the same prompt bubbles, markdown and step rows as a public agent chat link.
+- `PublicStoryConversations` and `PublicStoryDecisions`: the frozen lists (at most 20 each) in the
+  outcome's label grammar, never linked: title, where it stands, phase and circle; a Decision with
+  the gavel, its summary, the day it was decided and its circle.
+
+The footer, conversion banner and member pill are the other kinds'. A story has no events on the
+page beyond the open beacon.
+
 **The passport page.** A passport link skips the frame, the masthead and the resource scope
 (`snapshotSources` is empty for it): `PublicLinkPage` renders `PublicPassportView`
 (`src/lib/publicLinks/PublicPassportView.svelte`) with the same `footer` and member banner
@@ -960,7 +993,10 @@ summary as a pull-quote, with the cited people's faces (`publicLinkOgPeople`); a
 prompt as a bubble with the prompters' faces, a large Blobatar, the harness or agent name and an
 "N steps" ribbon in the Blobatar's colour; a passport (`PublicLinkOgPassport`) puts a violet
 "Passport" stamp, the bearer's name and the circles, people and things counts on the left and the
-real map on the right. Each card takes one accent from its identity: a post's is
+real map on the right; a story (`PublicLinkOgStory`, built by `storyOgCard` in
+`src/lib/og/publicStoryCard.ts`) carries the decision's tilted paper stamp with the book glyph and
+"Story", the story emoji at 100px beside a title fitted to the narrower column, where it stands
+clamped to two lines, and the faces (the story's people, or the sharer) with the phase in its tone. Each card takes one accent from its identity: a post's is
 sampled from its emoji (`emojiAccent`, lightened to 4.5:1 on the ground, none for grey emoji). A
 missing link answers an empty 404 and an unavailable one an empty 503. An avatar the renderer
 cannot decode (WebP) falls back to its facehash.
@@ -996,7 +1032,9 @@ conversation's excerpt is where it stands, or none, never a message, and its fac
 the message count and the last day; an outcome's excerpt is the Agreed statement, then where it stands, and its status fact
 carries the accent mark. A passport has no circle
 line and no excerpt; its facts are the "Passport" stamp and the circles, people and things counts,
-and its faces are the sharer plus the people chapter only when `showPeople` is on.
+and its faces are the sharer plus the people chapter only when `showPeople` is on. A story's
+excerpt is where it stands, or none; its facts are the "Story" stamp and the phase, and its faces
+are the story's people, or the sharer when it has none.
 With no client script, a face or logo that fails to load can't swap to its fallback, so the load
 (`loadEmbedImages`, `src/lib/server/embedImages.ts`) fetches the workspace logo and the three faces
 first, with a 2 second limit each, and the card draws only the ones that answered with an image;
@@ -1101,17 +1139,17 @@ still read a link someone pastes into it:
 - `robots.txt` has four groups. Link-preview agents (Slackbot, Slackbot-LinkExpanding, Twitterbot,
   facebookexternalhit, LinkedInBot, Discordbot, WhatsApp, TelegramBot, Iframely, Embedly) may fetch
   `/call/`, `/connect/` (the viewer pages and their `og.png` cards), the error cards under `/og/`,
-  the public link pages (`/post/`, `/decision/`, `/chat/`, `/passport/`), `/embed/` and `/oembed`, and
+  the public link pages (`/post/`, `/decision/`, `/chat/`, `/passport/`, `/story/`), `/embed/` and `/oembed`, and
   nothing else, so links unfurl; the pages stay out of search through `X-Robots-Tag`; iMessage previews identify as `facebookexternalhit` and
   `Twitterbot`. AI assistants that fetch a page because a person asked them to (ChatGPT-User,
   Claude-User, Perplexity-User, MistralAI-User) may fetch `/call/`, `/connect/` and the public link
-  pages (`/post/`, `/decision/`, `/chat/`, `/passport/`, `/message/`, `/conversation/`), get
+  pages (`/post/`, `/decision/`, `/chat/`, `/passport/`, `/story/`, `/message/`, `/conversation/`), get
   `Content-Signal: search=no, ai-input=yes, ai-train=no`, and are disallowed everywhere else. Named
   AI crawlers, the training and search bots, are disallowed everywhere. Every other agent may fetch only
   `/connect/`, gets `Content-Signal: search=no, ai-input=no, ai-train=no`, and is disallowed
   everywhere else. Call, RSVP and public link pages are named explicitly: `Disallow: /call/`,
   `Disallow: /rsvp/`, `Disallow: /post/`, `Disallow: /decision/`, `Disallow: /chat/`,
-  `Disallow: /passport/`, `Disallow: /embed/` and `Disallow: /connect/*/call/` (a call summary opened through a Connect view, which the longer
+  `Disallow: /passport/`, `Disallow: /story/`, `Disallow: /embed/` and `Disallow: /connect/*/call/` (a call summary opened through a Connect view, which the longer
   rule takes out of the `/connect/` allowance). A crawler that can't fetch a page never sees its
   `noindex`, so a Connect link posted somewhere public could still be listed by URL; letting search
   crawlers fetch `/connect/` lets them read the header and drop it. Call and RSVP pages accept that

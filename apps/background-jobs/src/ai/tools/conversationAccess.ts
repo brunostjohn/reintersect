@@ -3,6 +3,7 @@ import type { ReintersectSearchSubject } from "#services/reintersectSearch/types
 import { PrismaService } from "@reintersect/database";
 import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX, CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { callerChatReaders } from "#ai/tools/audience";
 import { withSafeToolFailure } from "#ai/tools/lib";
 import { INDEXABLE_CALL_WHERE } from "#jobs/meilisearch/callTranscriptDocuments";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
@@ -30,15 +31,16 @@ export const agentMessagesAccess = Effect.fn("ai.conversationAccess.agentMessage
     const user = yield* CurrentUser;
     const db = yield* PrismaService;
 
-    const circles = yield* withSafeToolFailure(
-      db.team.findMany({ where: activeCircleWhere(user), select: { id: true } }),
-    );
+    const readers = yield* callerChatReaders;
+    const circleIds = yield* Option.match(readers, {
+      onNone: () =>
+        withSafeToolFailure(
+          db.team.findMany({ where: activeCircleWhere(user), select: { id: true } }),
+        ).pipe(Effect.map((circles) => Array.map(circles, ({ id }) => id))),
+      onSome: (chat) => Effect.succeed(chat.circleIds),
+    });
 
-    return {
-      circleIds: Array.map(circles, ({ id }) => id),
-      memberId: user.memberId,
-      orgId: user.orgId,
-    };
+    return { circleIds, memberId: user.memberId, orgId: user.orgId };
   },
 );
 

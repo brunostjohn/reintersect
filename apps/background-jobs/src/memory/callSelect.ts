@@ -14,7 +14,7 @@ export const CALL_SELECT = {
   summary: true,
   summaryTranscriptVersion: true,
   createdBy: { select: { userId: true, timeZone: true } },
-  team: { select: { name: true, org: { select: { name: true } } } },
+  team: { select: { name: true, visibility: true, org: { select: { name: true } } } },
   post: { select: { id: true, authorId: true, title: true, content: true, createdAt: true } },
   participants: {
     orderBy: { createdAt: "asc" },

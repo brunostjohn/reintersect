@@ -22,6 +22,9 @@ export const PublicLinkNotShareableReason = Schema.Literal(
   "unsupported_message",
   "no_conversation",
   "chat_circle",
+  "no_story",
+  "story_closed",
+  "pair_story",
 );
 
 export type PublicLinkNotShareableReason = typeof PublicLinkNotShareableReason.Type;

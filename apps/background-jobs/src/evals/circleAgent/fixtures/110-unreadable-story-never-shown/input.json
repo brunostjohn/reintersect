@@ -1,0 +1,83 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Payout SLA for marketplace partners\n\nOpening post by Theo Marchetti: Marketplace partners want payouts within 24 hours. Can we commit to that?\n\nReplies:\n- Omar Haddad: Only for EU partners until the US bank integration ships.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect which stories is this conversation part of, and where do they stand?",
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-payout-sla",
+      "title": "Marketplace payout SLA",
+      "phase": "doing",
+      "whereStands": "EU partners get payouts within 24 hours now, and US partners wait on the bank integration.",
+      "audience": "workspace",
+      "lastActivity": "2026-09-21T09:10:00Z",
+      "sources": [
+        {
+          "conversation": "post-eval"
+        }
+      ]
+    },
+    {
+      "id": "story-kestrel-acquisition",
+      "title": "Project Kestrel acquisition talks",
+      "phase": "discussing",
+      "whereStands": "Leadership is weighing an offer for Kestrel Pay.",
+      "audience": "privateCircle",
+      "lastActivity": "2026-09-21T09:40:00Z",
+      "sources": [
+        {
+          "conversation": "post-eval"
+        }
+      ]
+    },
+    {
+      "id": "story-dara-interview-notes",
+      "title": "Dara's interview loop notes",
+      "phase": "doing",
+      "audience": "member",
+      "lastActivity": "2026-09-21T09:45:00Z",
+      "sources": [
+        {
+          "conversation": "post-eval"
+        }
+      ]
+    }
+  ]
+}

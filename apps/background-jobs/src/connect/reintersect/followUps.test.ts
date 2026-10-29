@@ -3,6 +3,7 @@ import {
   DECISION_DEMO_LET_IT_RIDE_REPLY_ID,
   DECISION_DEMO_POST_ID,
   DECISION_DEMO_PUSHBACK_REPLY_ID,
+  REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { BRUNO_MEMBER_ID, createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Layer, Option } from "effect";
@@ -108,6 +109,73 @@ describe("runFollowUp reference bindings", () => {
       yield* run(MirrorFollowUp.ReplyEdited({ commentId: "followups-gone-reply" }));
 
       expect(yield* scheduledBinds).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+describe("runFollowUp story evidence purge", () => {
+  const retract = (followUp: MirrorFollowUp) =>
+    runFollowUp({
+      followUp,
+      delivery: { id: 8n } as never,
+      connection: {} as never,
+      sourcePeer: {} as never,
+      targetPeer: { organizationId: REINTERSECT_ORG_ID, teamId: null } as never,
+    });
+
+  const scheduledPurges = Effect.gen(function* () {
+    const jobs = yield* BackgroundJobsTest;
+
+    return Array.filterMap(yield* jobs.getScheduledJobs, ({ jobId, payload }) =>
+      jobId === "purge-story-evidence" ? Option.some(payload) : Option.none(),
+    );
+  });
+
+  it.effect("purges a retracted conversation and the replies it took with it", () =>
+    Effect.gen(function* () {
+      yield* retract(
+        MirrorFollowUp.PostRetracted({
+          postId: "followups-gone-post",
+          commentIds: ["followups-gone-reply"],
+          callMirrorIds: [],
+        }),
+      );
+
+      expect(yield* scheduledPurges).toStrictEqual([
+        {
+          organizationId: REINTERSECT_ORG_ID,
+          refs: [
+            { kind: "chatMessage", id: "followups-gone-reply" },
+            { kind: "conversation", id: "followups-gone-post" },
+          ],
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("purges retracted replies but never the conversation they sat in", () =>
+    Effect.gen(function* () {
+      yield* retract(
+        MirrorFollowUp.ReplyRetracted({
+          commentIds: [DECISION_DEMO_PUSHBACK_REPLY_ID],
+          postId: DECISION_DEMO_POST_ID,
+        }),
+      );
+
+      expect(yield* scheduledPurges).toStrictEqual([
+        {
+          organizationId: REINTERSECT_ORG_ID,
+          refs: [{ kind: "chatMessage", id: DECISION_DEMO_PUSHBACK_REPLY_ID }],
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("queues nothing when the target peer has no workspace", () =>
+    Effect.gen(function* () {
+      yield* run(MirrorFollowUp.ReplyRetracted({ commentIds: ["followups-chat"], postId: null }));
+
+      expect(yield* scheduledPurges).toStrictEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 });

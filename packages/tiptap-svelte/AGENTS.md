@@ -93,8 +93,22 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
   `[hidden]`, and `[data-quote]` subtrees are skipped. Mark UI chrome with `data-anchor-skip` or
   one of the other skip selectors; a new inline atom needs a token rule here and a matching rule
   in `projectAnchorText`.
-- `anchorHighlights.ts` paints through the CSS Custom Highlight API only. It never adds spans,
-  classes, or attributes to rendered content, and paints nothing where the API is missing.
+- `anchorHighlights.ts` paints static and read-only content through the CSS Custom Highlight API
+  only. It never adds spans, classes, or attributes to rendered content, and paints nothing where
+  the API is missing.
+- The live story editor paints passage reactions with ProseMirror inline decorations instead. The
+  `PassageAnchors` extension (installed by `getStoryPreset`) wraps each visible segment of a
+  resolved passage in `span.rei-passage-anchor[data-anchor-key]` and adds
+  `rei-passage-anchor-active` and `rei-passage-anchor-flash` for the open and flashed passage. Their
+  rules sit in `tiptap.css` beside the `::highlight(rei-text-anchor*)` rules and must keep the same
+  colours, so the static first paint and the live editor match. Decorations never write to the
+  document, so they never produce Yjs updates.
+- `textReactions/editorAnchorController.ts` drives that extension through plugin meta and never
+  calls `registerPlugin`: any plugin reconfigure makes y-sync rebuild the whole document. It keeps
+  its entries across mount and unmount, reads rects from the decoration elements, and still paints
+  the selection preview through the Highlight API. Passage text and offsets come from
+  `storyPassageText` in `@reintersect/tiptap/isomorphic`, where hidden inline anchors add no text
+  and end a gate run.
 - A node's static and interactive variants must yield the same walked text. The painter
   re-resolves after the gate flip remounts DOM, and a text difference between the two variants
   moves or drops highlights.

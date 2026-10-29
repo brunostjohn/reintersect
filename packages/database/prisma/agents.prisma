@@ -78,9 +78,20 @@ model MemberAgentConversation {
   publicLink                    PublicLink?
   toolApprovals                 AgentToolApproval[]
 
+  audienceStories       Story[]            @relation("StoryAudienceAgentConversation")
+  storySources          StorySource[]      @relation("StorySourceAgentConversation")
+  storySourceGates      StorySource[]      @relation("StorySourceGateAgentConversation")
+  storyRevisionGates    StoryRevision[]    @relation("StoryRevisionGateAgentConversation")
+  storyReactionGates    StoryReaction[]    @relation("StoryReactionGateAgentConversation")
+  storyAgentRunGates    StoryAgentRun[]    @relation("StoryAgentRunGateAgentConversation")
+  storyGuidanceGates    StoryGuidance[]    @relation("StoryGuidanceGateAgentConversation")
+  storyActivityDayGates StoryActivityDay[] @relation("StoryActivityDayGateAgentConversation")
+  storyMemoryFactGates  StoryMemoryFact[]  @relation("StoryMemoryFactGateAgentConversation")
+
   @@index([parentId])
   @@index([memberId, createdAt])
   @@index([memberId, lastMessageAt])
+  @@index([organizationId, lastMessageAt])
   @@index([legacyGenerationRequestedById])
   @@index([lastRespondedById])
   @@index([copiedFromId])

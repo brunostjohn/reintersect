@@ -1,0 +1,19 @@
+{
+  "minMemories": 2,
+  "maxMemories": 12,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": ["s1"],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": ["Priya Natarajan", "Figma"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["knowledge", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

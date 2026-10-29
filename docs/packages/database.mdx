@@ -137,8 +137,8 @@ Package exports include:
   [Realistic workspace seed](#realistic-workspace-seed)
 - `@reintersect/database/circleAgent`: `CIRCLE_AGENT_ACTOR_ID` and `CIRCLE_AGENT_DISPLAY_NAME`, an
   import-free leaf that `@reintersect/effect/schema` re-exports, plus the agent reader:
-  `circleAgentReader({ orgId, grantCircleId? })`, the session unprompted circle agent turns read
-  as, and `isCircleAgentReader`. The reader's circle predicate, `circleAgentReaderCircleWhere`, is
+  `circleAgentReader({ orgId, grantCircleId?, grantCircleIds? })`, the session unprompted circle
+  agent turns read as (only the Stories writer passes `grantCircleIds`), and `isCircleAgentReader`. The reader's circle predicate, `circleAgentReaderCircleWhere`, is
   exported from the main entrypoint (see [Memory access predicates](#memory-access-predicates))
 - `@reintersect/database/circleChat`: conversation surface rows, plus the chat promotion rule
   (`promotesChatConversation` and `chatPromotionRows`) that the Zero reply writer and the realistic
@@ -183,6 +183,10 @@ Package exports include:
   the compiled worker can import it
 - `@reintersect/database/dbObjects/scratch`: the PGlite-backed `expectedShapes`, `checkDbObjects`,
   and `pgliteExecutor`, for scripts and tests only
+- `@reintersect/database/storyAccessParity`: the story audience case matrix
+  (`STORY_PARITY_CASES` with one expected column per copy, `STORY_PARITY_FACTS`,
+  `STORY_PARITY_SESSIONS`, `STORY_PARITY_STORIES`) and `seedStoryParityWorld`, for tests only. See
+  [Story audience rule](#story-audience-rule)
 - generated Prisma and Zero clients
 
 Update this page when those exports change.
@@ -787,7 +791,7 @@ tier rows are canonical; the message's `message` JSON keeps only the reply's met
 | `MemberAgentConversationAssistantSegment` | Outline | One segment of the reply. `anchor` is the index of its first part (the footer uses `TRANSCRIPT_FOOTER_ANCHOR`), `kind` is `MemberAgentConversationAssistantSegmentKind` (`chain`, `text`, `error`, `update`, `outcome`, `footer`), plus `complete`, `firstStepIndex` and `lastStepIndex`. A text or data segment stores its full `part` (`AgentTranscriptPart`); a chain stores a `summary` (`AgentTranscriptChainSummary`). Unique on `(assistantMessageId, anchor)`. |
 | `MemberAgentConversationAssistantItem` | Chain item | One non-closing part, with id `transcriptItemId(messageId, partIndex)`: `partIndex`, `stepIndex`, `type`, `toolCallId`, `hidden`, and a slim `preview` (`AgentTranscriptItemPreview`). `segmentId` is `SetNull`. Unique on `(assistantMessageId, partIndex)`, indexed on `(segmentId, partIndex)` and, without uniqueness, on `(assistantMessageId, toolCallId)`. |
 | `MemberAgentConversationAssistantItemDetail` | Item detail | The `part` of one item, keyed 1:1 by `itemId`, with `conversationId` for Zero access filtering. A part whose output is stored apart keeps a reduced `output` here ([Stored tool outputs](#stored-tool-outputs)). |
-| `MemberAgentConversationAssistantItemOutput` | Stored output | The full `output` of one tool part, keyed 1:1 by `itemId`, with `conversationId` (indexed) and `createdAt`. Listed in the Zero generator's `excludeTables`, so it never reaches the zero-cache replica or a client. Deleting the item or the conversation deletes it. |
+| `MemberAgentConversationAssistantItemOutput` | Stored output | The full `output` of one tool part, keyed 1:1 by `itemId`, with `conversationId` (indexed) and `createdAt`. Listed in the Zero generator's `excludeTables`, so it never reaches a client, and the `reintersect_zero` publication keeps it out of the zero-cache replica (see [Zero publication](#zero-publication)). Deleting the item or the conversation deletes it. |
 
 The outline reaches the timeline as child events. `MemberAgentConversationEvent.parentId` (relation
 `AgentEventChildren`, indexed) puts a child one level under its assistant turn event, and the unique
@@ -1378,6 +1382,10 @@ Important domains:
 - `publicLinks.prisma`: public links to posts, decisions, chat messages, chat conversations, agent chats and passports, and their frozen snapshots (see [Public link models](#public-link-models)).
 - `voice.prisma`: people, voiceprints, voice memos with their speakers and segments, external waits
   and external promises (see [Voice and people models](#voice-and-people-models)).
+- `stories.prisma`: stories, their sources, phases, revisions, reactions, `/agent` runs, guidance,
+  briefs and steers, plus the server-only pipeline tables (units, cursors, theme profiles, task
+  logs, block origins). `storyCollab.prisma`: the collab engine's server-only document tables (see
+  [Story models](#story-models)).
 
 Migration `20261210120000_training_export_archive` makes `input` nullable on `CardTaskLog`,
 `CircleTaskLog`, `DmTaskLog` and `ReferenceContextRun`, and gives each `archivedAt` and `archiveKey`
@@ -2050,7 +2058,7 @@ member's passport.
 
 | Model | Holds |
 | --- | --- |
-| `PublicLink` | One link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`, `agentChat`, `passport`, `chatMessage`, `chatConversation`), the unique `token`, the circle `teamId` (null for agent chats and passports), `postId` (post, decision and chat conversation links), `decisionId` (a plain column, the decision version in the snapshot), `agentConversationId` (unique), `passportMemberId` (unique, the bearer, relation `PublicLinkPassport`), `messageId` (unique, the shared `TeamMessageBoardPostComment`, cascade), `shape` (`PublicLinkShape`: `whole` or `outcome`, default `outcome`), `includeReplies` (default `false`), `includePeople` (default `false`, passport links only), `title`, `sourceCountAtSnapshot` (default `0`), `createdById` (the sharer, relation `PublicLinkCreatedBy`), `snapshotAt`, `createdAt`, `updatedAt`. Unique on `(postId, kind)`; indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and `teamId`. Every relation cascades. Synced through Zero. |
+| `PublicLink` | One link: `organizationId`, `kind` (`PublicLinkKind`: `post`, `decision`, `agentChat`, `passport`, `chatMessage`, `chatConversation`, `story`), the unique `token`, the circle `teamId` (null for agent chats and passports), `postId` (post, decision and chat conversation links), `decisionId` (a plain column, the decision version in the snapshot), `agentConversationId` (unique), `passportMemberId` (unique, the bearer, relation `PublicLinkPassport`), `messageId` (unique, the shared `TeamMessageBoardPostComment`, cascade), `storyId` (unique, the shared `Story`, cascade), `shape` (`PublicLinkShape`: `whole` or `outcome`, default `outcome`), `includeReplies` (default `false`), `includePeople` (default `false`, passport links only), `title`, `sourceCountAtSnapshot` (default `0`), `createdById` (the sharer, relation `PublicLinkCreatedBy`), `snapshotAt`, `createdAt`, `updatedAt`. Unique on `(postId, kind)`; indexed by `(organizationId, createdAt desc)`, `(createdById, createdAt desc)` and `teamId`. Every relation cascades. Synced through Zero. |
 | `PublicLinkSnapshot` | The frozen content, keyed 1:1 by `publicLinkId` (cascade): the `token` it was built for, the JSON `payload` and the JSON `media` manifest. In the Zero generator's `excludeTables` (`packages/zero/src/schema.test.ts` asserts it stays out), so it never reaches a client. |
 
 `Organization.publicLinksEnabled` (default `true`) is the workspace switch, and `Organization`,
@@ -2123,7 +2131,9 @@ Zero for the block's line. The four hand-written migrations are
   circle agent reader (`isCircleAgentReader`), which gets `circleAgentReaderCircleWhere`: the
   workspace's public, non-external chat circles whose own Connect peer row is missing or has a
   status other than `active` or `paused` (`READER_PUBLIC_CIRCLE_WHERE`), plus `id = grantCircleId`
-  when the session carries one. The
+  when the session carries one and `id in grantCircleIds` when it carries a non-empty list (the
+  Stories writer's workspace pass grants the public, internal, unconnected circles of other kinds,
+  such as posts circles, that the stories rule counts as workspace material). The
   workspace arm (`activeSessionWorkspaceWhere`) matches the reader's own organization. Member-scope
   rows never match the reader, because its `memberId` is `CIRCLE_AGENT_ACTOR_ID`. Callers AND
   these with the audience's `allowedCircleIds`.
@@ -2135,6 +2145,138 @@ Zero for the block's line. The four hand-written migrations are
 Repository rows are gated on `repositoryAvailable` rather than on a live GitHub check, because the
 predicate has to work inside a single Prisma query. The nightly availability sweep is what flips the
 column when a repository leaves or rejoins the installation.
+
+## Story models
+
+`prisma/stories.prisma` and `prisma/storyCollab.prisma` hold [Stories](/architecture/stories). A
+story has one audience (`StoryAudienceKind`: `workspace`, `circle`, `pair`, `agentChat` or
+`member`), and every Zero-synced row that carries text derived from a narrower place carries that
+place's gate in typed columns: `gateKind` (`StoryGateKind`: `story` for ungated, then `circle`,
+`pair`, `agentChat`, `member`), `gateKey` (the `StoryGate` string, or `story`), and `gateTeamId`,
+`gateAgentConversationId`, `gatePairAId`/`gatePairBId` or `gateMemberId`. The team and agent chat
+gate columns are real foreign keys that cascade, so a deleted circle or chat takes its gated rows
+with it. Zero's `readableStoryRow` filters on those columns; see
+[Story audience rule](#story-audience-rule).
+
+Synced through Zero:
+
+| Model | Holds |
+| --- | --- |
+| `Story` | The story row: audience (`audienceKind` plus `audienceTeamId`, `audiencePairAId`/`audiencePairBId`, `audienceAgentConversationId` or `audienceMemberId`), the `emoji` and `title` mirrors with `titleSource` (written by the collab owner's flush from the document, never by a Zero mutator), `phase`, `phaseRank` (`STORY_PHASE_RANK`: waiting 4, doing 3, discussing 2, quiet 1, done 0, so lists sort descending), `phaseSource`, `phaseChangedAt`, `waitingOnMemberIds`, `waitingOnLabel`, `waitingOnPersonIds` and `waitingOnProbablePersonIds` (the outside people, `Person` ids of kind `external`, a waiting story waits on, at most 20, and which of them are a guess; written by the writer's `SetStatus` from the open outside waits on audience-covered conversation cards, cleared by the Quiet sweep, when a person changes the phase or who it waits on, and by a regate that narrows material the story cites), `participantMemberIds` (faces: up to 8 active members from ungated sources, except on an external or connected circle's story, and from sources gated exactly like the story's own audience), `whereStands` with `whereStandsSources`, `startedAt`, `lastActivityAt`, who created it, `dismissedAt`, `archivedAt`, `mergedIntoStoryId`, `updateRequestedAt`, the Find a thread fields (`composeState` `StoryComposeState`: `finding`, `writing`, `empty`, `failed`, null for a normal story; `composePrompt`; `composeFailure` `stories_off`, `no_match` or `model_failed`; `composeRequestedByMemberId`, indexed with `composeState`), and `readThroughAt`: set once, at the first write of a story Reintersect created in the workspace's first day of stories (`stories/reads/seed.ts`), so everyone who hasn't opened it starts with it read through then (see [Stories: Unread stories](/architecture/stories#unread-stories)). Indexed by `(organizationId, phaseRank, lastActivityAt, id)` for the list, by `(organizationId, dismissedAt, mergedIntoStoryId, archivedAt, phaseRank, lastActivityAt, id)` (`Story_organizationId_live_phaseRank_lastActivityAt_idx`) so the live list seeks past dismissed and merged stories, and by `(organizationId, dismissedAt, mergedIntoStoryId, archivedAt, lastActivityAt, id)` (`Story_organizationId_live_lastActivityAt_idx`) for the sidebar's unread count. |
+| `StoryState` | Hot fields kept off `Story`, 1:1: `docRevision`, `lastEditedAt`, `lastEditedByMemberId`, `lastWrittenAt`, `writingSince`. Every reader of the story syncs this row, so the owner stamps `lastEdited*` only from edits to ungated blocks. |
+| `StorySource` | One piece of evidence assigned to a story: `kind` (`StorySourceKind`: `conversation`, `call`, `decision`, `agentChat`, `dmWindow`, `codingSession`), typed foreign keys, a `sourceKey` unique per story (`conv:<postId>`, `call:<id>`, `decision:<id>`, `agent:<id>`, `coding:<id>`, `dm:<a>:<b>:<firstMessageId>`), its gate, `assignedBy` and `assignedRule` (`StoryAssignedRule`: `explicit`, `similar`, `judge`, `cluster`, `person`, `derived`, `requested` for a Find a thread pick), `score`, `state` (`active`, `removed` by a person, which is permanent, or `gone`), `occurredAt`, `lastActivityAt`, and the timeline moment (`momentKind` `decision`, `agreed` or `call`, `momentTitle`). |
+| `StoryPhaseChange` | Each phase move: `phase`, `fromPhase`, `source`, `memberId`, `why`, the cited `evidence` and `at`. |
+| `StoryRevision` | One line per change, gated: `actorKind`, `reason` (`StoryRevisionReason`), `summary`, and for machine passes `model`, `promptVersion`, `costUsd`, `latencyMs`, `steps`, `toolCalls`, `repaired` and `throughAt`. |
+| `StoryReaction` | A reaction on the story (`anchorKey` `story`) or on a passage (`anchor`, a `StoryPassageAnchor`), gated, unique per story, member, emoji and anchor. |
+| `StoryAgentRun` | One `/agent` prompt or Steer (`kind` `prompt` or `steer`), visible to its asker only: `state` (`queued`, `gathering`, `streaming`, `applied`, `empty`, `failed`, `undone`, `undoConflict`, `superseded`), `promptBlockId`, `anchor`, `instruction`, the gate, `segmentBlockIds`, `writeIds`, `retryOfRunId`, `attempt`, `error`, `undoRequestedAt`, `settledAt`. It never holds document JSON: write inverses stay in the server-only `StoryRevisionOp`. |
+| `StoryGuidance` | A visible guidance line, gated: `kind` (`instruction`, `preference`, `fact`), `text`, `authorKind` and `authorMemberId`, the `steerIds` it came from, `assertedAt` for machine facts, `status` (`active` or `retired`) with `retiredReason`, and edit stamps. |
+| `MemberStoryBrief` | One viewer's `/stories` brief for a window: `signatureKey` (the hash of the gates they pass), `windowEndedAt`, `status`, the cited `sentences` (each with the `gates` its lock shows and the `accessGates` that decide who keeps it), cost fields and `copiedFromBriefId` when a viewer with the same key got a copy. Unique per member and window. |
+| `MemberStoryRead` | When a member last opened a story (`readAt`), keyed by `(memberId, storyId)` and indexed by `storyId`, cascading with either. Only `stories.markRead` writes it, and the Stories queries reach it only as the caller's own row under a story they can read. |
+| `StoryActivityDay` | A per-day activity count per gate, unique per story, UTC day and `gateKey`, with each row taking its source's gate columns. The activity live block (`stories.activity`) and the writer's computed charts read it. The worker's `refreshStoryActivityDays` rewrites a story's last 90 days from its active sources on every `write-story` run and after a regate narrows one of its sources; ids are the `md5` of story, day and `gateKey`. |
+| `StoryMemoryFact` | Links a story to an agent memory it produced, gated, so purge and regate can retract it. |
+
+Each dashboard read of these tables has an index shaped from its equality columns and then its
+order, `id` included, so the Zero replica answers it without a sort:
+`StorySource(storyId, state, kind, lastActivityAt, id)` for the per-kind source lists beside
+`(storyId, state, lastActivityAt, id)`, `StorySource(postId, state, lastActivityAt, id)` for
+`stories.forConversation`, `StoryPhaseChange(storyId, at, id)`, `StoryReaction(storyId, createdAt, id)`,
+`StoryAgentRun(storyId, memberId, createdAt, id)`, `StoryGuidance(storyId, status, createdAt, id)`,
+`StoryActivityDay(storyId, day, id)`, `StoryMemoryFact(storyId, createdAt, id)` and
+`MemberStoryBrief(memberId, organizationId, windowEndedAt desc, id)`.
+
+Server-only, in the Zero generator's `excludeTables`:
+
+| Model | Holds |
+| --- | --- |
+| `StorySteer` | Every correction a person made, append-only and never deleted: `kind` (`StorySteerKind`: `edit`, `highlight`, `prompt`, `sourceAdded`, `sourceRemoved`, `merge`, `split`, `rename`, `dismiss`, `restore`, `statusSet`, `guidanceEdit`, `gateChanged`), `gateKey`, `blockId`, `region`, `anchor`, `instruction`, `beforeText`/`afterText`, `runId`, `outcome`, and `distilledAt`/`guidanceIds` once distill used it. |
+| `StoryRevisionOp` | The per-block detail of a revision: `opKind`, `gateKey`, `beforeJson`/`afterJson` (core JSON, including gated content), `why` and `evidence`. Undo reads the inverse from here. |
+| `StoryUnit` | One clustering unit per source (`sourceKey` unique per workspace): `gateKey`, `roomKey`, eligibility, a `textHash` (never the text), the 512-dimension `embedding` and its `embeddingModel`, participants, entity and resource keys, and the theme judge's `verdict` (`oneOff`, `smallTalk`). |
+| `StoryUnitCursor` | The sweep's keyset cursor per workspace and feed. |
+| `StoryThemeProfile` | A story's embedding centroid and unit count, for matching. |
+| `StoryPassCursor` | How far each writer pass (`storyId`, `gateKey`) has read, so a pass with nothing new skips the model. |
+| `StoryCorrection` | A correction label (`StoryCorrectionKind`: `merge`, `split`, `rename`, `addSource`, `removeSource`, `dismiss`, `restore`, `statusSet`) with its payload and the member who made it. |
+| `StoryTaskLog` | One row per model call attempt (`StoryTaskKind`: `theme`, `assign`, `write`, `segment`, `steer`, `distill`, `brief`, `label`) with model, prompt version, input, output, outcome, problems, cost and latency. |
+| `StoryBlockOrigin` | Who made each block (`storyId`, `blockId`): `createdByKind`, `owner` (`StoryBlockOwner`: `writer`, `requested`, `person`), `humanAuthored`, `lastHumanEditAt`, `lastHumanEditorIds`, `lastAgentWriteId`, `removedAt`. The writer's ownership and priority rules read it. |
+| `StoryDoc` | The collab engine's per-story state: `secretSalt` (keys anchor ids and view signatures), `fenceToken`, `sealed`, `ownerReplicaKey`, `absorbedIntoStoryId`, `updateSeq`, `snapshotSeq`, `nextViewEpoch`, `lensVersion`, `schemaFingerprint`, `lastFlushedAt`, and `appliedWrites`: the last 512 applied write ids with their `coreSeq` and per-op block ids or reject reasons (never content), written in the flush that persists them, so a new owner answers a retried write instead of applying it twice. Created lazily the first time a story is opened. |
+| `StoryDocUpdate` | The core document's append-only Yjs update log (`updateBase64`, `@db.Text`, because the Zero generator has no `Bytes`), with the editors and agent writes behind each update. |
+| `StoryDocSnapshot` | The compacted core state the log folds into. |
+| `StoryView` | One persisted view per signature and epoch: its gates, Yjs state, the `base` projection, `coreSeq` and `lastActiveAt`. |
+| `StoryGate` | Every gate the document holds, which readers' signatures are computed from. |
+| `StoryCitation` | The citation index (`blockId`, `refKind`, `refId`, indexed by `(organizationId, refKind, refId)`), which the owner flush keeps in step with the document so the evidence purge can find every block that cites a deleted message. |
+
+`AgentMemoryProvenance` gains `storyId` and `storySteerId` for the `storyEdit` source kind, and
+`PublicLink` gains a unique `storyId`. The migrations are `20261223100000_stories_enum_values`
+(`ActivitySubjectKind.story`, `AgentMemorySourceKind.storyEdit` and `PublicLinkKind.story` on their
+own, because a new enum value can't be used in the transaction that adds it),
+`20261223100100_stories` (the tables), `20261223100110_story_participants`,
+`20261223100120_story_citations`, `20261223100130_activity_reason_story_updated`, then
+`20261223100200` to `20261223100600` (one `CONCURRENTLY` index each for the unit sweep's feeds,
+each in its own folder). Every folder before the first `CONCURRENTLY` one applies in a single
+transaction on the quiet path, so new story folders sort before `20261223100200`. The workspace
+snapshot exports the story tables, resets `StoryDoc` to sealed with fence `0` and no owner, fails
+in-flight runs, and leaves out `StoryUnit`, `StoryUnitCursor`, `StoryThemeProfile`,
+`StoryTaskLog`, `StoryView` and `MemberStoryBrief`, which the pipeline rebuilds.
+
+## Story audience rule
+
+`src/storyAccess`, exported from the main entrypoint, is the single Prisma-side answer to who can
+open a story. `loadStoryReaderFacts({ session, gates })` loads a reader's `StoryReaderFacts` for
+the gates it is handed: active membership in the organization, which of those gates' circles the
+reader can read through `teamAccessibleBy`, and which of their agent chats, in the reader's
+organization, through `agentConversationAccessibleBy`. It reads nothing about a circle or chat no
+gate names, so a caller passes the audience gate of every story it will decide.
+`storyAudienceGate` turns a `StoryAudienceRow` into that gate, a `StoryReaderGate` (`Circle`,
+`Pair`, `AgentChat` or `Member`), or none for a workspace story or a row missing its id columns.
+`storyAudienceAllows` decides a story row against the facts, `readerPassesStoryGate` decides one
+gate, and `storyAccessibleWhere` is the same rule as one Prisma `where`. A story being composed (Find a
+thread) is readable only by its requester: `storyComposeAllows` decides a row's `composeState` and
+`composeRequestedByMemberId`, and `storyComposeVisibleWhere` is the same check as a `where` that
+`storyAccessibleWhere` includes. A pair story needs both
+member ids; an agent chat story's chat must belong to the reader's organization. The rule ignores
+dismissal, archiving and merging; callers filter those.
+
+Callers:
+
+- The backend `StoryAccess` service (`collab/auth/access.ts`) loads the facts for the story's
+  `storyAudienceGate` and every gate its document holds, applies
+  `storyAudienceAllows`, signs collab readers with `readerPassesStoryGate`, and keeps its own 30
+  second cache, which the access watcher (`collab/auth/watcher.ts`) clears. Collab tickets
+  (`collab/auth/ticketing.ts`), the collab host extension (`collab/host/extension.ts`) and public
+  links (`publicLinks/liveness.ts`, `publicLinks/viewer.ts`) go through it.
+- The `ReintersectReferences` story resolver in `@reintersect/effect`
+  (`services/reintersectReferences/story.ts`) uses `storyAccessibleWhere`. It refuses the
+  personless circle agent reader, which has no member row, so that reader gets the restricted
+  reference shape.
+- The worker's `readableStoriesWhere` (`ai/tools/stories/access.ts`) uses `storyAccessibleWhere`
+  for a person calling with the `Caller` tool audience. The personless circle agent reader with the
+  `Caller` audience (the story writer's read tools) keeps its own branch,
+  `circleAgentReaderStoriesWhere`: workspace stories, stories of `circleAgentReaderCircleWhere`
+  circles, and agent chat stories whose chat is shared with those circles. The `Circle` and `Pair`
+  tool audiences keep their own arms, narrowed to what everyone in the circle or pair can open. Its
+  callers are the `GetStories` and `ReadStory` tools (`ai/tools/getStoriesLive.ts`,
+  `ai/tools/readStoryLive.ts`), agent story context (`ai/storiesContext.ts`) and the Home brief
+  (`home/briefStories.ts`).
+
+Zero's `readableStory` and `readableNarrowedStory` in `packages/zero/src/helpers/story.ts` mirror
+the rule for dashboard reads, and the worker's `readersOfAudience` is its inverse (who reads an
+audience). Two differences are known and frozen. Zero refuses a member whose user has no first or
+last name, the app-wide named-member convention (the `namelessReaderZeroRefuses` reader). Zero's
+circle arm checks the circle membership but not the circle's organization; only inconsistent data
+(a story pointing at another workspace's circle) can reach that.
+
+One case matrix in `@reintersect/database/storyAccessParity` keeps every copy honest. Each case
+carries a `rule` column (the pure rule in `storyAccess/rule.test.ts`; the loader,
+`StoryAccess.canOpen` and `storyAccessibleWhere` in `collab/auth/access.parity.test.ts`; and
+`readersOfAudience` in `stories/access/readers.parity.test.ts`), a `zero` column
+(`helpers/storyAudienceParity.test.ts`) and a `callerTool` column (`readableStoriesWhere` with the
+`Caller` audience in `ai/tools/stories/access.parity.test.ts`, live stories only, with the circle
+agent reader's own expectations). The same worker test checks the `Circle` and `Pair` arms list
+their expected stories and that each listed story passes the `rule` column for everyone in the
+circle or pair. The dashboard keeps its own `storyAudienceGate` in
+`components/stories/document/typingContextLabel.ts`, because the rule ships only from server-side
+entrypoints and returns a `StoryReaderGate` where the dashboard needs a `StoryGate` string;
+`typingContextLabel.test.ts` checks it gives every matrix story the gate `STORY_PARITY_GATES` lists.
+Change the rule and its mirrors together, and add a case for any new audience or reader fact.
 
 ## Prisma error re-exports
 
@@ -2151,12 +2293,14 @@ the first such consumer.
 
 ## Database objects registry
 
-Prisma cannot model functions, triggers, CHECK constraints, or partial indexes, and the PGlite test
-databases are built from `prisma migrate diff --from-empty --to-schema`, so SQL that lives only in a
-migration never reaches tests. `src/dbObjects/` is the TypeScript source of truth for those objects.
-Each feature declares a `DbObjectGroup` (`functions`, `triggers`, `checks`, `partialIndexes`) in its
-own module and appends it to the static `DB_OBJECT_GROUPS` array in `src/dbObjects/index.ts`. The
-groups are `member_actor_profile` (projects `user.name` into member actors on insertion and name
+Prisma cannot model functions, triggers, CHECK constraints, partial indexes, or publications, and the
+PGlite test databases are built from `prisma migrate diff --from-empty --to-schema`, so SQL that lives
+only in a migration never reaches tests. `src/dbObjects/` is the TypeScript source of truth for those
+objects. Each feature declares a `DbObjectGroup` (`functions`, `triggers`, `checks`, `partialIndexes`,
+and the optional `publications`) in its own module and appends it to the static `DB_OBJECT_GROUPS`
+array in `src/dbObjects/index.ts`. The groups are `zero_publication` (`zeroPublication.ts`: the
+`reintersect_zero` publication zero-cache replicates, see [Zero publication](#zero-publication)),
+`member_actor_profile` (projects `user.name` into member actors on insertion and name
 changes; its migration backfills existing rows for privacy-safe connected-circle roster reads),
 `actor_shape` (`Actor_shape_check`), `agent_memory_indexes`, `model_auth_shape`
 (`ThirdPartyModelAuth_owner_check` and `WorkspaceModelShare_reservePercent_check`),
@@ -2206,7 +2350,7 @@ writers sharing the same link in the same circle at once can't both leave a shar
 written before the migration are marked by the `circle-link-latest-shares`
 [Backfill Central](/reference/backfill-central) definition, which calls the same refresh.
 
-The four kinds render as idempotent DDL so the same text is safe in migrations, dev stacks, and
+The five kinds render as idempotent DDL so the same text is safe in migrations, dev stacks, and
 tests:
 
 | Kind | Rendered DDL |
@@ -2215,10 +2359,51 @@ tests:
 | `DbTrigger` | `DROP TRIGGER IF EXISTS` then `CREATE TRIGGER` (never `CREATE OR REPLACE TRIGGER`, which PGlite lacks) |
 | `DbCheck` | `ALTER TABLE ... DROP CONSTRAINT IF EXISTS` then `ADD CONSTRAINT ... CHECK` |
 | `DbPartialIndex` | `DROP INDEX IF EXISTS` then `CREATE [UNIQUE] INDEX ... WHERE` |
+| `DbPublication` | A `DO` block that runs `CREATE PUBLICATION` only when `pg_publication` has no row of that name, then `ALTER PUBLICATION ... SET TABLE` with the exact list. It never drops the publication, because zero-cache's replication slot reads it |
 
 Identifiers are quoted exactly as declared, because the tables are PascalCase. `renderAll` orders
-objects across every group as functions, checks, partial indexes, then triggers. Object names are
-unique across the whole registry because markers key on the name alone.
+objects across every group as functions, checks, partial indexes, triggers, then publications.
+Object names are unique across the whole registry because markers key on the name alone.
+
+### Zero publication
+
+zero-cache replicates the Postgres publications named in `ZERO_APP_PUBLICATIONS`. Without it,
+zero-cache creates `_{app-id}_public_0` `FOR TABLES IN SCHEMA public` and replicates every table,
+the server-only ones in the Zero generator's `excludeTables` included: model-account and
+integration tokens, secrets, Stories' core documents and task logs. On the merged Stories schema (317 tables,
+1,242 indexes) that initial sync peaked around 5.6 GB in the change streamer, past Node's default
+4 GB heap.
+
+The `zero_publication` group registers one publication, `reintersect_zero`
+(`ZERO_PUBLICATION_NAME`), whose table list is derived in code: `ZERO_PUBLICATION_TABLES` maps every
+table of the generated Zero schema (`@reintersect/database/generatedZero`) to its Postgres name and
+sorts them. The Postgres name is the table's `serverName`, which the generator sets from the model
+name or its `@@map` (`ActivityItem`, `fileUploads`), else the Zero table name when the two already
+match (`user`, `member`). The list has to match the client schema exactly: zero-cache refuses a
+client whose schema names a table it doesn't replicate (`SchemaVersionNotSupported`, "is not one of
+the replicated tables"), and any table beyond the schema is replication no client can read. A table
+therefore leaves the replica only by leaving the client schema through `excludeTables`. The Better
+Auth credential tables (`account`, `verification`, `jwks`, `twoFactor`, `passkey`, `ssoProvider`)
+and the OAuth provider tables (`OAuthApplication`, `OAuthAccessToken`, `OAuthConsent`) are in
+`excludeTables` because no query reads them through Zero, so their tokens and keys never reach the
+replica; `apikey`, `invitation` and `subscription` stay because dashboard queries read them.
+
+Drift fails a test. Adding, removing or renaming a synced table changes the publication's
+fingerprint, so the marker test in `dbObjects.test.ts` fails until a migration carries the new
+`ALTER PUBLICATION ... SET TABLE`. Generate it with `db:objects:migration <name>`, or with
+`--append <folder>` onto the Prisma migration that creates the table, so the table is published in
+the same deploy. `zeroPublication.test.ts` checks the list against the dashboard's schema
+(`#zero/schema`), that mapped names are Postgres names, that server-only tables such as
+`OpenAICodexAuth`, `AppStreamSecret`, `StoryDoc`, `StoryDocUpdate` and `StoryTaskLog` stay out,
+and that applying the group twice, or over a publication someone altered by hand, leaves exactly the
+list. `db:objects:check` and the worker's boot gate report a `missing` or `stale` publication.
+
+The local and E2E zero-cache services (`compose.yml`, `compose.test.yml`) set
+`ZERO_APP_PUBLICATIONS: reintersect_zero`. Every stack path runs `db:objects:apply` before
+zero-cache starts, so the publication exists when it connects; zero-cache stops at setup with
+"Unknown or invalid publications" otherwise. Changing the set of publications
+makes zero-cache rebuild its replica from scratch; `ZERO_AUTO_RESET` does that locally on the next
+start. Production follows the [deploy step](/operations/deployment#stories).
 
 ### Markers
 
@@ -2241,12 +2426,13 @@ test in `dbObjects.test.ts` fails `pnpm test` when a registry change has no matc
 - `db:objects:apply` runs every registered statement against `DATABASE_URL` in one Prisma
   transaction.
 - `db:objects:check` renders the Prisma schema plus the registry into a scratch PGlite, introspects
-  both it and `DATABASE_URL` (`pg_trigger`, `pg_proc`, `pg_constraint`, `pg_indexes` in the current
-  schema), and exits 1 on any finding: `missing`, `stale` (whitespace-normalised
-  `pg_get_triggerdef`, `pg_get_functiondef`, `pg_get_constraintdef`, or `indexdef` differs from the
-  scratch copy), `disabled` (`tgenabled <> 'O'`), or `unregistered` (a non-internal trigger or a
-  non-extension function nobody declares). CHECK constraints and partial indexes are compared only
-  when registered, because Prisma owns the rest.
+  both it and `DATABASE_URL` (`pg_trigger`, `pg_proc`, `pg_constraint`, `pg_indexes` and
+  `pg_publication_tables` in the current schema), and exits 1 on any finding: `missing`, `stale`
+  (whitespace-normalised `pg_get_triggerdef`, `pg_get_functiondef`, `pg_get_constraintdef`,
+  `indexdef`, or a publication's table list joined in byte order differs from the scratch copy),
+  `disabled` (`tgenabled <> 'O'`), or `unregistered` (a non-internal trigger or a non-extension
+  function nobody declares). CHECK constraints, partial indexes and publications are compared only
+  when registered, because Prisma and zero-cache own the rest.
 
 The worker boot check never loads PGlite: it compares a live introspection with the committed
 `reference.json` through `loadReferenceShapes` and `checkAgainstReference`.

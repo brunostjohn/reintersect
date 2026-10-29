@@ -13,6 +13,7 @@ export const CIRCLE_AGENT_MATERIAL_TAGS = {
   conversation: "conversation",
   thread: "thread",
   memory: "memory",
+  stories: "stories",
   people: "people",
   emoji: "emoji",
   ...NOTEPAD_MATERIAL_TAGS,

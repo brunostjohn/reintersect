@@ -1,5 +1,5 @@
 import type { HomeBriefEvent } from "@reintersect/effect/schema";
-import type { HomeBriefConversationContext } from "#home/types";
+import type { HomeBriefConversationContext, HomeBriefStoryEvent } from "#home/types";
 import { describe, expect, it } from "@effect/vitest";
 import {
   HOME_BRIEF_PROMPT_VERSION,
@@ -7,7 +7,7 @@ import {
   homeBriefPrompt,
 } from "#home/briefPrompt";
 
-const PREVIOUS_PROMPT_VERSION = "2026-10-11.2";
+const PREVIOUS_PROMPT_VERSION = "2026-10-24.1";
 
 const OUTCOME_LINE = "Opened PR #12 in reintersect/api.";
 
@@ -108,14 +108,110 @@ const RECAP: HomeBriefEvent = {
   agentKind: null,
 };
 
+const STORY: HomeBriefStoryEvent = {
+  _tag: "story",
+  id: "story-change-id",
+  storyId: "story-id",
+  title: "Billing migration",
+  circleId: "story-circle-id",
+  circleName: "Billing",
+  at: Date.UTC(2031, 0, 11, 5),
+  phase: "done",
+  fromPhase: "doing",
+  why: "The last invoices moved to the new system.",
+  actorName: null,
+  waitingOn: [],
+  whereStands: "Every workspace bills on the new system.",
+  participantIds: ["member-id-ada"],
+  messageCount: 0,
+  messageIds: [],
+  agentKind: null,
+};
+
 const EVENTS = [run("run-event-id", OUTCOME_LINE), run("quiet-event-id", null), DECIDED, RECAP];
 
 const eventsIn = (prompt: string): unknown =>
   JSON.parse(prompt.slice(prompt.indexOf("<events>") + 8, prompt.indexOf("</events>")));
 
 describe("homeBriefPrompt", () => {
-  it("changes its version when conversation evidence and grounding instructions change", () => {
+  it("changes its version when story events name who they wait on", () => {
     expect(HOME_BRIEF_PROMPT_VERSION).not.toBe(PREVIOUS_PROMPT_VERSION);
+  });
+
+  it("names who a waiting story waits on, outside people included", () => {
+    const waiting: HomeBriefStoryEvent = {
+      ...STORY,
+      phase: "waiting",
+      waitingOn: ["Ana Lima", "Dana Scully (probably)"],
+    };
+    const prompt = homeBriefPrompt([waiting]);
+
+    expect(eventsIn(prompt)).toStrictEqual([
+      {
+        id: "e1",
+        title: "Billing migration",
+        circle: "Billing",
+        at: "2031-01-11T05:00:00.000Z",
+        kind: "story status changed",
+        from: "doing",
+        to: "waiting",
+        waitingOn: ["Ana Lima", "Dana Scully (probably)"],
+        by: null,
+        why: "The last invoices moved to the new system.",
+        now: "Every workspace bills on the new system.",
+      },
+    ]);
+    expect(prompt).toContain("A name ending in (probably) is a guess");
+  });
+
+  it("tells the model a story's status change apart from where the story stands now", () => {
+    expect(
+      eventsIn(homeBriefPrompt([DECIDED, STORY, { ...STORY, actorName: "Ada" }])),
+    ).toStrictEqual([
+      {
+        id: "e1",
+        title: "Pricing",
+        circle: "Product",
+        at: "2031-01-11T03:00:00.000Z",
+        kind: "made a decision",
+        by: "Kai",
+      },
+      {
+        id: "e2",
+        title: "Billing migration",
+        circle: "Billing",
+        at: "2031-01-11T05:00:00.000Z",
+        kind: "story status changed",
+        from: "doing",
+        to: "done",
+        by: null,
+        why: "The last invoices moved to the new system.",
+        now: "Every workspace bills on the new system.",
+      },
+      {
+        id: "e3",
+        title: "Billing migration",
+        circle: "Billing",
+        at: "2031-01-11T05:00:00.000Z",
+        kind: "story status changed",
+        from: "doing",
+        to: "done",
+        by: "Ada",
+        why: "The last invoices moved to the new system.",
+        now: "Every workspace bills on the new system.",
+      },
+    ]);
+    expect(homeBriefPrompt([STORY])).toContain('A "story status changed" event is about a story');
+  });
+
+  it("keeps a story's ids out of the prompt", () => {
+    const prompt = homeBriefPrompt([STORY]);
+
+    expect(
+      [STORY.id, STORY.storyId, STORY.circleId, ...STORY.participantIds].filter(
+        (id) => id !== null && prompt.includes(id),
+      ),
+    ).toStrictEqual([]);
   });
 
   it("names events by their place in the list", () => {
@@ -326,6 +422,7 @@ describe("homeBriefPrompt", () => {
       [
         { ...DECIDED, title: hostile, circleName: hostile, actorName: hostile },
         run("hostile-run-id", hostile),
+        { ...STORY, title: hostile, why: hostile, whereStands: hostile },
       ],
       [context],
     );
@@ -352,6 +449,7 @@ describe("homeBriefPrompt", () => {
         },
       },
       { whatItDid: hostile },
+      { title: hostile, why: hostile, now: hostile },
     ]);
   });
 

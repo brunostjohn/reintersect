@@ -7,6 +7,7 @@ import { BunFileSystem } from "@effect/platform-bun";
 import * as OtelApi from "@opentelemetry/api";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { OpenRouterModels } from "@reintersect/effect/ai";
 import { HarnessAdaptersLive } from "@reintersect/effect/ai/harness";
 import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
 import {
@@ -95,6 +96,9 @@ import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { StructuringExportStorage } from "#services/structuringExportStorage";
 import { VideoMedia } from "#services/videoMedia";
 import { WebPageCrawlSchedulerLive } from "#services/webPageCrawlScheduler";
+import { StoryCollabClient } from "#stories/collab/client";
+import { StoryScheduling } from "#stories/scheduling";
+import { StoryTaskLogWriter } from "#stories/task/log";
 
 const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
   const spanContext = OtelApi.trace.getActiveSpan()?.spanContext();
@@ -364,6 +368,10 @@ export const MainLive = Layer.mergeAll(
     Layer.provide(Layer.mergeAll(PrismaLayer, PosthogService.Default)),
   ),
   StructuringExportStorage.Default,
+  StoryCollabClient.Default.pipe(Layer.provide(FetchHttpClient.layer)),
+  StoryTaskLogWriter.DefaultWithoutDependencies.pipe(Layer.provide(PrismaLayer)),
+  OpenRouterModels.Default,
+  StoryScheduling.Default,
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

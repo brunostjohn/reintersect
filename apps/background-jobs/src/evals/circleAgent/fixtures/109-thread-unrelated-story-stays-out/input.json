@@ -1,0 +1,68 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "member": "Omar Haddad",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Payout webhook retry budget\n\nOpening post by Priya Venkat: We need a retry budget for payout webhooks before the partner launch.\n\nReplies:\n- Tomasz Rehak: Agreed in the review: 5 retries over 30 minutes, with jitter, then the event goes to the dead letter queue.\n- Priya Venkat: Works for me.",
+  "thread": {
+    "omittedCount": 0,
+    "replies": [
+      {
+        "author": "Omar Haddad",
+        "kind": "member",
+        "text": "@Reintersect what retry budget did we land on for payout webhooks?",
+        "isSource": true
+      }
+    ]
+  },
+  "memories": [],
+  "message": "@Reintersect what retry budget did we land on for payout webhooks?",
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-oncall-handover",
+      "title": "Payments on-call handover",
+      "phase": "discussing",
+      "whereStands": "The team is choosing between a weekly and a fortnightly on-call rotation for the payments services.",
+      "audience": "workspace",
+      "lastActivity": "2026-09-20T16:00:00Z",
+      "sources": [
+        {
+          "conversation": "post-eval"
+        }
+      ]
+    }
+  ]
+}

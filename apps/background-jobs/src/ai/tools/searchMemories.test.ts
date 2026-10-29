@@ -10,7 +10,7 @@ import {
   EMPTY_AGENT_TURN_MEMORY_RECORD,
 } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
-import { Audience, ToolAudience } from "./audience";
+import { Audience, ChatReaders, ToolAudience } from "./audience";
 import { MEMORY_POLICY_GUIDANCE } from "./memoryLib";
 import { SearchMemories, SearchMemoriesLive } from "./searchMemories";
 
@@ -55,9 +55,11 @@ const makeStubs = ({
   retrieved = [fact],
   scopes = [WORKSPACE_SCOPE, CIRCLE_SCOPE],
   sensitiveValues = [],
+  privateConversation = true,
 }: {
   fact?: RetrievedMemory;
   forMemories?: ReturnType<typeof vi.fn>;
+  privateConversation?: boolean;
   retrieved?: ReadonlyArray<RetrievedMemory>;
   scopes?: ReadonlyArray<MemoryScope>;
   sensitiveValues?: ReadonlyArray<string>;
@@ -83,7 +85,7 @@ const makeStubs = ({
         todoSemaphore: yield* Effect.makeSemaphore(1),
         memory: {
           allowedScopes,
-          privateConversation: true,
+          privateConversation,
           participantMemberIds: [USER.memberId],
           assistantMessageId,
           attributionMemberId,
@@ -98,6 +100,42 @@ const makeStubs = ({
 
     return { allowedScopes, forMemories, layer, record, retrieve };
   });
+
+describe("SearchMemories in a shared agent chat", () => {
+  it.effect("refuses personal memory, searches the shared grant and hides sources", () =>
+    Effect.gen(function* () {
+      const { layer, retrieve } = yield* makeStubs({ privateConversation: false });
+      const inSharedChat = Effect.provideService(
+        ChatReaders,
+        Option.some({
+          conversationId: CONVERSATION_ID,
+          organizationId: USER.orgId,
+          memberIds: [USER.memberId, "member-2"],
+          circleIds: ["circle-1"],
+        }),
+      );
+
+      const personal = yield* SearchMemoriesLive({
+        query: "what am I allergic to",
+        scope: "personal",
+      }).pipe(Effect.flip, inSharedChat, Effect.provide(layer));
+
+      expect(personal.guidance).toBe(MEMORY_POLICY_GUIDANCE.personalInShared);
+      expect(retrieve).not.toHaveBeenCalled();
+
+      const shared = yield* SearchMemoriesLive({ query: "how do deploys work" }).pipe(
+        inSharedChat,
+        Effect.provide(layer),
+      );
+
+      expect(retrieve).toHaveBeenCalledWith(
+        expect.objectContaining({ scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE] }),
+      );
+      expect(shared.facts[0]?.learnedIn).toBeUndefined();
+      expect(shared.facts[0]?.url).toBeUndefined();
+    }),
+  );
+});
 
 describe("SearchMemories", () => {
   it.effect("searches the whole grant and records what it read", () =>

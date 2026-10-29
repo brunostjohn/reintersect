@@ -14,14 +14,16 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { generateShareToken, verifyRecapToken } from "@reintersect/effect/calls";
-import { makeRedisKeyValueStoreKey } from "@reintersect/effect/services";
+import { makeRedisKeyValueStoreKey, meilisearchTokenKey } from "@reintersect/effect/services";
 import { RedisClientService } from "@reintersect/effect/services/redis";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { betterAuthOrganizationCacheKey } from "#billing/subscriptions";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
 import { orgAndMemberCacheKey } from "#middleware/org/cache";
 import { orgServerMutators } from "#mutations/server/org";
 import { seedCall } from "#routes/calls/callTestFixtures";
@@ -221,6 +223,71 @@ describe("[zero.server] org.removeMember public links", () => {
         );
 
         expect(revalidations.map(({ token }) => token)).toStrictEqual([removedToken]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] org.removeMember story access", () => {
+  it.effect(
+    "publishes a story access change for the deactivated member once the removal commits",
+    Effect.fn(
+      function* () {
+        const { publications } = yield* observeRedisPublications({
+          operation: runMutator(orgServerMutators.removeMember, {
+            args: { memberId: FABIA_MEMBER_ID },
+            ctx: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
+          }),
+        });
+
+        expect(
+          publications
+            .filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)
+            .map(({ message }) => JSON.parse(message)),
+        ).toStrictEqual([{ _tag: "member", memberId: FABIA_MEMBER_ID }]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] org.removeMember cached access", () => {
+  it.effect(
+    "evicts only the removed member's search token and membership once the removal commits",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+
+        const tokenKey = meilisearchTokenKey(FABIA_MEMBER_ID);
+        const membershipKey = makeRedisKeyValueStoreKey(
+          orgAndMemberCacheKey(REINTERSECT_ORG_ID, FABIA_USER_ID),
+        );
+        const otherTokenKey = meilisearchTokenKey(AUSTIN_MEMBER_ID);
+        const otherMembershipKey = makeRedisKeyValueStoreKey(
+          orgAndMemberCacheKey(REINTERSECT_ORG_ID, AUSTIN_USER_ID),
+        );
+
+        yield* Effect.forEach(
+          [tokenKey, membershipKey, otherTokenKey, otherMembershipKey],
+          (key) => redis.set(key, "cached"),
+          { discard: true },
+        );
+        yield* runMutator(orgServerMutators.removeMember, {
+          args: { memberId: FABIA_MEMBER_ID },
+          ctx: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
+        });
+
+        const removed = yield* db.member.findUniqueOrThrow({ where: { id: FABIA_MEMBER_ID } });
+
+        expect(removed.deactivated).toBe(true);
+        expect(yield* redis.has(tokenKey)).toBe(false);
+        expect(yield* redis.has(membershipKey)).toBe(false);
+        expect(yield* redis.has(otherTokenKey)).toBe(true);
+        expect(yield* redis.has(otherMembershipKey)).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

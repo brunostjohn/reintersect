@@ -24,6 +24,7 @@ import {
   OrganisationRPC,
   PushRPC,
   RealtimeActivityRPC,
+  StoriesCollabRPC,
   WorkspaceDomainRPC,
   WorkspaceRPC,
 } from "@reintersect/backend/client";
@@ -239,6 +240,14 @@ export class RealtimeActivityRPCClient extends AtomRpc.Tag<RealtimeActivityRPCCl
   },
 ) {}
 
+export class StoriesCollabRPCClient extends Effect.Service<StoriesCollabRPCClient>()(
+  "@reintersect/backend/client/StoriesCollabRPCClient",
+  {
+    scoped: RpcClient.make(StoriesCollabRPC),
+    dependencies: [httpProtocol(`${API_URL}/rpc/stories-collab`)],
+  },
+) {}
+
 export class PushRPCClient extends Effect.Service<PushRPCClient>()(
   "@reintersect/dashboard/effect/rpc/PushRPCClient",
   {
@@ -265,6 +274,7 @@ export const RPCClient = Layer.mergeAll(
   MemberRPCClient.Default,
   OrganisationRPCClient.Default,
   PushRPCClient.Default,
+  StoriesCollabRPCClient.Default,
   ModelRPCClient.Default,
   ConnectionsRPCClient.Default,
   IntegrationsRPCClient.Default,

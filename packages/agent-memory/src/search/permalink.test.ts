@@ -1,7 +1,12 @@
 import type { MemoryProvenanceLink } from "./permalink";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { memorySourceLabel, memorySourceLinkKind, memorySourcePermalink } from "./permalink";
+import {
+  memorySourceLabel,
+  memorySourceLinkKind,
+  memorySourcePermalink,
+  storyPassagePermalink,
+} from "./permalink";
 
 const CONVERSATION_ID = "ltcvsharedactive";
 const POST_ID = "luhvy7bjek4hkhsqgbslzfm0";
@@ -202,6 +207,58 @@ describe("app sources", () => {
     expect(memorySourceLabel(link({ sourceKind: "app", appInstall: null }))).toBe(
       "Remembered via an app",
     );
+  });
+});
+
+describe("story edit sources", () => {
+  const STORY = { id: "story_2", emoji: "🚀", title: "Launch" };
+  const passage = storyPassagePermalink({ storyId: STORY.id, blockId: "b1" });
+
+  it("builds a story link with the corrected passage as its anchor", () => {
+    expect(passage.endsWith("/stories/story_2#block-b1")).toBe(true);
+    expect(
+      storyPassagePermalink({ storyId: STORY.id, blockId: null }).endsWith("/stories/story_2"),
+    ).toBe(true);
+  });
+
+  it("links the passage the person corrected", () => {
+    expect(
+      Option.getOrThrow(
+        memorySourcePermalink(
+          link({ sourceKind: "storyEdit", story: STORY, externalUrl: passage }),
+        ),
+      ),
+    ).toBe(passage);
+  });
+
+  it("falls back to the story when the passage is unknown", () => {
+    expect(
+      Option.getOrThrow(memorySourcePermalink(link({ sourceKind: "storyEdit", story: STORY }))),
+    ).toBe(storyPassagePermalink({ storyId: STORY.id, blockId: null }));
+  });
+
+  it("links nothing once the story is gone", () => {
+    expect(
+      Option.isNone(
+        memorySourcePermalink(link({ sourceKind: "storyEdit", story: null, externalUrl: passage })),
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps story sources apart from conversations", () => {
+    expect(memorySourceLinkKind("storyEdit")).toBe("story");
+  });
+
+  it("names the story the correction was made in", () => {
+    expect(memorySourceLabel(link({ sourceKind: "storyEdit", story: STORY }))).toBe(
+      "Story · 🚀 Launch",
+    );
+    expect(
+      memorySourceLabel(
+        link({ sourceKind: "storyEdit", story: { id: STORY.id, emoji: null, title: "  " } }),
+      ),
+    ).toBe("Story · Untitled story");
+    expect(memorySourceLabel(link({ sourceKind: "storyEdit", story: null }))).toBe("Story");
   });
 });
 

@@ -2,6 +2,7 @@ import type { CircleAgentTrigger, TeamVisibility } from "@reintersect/database/g
 import type { Option, Record } from "effect";
 import type { Audience } from "#ai/tools/audience";
 import type { AgentConversationContextValue } from "#ai/tools/conversationContext";
+import type { StoryContextLine } from "#ai/types";
 import type { CircleAgentNotepad } from "#circleAgent/notepad/types";
 import type { CircleAgentRunReport } from "#circleAgent/runReport/types";
 import type { ReactableCustomEmoji } from "./reactionKey";
@@ -221,6 +222,7 @@ export interface CircleAgentContext {
   readonly brief: string;
   readonly thread: Option.Option<CircleAgentThread>;
   readonly memories: ReadonlyArray<CircleAgentMemory>;
+  readonly stories: ReadonlyArray<StoryContextLine>;
   readonly audience: CircleAudience;
   readonly toolConversation: AgentConversationContextValue;
   readonly capabilities: CircleAgentCapabilities;

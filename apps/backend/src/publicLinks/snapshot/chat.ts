@@ -60,38 +60,48 @@ const CHAT_MEMBER_SELECT = {
   user: { select: { firstName: true, lastName: true, name: true, image: true } },
 } satisfies Prisma.MemberSelect;
 
-const CHAT_SELECT = {
-  id: true,
-  conversationType: true,
-  organization: { select: { name: true } },
-  member: { select: CHAT_MEMBER_SELECT },
-  tasks: { where: { kind: "Subagent" }, select: { toolCallId: true, description: true } },
-  events: {
-    where: { parentId: null },
-    orderBy: { sortPath: "asc" },
-    select: {
-      id: true,
-      userMessage: {
-        select: {
-          createdAt: true,
-          content: true,
-          author: { select: CHAT_MEMBER_SELECT },
-          attachments: { orderBy: { position: "asc" }, select: { fileUploadId: true } },
-        },
+const chatSelect = (eventIds: Option.Option<ReadonlyArray<string>>) =>
+  ({
+    id: true,
+    title: true,
+    conversationType: true,
+    organization: { select: { name: true } },
+    member: { select: CHAT_MEMBER_SELECT },
+    tasks: { where: { kind: "Subagent" }, select: { toolCallId: true, description: true } },
+    events: {
+      where: {
+        parentId: null,
+        ...Option.match(eventIds, {
+          onNone: () => ({}),
+          onSome: (ids) => ({ id: { in: [...ids] } }),
+        }),
       },
-      assistantMessage: {
-        select: {
-          createdAt: true,
-          completedAt: true,
-          segments: { where: { kind: "text" }, select: { anchor: true, part: true } },
-          items: { where: { hidden: false }, select: { partIndex: true, preview: true } },
+      orderBy: { sortPath: "asc" },
+      select: {
+        id: true,
+        userMessage: {
+          select: {
+            createdAt: true,
+            content: true,
+            author: { select: CHAT_MEMBER_SELECT },
+            attachments: { orderBy: { position: "asc" }, select: { fileUploadId: true } },
+          },
+        },
+        assistantMessage: {
+          select: {
+            createdAt: true,
+            completedAt: true,
+            segments: { where: { kind: "text" }, select: { anchor: true, part: true } },
+            items: { where: { hidden: false }, select: { partIndex: true, preview: true } },
+          },
         },
       },
     },
-  },
-} satisfies Prisma.MemberAgentConversationSelect;
+  }) satisfies Prisma.MemberAgentConversationSelect;
 
-type ChatRow = Prisma.MemberAgentConversationGetPayload<{ select: typeof CHAT_SELECT }>;
+export type ChatRow = Prisma.MemberAgentConversationGetPayload<{
+  select: ReturnType<typeof chatSelect>;
+}>;
 
 type ChatEvent = ChatRow["events"][number];
 
@@ -128,8 +138,12 @@ const chatEntry = ({ id, userMessage, assistantMessage }: ChatEvent) =>
       ),
   );
 
+export type ChatEntry = Option.Option.Value<ReturnType<typeof chatEntry>>;
+
+export const chatEntries = (events: ReadonlyArray<ChatEvent>) => Array.filterMap(events, chatEntry);
+
 const answeredEntries = (events: ReadonlyArray<ChatEvent>) => {
-  const entries = Array.filterMap(events, chatEntry);
+  const entries = chatEntries(events);
 
   return Option.match(
     Array.findLastIndex(entries, ({ _tag }) => _tag === "assistant"),
@@ -228,36 +242,44 @@ const assistantParts = ({ message, toolkitNames, taskDescriptions }: AssistantPa
     ),
   );
 
-export interface BuildChatSnapshotOptions {
-  readonly link: Pick<PublicLink, "agentConversationId" | "organizationId">;
-  readonly token: string;
+export interface LoadChatRowOptions {
+  readonly conversationId: string;
+  readonly organizationId: string;
+  readonly eventIds: Option.Option<ReadonlyArray<string>>;
 }
 
-export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function* ({
-  link,
-  token,
-}: BuildChatSnapshotOptions) {
+export const loadChatRow = Effect.fn("publicLinks.snapshot.chatRow")(function* ({
+  conversationId,
+  organizationId,
+  eventIds,
+}: LoadChatRowOptions) {
   const db = yield* PrismaService;
-
-  const conversationId = yield* Option.fromNullable(link.agentConversationId).pipe(
-    Effect.catchTag("NoSuchElementException", () => new PublicLinkUnavailableError()),
-  );
-
-  yield* Effect.annotateCurrentSpan({ "agentConversation.id": conversationId });
 
   const row = yield* db.memberAgentConversation
     .findFirst({
-      where: { id: conversationId, organizationId: link.organizationId, deletedAt: null },
-      select: CHAT_SELECT,
+      where: { id: conversationId, organizationId, deletedAt: null },
+      select: chatSelect(eventIds),
     })
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to load the shared chat" })));
-  const conversation = yield* Option.fromNullable(row).pipe(
-    Effect.catchTag("NoSuchElementException", () => new PublicLinkUnavailableError()),
-  );
 
-  const orgId = link.organizationId;
+  return Option.fromNullable(row);
+});
+
+export interface FreezeChatTurnsOptions {
+  readonly conversation: ChatRow;
+  readonly entries: ReadonlyArray<ChatEntry>;
+  readonly orgId: string;
+  readonly token: string;
+}
+
+export const freezeChatTurns = Effect.fn("publicLinks.snapshot.chatTurns")(function* ({
+  conversation,
+  entries,
+  orgId,
+  token,
+}: FreezeChatTurnsOptions) {
+  const conversationId = conversation.id;
   const workspaceName = conversation.organization.name;
-  const entries = answeredEntries(conversation.events);
   const markdown = Array.flatMap(entries, (entry) =>
     entry._tag === "assistant"
       ? Array.filterMap(entry.message.segments, ({ part }) => markdownOf(part))
@@ -357,7 +379,7 @@ export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function
     integrationBlocks: {},
   } satisfies ConnectViewResources;
 
-  const payload = yield* Schema.encode(PublicChatPayloadSchema)({
+  return {
     agent: {
       name: agentName(conversation.conversationType),
       seed: conversation.id,
@@ -366,7 +388,40 @@ export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function
     owner,
     turns,
     resources,
-  }).pipe(Effect.orDie);
+  };
+});
 
-  return { payload, media: publicLinkMedia([resources]) };
+export interface BuildChatSnapshotOptions {
+  readonly link: Pick<PublicLink, "agentConversationId" | "organizationId">;
+  readonly token: string;
+}
+
+export const buildChatSnapshot = Effect.fn("publicLinks.snapshot.chat")(function* ({
+  link,
+  token,
+}: BuildChatSnapshotOptions) {
+  const conversationId = yield* Option.fromNullable(link.agentConversationId).pipe(
+    Effect.catchTag("NoSuchElementException", () => new PublicLinkUnavailableError()),
+  );
+
+  yield* Effect.annotateCurrentSpan({ "agentConversation.id": conversationId });
+
+  const conversation = yield* loadChatRow({
+    conversationId,
+    organizationId: link.organizationId,
+    eventIds: Option.none(),
+  }).pipe(
+    Effect.flatMap(
+      Option.match({ onNone: () => new PublicLinkUnavailableError(), onSome: Effect.succeed }),
+    ),
+  );
+  const frozen = yield* freezeChatTurns({
+    conversation,
+    entries: answeredEntries(conversation.events),
+    orgId: link.organizationId,
+    token,
+  });
+  const payload = yield* Schema.encode(PublicChatPayloadSchema)(frozen).pipe(Effect.orDie);
+
+  return { payload, media: publicLinkMedia([frozen.resources]) };
 });

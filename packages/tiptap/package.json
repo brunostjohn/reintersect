@@ -71,6 +71,10 @@
       "types": "./src/isomorphic/quote/attrs.ts",
       "default": "./src/isomorphic/quote/attrs.ts"
     },
+    "./isomorphic/story/attrs": {
+      "types": "./src/isomorphic/story/attrs.ts",
+      "default": "./src/isomorphic/story/attrs.ts"
+    },
     "./isomorphic/codeBlock": {
       "types": "./src/isomorphic/codeBlock/index.ts",
       "default": "./src/isomorphic/codeBlock/index.ts"
@@ -307,7 +311,8 @@
     "lowlight": "^3.3.0",
     "remove-markdown": "catalog:",
     "node-html-markdown": "catalog:",
-    "marked": "catalog:"
+    "marked": "catalog:",
+    "@tiptap/extension-unique-id": "catalog:"
   },
   "jest": {
     "preset": "jest-expo",

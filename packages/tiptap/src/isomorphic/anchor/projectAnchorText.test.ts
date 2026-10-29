@@ -138,4 +138,26 @@ describe("projectAnchorText", () => {
 
     expect(projectAnchorText(document)).toBe("Intro\nOwner\nStatus\n@Fabia\nShip\n\nOutro\n");
   });
+
+  it("terminates the story title like a block and projects no story-only text", () => {
+    const anchor = { type: "hiddenInline", attrs: { id: "abcdefghijklmnopqrstuv" } };
+    const gate = [{ type: "gate", attrs: { gate: "circle:team1" } }];
+    const document = doc(
+      { type: "storyTitle", attrs: { emoji: null }, content: [text("Mobile app")] },
+      { type: "storyRegion", attrs: { kind: "now" } },
+      paragraph(text("We "), anchor, text("shipped", gate)),
+      { type: "hiddenBlock", attrs: { id: "abcdefghijklmnopqrstuv" } },
+      { type: "agentPrompt", content: [text("Summarize this")] },
+      { type: "storyLive", attrs: { kind: "people" } },
+      { type: "messageRun", attrs: { messageIds: ["m1"] } },
+      { type: "storyChart", attrs: { chart: null, sources: [] } },
+      {
+        type: "privateSection",
+        attrs: { gate: "circle:team1" },
+        content: [paragraph(text("Gated"))],
+      },
+    );
+
+    expect(projectAnchorText(document)).toBe("Mobile app\nWe shipped\nGated\n");
+  });
 });

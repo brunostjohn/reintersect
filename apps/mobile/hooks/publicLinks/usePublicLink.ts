@@ -23,6 +23,7 @@ const sourceIdOf = (source: PublicLinkSource) =>
       passport: ({ memberId }) => memberId,
       chatMessage: ({ messageId }) => messageId,
       chatConversation: ({ postId }) => postId,
+      story: ({ storyId }) => storyId,
     }),
   );
 

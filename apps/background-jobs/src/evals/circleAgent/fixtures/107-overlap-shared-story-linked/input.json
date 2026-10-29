@@ -1,0 +1,81 @@
+{
+  "mode": "overlap",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Nightly ledger export to the warehouse\n\nOpening post by Omar Haddad: Finance wants payout ledger rows in the warehouse every night so reconciliation stops running on production.\n\nReplies:\n- Tomasz Rehak: I'll write the export job from our side this week, one table per ledger.",
+  "thread": null,
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    },
+    {
+      "id": "member-lena",
+      "name": "Lena Brandt"
+    }
+  ],
+  "origin": {
+    "kind": "overlap",
+    "brief": "Both conversations are building a nightly copy of ledger data into the warehouse. Tomasz Rehak is writing the export from the payouts side in Harbor Payments, and Lena Brandt is building a sync of the same ledger tables for the finance dashboards in Data Platform.",
+    "home": {
+      "title": "Nightly ledger export to the warehouse",
+      "circleName": "Harbor Payments",
+      "permalink": "https://app.reintersect.com/circles/circle-eval/conversation/post-eval"
+    },
+    "other": {
+      "title": "Warehouse sync for finance dashboards",
+      "circleName": "Data Platform",
+      "postId": "post-finance-sync",
+      "permalink": "https://app.reintersect.com/circles/data-platform/conversation/post-finance-sync",
+      "brief": "Conversation: Warehouse sync for finance dashboards\n\nOpening post by Lena Brandt: I'm building a nightly sync of the ledger tables into the warehouse so the finance dashboards stop reading production. Aiming for next Friday."
+    },
+    "drivers": ["member-tomasz", "member-lena"],
+    "citations": []
+  },
+  "stories": [
+    {
+      "id": "story-finance-warehouse",
+      "title": "Finance data in the warehouse",
+      "phase": "doing",
+      "whereStands": "Two teams are copying ledger tables into the warehouse, and nobody has agreed the table layout yet.",
+      "audience": "workspace",
+      "lastActivity": "2026-09-21T09:30:00Z",
+      "sources": [
+        {
+          "conversation": "post-eval"
+        },
+        {
+          "conversation": "post-finance-sync"
+        }
+      ]
+    }
+  ]
+}

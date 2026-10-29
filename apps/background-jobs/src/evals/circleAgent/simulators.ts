@@ -28,10 +28,12 @@ import { Forget } from "#ai/tools/forget";
 import { GetCalls } from "#ai/tools/getCalls";
 import { GetCircles } from "#ai/tools/getCircles";
 import { GetConversations } from "#ai/tools/getConversations";
+import { GetStories } from "#ai/tools/getStories";
 import { ListEmojis } from "#ai/tools/listEmojis";
 import { LookupEmoji } from "#ai/tools/lookupEmoji";
 import { ReadCapabilityGuide } from "#ai/tools/readCapabilityGuide";
 import { ReadConversation } from "#ai/tools/readConversation";
+import { ReadStory } from "#ai/tools/readStory";
 import { Remember } from "#ai/tools/remember";
 import { SearchMemories } from "#ai/tools/searchMemories";
 import { SearchReintersect } from "#ai/tools/searchReintersect";
@@ -68,7 +70,6 @@ import {
 } from "#evals/circleAgent/dmSimulator";
 import { simulateListEmojis, simulateLookupEmoji } from "#evals/circleAgent/emojiSimulator";
 import { simulateNotepad } from "#evals/circleAgent/notepadSimulator";
-import { evalCitations } from "#evals/circleAgent/origin";
 import { emojiCapFor, requestTextOf, roomTexts, usableCustomEmoji } from "#evals/circleAgent/room";
 import { simulatedDefinitions } from "#evals/circleAgent/simulatedToolkit";
 import {
@@ -80,6 +81,8 @@ import {
   toolFailure,
 } from "#evals/circleAgent/simulatorState";
 import { simulateStatus } from "#evals/circleAgent/statusSimulator";
+import { evalTurnCitations } from "#evals/circleAgent/stories";
+import { simulateGetStories, simulateReadStory } from "#evals/circleAgent/storySimulator";
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
   CONNECTION_SCHEMAS_TOOL_NAME,
@@ -152,6 +155,8 @@ const defaultReadResult = ({ input, name, args }: ReadResultOptions) =>
     ),
     Match.when(GetConversations.name, () => Option.some({ conversations: [] })),
     Match.when(ReadConversation.name, () => simulateConversationRead(input, args)),
+    Match.when(GetStories.name, () => Option.some(simulateGetStories(input, args))),
+    Match.when(ReadStory.name, () => simulateReadStory(input, args)),
     Match.when(ReadCircleChat.name, () =>
       Option.some({ circle: evalCircle(input), entries: [], note: "There are no messages there." }),
     ),
@@ -287,7 +292,7 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
           (kind === "memoryWrite" || (kind === "connectionExecute" && connectionWriteLimit > 0)),
       ),
     ),
-    citations: Option.getOrUndefined(evalCitations(input)),
+    citations: Option.getOrUndefined(evalTurnCitations(input)),
   });
   const definitions = yield* simulatedDefinitions(runtime);
 

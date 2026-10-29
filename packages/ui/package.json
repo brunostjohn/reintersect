@@ -15,7 +15,7 @@
     "fixtures:file-preview": "bun run --bun scripts/generateFilePreviewFixtures.ts",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
-    "prepack": "svelte-kit sync && svelte-package",
+    "prepack": "svelte-kit sync && NODE_OPTIONS=--max-old-space-size=6144 svelte-package",
     "prepare": "svelte-kit sync || echo ''",
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",
@@ -87,6 +87,11 @@
       "types": "./src/lib/components/workspaceAvatar/index.ts",
       "svelte": "./src/lib/components/workspaceAvatar/index.ts",
       "default": "./src/lib/components/workspaceAvatar/index.ts"
+    },
+    "./phaseGlyph": {
+      "types": "./src/lib/components/phaseGlyph/index.ts",
+      "svelte": "./src/lib/components/phaseGlyph/index.ts",
+      "default": "./src/lib/components/phaseGlyph/index.ts"
     },
     "./customEmojiImage": {
       "types": "./src/lib/components/emojiPicker/customEmojiImage.ts",
@@ -347,6 +352,11 @@
       "types": "./src/lib/overflowFade.ts",
       "svelte": "./src/lib/overflowFade.ts",
       "default": "./src/lib/overflowFade.ts"
+    },
+    "./blobatarPalette": {
+      "types": "./src/lib/components/ui/blobatarPalette.ts",
+      "svelte": "./src/lib/components/ui/blobatarPalette.ts",
+      "default": "./src/lib/components/ui/blobatarPalette.ts"
     },
     "./menuAppearance": {
       "types": "./src/lib/components/ui/menuAppearance.ts",

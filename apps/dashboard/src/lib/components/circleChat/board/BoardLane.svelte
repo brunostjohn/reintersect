@@ -12,11 +12,11 @@
   import type { BoardColumn, BoardItem } from "./boardColumns";
   import type { BoardDropState, CarriedCard, LaneEntry } from "./boardDrag";
   import { m } from "@reintersect/copy/messages";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { cn } from "@reintersect/ui/utils";
   import { measureRow, RunesVirtualizer } from "@reintersect/zero-virtual-list";
   import { Array, Option } from "effect";
   import { MediaQuery } from "svelte/reactivity";
-  import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import { boardCardEstimate, LANE_CARD_TEXT_PX } from "./boardCardEstimate";
   import { createLaneMotion } from "./laneMotion.svelte";

@@ -1,4 +1,5 @@
 import { DEFAULT_COLORS, getColor, stringHash } from "@reintersect/facehash";
+import { blobatarUri } from "blobatar/uri";
 
 const FACEHASH_INK = "#000000";
 
@@ -10,6 +11,9 @@ export const blobatarPalette = (id: string) => ({
   head: getColor(DEFAULT_COLORS, stringHash(id)),
   eye: FACEHASH_INK,
 });
+
+export const blobatarAvatarUri = (id: string) =>
+  blobatarUri(id, { palette: blobatarPalette(id), background: "circle" });
 
 interface HueSectorOptions {
   red: number;

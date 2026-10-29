@@ -17,7 +17,8 @@ import {
   seedConversation,
 } from "@reintersect/zero/test";
 import { Array, Effect, Layer, Option } from "effect";
-import { Audience, ToolAudience } from "#ai/tools/audience";
+import { Audience, ChatReaders, ToolAudience } from "#ai/tools/audience";
+import { loadChatReaders } from "#ai/tools/chatReaders";
 import { loadAccessibleAsset } from "./accessibleAsset";
 
 const doc = (text: string) => ({
@@ -181,8 +182,16 @@ const seedFiles = Effect.gen(function* () {
     ownAgent: ownAgentFile.fileId,
     ownUnplaced: yield* createUpload({ memberId: BRUNO_MEMBER_ID }),
     sharedAgent: sharedAgentFile.fileId,
+    sharedChatId: sharedAgentFile.conversationId,
   };
 });
+
+const inSharedChat =
+  (conversationId: string) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.flatMap(loadChatReaders({ conversationId, user: brunoContext }), (readers) =>
+      Effect.provideService(effect, ChatReaders, Option.some(readers)),
+    );
 
 const openedId = (assetId: string) => loadAccessibleAsset(assetId).pipe(Effect.map(({ id }) => id));
 
@@ -250,6 +259,52 @@ describe("loadAccessibleAsset under a circle audience", () => {
         const refusals = yield* Effect.forEach(refused, (assetId) =>
           refusal(assetId).pipe(inAllHands),
         );
+
+        expect(missing).toMatchObject({ _tag: "AssetNotFoundError" });
+        expect(refusals).toStrictEqual(Array.map(refused, () => missing));
+      }).pipe(Effect.provide(testLayer)),
+    60_000,
+  );
+});
+
+describe("loadAccessibleAsset in a shared agent chat", () => {
+  it.effect(
+    "opens files every reader can see, including the chat's own attachments",
+    () =>
+      Effect.gen(function* () {
+        const files = yield* seedFiles;
+        const shared = inSharedChat(files.sharedChatId);
+        const opened = [
+          files.allowedPost,
+          files.allowedReply,
+          files.sharedAgent,
+          files.circleSharedAgent,
+        ];
+
+        expect(
+          yield* Effect.forEach(opened, (assetId) => openedId(assetId).pipe(shared)),
+        ).toStrictEqual(opened);
+      }).pipe(Effect.provide(testLayer)),
+    60_000,
+  );
+
+  it.effect(
+    "refuses files only the asker can see exactly as it refuses a missing one",
+    () =>
+      Effect.gen(function* () {
+        const files = yield* seedFiles;
+        const shared = inSharedChat(files.sharedChatId);
+        const refused = [
+          files.outsidePost,
+          files.outsideReply,
+          files.directMessage,
+          files.draft,
+          files.ownUnplaced,
+          files.ownAgent,
+        ];
+
+        const missing = yield* refusal("missing-asset").pipe(shared);
+        const refusals = yield* Effect.forEach(refused, (assetId) => refusal(assetId).pipe(shared));
 
         expect(missing).toMatchObject({ _tag: "AssetNotFoundError" });
         expect(refusals).toStrictEqual(Array.map(refused, () => missing));

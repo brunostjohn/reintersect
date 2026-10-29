@@ -118,6 +118,7 @@ export type SearchFilter =
   | "people"
   | "circles"
   | "decisions"
+  | "stories"
   | "files"
   | "calls"
   | "links"
@@ -1161,6 +1162,36 @@ export interface FrontendAnalyticsEventProperties {
     band: PassportBand;
     via: "pointer" | "keyboard" | "card";
     focus_ordinal: number;
+  };
+  stories_view_changed: {
+    view: "timeline" | "list";
+  };
+  stories_timeline_zoomed: {
+    zoom: "twoWeeks" | "month" | "quarter" | "year" | "custom";
+    span_days: number;
+  };
+  story_opened: {
+    story_id: string;
+    from: "list" | "timeline" | "pane" | "reference" | "brief" | "search";
+  };
+  story_context_opened: {
+    story_id: string;
+    via: "tab" | "link";
+  };
+  story_citation_opened: {
+    story_id: string;
+    source_kinds: ReadonlyArray<
+      | "message"
+      | "reply"
+      | "chatMessage"
+      | "dmMessage"
+      | "decision"
+      | "call"
+      | "agentMessage"
+      | "conversation"
+      | "codingSession"
+      | "resource"
+    >;
   };
 }
 

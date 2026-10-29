@@ -44,7 +44,7 @@ import {
 } from "effect";
 import { sign } from "jsonwebtoken";
 import { Api } from "#api";
-import { BetterAuthError, DbError } from "#errors/index";
+import { BetterAuthError, DbError, UnauthorizedError } from "#errors/index";
 import {
   clearImageTransformStamp,
   previousUserImage,
@@ -53,6 +53,7 @@ import {
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
+import { orgAndMemberCacheKey } from "#middleware/org/cache";
 import { updateMemberBanner } from "#routes/memberBanner";
 import { MemberRPC } from "#rpc";
 import { selectUsableSubscription, TokenHashSchema } from "#schema/index";
@@ -779,6 +780,29 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     const redis = yield* RedisClientService;
     const now = yield* Clock.currentTimeMillis;
 
+    const activeMember = yield* db.query.Member.findFirst({
+      columns: { id: true },
+      where: { id: member.id, organizationId: org.id, deactivated: false },
+    }).pipe(
+      Effect.map(Option.fromNullable),
+      Effect.mapError(() => new DbError({ message: "Failed to check the member's status" })),
+    );
+
+    if (Option.isNone(activeMember)) {
+      yield* redis
+        .unlink([
+          meilisearchTokenKey(member.id),
+          makeRedisKeyValueStoreKey(orgAndMemberCacheKey(org.id, member.userId)),
+        ])
+        .pipe(
+          Effect.catchTag("RedisError", (cause) =>
+            Effect.logWarning("Failed to evict a removed member's cached access", { cause }),
+          ),
+        );
+
+      return yield* new UnauthorizedError({ message: "No active membership in the organization" });
+    }
+
     const tokenCached = yield* redis.get(meilisearchTokenKey(member.id)).pipe(
       Effect.map(Option.fromNullable),
       Effect.mapError(() => new DbError({ message: "Failed to get meilisearch token" })),
@@ -856,6 +880,9 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       },
       posts: {
         filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
+      },
+      stories: {
+        filter: `orgId = "${org.id}" AND (workspace = true OR readerMemberIds = "${member.id}")`,
       },
     } satisfies TokenSearchRules;
 

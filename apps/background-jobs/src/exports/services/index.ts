@@ -73,13 +73,31 @@ export { MemoryScheduling } from "#memory/scheduling";
 export * from "#notifications/utils";
 export {
   type InvalidatePublicLinksOptions,
+  type InvalidateStoryPublicLinksOptions,
   type InvalidateTeamPublicLinksOptions,
   invalidatePublicLinks,
+  invalidateStoryPublicLinks,
   invalidateTeamPublicLinks,
   invalidateUserPublicPages,
   invalidateWorkspacePublicPages,
 } from "#publicLinks/invalidation";
 export { revokeWorkspacePublicLinks } from "#publicLinks/revoke";
+export {
+  type FreezeStoryMemosOptions,
+  freezeStoryMemos,
+  STORY_MEMO_FREEZE_SELECT,
+  type StoryMemoFreezeRow,
+} from "#publicLinks/storyMemos";
+export {
+  type StoredStoryBlock,
+  type StoredStoryPayload,
+  StoredStoryPayloadSchema,
+} from "#publicLinks/storyPayload";
+export {
+  type RefreshStoryPublicLinksOptions,
+  refreshStoryPublicLinks,
+  StoryPublicLinksRefreshError,
+} from "#publicLinks/storyRefresh";
 export { limitedTurnResumeJob } from "#services/agentTurnResumeScheduling";
 export * from "#services/agentWriteGate";
 export {

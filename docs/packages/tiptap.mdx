@@ -23,6 +23,7 @@ the server commits an independent copy and replaces the image ID and source.
 - `@reintersect/tiptap/isomorphic/projection`
 - `@reintersect/tiptap/isomorphic/plainText`
 - `@reintersect/tiptap/isomorphic/quote/attrs`
+- `@reintersect/tiptap/isomorphic/story/attrs`
 - `@reintersect/tiptap/isomorphic/codeBlock`
 - `@reintersect/tiptap/isomorphic/blockUi`
 - `@reintersect/tiptap/isomorphic/blockUi/portable`
@@ -42,6 +43,7 @@ the server commits an independent copy and replaces the image ID and source.
 | `isomorphic/contentBuilders` | The JSON document builders (`documentNode`, `paragraphNode`, `textDocument` and the rest) without the barrel, for callers that only build documents, such as the Connect viewer. | Anything beyond `effect` and `@tiptap/core` types. |
 | `isomorphic/plainText` | The renderer-free `plainTextFromContent` projection for Tiptap JSON. | Renderer or extension barrels. |
 | `isomorphic/quote/attrs` | Quote source and attrs schemas, decoding and permalink hash helpers without the quote extension barrel. | Svelte or editor UI. |
+| `isomorphic/story/attrs` | The story document's node and mark names (`STORY_NODE`, `STORY_GATE_MARK`), the node groups and block id lists, the attrs schemas, the JSON node and mark schemas, `StoryPassageAnchorSchema`, the message run and chart caps, the History date attr names and `StoryHistoryDatesAttrsSchema`, `STORY_REQUIRED_EDITOR_GUARDS` and `storyReactionAnchorKey`. The collab lens (`@reintersect/story-doc`), the backend, the worker, the dashboard and Zero import it, so Metro bundles it through Zero. Built to `dist/isomorphic/story`. | At runtime, anything beyond `effect` and `@reintersect/effect/schema` (type-only imports are fine), so no ProseMirror and no anchor projection. |
 | `isomorphic/codeBlock` | The shared lowlight instance and code-block language metadata. | Anything UI. |
 | `isomorphic/blockUi` | The block-UI schema for app blocks: node specs, attr schemas, limits, validation, sanitizing and text projection. Built to `dist/isomorphic/blockUi`. | Anything UI, and the posts schema. |
 | `isomorphic/blockUi/portable` | The validator and text projection with no editor code: `checkBlockUiDocument` (the `Either` behind `validateBlockUiDocument`), `blockUiText`, and `blockUiIssueText`/`blockUiPathText` for readable issue locations. The SDK bundles it for `reintersect check` and the testing kit, so nothing reachable from it may import `@tiptap/*`, ProseMirror, Svelte or the DOM, even for types. Built to `dist/isomorphic/blockUi`. | Editor code, schemas built with `@tiptap/core`. |
@@ -79,7 +81,9 @@ document layouts and their readers stay in the owning product package; the Decis
 in `@reintersect/decisions`.
 
 `ProvenanceSourceSchema` is a closed union of message and resource sources. A message source cites a `post`,
-`reply`, or `resolution_note` by ref with an optional quote. A `resource` source cites external
+`reply`, or `resolution_note` by ref with an optional quote; stories also cite a `chat_message`,
+`dm_message`, `decision`, `agent_message`, or `coding_session` (an `AgentCodingSession` id), and
+any source, message or resource, can carry an optional story `gate`. A `resource` source cites external
 material behind a Linear, GitHub, or Granola reference: the canonical `ref` (the connector
 resource's `externalRef`), the provider, a stored `label` and `url` so the citation stays
 identifiable when the live record is gone, the `part` the quote came from (`body`, `comment`,
@@ -190,7 +194,8 @@ interface TextAnchor { exact: string; prefix: string; suffix: string; start: num
 | `quote` | Nothing, including its snapshot content. |
 | `agentBlock` | Nothing. |
 | `poll` | Nothing. The browser renderer skips the whole poll with `data-anchor-skip`. |
-| `paragraph`, `heading`, `listItem`, `blockquote`, `codeBlock` | Their children followed by `\n`. |
+| `STORY_TEXTLESS_NODE_TYPES`: `storyRegion`, `hiddenBlock`, `hiddenInline`, `agentPrompt`, `storyLive`, `messageRun`, `storyChart` | Nothing, including the text typed into an `/agent` prompt. |
+| `paragraph`, `heading`, `listItem`, `blockquote`, `codeBlock`, `storyTitle` | Their children followed by `\n`. |
 | Anything else | Its children, with no separator. |
 
 Every consumer must produce this string byte for byte: the backend's anchor and quote validation,
@@ -387,6 +392,76 @@ rather than by a sanitizer: pasted rich content is dropped by ProseMirror's own 
 content smuggled in programmatically cannot round-trip. `getServerExtensions` also omits the
 file/image nodes for this type so server rendering matches the canonical schema. The composer
 preset and its send behavior live in `@reintersect/tiptap-svelte`.
+
+## Story documents
+
+`story` is the content type of a [story](/architecture/stories#what-a-story-holds) document, and
+the registries know it: `TiptapContentTypeSchema`, `getBaseExtensions` (StarterKit with the rich
+text options but without its document, undo/redo and trailing node, plus mentions, references and
+reference blocks, quotes, files, images, videos and their placeholders, tables, both emoji nodes,
+the `provenance` mark and `getStoryExtensions()`), `getServerExtensions` (which returns
+`getServerStoryExtensions()` from `server/storyExtensions.ts`), the attr decoders in
+`validators.ts`, `INTERACTIVE_NODES` and `INTERACTIVE_MARKS` (the `gate` mark), `plainTextFromContent`
+and `projectAnchorText`, which both skip `STORY_TEXTLESS_NODE_TYPES` (see [Text anchors](#text-anchors)).
+The editor preset, node views and collaboration live in
+[`@reintersect/tiptap-svelte`](/packages/tiptap-svelte#the-story-surface); the core and its views in
+[`@reintersect/story-doc`](/packages/story-doc).
+
+`isomorphic/story/` defines the nodes. The document is `storyTitle (block | storyTop)*`, and only it
+accepts the `storyTop` group. `storyTitle` holds unmarked text and a nullable `emoji` attr and
+renders as `h1[data-story-title]`. `storyRegion` (in `storyTop`, `kind` from
+`StoryRegionKindSchema`) is an atom that is neither selectable nor draggable. `privateSection` (in
+`storyTop`) is an isolating, defining `block+` section behind one `gate` (`StoryGateSchema`), and
+the `gate` mark puts a run of text behind one gate (inclusive, exitable, and exclusive of a second
+gate mark). `hiddenBlock` (in `storyTop`) and the inline `hiddenInline` carry only a 22-character
+`id`, render `aria-hidden`, and parse with `ignore`, as does `storyRegion`, so pasted HTML never
+brings one in. `agentPrompt` is an isolating block of `(text | mention | externalReference)*` with
+no marks; its `runId`, `askedByMemberId` and `state` (`draft` or `asked`) never reach HTML.
+`storyLive` (`kind` from `StoryLiveKindSchema`), `messageRun` (a circle, DM pair or agent chat
+`source` and 1 to `STORY_MESSAGE_RUN_MAX_MESSAGES`, 5, message ids) and `storyChart` (a block-UI
+`ChartAttrsSchema` chart and at most `STORY_CHART_MAX_SOURCES`, 8, provenance sources) are atoms
+whose attrs travel as `data-*` attributes, JSON for runs and charts. `StoryBlockIds` is `UniqueID` over `STORY_ID_NODE_TYPES`
+writing `blockId`, with `keepOnSplit: false` so a split block gets a new id. `StoryHistoryDates`
+(`story/history.ts`) adds two global paragraph attrs, `at` and `until` (`STORY_HISTORY_AT_ATTR`,
+`STORY_HISTORY_UNTIL_ATTR`, ISO calendar dates, `data-history-at` and `data-history-until` in
+HTML, `StoryHistoryDatesAttrsSchema` in `story/attrs`), which the writer sets on a History entry:
+`at` alone for one day, both for the period a folded entry covers. Both default to null and drop
+on split; they're in `getStoryExtensions()` and `getServerStoryExtensions()`, so the collab owner,
+the read-only preset and the Markdown schema all keep them. The server story paragraph renders a
+dated paragraph's Markdown with an `at: ` or `at to until: ` lead; plain text has no lead. The passage helpers
+in `story/passage.ts` (`storyPassageText`, `passageGateRun` and the rest) are on the `isomorphic`
+barrel; `packages/tiptap/AGENTS.md` has their contract.
+
+Agents read a story as Markdown from `convertToMarkdown("story", doc)`, whose only caller today is
+the worker's `ReadStory` (`ai/tools/readStoryLive.ts`), after the collab read has already dropped
+every gate the reader can't pass. The server extensions render each textless block as a
+`story-token` element and `server/storyTokens.ts` translates it into a self-closing tag; gated text,
+in a private section, a paragraph or a table cell, is wrapped in `<Private gate="…">`:
+
+```text
+# 📱 Mobile app
+
+<StoryRegion kind="now" />
+
+We shipped <Private gate="circle:team1">the beta</Private>.
+
+<StoryLive kind="conversations" />
+
+<MessageRun source="circle:team1" ids="m1,m2" />
+
+<StoryChart title="Signups" />
+```
+
+Anchors and prompts render nothing, a token whose attrs don't decode is dropped, and attribute
+values are escaped. Every `<` in the story's text, table cells included, comes out as `\<`
+(`STORY_TEXT_ESCAPES` in `server/storyText.ts`, a `textReplace` on the story's own converter), so
+typed text can't pass for a tag or close a `<Private>` wrapper, while the tokens and wrappers the
+converter emits stay exact. The story converter also has its own link and image translators: a link
+is always `[text](href)`, never the `<href>` autolink, with `<` percent-encoded in the href and
+escaped in the title, and an image escapes `<` in its alt and title but keeps its `src`. Other
+content types use a converter without any of this, so their Markdown is unchanged.
+`node-html-markdown` never escapes code, so text in inline code and code blocks keeps its `<`. Plain text keeps only the
+readable text and matches `plainTextFromContent` (`server/storyConvert.test.ts`).
 
 ## External references
 

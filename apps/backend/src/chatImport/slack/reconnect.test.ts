@@ -21,6 +21,7 @@ import {
 } from "#connect/testFixtures";
 import { UnauthorizedError } from "#errors/index";
 import { CurrentPaid } from "#middleware/paid/definition";
+import { FailingStorySchedulerLive, storyJobs } from "#mutations/server/stories/testFixtures";
 import { reconnectImportedCircles } from "./reconnect";
 
 interface SeedChannel {
@@ -39,6 +40,16 @@ const RpcTestLayer = Layer.mergeAll(
   makeSlackFake().layer,
   DiscordEmulatorTestLayer,
 );
+
+const regatePayloads = Effect.map(storyJobs("regate-story-sources"), (jobs) =>
+  Array.map(jobs, ({ payload }) => payload),
+);
+
+const regateOf = (teamId: string) =>
+  expect.objectContaining({
+    organizationId: REINTERSECT_ORG_ID,
+    scope: { _tag: "circle", teamId },
+  });
 
 const createInviteHandler = ConnectRPC.accessHandler("CreateInvite").pipe(
   Effect.provide(ConnectRPCLive),
@@ -213,5 +224,44 @@ describe("reconnectImportedCircles", () => {
         expect(link).toStrictEqual(Exit.fail(new ConnectPeerNotFoundError()));
         expect(refused).toStrictEqual(UNAUTHORIZED);
       }).pipe(Effect.provide(RpcTestLayer)),
+  );
+
+  it.effect("asks regate to narrow story text from each circle it makes external", () =>
+    Effect.gen(function* () {
+      const partners = yield* seedInternalCircle(BRUNO_OWNER_FABIA_MEMBER);
+      const internal = yield* seedInternalCircle(BRUNO_OWNER_FABIA_MEMBER);
+      const importId = yield* seedImport([
+        { teamId: partners, channels: [{ name: "ext-launch", reconnect: true }] },
+        { teamId: internal, channels: [{ name: "random", reconnect: false }] },
+      ]);
+
+      yield* reconnectImportedCircles({ paid: BRUNO_PAID, importId });
+
+      expect(yield* regatePayloads).toStrictEqual([regateOf(partners), regateOf(partners)]);
+    }).pipe(Effect.provide(createServerTestLayer({ seed: true }))),
+  );
+
+  it.effect("still makes the circle external when the regate can't be scheduled", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const partners = yield* seedInternalCircle(BRUNO_OWNER_FABIA_MEMBER);
+      const importId = yield* seedImport([
+        { teamId: partners, channels: [{ name: "ext-launch", reconnect: true }] },
+      ]);
+
+      expect(yield* reconnectImportedCircles({ paid: BRUNO_PAID, importId })).toBe(1);
+      expect(
+        yield* db.team.findUniqueOrThrow({ where: { id: partners }, select: { external: true } }),
+      ).toStrictEqual({ external: true });
+      expect(yield* regatePayloads).toStrictEqual([]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          createServerTestLayer({ seed: true }),
+          Layer.fresh(FailingStorySchedulerLive),
+        ),
+      ),
+    ),
   );
 });

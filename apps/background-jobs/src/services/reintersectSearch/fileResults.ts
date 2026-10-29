@@ -11,7 +11,7 @@ import { filePreviewKind } from "@reintersect/effect/types";
 import { appUrl } from "@reintersect/effect/utils";
 import { conversationTitlePlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Struct, Tuple } from "effect";
-import { Audience, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
+import { Audience, callerChatReaders, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
 import { assetSourceOf } from "#assets/assetDocument";
 import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
@@ -69,6 +69,7 @@ export const makeFileResultHydrator = (db: PrismaService) =>
     subject,
   }: HydrateSearchResultsOptions) {
     const audience = yield* ToolAudience;
+    const readers = yield* callerChatReaders;
     const sharedOnly = yield* sharedRepliesOnly;
 
     const fileIds = fileIdsOfHits(hits);
@@ -197,7 +198,7 @@ export const makeFileResultHydrator = (db: PrismaService) =>
       );
     const admittedByAudience = ({ circle }: FilePlacement) =>
       Audience.$match(audience, {
-        Caller: () => true,
+        Caller: () => Option.isNone(readers) || circle !== undefined,
         Circle: ({ allowedCircleIds }) =>
           circle !== undefined && allowedCircleIds.includes(circle.id),
         Pair: ({ allowedCircleIds }) =>

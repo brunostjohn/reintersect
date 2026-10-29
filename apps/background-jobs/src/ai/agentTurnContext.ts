@@ -7,6 +7,8 @@ import type {
 import type { ModelMessage } from "ai";
 import type { Context } from "effect";
 import type { MemoryProfileEntry, MemoryTodayEntry } from "#ai/prompts/index";
+import type { AgentChatStoryLinesOptions } from "#ai/storiesContext";
+import type { ChatReaderSet } from "#ai/tools/audience";
 import type { MemoryContext } from "#services/memoryContext";
 import {
   CurrentUser,
@@ -31,7 +33,10 @@ import {
   RECENT_ACTIVITY_SECTION,
   todaySection,
 } from "#ai/prompts/index";
+import { storiesSection } from "#ai/prompts/storiesSection";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
+import { agentChatStoryLines } from "#ai/storiesContext";
+import { loadChatReaders } from "#ai/tools/chatReaders";
 import { memoryExtrasEnabled } from "#memory/extrasFlag";
 import { memoryEnabled } from "#memory/flag";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
@@ -149,6 +154,12 @@ const loadCustomEmojiContext = (
       ),
   });
 
+const loadStoriesContext = (options: AgentChatStoryLinesOptions) =>
+  agentChatStoryLines(options).pipe(
+    Effect.map((lines) => storiesSection({ place: "this chat", lines })),
+    Effect.map((section) => (section === "" ? "" : `\n\n${section}`)),
+  );
+
 interface MemorySuffixOptions {
   readonly codingEnabled: boolean;
   readonly extras: boolean;
@@ -247,19 +258,26 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     { concurrency: "unbounded" },
   );
 
+  const sharedChatReaders = Effect.if(privateConversation, {
+    onTrue: () => Effect.succeed(Option.none<ChatReaderSet>()),
+    onFalse: () => Effect.asSome(loadChatReaders({ conversationId: chatId, user })),
+  });
   const [
     environmentPolicy,
     executionBrief,
     circleBookmarksContext,
+    storiesContext,
     favouritesContext,
     customEmojiContext,
     githubContext,
     memory,
+    chatReaders,
   ] = yield* Effect.all(
     [
       loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
       executionBriefContext({ initiatedFromPostId, purpose, user }),
       loadCircleBookmarksContext({ initiatedFromPostId, purpose, user }),
+      loadStoriesContext({ chatId, privateConversation, user }),
       loadFavouritesContext(privateConversation, user),
       loadCustomEmojiContext(user.orgId, contextMessages),
       githubAccessContext(codingEnabled, user),
@@ -272,6 +290,7 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
             user,
           })
         : Effect.succeed(EMPTY_MEMORY_CONTEXT),
+      sharedChatReaders,
     ],
     { concurrency: "unbounded" },
   );
@@ -287,11 +306,12 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     : "";
 
   return {
+    chatReaders,
     memoryAvailable,
     memoryExtrasAvailable,
     privateConversation,
     sensitiveValues: environmentPolicy.sensitiveValues,
-    promptSuffix: `${environmentContext(environmentPolicy)}${executionBrief}${circleBookmarksContext}${favouritesContext}${customEmojiContext}${recentActivityContext}${memoryContext}${githubContext}`,
+    promptSuffix: `${environmentContext(environmentPolicy)}${executionBrief}${circleBookmarksContext}${storiesContext}${favouritesContext}${customEmojiContext}${recentActivityContext}${memoryContext}${githubContext}`,
     memory,
   };
 });

@@ -56,7 +56,7 @@
     getStickySection,
     STICKY_SECTION_HANDOFF_LEAD,
   } from "#lib/components/emojiPicker/stickySection.js";
-  import { Card } from "#lib/components/ui/index.js";
+  import * as Card from "#lib/components/ui/card/index.js";
   import { cn } from "#lib/utils.js";
 
   const FALLBACK_STICKY_SECTION_TOP = 56;

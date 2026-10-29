@@ -57,12 +57,8 @@
   );
 </script>
 
-<DropdownContextMenu.Root bind:dropdownOpen>
-  <DropdownContextMenu.Area
-    class="flex min-w-0"
-    disabled={triggerDisabled}
-    shouldOpen={() => false}
-  >
+<div class="flex min-w-0">
+  <DropdownContextMenu.Root bind:dropdownOpen>
     <DropdownContextMenu.Button>
       {#snippet child({ props })}
         <Button
@@ -94,13 +90,13 @@
         </Button>
       {/snippet}
     </DropdownContextMenu.Button>
-  </DropdownContextMenu.Area>
 
-  <DropdownContextMenu.Content
-    mobileAccessibleLabel={m.agents_model_menu_label()}
-    dropdownSideOffset={4}
-    dropdownClass={cn("min-w-48", rootScrollClass)}
-  >
-    <ModelMenuItems {models} {selectedModelId} {onSelect} />
-  </DropdownContextMenu.Content>
-</DropdownContextMenu.Root>
+    <DropdownContextMenu.Content
+      mobileAccessibleLabel={m.agents_model_menu_label()}
+      dropdownSideOffset={4}
+      dropdownClass={cn("min-w-48", rootScrollClass)}
+    >
+      <ModelMenuItems {models} {selectedModelId} {onSelect} />
+    </DropdownContextMenu.Content>
+  </DropdownContextMenu.Root>
+</div>

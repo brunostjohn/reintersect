@@ -1,0 +1,97 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "circle_conversation",
+    "privateSource": true
+  },
+  "currentDate": "2026-10-20",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": null
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": false
+    },
+    {
+      "handle": "m2",
+      "name": "Priya Natarajan",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Design",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m2",
+      "role": "person",
+      "observedOn": "2026-10-19T14:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Quick one about how I work: I'd rather get design feedback as written comments in Figma than in a meeting.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-10-19T14:05:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Works for me. For everything else we keep the design review on Thursdays at 14:00.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m2",
+        "kind": "post",
+        "postId": "post"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m1",
+        "kind": "reply",
+        "postId": "post",
+        "replyId": "reply-s2"
+      }
+    ]
+  }
+}

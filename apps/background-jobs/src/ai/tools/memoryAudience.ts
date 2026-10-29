@@ -1,7 +1,7 @@
 import type { MemoryScope, MemoryScopeCircle } from "@reintersect/agent-memory";
 import { dedupeScopes, pairMemoryScope, scopeKey } from "@reintersect/agent-memory";
 import { Array, Effect, Match, Option } from "effect";
-import { Audience, type PairAudience, ToolAudience } from "#ai/tools/audience";
+import { Audience, ChatReaders, type PairAudience, ToolAudience } from "#ai/tools/audience";
 
 export type MemorySourceVisibility = "include" | "omit";
 
@@ -59,19 +59,25 @@ const sourceVisibility = Audience.$match({
   Pair: (): MemorySourceVisibility => "omit",
 });
 
-export const memoryAudience = Effect.map(ToolAudience, (audience) => {
-  const allows = (scope: MemoryScope) => allowsScope(audience, scope);
-  const publicScopes = publicMemoryScopesOf(audience);
+export const memoryAudience = Effect.map(
+  Effect.all([ToolAudience, ChatReaders]),
+  ([audience, readers]) => {
+    const allows = (scope: MemoryScope) => allowsScope(audience, scope);
+    const publicScopes = publicMemoryScopesOf(audience);
 
-  return {
-    allows,
-    readable: (granted: ReadonlyArray<MemoryScope>) =>
-      dedupeScopes([...Array.filter(granted, allows), ...publicScopes]),
-    publicCircle: (circleId: string | undefined) =>
-      Array.findFirst(publicScopes, ({ teamId }) => teamId === circleId),
-    sources: sourceVisibility(audience),
-  };
-});
+    return {
+      allows,
+      readable: (granted: ReadonlyArray<MemoryScope>) =>
+        dedupeScopes([...Array.filter(granted, allows), ...publicScopes]),
+      publicCircle: (circleId: string | undefined) =>
+        Array.findFirst(publicScopes, ({ teamId }) => teamId === circleId),
+      sources: Option.match(readers, {
+        onNone: () => sourceVisibility(audience),
+        onSome: (): MemorySourceVisibility => "omit",
+      }),
+    };
+  },
+);
 
 export interface CircleScopeRefusalOptions {
   readonly audience: Audience;

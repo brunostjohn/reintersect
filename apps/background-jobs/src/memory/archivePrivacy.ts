@@ -1,3 +1,4 @@
+import type { TeamVisibility } from "@reintersect/database/generatedClient";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option } from "effect";
 
@@ -38,4 +39,18 @@ export const promotedFromPrivateSource = Effect.fn("memory.promotedFromPrivateSo
           ),
         ),
   });
+});
+
+export interface PrivatePostSourceOptions {
+  readonly id: string;
+  readonly team: { readonly visibility: TeamVisibility };
+}
+
+export const privatePostSource = Effect.fn("memory.privatePostSource")(function* ({
+  id,
+  team,
+}: PrivatePostSourceOptions) {
+  if (team.visibility === "private") return true;
+
+  return yield* promotedFromPrivateSource(id);
 });

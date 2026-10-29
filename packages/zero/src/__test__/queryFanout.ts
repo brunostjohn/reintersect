@@ -61,6 +61,7 @@ import { publicLinkQueries } from "#queries/publicLinks";
 import { referenceContextQueries } from "#queries/referenceContexts";
 import { repliesQueries } from "#queries/replies";
 import { reviewCommentQueries } from "#queries/reviewComments";
+import { storyQueries } from "#queries/stories";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 import { voiceQueries } from "#queries/voice";
@@ -103,6 +104,7 @@ export const QUERY_DEFINITIONS = {
   referenceContexts: referenceContextQueries,
   searches: mySearches,
   searchHistory: mySearchHistory,
+  stories: storyQueries,
   notifications: notificationQueries,
   replies: repliesQueries,
   teamBookmarks: teamBookmarkQueries,

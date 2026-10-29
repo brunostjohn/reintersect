@@ -1,4 +1,5 @@
 import type { PublicLinkPathOptions } from "@reintersect/effect/schema";
+import type { StoryEvidenceRef } from "#mutations/server/stories/types";
 import {
   BackgroundJobs,
   CreateTeamDeleteKey,
@@ -11,6 +12,7 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { Array, Clock, Effect } from "effect";
 import { scheduleCircleSync } from "#meilisearchSync";
+import { deferEvidencePurge } from "#mutations/server/stories/evidencePurge";
 
 interface TeamDeleteSideEffectsArgs {
   memberId: string;
@@ -20,6 +22,7 @@ interface TeamDeleteSideEffectsArgs {
   publicCallIds: ReadonlyArray<string>;
   publicLinks: ReadonlyArray<PublicLinkPathOptions>;
   connected: boolean;
+  storyRefs: ReadonlyArray<StoryEvidenceRef>;
 }
 
 interface CircleAccessRevocation {
@@ -75,6 +78,7 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
   publicCallIds,
   publicLinks,
   connected,
+  storyRefs,
 }: TeamDeleteSideEffectsArgs) {
   const analytics = yield* AnalyticsService;
   const schedule = yield* BackgroundJobs;
@@ -100,4 +104,5 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
     defer,
     Effect.when(() => connected),
   );
+  yield* deferEvidencePurge({ organizationId: orgId, refs: storyRefs });
 });

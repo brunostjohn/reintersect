@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   entryPrefetch: vi.fn(),
   homeState: { current: undefined as unknown, complete: true },
   startupIdle: { current: true },
+  storyReader: { current: undefined as unknown },
+  unreadStories: { current: undefined as unknown },
 }));
 
 const HOUR = 60 * 60 * 1000;
@@ -31,10 +33,14 @@ vi.mock("$lib/components/zero", () => ({
   useZeroQuery: (query: () => unknown) => {
     mocks.zeroQueries.push(query);
     const request = query() as { query?: { queryName?: string } } | undefined;
+    const queryName = request?.query?.queryName;
 
-    return request?.query?.queryName === "home.state"
-      ? mocks.homeState
-      : { current: [{ id: "draft" }] };
+    if (request === undefined) return { current: undefined };
+    if (queryName === "home.state") return mocks.homeState;
+    if (queryName === "stories.reader") return mocks.storyReader;
+    if (queryName === "stories.unreadCount") return mocks.unreadStories;
+
+    return { current: [{ id: "draft" }] };
   },
 }));
 vi.mock("$lib/prefetches/useActivityEntryPrefetch.svelte", () => ({
@@ -100,6 +106,8 @@ afterEach(() => {
   mocks.zeroQueries.length = 0;
   mocks.homeState.current = undefined;
   mocks.startupIdle.current = true;
+  mocks.storyReader.current = undefined;
+  mocks.unreadStories.current = undefined;
 });
 
 test("does not preload the notification list globally", async () => {
@@ -161,6 +169,55 @@ test("shows Activity with the unread count and no Home badge", async () => {
   expect(activity.getAttribute("href")).toBe("/activity?from=sidebar");
   expect(activity.closest("li")?.textContent?.replace(/\s+/g, "")).toBe("Activity1");
   expect(home.closest("li")?.textContent?.replace(/\s+/g, "")).toBe("Home");
+});
+
+const unreadStory = (id: string) => ({
+  id,
+  createdAt: 0,
+  readThroughAt: null,
+  memberReads: undefined,
+  revisions: [{ at: 2 * HOUR }],
+  phaseChanges: [],
+});
+
+const rowText = (link: HTMLElement) => link.closest("li")?.textContent?.replace(/\s+/g, "");
+
+test("shows how many stories changed since you last read them, from 99+ up, and nothing at zero", async () => {
+  mocks.storyReader.current = { id: "member-1", createdAt: HOUR };
+  mocks.unreadStories.current = [unreadStory("story-1"), unreadStory("story-2")];
+  const view = render(StaticItemsHarness);
+  await tick();
+
+  expect(rowText(view.getByRole("link", { name: "Stories" }))).toBe("Stories2");
+
+  cleanup();
+  mocks.unreadStories.current = Array.from({ length: 100 }, (_, index) =>
+    unreadStory(`story-${index}`),
+  );
+  const capped = render(StaticItemsHarness);
+  await tick();
+
+  expect(rowText(capped.getByRole("link", { name: "Stories" }))).toBe("Stories99+");
+
+  cleanup();
+  mocks.unreadStories.current = [];
+  const none = render(StaticItemsHarness);
+  await tick();
+
+  expect(rowText(none.getByRole("link", { name: "Stories" }))).toBe("Stories");
+});
+
+test("asks for unread stories only once startup has revealed and gone idle", async () => {
+  mocks.startupIdle.current = false;
+  render(StaticItemsHarness);
+  await tick();
+  const requested = () => mocks.zeroQueries.map((query) => query());
+
+  expect(requested()).not.toContainEqual(queries.stories.unreadCount());
+
+  mocks.startupIdle.current = true;
+
+  expect(requested()).toContainEqual(queries.stories.unreadCount());
 });
 
 test("asks for the unread count only once startup has revealed and gone idle", async () => {

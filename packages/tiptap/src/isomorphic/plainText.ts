@@ -1,6 +1,7 @@
 import { decodeHtmlEntities, type JSONContent } from "@tiptap/core";
 import { HashMap, Option } from "effect";
 import { INTEGRATION_BLOCK, integrationBlockText } from "#isomorphic/integrationBlock/attrs.ts";
+import { STORY_NODE, STORY_TEXTLESS_NODE_TYPES } from "#isomorphic/story/attrs.ts";
 import { VOICE_MEMO, voiceMemoAttrsOption, voiceMemoText } from "#isomorphic/voiceMemo/attrs.ts";
 import { emojiNameToNative } from "./emoji";
 
@@ -16,7 +17,13 @@ import { emojiNameToNative } from "./emoji";
 export const htmlToPlainText = (html: string) =>
   decodeHtmlEntities(html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ")).replace(/\u00A0/g, " ");
 
-const INLINE_LEAF_TYPES = new Set(["text", "hardBreak", "emoji", "mention"]);
+const INLINE_LEAF_TYPES = new Set([
+  "text",
+  "hardBreak",
+  "emoji",
+  "mention",
+  STORY_NODE.hiddenInline,
+]);
 
 const BLOCK_ATOM_TEXT = HashMap.fromIterable<string | undefined, (attrs: unknown) => string>([
   [INTEGRATION_BLOCK, integrationBlockText],
@@ -57,5 +64,7 @@ export const plainTextFromContent = (
   { ignoreBlocks = [] }: PlainTextOptions = {},
 ): string => {
   if (!content) return "";
-  return collectPlainText(content, new Set(ignoreBlocks)).replace(/\s+/g, " ").trim();
+  return collectPlainText(content, new Set([...STORY_TEXTLESS_NODE_TYPES, ...ignoreBlocks]))
+    .replace(/\s+/g, " ")
+    .trim();
 };

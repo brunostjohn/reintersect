@@ -7,10 +7,10 @@
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { Dropdown } from "@reintersect/ui";
+  import { PHASE_TONES } from "@reintersect/ui/phaseGlyph";
   import { cn } from "@reintersect/ui/utils";
   import { mutators } from "@reintersect/zero";
   import MachineText from "$lib/components/circleChat/primitives/MachineText.svelte";
-  import { PHASE_TONES } from "$lib/components/circleChat/primitives/phases";
   import { useZeroMutation } from "$lib/components/zero";
   import PersonCardSurface from "./PersonCardSurface.svelte";
 

@@ -36,15 +36,12 @@
   });
   const liveTitle = $derived.by(() => {
     if (message) {
-      if (reintersect.status === "private")
-        return m.editor_references_reintersect_private({ noun: reintersect.noun });
+      if (reintersect.status === "private") return reintersect.privateLabel;
 
       return reintersect.title ?? REINTERSECT_REFERENCE_LABELS.message;
     }
     if (!(provider === "reintersect" && reference?.details)) return undefined;
-    if (reintersect.status === "private") {
-      return m.editor_references_reintersect_private({ noun: reintersect.noun });
-    }
+    if (reintersect.status === "private") return reintersect.privateLabel;
 
     return reintersect.title;
   });

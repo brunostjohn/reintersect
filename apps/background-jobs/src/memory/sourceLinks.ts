@@ -158,6 +158,9 @@ const REINTERSECT_KINDS = {
   decision: "decision",
   agent: "agent chat",
   call: "call",
+  story: "story",
+  person: "person",
+  circle: "circle",
 };
 
 const kindOf = (details: ExternalReferenceDetails) =>

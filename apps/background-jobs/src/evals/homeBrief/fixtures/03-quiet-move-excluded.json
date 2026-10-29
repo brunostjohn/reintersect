@@ -1,0 +1,60 @@
+{
+  "description": "A story whose latest change in the window went Quiet is left out of the brief, even though it moved to Doing earlier in the window.",
+  "events": [
+    {
+      "_tag": "moved",
+      "id": "change-search-doing",
+      "postId": "post-search",
+      "title": "Search relevance",
+      "circleId": "circle-product",
+      "circleName": "Product",
+      "at": 1925866800000,
+      "participantIds": ["member-ada"],
+      "messageCount": 4,
+      "messageIds": ["message-search-1"],
+      "agentKind": null,
+      "phase": "doing",
+      "messageId": null
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-q3-roadmap",
+      "title": "Q3 roadmap review",
+      "whereStands": "Nobody has touched the roadmap review in two weeks.",
+      "changes": [
+        {
+          "id": "change-roadmap-doing",
+          "phase": "doing",
+          "fromPhase": "discussing",
+          "at": "2031-01-11T01:00:00.000Z",
+          "why": "The team started the review."
+        },
+        {
+          "id": "change-roadmap-quiet",
+          "phase": "quiet",
+          "fromPhase": "doing",
+          "at": "2031-01-11T06:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "story-support-rota",
+      "title": "Support rota",
+      "whereStands": "The weekly rotation starts on Monday.",
+      "changes": [
+        {
+          "id": "change-rota-doing",
+          "phase": "doing",
+          "fromPhase": "discussing",
+          "at": "2031-01-11T04:00:00.000Z",
+          "why": "The team picked a weekly rotation."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "cited": ["story-support-rota"],
+    "absent": ["story-q3-roadmap"]
+  }
+}

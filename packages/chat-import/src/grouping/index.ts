@@ -9,7 +9,7 @@ export {
   coreCommunityMinSize,
   selectCoreSeeds,
 } from "./circles.ts";
-export { detectCommunities } from "./communities.ts";
+export { adjustedRandIndex, detectCommunities } from "./communities.ts";
 export * from "./constants.ts";
 export { buildFeatures } from "./features.ts";
 export { fuseGraph } from "./graph.ts";

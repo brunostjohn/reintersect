@@ -6,7 +6,7 @@ export const PUBLIC_CIRCLE_MEMORY_SCOPES_MAX = 100;
 
 export interface PublicCirclesWithMemoryOptions {
   readonly organizationId: string;
-  readonly exceptCircleId: string;
+  readonly exceptCircleId?: string;
 }
 
 export const publicCirclesWithMemory = Effect.fn("memory.publicCirclesWithMemory")(function* ({
@@ -21,7 +21,10 @@ export const publicCirclesWithMemory = Effect.fn("memory.publicCirclesWithMemory
       ...AGENT_MEMORY_CURRENT_WHERE,
       organizationId,
       scopeKind: "circle",
-      teamId: { not: exceptCircleId },
+      ...Option.match(Option.fromNullable(exceptCircleId), {
+        onNone: () => ({}),
+        onSome: (circleId) => ({ teamId: { not: circleId } }),
+      }),
       team: { is: { orgId: organizationId, visibility: "public" } },
     },
     _max: { createdAt: true },

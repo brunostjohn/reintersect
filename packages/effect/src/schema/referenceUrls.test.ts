@@ -38,6 +38,19 @@ describe("classifyReferenceUrl", () => {
     });
   });
 
+  it("reads a story link as a Reintersect reference", () => {
+    expect(
+      classifyReferenceUrl("https://app.reintersect.com/stories/story_1?from=inbox"),
+    ).toStrictEqual({
+      _tag: "reintersect",
+      link: {
+        provider: "Reintersect",
+        externalRef: "reintersect:story:story_1",
+        url: "https://app.reintersect.com/stories/story_1",
+      },
+    });
+  });
+
   it("reads any other page as a web link keyed by its normalized url", () => {
     expect(classifyReferenceUrl("https://Example.com/a?utm_source=x&b=1#top")).toStrictEqual({
       _tag: "web",

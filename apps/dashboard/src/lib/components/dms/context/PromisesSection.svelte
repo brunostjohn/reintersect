@@ -8,11 +8,11 @@
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu } from "@reintersect/ui";
+  import { PHASE_TONES } from "@reintersect/ui/phaseGlyph";
   import { mutators } from "@reintersect/zero";
   import { Array } from "effect";
   import { goto } from "$app/navigation";
   import MachineText from "$lib/components/circleChat/primitives/MachineText.svelte";
-  import { PHASE_TONES } from "$lib/components/circleChat/primitives/phases";
   import { MACHINE_TITLE_TONE } from "$lib/components/circleChat/primitives/viewControls";
   import PromiseWhy from "$lib/components/dms/promises/PromiseWhy.svelte";
   import { PROMISE_GLYPHS } from "$lib/components/dms/promises/promiseChipParts";

@@ -21,6 +21,7 @@ import {
   usableCustomEmoji,
 } from "#evals/circleAgent/room";
 import { EVAL_CIRCLE_ID } from "#evals/circleAgent/simulatorState";
+import { evalRoomStories } from "#evals/circleAgent/stories";
 
 export const EMPTY_NOTEPAD = {
   notes: [],
@@ -160,6 +161,7 @@ export const evalPromptRoom = Effect.fn("evals.circleAgent.promptRoom")(function
       text,
       date: new Date(`${date}T00:00:00.000Z`),
     })),
+    stories: evalRoomStories(input),
     emoji: {
       cap: emojiCapFor(input),
       usable: usableCustomEmoji(input),

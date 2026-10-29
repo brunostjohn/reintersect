@@ -5,7 +5,7 @@
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
-  import { PHASE_TONES } from "$lib/components/circleChat/primitives/phases";
+  import { PHASE_TONES } from "@reintersect/ui/phaseGlyph";
   import PromiseMachineChip from "./PromiseMachineChip.svelte";
   import { PROMISE_CHIP_CLASS, PROMISE_GLYPHS } from "./promiseChipParts";
   import { closedChangeOf, movedChangeOf } from "./promiseMachine";

@@ -99,6 +99,45 @@ const SOURCE: MemoryExtractionSource = {
   },
 };
 
+const PRIVATE_SOURCE: MemoryExtractionSource = {
+  ...SOURCE,
+  mode: { personalExtraction: false, sourceKind: "circle_conversation", privateSource: true },
+  people: [{ handle: "m1", name: "Bruno", isOwner: false }],
+  circles: [{ handle: "c1", name: "Leads", isPrimary: true, profile: null }],
+  newMessages: SOURCE.newMessages.map((message) => ({
+    ...message,
+    text: "We move the billing job to 06:00 UTC from the week of 21 September.",
+  })),
+  identities: { ...SOURCE.identities, circleIds: [{ handle: "c1", teamId: "team-private" }] },
+};
+
+const PRIVATE_WITHOUT_CIRCLE: MemoryExtractionSource = {
+  ...PRIVATE_SOURCE,
+  circles: [],
+  identities: { ...PRIVATE_SOURCE.identities, circleIds: [] },
+};
+
+const PRIVATE_WORKSPACE_WIRE = {
+  memories: [
+    {
+      text: "The billing job runs at 06:00 UTC from the week of 21 September 2026.",
+      kind: "knowledge" as const,
+      scope: { kind: "workspace" },
+      aboutMember: null,
+      validUntil: null,
+      dueOn: null,
+      tag: null,
+      operation: "add" as const,
+      supersedes: null,
+      sources: [{ messageHandle: "s1", quote: null }],
+      salience: "detail",
+      entities: [],
+      relations: [],
+    },
+  ],
+  clarifications: [],
+};
+
 interface WireScope {
   readonly kind: string;
   readonly memberHandle?: string;
@@ -147,13 +186,20 @@ const testLayer = Layer.mergeAll(
 );
 
 interface RunOptions {
+  readonly source?: MemoryExtractionSource;
   readonly wires: ReadonlyArray<unknown>;
   readonly subscription?: boolean;
   readonly openRouterModel?: string;
   readonly fallbackReasons?: ReadonlyArray<string | undefined>;
 }
 
-const run = ({ fallbackReasons = [], openRouterModel, subscription = false, wires }: RunOptions) =>
+const run = ({
+  fallbackReasons = [],
+  openRouterModel,
+  source = SOURCE,
+  subscription = false,
+  wires,
+}: RunOptions) =>
   Effect.gen(function* () {
     const services = yield* Effect.context<MemorySubscriptionServices>();
     const openRouterRoute =
@@ -169,7 +215,7 @@ const run = ({ fallbackReasons = [], openRouterModel, subscription = false, wire
     return yield* attemptMemoryExtraction({
       now: new Date("2026-09-14T12:00:00.000Z"),
       route: subscription ? { ...SUBSCRIPTION_ROUTE, services } : openRouterRoute,
-      source: SOURCE,
+      source,
     });
   }).pipe(Effect.provide(testLayer));
 
@@ -213,6 +259,32 @@ describe("attemptMemoryExtraction", () => {
       expect(calledAs(modelMocks.calls)).toEqual(["initial:openrouter", "repair:openrouter"]);
       expect(result.repairAttempted).toBe(true);
       expect(result.decoded.operations).toHaveLength(0);
+      expect(result.decoded.dropped.invalid).toBe(1);
+    }),
+  );
+
+  it.effect("keeps a private source's workspace fact in its circle with one model call", () =>
+    Effect.gen(function* () {
+      const result = yield* run({ source: PRIVATE_SOURCE, wires: [PRIVATE_WORKSPACE_WIRE] });
+
+      expect(calledAs(modelMocks.calls)).toEqual(["initial:openrouter"]);
+      expect(result.repairAttempted).toBe(false);
+      expect(result.decoded.operations.map((operation) => operation.memory.scope)).toEqual([
+        { kind: "circle", organizationId: "org-1", teamId: "team-private" },
+      ]);
+    }),
+  );
+
+  it.effect("drops a private source's workspace fact when no circle is offered, unrepaired", () =>
+    Effect.gen(function* () {
+      const result = yield* run({
+        source: PRIVATE_WITHOUT_CIRCLE,
+        wires: [PRIVATE_WORKSPACE_WIRE],
+      });
+
+      expect(calledAs(modelMocks.calls)).toEqual(["initial:openrouter"]);
+      expect(result.repairAttempted).toBe(false);
+      expect(result.decoded.operations).toEqual([]);
       expect(result.decoded.dropped.invalid).toBe(1);
     }),
   );

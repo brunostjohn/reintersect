@@ -11,6 +11,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "member",
       "circle",
       "decision",
+      "story",
       "file",
       "link",
       "importedMessage",
@@ -28,6 +29,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "members",
       "circles",
       "decisions",
+      "stories",
       "assets",
       "assetParts",
       "agentConversations",
@@ -51,6 +53,12 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
     label: m.palette_category_decisions(),
     kinds: ["decision"],
     meiliIndexes: ["decisions"],
+  },
+  {
+    id: "stories",
+    label: m.palette_category_stories(),
+    kinds: ["story"],
+    meiliIndexes: ["stories"],
   },
   {
     id: "files",

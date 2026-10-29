@@ -128,6 +128,22 @@ export type MemoryBilledTo = "reintersect" | "member_subscription";
 
 export type MemoryConversationRouting = "member_subscription" | "openrouter";
 
+export interface MemoryExtractionCounters {
+  readonly added: number;
+  readonly blockedByForget: number;
+  readonly droppedInvalid: number;
+  readonly droppedSecret: number;
+  readonly skippedDuplicate: number;
+  readonly superseded: number;
+}
+
+export interface MemoryExtractionOutcome {
+  readonly counters: MemoryExtractionCounters;
+  readonly eventsRemain: boolean;
+  readonly pending?: "lock_busy" | "attachments_pending" | "cursor_conflict";
+  readonly skipped?: string;
+}
+
 export interface MemoryModelCallRecord {
   readonly call: "initial" | "repair";
   readonly route: MemoryModelRouteKind;

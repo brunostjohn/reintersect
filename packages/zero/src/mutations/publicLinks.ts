@@ -14,6 +14,7 @@ import {
   inAccessibleTeamBySession,
   isAdminOrOwner,
   ownedAgentConversation,
+  readableNarrowedStory,
   type SessionCtx,
 } from "#helpers/index";
 import { requireWholeConversationRight } from "#mutations/publicLinkChatSources";
@@ -53,6 +54,7 @@ const existingLink = ({ kind, sourceId, ctx }: ExistingLinkOptions) =>
       builder.publicLink.where("postId", "=", sourceId).where("kind", "=", postKind),
     ),
     Match.when("chatMessage", () => builder.publicLink.where("messageId", "=", sourceId)),
+    Match.when("story", () => builder.publicLink.where("storyId", "=", sourceId)),
     Match.exhaustive,
   );
 
@@ -110,7 +112,11 @@ export const publicLinkClientMutators = {
         .run(builder.publicLink.where("id", "=", id).where("organizationId", "=", ctx.orgId).one())
         .pipe(Effect.andThen(Option.fromNullable));
       const sourceId = yield* Option.fromNullable(
-        link.agentConversationId ?? link.postId ?? link.passportMemberId ?? link.messageId,
+        link.agentConversationId ??
+          link.postId ??
+          link.passportMemberId ??
+          link.messageId ??
+          link.storyId,
       );
       const linkShape = chosenShape({ kind: link.kind, shape, fallback: link.shape });
 
@@ -153,6 +159,7 @@ export const publicLinkClientMutators = {
                 ),
                 exists("agentConversation", ownedAgentConversation(ctx)),
                 cmp("passportMemberId", "=", ctx.memberId),
+                exists("story", readableNarrowedStory(ctx)),
                 exists("organization", (organization) =>
                   organization.whereExists("members", isAdminOrOwner(ctx), { scalar: true }),
                 ),

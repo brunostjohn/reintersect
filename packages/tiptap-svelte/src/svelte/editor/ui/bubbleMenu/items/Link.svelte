@@ -3,6 +3,7 @@
   import LinkIcon from "@lucide/svelte/icons/link";
   import { m } from "@reintersect/copy/messages";
   import { cn, Tooltip, toggleVariants } from "@reintersect/ui";
+  import { BUBBLE_MENU_TOOLTIP_CLASS } from "#svelte/editor/ui/bubbleMenu/layer.ts";
 
   interface LinkProps {
     editor: Editor | null;
@@ -42,7 +43,10 @@
       </button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content sideOffset={8} class="flex flex-row items-center gap-2">
+  <Tooltip.Content
+    sideOffset={8}
+    class={cn("flex flex-row items-center gap-2", BUBBLE_MENU_TOOLTIP_CLASS)}
+  >
     <p>{m.editor_bubble_create_link()}</p>
     <!-- i18n-ignore: keyboard shortcut -->
     <span class="rounded-sm bg-muted px-1 py-0.5 text-xs text-muted-foreground">⇧⌘K</span>

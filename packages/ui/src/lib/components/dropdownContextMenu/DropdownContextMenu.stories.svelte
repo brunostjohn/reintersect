@@ -26,6 +26,18 @@
   </DropdownContextMenu.Root>
 </Story>
 
+<Story name="Button only" asChild>
+  <DropdownContextMenu.Root>
+    <DropdownContextMenu.Button />
+
+    <DropdownContextMenu.Content>
+      <DropdownContextMenu.Item>Item 1</DropdownContextMenu.Item>
+      <DropdownContextMenu.Item>Item 2</DropdownContextMenu.Item>
+      <DropdownContextMenu.Item>Item 3</DropdownContextMenu.Item>
+    </DropdownContextMenu.Content>
+  </DropdownContextMenu.Root>
+</Story>
+
 <Story name="Context only" asChild>
   <DropdownContextMenu.ContextRoot>
     <DropdownContextMenu.Area

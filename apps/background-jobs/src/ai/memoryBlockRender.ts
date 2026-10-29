@@ -101,13 +101,17 @@ const nameLine = (name: EntityAliasName, sensitiveValues: ReadonlyArray<string>)
 interface MemoryFactLineOptions {
   readonly circleLabels: ReadonlyMap<string, string>;
   readonly sensitiveValues: ReadonlyArray<string>;
+  readonly sources?: MemorySourceVisibility;
 }
 
 export const memoryFactLine = (
   fact: RetrievedMemory,
-  { circleLabels, sensitiveValues }: MemoryFactLineOptions,
-) =>
-  `- ${memoryFactText(fact, { sensitiveValues, sources: "include" })} (${fact.kind}, ${scopeLabel(circleLabels)(fact.scope)}, ${MEMORY_DATE_FORMAT.format(fact.createdAt)}${sourceLabel(fact, sensitiveValues)}, id ${fact.id})`;
+  { circleLabels, sensitiveValues, sources = "include" }: MemoryFactLineOptions,
+) => {
+  const learned = sources === "include" ? sourceLabel(fact, sensitiveValues) : "";
+
+  return `- ${memoryFactText(fact, { sensitiveValues, sources })} (${fact.kind}, ${scopeLabel(circleLabels)(fact.scope)}, ${MEMORY_DATE_FORMAT.format(fact.createdAt)}${learned}, id ${fact.id})`;
+};
 
 export interface MemoryMetadataBlockOptions {
   readonly circleLabels: ReadonlyMap<string, string>;
@@ -116,6 +120,7 @@ export interface MemoryMetadataBlockOptions {
   readonly names?: ReadonlyArray<EntityAliasName>;
   readonly relations?: ReadonlyArray<MemoryRelation>;
   readonly sensitiveValues: ReadonlyArray<string>;
+  readonly sources?: MemorySourceVisibility;
 }
 
 export const section = (heading: string, lines: ReadonlyArray<string>) =>
@@ -130,8 +135,11 @@ export const memoryMetadataBlock = ({
   names,
   relations,
   sensitiveValues,
+  sources,
 }: MemoryMetadataBlockOptions) => {
-  const lines = facts.map((fact) => memoryFactLine(fact, { circleLabels, sensitiveValues }));
+  const lines = facts.map((fact) =>
+    memoryFactLine(fact, { circleLabels, sensitiveValues, sources }),
+  );
   const nameLines = pipe(
     names ?? Array.empty<EntityAliasName>(),
     Array.take(MEMORY_TURN_NAME_LIMIT),

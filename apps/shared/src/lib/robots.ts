@@ -6,6 +6,7 @@ const SHARED_PREVIEW_PATHS = [
   "/decision/",
   "/chat/",
   "/passport/",
+  "/story/",
   "/message/",
   "/conversation/",
   "/embed/",
@@ -20,6 +21,7 @@ const UNINDEXED_PATHS = [
   "/decision/",
   "/chat/",
   "/passport/",
+  "/story/",
   "/message/",
   "/conversation/",
   "/embed/",
@@ -32,6 +34,7 @@ const AI_READABLE_PATHS = [
   "/decision/",
   "/chat/",
   "/passport/",
+  "/story/",
   "/message/",
   "/conversation/",
 ] as const;

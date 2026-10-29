@@ -10,6 +10,7 @@ import AtSign from "@lucide/svelte/icons/at-sign";
 import AudioLines from "@lucide/svelte/icons/audio-lines";
 import Bell from "@lucide/svelte/icons/bell";
 import Blocks from "@lucide/svelte/icons/blocks";
+import BookOpenText from "@lucide/svelte/icons/book-open-text";
 import Bot from "@lucide/svelte/icons/bot";
 import CalendarClock from "@lucide/svelte/icons/calendar-clock";
 import CircleAlert from "@lucide/svelte/icons/circle-alert";
@@ -25,8 +26,10 @@ import MessageSquare from "@lucide/svelte/icons/message-square";
 import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
 import MessagesSquare from "@lucide/svelte/icons/messages-square";
 import PackageCheck from "@lucide/svelte/icons/package-check";
+import PenLine from "@lucide/svelte/icons/pen-line";
 import Phone from "@lucide/svelte/icons/phone";
 import PhoneMissed from "@lucide/svelte/icons/phone-missed";
+import SearchX from "@lucide/svelte/icons/search-x";
 import Send from "@lucide/svelte/icons/send";
 import Share2 from "@lucide/svelte/icons/share-2";
 import ShieldQuestion from "@lucide/svelte/icons/shield-question";
@@ -34,6 +37,7 @@ import Unplug from "@lucide/svelte/icons/unplug";
 import UserPlus from "@lucide/svelte/icons/user-plus";
 import UsersRound from "@lucide/svelte/icons/users-round";
 import { m } from "@reintersect/copy/messages";
+import { CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/database/circleAgent";
 import { agentKindName } from "$lib/components/agents/composer/agentKind";
 
 export type ReasonIcon = typeof Bell;
@@ -82,6 +86,10 @@ export const REASON_GLYPHS: Readonly<Record<ActivityReason, { icon: ReasonIcon; 
   promiseTheirs: { icon: CalendarClock, tone: QUIET_TONE },
   moveRequested: { icon: FolderInput, tone: WAITING_TONE },
   followUp: { icon: Hourglass, tone: QUIET_TONE },
+  storyUpdated: { icon: PenLine, tone: QUIET_TONE },
+  storyWritten: { icon: BookOpenText, tone: QUIET_TONE },
+  storyNotFound: { icon: SearchX, tone: QUIET_TONE },
+  storyWriteFailed: { icon: CircleAlert, tone: FAILED_TONE },
 };
 
 export const reasonTone = (reason: ActivityReason | undefined) => {
@@ -187,6 +195,11 @@ const PLAIN: Readonly<Record<ActivityReason, () => string>> = {
   promiseTheirs: m.activity_reason_promise_theirs_unattributed,
   moveRequested: m.activity_reason_move_requested_unattributed,
   followUp: m.activity_reason_follow_up_unattributed,
+  storyUpdated: () => m.activity_reason_story_updated({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
+  storyWritten: () => m.activity_reason_story_written({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
+  storyNotFound: () => m.activity_reason_story_not_found({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
+  storyWriteFailed: () =>
+    m.activity_reason_story_write_failed({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
 };
 
 const BY_AGENT: Readonly<Partial<Record<ActivityReason, (inputs: { agent: string }) => string>>> = {
@@ -227,6 +240,7 @@ const UNTITLED_LABELS: Readonly<Partial<Record<ActivitySubjectKind, () => string
   chatMessage: m.activity_chat_message,
   promise: m.dm_extras_promise_menu_label,
   moveRequest: m.dm_extras_move_menu,
+  story: m.stories_untitled,
 };
 
 export const untitledLabel = (subjectKind: ActivitySubjectKind) =>

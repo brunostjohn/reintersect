@@ -13,6 +13,19 @@ import { hasIncompletePoll, PublishedPollAttrsSchema } from "#isomorphic/poll/in
 import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
 import { decodeQuoteAttrs } from "#isomorphic/quote/attrs.ts";
 import { hasQuotedMediaNodes } from "#isomorphic/quote/content.ts";
+import {
+  GateMarkAttrsSchema,
+  HiddenAnchorAttrsSchema,
+  MessageRunAttrsSchema,
+  PrivateSectionAttrsSchema,
+  STORY_GATE_MARK,
+  STORY_NODE,
+  StoryAgentPromptAttrsSchema,
+  StoryChartAttrsSchema,
+  StoryLiveAttrsSchema,
+  StoryRegionAttrsSchema,
+  StoryTitleAttrsSchema,
+} from "#isomorphic/story/attrs.ts";
 import { decodeTableCellAttrs, tableShapeIssues } from "#isomorphic/table/index.ts";
 import { VideoAttrsSchema, VideoMomentAttrsSchema } from "#isomorphic/video/attrs.ts";
 import { VOICE_MEMO, VoiceMemoAttrsSchema } from "#isomorphic/voiceMemo/attrs.ts";
@@ -32,10 +45,11 @@ const tiptapSchemaFor = (type: TiptapContentType) => {
 
 const decodeExternalReferenceAttrs = Schema.decodeUnknownEither(ExternalReferenceAttrsSchema);
 
-const NODE_ATTRS_DECODERS = HashMap.fromIterable<
-  string,
-  (attrs: unknown) => Either.Either<unknown, ParseResult.ParseError>
->([
+type AttrsDecoder = (attrs: unknown) => Either.Either<unknown, ParseResult.ParseError>;
+
+const decodeHiddenAnchorAttrs = Schema.decodeUnknownEither(HiddenAnchorAttrsSchema);
+
+const NODE_ATTRS_DECODERS = HashMap.fromIterable<string, AttrsDecoder>([
   ["mention", decodeMentionAttrs],
   ["externalReference", decodeExternalReferenceAttrs],
   ["referenceBlock", decodeExternalReferenceAttrs],
@@ -48,6 +62,20 @@ const NODE_ATTRS_DECODERS = HashMap.fromIterable<
   [VOICE_MEMO, Schema.decodeUnknownEither(VoiceMemoAttrsSchema)],
   ["tableHeader", decodeTableCellAttrs],
   ["tableCell", decodeTableCellAttrs],
+  [STORY_NODE.title, Schema.decodeUnknownEither(StoryTitleAttrsSchema)],
+  [STORY_NODE.region, Schema.decodeUnknownEither(StoryRegionAttrsSchema)],
+  [STORY_NODE.privateSection, Schema.decodeUnknownEither(PrivateSectionAttrsSchema)],
+  [STORY_NODE.hiddenBlock, decodeHiddenAnchorAttrs],
+  [STORY_NODE.hiddenInline, decodeHiddenAnchorAttrs],
+  [STORY_NODE.agentPrompt, Schema.decodeUnknownEither(StoryAgentPromptAttrsSchema)],
+  [STORY_NODE.live, Schema.decodeUnknownEither(StoryLiveAttrsSchema)],
+  [STORY_NODE.messageRun, Schema.decodeUnknownEither(MessageRunAttrsSchema)],
+  [STORY_NODE.chart, Schema.decodeUnknownEither(StoryChartAttrsSchema)],
+]);
+
+const MARK_ATTRS_DECODERS = HashMap.fromIterable<string, AttrsDecoder>([
+  ["provenance", decodeProvenanceAttrs],
+  [STORY_GATE_MARK, Schema.decodeUnknownEither(GateMarkAttrsSchema)],
 ]);
 
 const attrsIssues = (
@@ -64,9 +92,10 @@ const knownMarkIssues = (
   path: ReadonlyArray<PropertyKey>,
 ): readonly Schema.FilterIssue[] =>
   Array.flatMap(node.marks ?? [], (mark, index) =>
-    mark.type === "provenance"
-      ? attrsIssues(decodeProvenanceAttrs(mark.attrs), [...path, "marks", index, "attrs"])
-      : [],
+    Option.match(HashMap.get(MARK_ATTRS_DECODERS, mark.type), {
+      onNone: (): readonly Schema.FilterIssue[] => [],
+      onSome: (decode) => attrsIssues(decode(mark.attrs), [...path, "marks", index, "attrs"]),
+    }),
   );
 
 const quoteIssues = (

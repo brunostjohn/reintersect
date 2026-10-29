@@ -254,6 +254,7 @@ describe("navigation intent query contracts", () => {
         queries.circleChat.card(scope),
         queries.posts.thisPost({ postId: "post-1" }),
         queries.ai.conversationsForPost({ postId: "post-1", teamId: "circle-1" }),
+        queries.stories.forConversation({ postId: "post-1" }),
         getCircleChatPaneEventsPageQuery({ ...island, dir: "backward" }),
         getCircleChatPaneEventsPageQuery({ ...island, dir: "forward" }),
         queries.circleChat.membership({ teamId: "circle-1" }),

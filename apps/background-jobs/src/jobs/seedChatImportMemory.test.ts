@@ -350,7 +350,7 @@ describe("SeedChatImportMemory", () => {
   );
 
   it.effect(
-    "writes no workspace memory from a private channel, also when the batch runs again",
+    "keeps a private channel's workspace facts in its circle, also when the batch runs again",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -359,6 +359,7 @@ describe("SeedChatImportMemory", () => {
         modelMocks.scope = { kind: "workspace" };
         yield* seedSlackMemoryArchive;
         yield* seedSlackMemoryChannels(["C_OPS"]);
+        yield* db.team.update({ where: { id: BRUNO_TEAM_ID }, data: { visibility: "public" } });
         yield* seed();
 
         const firstCalls = modelMocks.calls;
@@ -376,15 +377,11 @@ describe("SeedChatImportMemory", () => {
         });
 
         expect(firstCalls).toBeGreaterThan(0);
-        expect(modelMocks.calls).toBeGreaterThan(firstCalls);
+        expect(modelMocks.calls).toBe(firstCalls);
         expect(
-          written.filter(({ externalRef }) => externalRef?.startsWith("slack:C_OPS:")),
-        ).toEqual([]);
-        expect(new Set(written.map(({ externalRef }) => externalRef))).toEqual(
-          new Set(["slack:C_RANDOM:2026-09-12"]),
-        );
-        expect(new Set(written.map(({ memory }) => memory.scopeKind))).toEqual(
-          new Set(["workspace"]),
+          new Set(written.map(({ externalRef, memory }) => `${externalRef} ${memory.scopeKind}`)),
+        ).toEqual(
+          new Set(["slack:C_OPS:2026-09-10 circle", "slack:C_RANDOM:2026-09-12 workspace"]),
         );
       }).pipe(Effect.provide(testLayer)),
   );

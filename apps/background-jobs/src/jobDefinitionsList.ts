@@ -4,6 +4,7 @@ import { AnswerReplyQuestionDefinition } from "#jobDefinitions/answerReplyQuesti
 import { PruneAppDeliveryPayloadsDefinition } from "#jobDefinitions/appDeliveryPayloadRetention";
 import { ApplyConnectorResourceSignalsDefinition } from "#jobDefinitions/applyConnectorResourceSignals";
 import { ApplyConversationStatusEventDefinition } from "#jobDefinitions/applyConversationStatusEvent";
+import { AssignStoryUnitsDefinition } from "#jobDefinitions/assignStoryUnits";
 import { BackfillAgentMemoryDefinition } from "#jobDefinitions/backfillAgentMemory";
 import { BackfillConnectorMemoriesDefinition } from "#jobDefinitions/backfillConnectorMemories";
 import { BackfillPageRendersDefinition } from "#jobDefinitions/backfillPageRenders";
@@ -42,6 +43,7 @@ import { ChatImportSuggestMemberMatchesDefinition } from "#jobDefinitions/chatIm
 import { ChatImportSweepDefinition } from "#jobDefinitions/chatImportSweep";
 import { CheckPromiseDefinition } from "#jobDefinitions/checkPromise";
 import { CheckPushReceiptsDefinition } from "#jobDefinitions/checkPushReceipts";
+import { CheckStorySourceGatesDefinition } from "#jobDefinitions/checkStorySourceGates";
 import { CircleAgentAmbientDefinition } from "#jobDefinitions/circleAgentAmbient";
 import { CircleAgentCheckBackDefinition } from "#jobDefinitions/circleAgentCheckBack";
 import { CircleAgentRoutineRunDefinition } from "#jobDefinitions/circleAgentRoutineRun";
@@ -89,7 +91,10 @@ import { CreateCommentNotificationsDefinition } from "#jobDefinitions/createComm
 import { DeletedFileCleanupDefinition } from "#jobDefinitions/deletedFileCleanup";
 import { DeleteExpiredMessageBoardActivityDefinition } from "#jobDefinitions/deleteExpiredMessageBoardActivity";
 import { DeleteExpiredNotificationsDefinition } from "#jobDefinitions/deleteExpiredNotifications";
+import { DetectStoryThemesDefinition } from "#jobDefinitions/detectStoryThemes";
 import { SendAppDeliveriesDisabledEmailDefinition } from "#jobDefinitions/disabledEmail";
+import { DistillStoriesDefinition } from "#jobDefinitions/distillStories";
+import { DistillStoryDefinition } from "#jobDefinitions/distillStory";
 import { DmAgentTurnDefinition } from "#jobDefinitions/dmAgentTurn";
 import { DmAgentVideoWaitDefinition } from "#jobDefinitions/dmAgentVideoWait";
 import { DrainQueuedMessagesDefinition } from "#jobDefinitions/drainQueuedMessages";
@@ -110,6 +115,7 @@ import { FetchVideoTranscriptDefinition } from "#jobDefinitions/fetchVideoTransc
 import { EmitAppMessageFiledEventsDefinition } from "#jobDefinitions/filing";
 import { FinalizeCallDefinition } from "#jobDefinitions/finalizeCall";
 import { FindConversationOverlapDefinition } from "#jobDefinitions/findConversationOverlap";
+import { FindStoryThreadDefinition } from "#jobDefinitions/findStoryThread";
 import { FlushConversationLoopChangesDefinition } from "#jobDefinitions/flushConversationLoopChanges";
 import { FoldChatImportChannelDefinition } from "#jobDefinitions/foldChatImportChannel";
 import { FollowUpMeetingStepsDefinition } from "#jobDefinitions/followUpMeetingSteps";
@@ -146,6 +152,7 @@ import { ReindexLinksInMeilisearchDefinition } from "#jobDefinitions/meilisearch
 import { ReindexMembersInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexMembersInMeilisearch";
 import { ReindexMemoriesInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexMemoriesInMeilisearch";
 import { ReindexPostsInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexPostsInMeilisearch";
+import { ReindexStoriesInMeilisearchDefinition } from "#jobDefinitions/meilisearch/reindexStoriesInMeilisearch";
 import { RemoveAppInstallObjectsFromMeilisearchDefinition } from "#jobDefinitions/meilisearch/removeAppInstallObjectsFromMeilisearch";
 import { SyncAgentConversationMessagesToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncAgentConversationMessagesToMeilisearch";
 import { SyncAppObjectToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncAppObjectToMeilisearch";
@@ -161,12 +168,16 @@ import { SyncMemoriesToMeilisearchDefinition } from "#jobDefinitions/meilisearch
 import { SyncMemoryToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncMemoryToMeilisearch";
 import { SyncPostDecisionToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncPostDecisionToMeilisearch";
 import { SyncPostToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncPostToMeilisearch";
+import { SyncStoryToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncStoryToMeilisearch";
 import { SyncUserMembersToMeilisearchDefinition } from "#jobDefinitions/meilisearch/syncUserMembersToMeilisearch";
 import { MemoryClarificationDefinition } from "#jobDefinitions/memoryClarification";
 import { MergePersonsDefinition } from "#jobDefinitions/mergePersons";
+import { MergeStoriesDefinition } from "#jobDefinitions/mergeStories";
 import { MirrorCallMemoryDefinition } from "#jobDefinitions/mirrorCallMemory";
 import { MirrorDecisionMemoryDefinition } from "#jobDefinitions/mirrorDecisionMemory";
 import { MoveHostedRepositoryToGithubDefinition } from "#jobDefinitions/moveHostedRepositoryToGithub";
+import { NarrowSourceMemoriesDefinition } from "#jobDefinitions/narrowSourceMemories";
+import { NarrowStoryBlocksDefinition } from "#jobDefinitions/narrowStoryBlocks";
 import { NotifyConversationStatusChangeDefinition } from "#jobDefinitions/notifyConversationStatusChange";
 import { OnboardUserInMarketingDefinition } from "#jobDefinitions/onboardUserInMarketing";
 import { OpenAgentInitiatedConversationDefinition } from "#jobDefinitions/openAgentInitiatedConversation";
@@ -177,6 +188,7 @@ import { ProcessPollClosuresDefinition } from "#jobDefinitions/processPollClosur
 import { PromoteChatImportThreadsDefinition } from "#jobDefinitions/promoteChatImportThreads";
 import { ProposeCircleStatusesDefinition } from "#jobDefinitions/proposeCircleStatuses";
 import { PurgeCallRecapDefinition } from "#jobDefinitions/purgeCallRecap";
+import { PurgeStoryEvidenceDefinition } from "#jobDefinitions/purgeStoryEvidence";
 import { QueuePushNotificationDismissalsDefinition } from "#jobDefinitions/queuePushNotificationDismissals";
 import { ReattributeVoiceSessionDefinition } from "#jobDefinitions/reattributeVoiceSession";
 import { RecomputeTopCommentersDefinition } from "#jobDefinitions/recomputeTopCommenters";
@@ -185,6 +197,8 @@ import { ReconcileDeactivatedMemberOwnershipDefinition } from "#jobDefinitions/r
 import { ReconcileImageTransformsDefinition } from "#jobDefinitions/reconcileImageTransforms";
 import { ReconcileVideoAssetsDefinition } from "#jobDefinitions/reconcileVideoAssets";
 import { RecordAppMemoryDefinition } from "#jobDefinitions/recordAppMemory";
+import { RecordStoryEditDefinition } from "#jobDefinitions/recordStoryEdit";
+import { RecordStoryMemoryDefinition } from "#jobDefinitions/recordStoryMemory";
 import { RecordTrialStatusInMarketingDefinition } from "#jobDefinitions/recordTrialStatusInMarketing";
 import { RecordUserAcceptedInviteInMarketingDefinition } from "#jobDefinitions/recordUserAcceptedInviteInMarketing";
 import { RecordUserActivationInMarketingDefinition } from "#jobDefinitions/recordUserActivationInMarketing";
@@ -193,12 +207,14 @@ import { RecordUserCreatedWorkspaceInMarketingDefinition } from "#jobDefinitions
 import { RecordUserSignupInMarketingDefinition } from "#jobDefinitions/recordUserSignupInMarketing";
 import { RecoverBackfillsDefinition } from "#jobDefinitions/recoverBackfills";
 import { ReExtractEditedMessageDefinition } from "#jobDefinitions/reExtractEditedMessage";
+import { RefilterStoryBriefsDefinition } from "#jobDefinitions/refilterStoryBriefs";
 import { RefineCallSpeakersDefinition } from "#jobDefinitions/refineCallSpeakers";
 import { RefreshConversationCardDefinition } from "#jobDefinitions/refreshConversationCard";
 import { RefreshIntegrationTokensDefinition } from "#jobDefinitions/refreshIntegrationTokens";
 import { RefreshMemoryProfileDefinition } from "#jobDefinitions/refreshMemoryProfile";
 import { RefreshReferenceContextsDefinition } from "#jobDefinitions/refreshReferenceContexts";
 import { RefreshVoiceMemoSummaryDefinition } from "#jobDefinitions/refreshVoiceMemoSummary";
+import { RegateStorySourcesDefinition } from "#jobDefinitions/regateStorySources";
 import { ReinforceMemoriesDefinition } from "#jobDefinitions/reinforceMemories";
 import { RelayCallDoItDefinition } from "#jobDefinitions/relayCallDoIt";
 import { RemoveCircleMemberNotificationsDefinition } from "#jobDefinitions/removeCircleMemberNotifications";
@@ -218,6 +234,7 @@ import { RevokeWorkspacePublicLinksDefinition } from "#jobDefinitions/revokeWork
 import { RunBackfillDefinition } from "#jobDefinitions/runBackfill";
 import { RunGenerationDefinition } from "#jobDefinitions/runGeneration";
 import { RunRepositorySetupDefinition } from "#jobDefinitions/runRepositorySetup";
+import { RunStoryAgentRequestDefinition } from "#jobDefinitions/runStoryAgentRequest";
 import { SaveCodingCachesDefinition } from "#jobDefinitions/saveCodingCaches";
 import { ScanAgentInitiationsDefinition } from "#jobDefinitions/scanAgentInitiations";
 import { ScanOverdueCounterpartPromisesDefinition } from "#jobDefinitions/scanOverdueCounterpartPromises";
@@ -258,6 +275,8 @@ import { SweepPendingVoiceMemosDefinition } from "#jobDefinitions/sweepPendingVo
 import { SweepRepositoryMemoryAvailabilityDefinition } from "#jobDefinitions/sweepRepositoryMemoryAvailability";
 import { SweepStaleGenerationsDefinition } from "#jobDefinitions/sweepStaleGenerations";
 import { SweepStaleQueuedMessagesDefinition } from "#jobDefinitions/sweepStaleQueuedMessages";
+import { SweepStoryCitationsDefinition } from "#jobDefinitions/sweepStoryCitations";
+import { SweepStoryUnitsDefinition } from "#jobDefinitions/sweepStoryUnits";
 import { SweepWorkspaceModelPoolsDefinition } from "#jobDefinitions/sweepWorkspaceModelPools";
 import { SyncConnectorResourceDefinition } from "#jobDefinitions/syncConnectorResource";
 import { SyncOrganizationSubscriptionSeatsDefinition } from "#jobDefinitions/syncOrganizationSubscriptionSeats";
@@ -274,6 +293,8 @@ import { WatchConnectionDefinition } from "#jobDefinitions/watchConnection";
 import { WriteBackConnectorContextDefinition } from "#jobDefinitions/writeBackConnectorContext";
 import { WriteCallDebriefDefinition } from "#jobDefinitions/writeCallDebrief";
 import { WriteReferenceContextDefinition } from "#jobDefinitions/writeReferenceContext";
+import { WriteStoryDefinition } from "#jobDefinitions/writeStory";
+import { WriteStoryBriefDefinition } from "#jobDefinitions/writeStoryBrief";
 
 export const jobDefinitions = [
   AddWaitlistContactToAttioAndLoopsDefinition,
@@ -393,6 +414,7 @@ export const jobDefinitions = [
   MirrorCallMemoryDefinition,
   MirrorDecisionMemoryDefinition,
   MoveHostedRepositoryToGithubDefinition,
+  NarrowSourceMemoriesDefinition,
   NotifyConversationStatusChangeDefinition,
   OnboardUserInMarketingDefinition,
   OpenAgentInitiatedConversationDefinition,
@@ -441,6 +463,7 @@ export const jobDefinitions = [
   ReindexMembersInMeilisearchDefinition,
   ReindexMemoriesInMeilisearchDefinition,
   ReindexPostsInMeilisearchDefinition,
+  ReindexStoriesInMeilisearchDefinition,
   ReinforceMemoriesDefinition,
   RelayCallDoItDefinition,
   RemoveAppInstallObjectsFromMeilisearchDefinition,
@@ -519,6 +542,7 @@ export const jobDefinitions = [
   SyncOrganizationSubscriptionSeatsDefinition,
   SyncPostDecisionToMeilisearchDefinition,
   SyncPostToMeilisearchDefinition,
+  SyncStoryToMeilisearchDefinition,
   SyncUserMembersToMeilisearchDefinition,
   TeardownCodingSandboxDefinition,
   TranscribeVoiceMemoDefinition,
@@ -546,6 +570,24 @@ export const jobDefinitions = [
   FindConversationOverlapDefinition,
   CircleAgentRunReportDefinition,
   CircleRunSteerDefinition,
+  SweepStoryUnitsDefinition,
+  AssignStoryUnitsDefinition,
+  DetectStoryThemesDefinition,
+  WriteStoryDefinition,
+  WriteStoryBriefDefinition,
+  PurgeStoryEvidenceDefinition,
+  RunStoryAgentRequestDefinition,
+  RecordStoryEditDefinition,
+  NarrowStoryBlocksDefinition,
+  RecordStoryMemoryDefinition,
+  MergeStoriesDefinition,
+  SweepStoryCitationsDefinition,
+  RegateStorySourcesDefinition,
+  CheckStorySourceGatesDefinition,
+  RefilterStoryBriefsDefinition,
+  DistillStoriesDefinition,
+  DistillStoryDefinition,
+  FindStoryThreadDefinition,
 ] as const;
 
 export type JobDefinitions = (typeof jobDefinitions)[number];

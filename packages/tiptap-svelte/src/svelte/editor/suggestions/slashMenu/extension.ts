@@ -5,6 +5,7 @@ import { m } from "@reintersect/copy/messages";
 import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { Extension, type Range } from "@tiptap/core";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
+import { Array } from "effect";
 import Fuse from "fuse.js";
 import { useSuggestionState } from "#svelte/editor/editorExtensions/index.ts";
 import {
@@ -32,8 +33,11 @@ import { referenceSearchFor, referenceSlashCommands } from "./referenceCommands"
 import SlashSuggestion from "./SlashSuggestion.svelte";
 import { slashMenuSegments } from "./segments";
 
+export const SLASH_COMMAND_PRIORITY = 101;
+
 export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
   name: "SlashCommand", // i18n-ignore: extension name
+  priority: SLASH_COMMAND_PRIORITY,
 
   addOptions() {
     return {
@@ -41,11 +45,12 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
       menuLabel: m.editor_slash_block_commands_label(),
       dismissWhenEmpty: false,
       contexts: new Map(),
+      excludedNodes: [],
     };
   },
 
   addProseMirrorPlugins() {
-    const { menuLabel, dismissWhenEmpty, contexts } = this.options;
+    const { menuLabel, dismissWhenEmpty, contexts, excludedNodes } = this.options;
     const adapter = getExternalReferenceAdapter(contexts);
     const integrations = getIntegrationSlashAdapter(contexts);
     const isSearchQuery = (query: string) =>
@@ -77,6 +82,7 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
         allow: ({ state }) =>
           !(
             state.selection.$from.parent.type.spec.code ||
+            Array.contains(excludedNodes, state.selection.$from.parent.type.name) ||
             state.selection.$from.marks().some((mark) => mark.type.name === "code")
           ),
         command: ({ editor, props, range }) => {

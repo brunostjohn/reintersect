@@ -155,24 +155,22 @@
   <PrimitiveStoryFrame {theme} width="narrow">
     <div class="w-72 px-2" data-status-story="">
       <DropdownContextMenu.Root bind:dropdownOpen={menuOpen}>
-        <DropdownContextMenu.Area class="flex w-full" shouldOpen={() => false}>
-          <DropdownContextMenu.Button>
-            {#snippet child({ props })}
-              <Button
-                {...props}
-                variant="ghost"
-                class="flex h-auto w-full flex-row items-center justify-start gap-2 p-2"
-              >
-                <UserFooterIdentity
-                  memberId={STATUS_STORY_MEMBER_ID}
-                  user={STORY_USER}
-                  subtitle="Founder"
-                  status={memberStatus.displayed}
-                />
-              </Button>
-            {/snippet}
-          </DropdownContextMenu.Button>
-        </DropdownContextMenu.Area>
+        <DropdownContextMenu.Button>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              variant="ghost"
+              class="flex h-auto w-full flex-row items-center justify-start gap-2 p-2"
+            >
+              <UserFooterIdentity
+                memberId={STATUS_STORY_MEMBER_ID}
+                user={STORY_USER}
+                subtitle="Founder"
+                status={memberStatus.displayed}
+              />
+            </Button>
+          {/snippet}
+        </DropdownContextMenu.Button>
         <DropdownContextMenu.Content
           mobileAccessibleLabel={m.sidebar_account_menu_label()}
           dropdownClass="w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg"

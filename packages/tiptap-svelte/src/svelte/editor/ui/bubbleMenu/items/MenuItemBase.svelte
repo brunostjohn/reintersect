@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { cn, Toggle, Tooltip, toggleVariants } from "@reintersect/ui";
+  import { BUBBLE_MENU_TOOLTIP_CLASS } from "#svelte/editor/ui/bubbleMenu/layer.ts";
 
   interface Props {
     label: string;
@@ -43,7 +44,7 @@
       {/if}
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content class="flex flex-row items-center gap-2">
+  <Tooltip.Content class={cn("flex flex-row items-center gap-2", BUBBLE_MENU_TOOLTIP_CLASS)}>
     <p>{label}</p>
     {#if shortcut}
       <span class="rounded-sm bg-muted px-1 py-0.5 text-xs text-muted-foreground">⌘{shortcut}</span>

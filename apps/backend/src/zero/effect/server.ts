@@ -18,6 +18,7 @@ import {
   type TransactionService,
 } from "@reintersect/effect/clientServices";
 import { CurrentProduct, mutationProduct } from "@reintersect/effect/product";
+import { withDeferredStore } from "@reintersect/effect/utils";
 import { mutationError } from "@reintersect/zero/effect/errors";
 import { CircleJoinLog } from "@reintersect/zero/mutations";
 import {
@@ -126,17 +127,19 @@ export const defineServerEffectMutator = <
     const finalRunnable = altRunnable ?? (runnable as Effect.Effect<Success, Errors, never>);
     const finalRuntime = altRunnable ? Effect : ReintersectRuntime;
     const result = await finalRuntime.runPromiseExit(
-      Effect.gen(function* () {
-        yield* Effect.logDebug(
-          `running server mutator ${mutator.name} with caller runtime ${altRunnable ? "true" : "false"}`,
-        );
-        return yield* finalRunnable.pipe(
-          Effect.locally(CurrentProduct, runtime?.product ?? mutationProduct(options.args)),
-        );
-      }).pipe(
-        runtime
-          ? (effect) => Effect.withConfigProvider(effect, runtime.configProvider)
-          : (effect) => effect,
+      withDeferredStore(
+        Effect.gen(function* () {
+          yield* Effect.logDebug(
+            `running server mutator ${mutator.name} with caller runtime ${altRunnable ? "true" : "false"}`,
+          );
+          return yield* finalRunnable.pipe(
+            Effect.locally(CurrentProduct, runtime?.product ?? mutationProduct(options.args)),
+          );
+        }).pipe(
+          runtime
+            ? (effect) => Effect.withConfigProvider(effect, runtime.configProvider)
+            : (effect) => effect,
+        ),
       ),
     );
 

@@ -5,6 +5,7 @@
   import { BubbleMenuPlugin, type BubbleMenuPluginProps } from "@tiptap/extension-bubble-menu";
   import { Selection } from "@tiptap/pm/state";
   import { onMount } from "svelte";
+  import { BUBBLE_MENU_Z_INDEX } from "./layer.ts";
 
   type Optional<T, K extends keyof T> = Pick<Partial<T>, K> & Omit<T, K>;
 
@@ -191,7 +192,7 @@
     const element = menuElement;
     element.style.position = "absolute";
     element.style.visibility = "hidden";
-    element.style.zIndex = "1000";
+    element.style.zIndex = String(BUBBLE_MENU_Z_INDEX);
     element.dataset.tiptapBubbleMenu = String(pluginKey);
     const tabIndexObserver = keepElementUntabbable(element);
     tabIndexObserver.observe(element, { attributeFilter: ["tabindex"] });

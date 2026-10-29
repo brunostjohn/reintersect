@@ -4,10 +4,10 @@
   import type { CircleStatusSource, NewCircleStatus } from "./statusSet";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { cn } from "@reintersect/ui/utils";
   import { prefersReducedMotion } from "svelte/motion";
   import { slide } from "svelte/transition";
-  import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import CircleStatusRow from "./CircleStatusRow.svelte";
   import NewStatusEditor from "./NewStatusEditor.svelte";

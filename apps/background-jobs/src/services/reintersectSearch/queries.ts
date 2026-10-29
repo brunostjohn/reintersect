@@ -1,4 +1,4 @@
-import type { ReintersectSearchKind } from "#services/reintersectSearch/types";
+import type { ReintersectSearchKind, StorySearchReach } from "#services/reintersectSearch/types";
 import { appObjectsAccessFilter, callsAccessFilter } from "@reintersect/effect/services";
 import {
   EMBEDDER_NAME_BY_INDEX,
@@ -11,6 +11,7 @@ const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
 const SEARCH_SEMANTIC_RATIO = 0.5;
 const PART_EXCERPT_WORDS = 60;
 const CALL_MOMENT_EXCERPT_WORDS = 40;
+const STORY_EXCERPT_WORDS = 80;
 
 interface BuildSearchQueriesOptions {
   readonly appInstallIds?: ReadonlyArray<string>;
@@ -22,6 +23,7 @@ interface BuildSearchQueriesOptions {
   readonly memberId: string;
   readonly orgId: string;
   readonly query: string;
+  readonly storyReach?: StorySearchReach;
 }
 
 const hybrid = (embedder: string, keywordOnly: boolean) =>
@@ -186,6 +188,31 @@ const directMessageSearchQuery = ({
   ...hybrid(EMBEDDER_NAME_BY_INDEX.directMessages, keywordOnly),
 });
 
+interface StorySearchQueryOptions
+  extends Pick<BuildSearchQueriesOptions, "keywordOnly" | "memberId" | "orgId" | "query"> {
+  readonly reach: StorySearchReach;
+}
+
+const storySearchQuery = ({
+  keywordOnly,
+  memberId,
+  orgId,
+  query,
+  reach,
+}: StorySearchQueryOptions) => ({
+  indexUid: "stories",
+  q: query,
+  filter:
+    reach === "reader"
+      ? `orgId = ${JSON.stringify(orgId)} AND (workspace = true OR readerMemberIds = ${JSON.stringify(memberId)})`
+      : `orgId = ${JSON.stringify(orgId)} AND gate IS NULL`,
+  rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+  attributesToCrop: ["text"],
+  cropLength: STORY_EXCERPT_WORDS,
+  attributesToRetrieve: ["gate", "id", "storyId"],
+  ...hybrid(EMBEDDER_NAME_BY_INDEX.stories, keywordOnly),
+});
+
 const indexSearchQueries = ({
   circleIds,
   keywordOnly,
@@ -202,7 +229,8 @@ const indexSearchQueries = ({
         kind !== "importedMessage" &&
         kind !== "call" &&
         kind !== "directMessage" &&
-        kind !== "appObject",
+        kind !== "appObject" &&
+        kind !== "story",
     ),
     Array.filterMap((kind) => {
       if (kind === "person") {
@@ -330,6 +358,10 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
     Option.filter(Array.isNonEmptyReadonlyArray),
     Option.filter(() => Array.contains(options.kinds, "appObject")),
   );
+  const storyReach = pipe(
+    Option.fromNullable(options.storyReach),
+    Option.filter(() => Array.contains(options.kinds, "story")),
+  );
 
   return [
     ...indexSearchQueries(options),
@@ -344,5 +376,6 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
     ...Option.toArray(
       Option.map(appInstallIds, (installIds) => appObjectSearchQuery({ ...options, installIds })),
     ),
+    ...Option.toArray(Option.map(storyReach, (reach) => storySearchQuery({ ...options, reach }))),
   ];
 };

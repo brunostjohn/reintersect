@@ -1081,7 +1081,7 @@ so a turn without memory never sees them offered.
 | --- | --- |
 | `SearchMemories({ query, entity?, scope?, circleId?, repositoryId?, limit?, depth? })` | Narrows within the grant the turn already has. `depth` defaults to `1`, which follows the names in the first results one step through their relations (`hops: 1` on `retrieve`), so a question that joins two facts often lands both in one call; `0` returns direct matches only. An unopened repository is verified against the cached installation list rather than GitHub. `entity` (80 characters) filters to facts carrying that name: `resolveExplicitEntity` matches a first name or a short form to the full names the scopes actually store, and a name that resolves to nothing falls back to the plain query rather than serving nothing. An entity that normalises to nothing still returns no facts, so a filter the caller asked for is never silently dropped. The success carries `facts`, each with its `memoryId`, and the `relations` recorded on them, read under the caller's own access predicate and best effort, so a relations read that fails still answers with the facts. Read-only, no chain row. |
 | `ExploreRelations({ entity, limit?, depth? })` | Reads the connections around one name across every scope the turn can read, current triples only, at most 50 by default. `depth: 2` also follows each connected name one step further through `relations.walk`, and every triple carries `hop` so the model can tell a direct connection from a neighbour's. `MEMORY_SECTION` teaches the model to answer two-fact questions in hops: search or explore, take the name that came back, and search again with it, or walk two steps at once. It writes nothing to `searchedIds`, so it never reinforces a fact it did not return. Read-only and idempotent, no chain row. |
-| `Remember({ text, kind, scope, circleId?, repositoryId?, aboutMemberId?, dueOn?, share? })` | Writes one fact with `manual` provenance to the triggering user and assistant messages. `dueOn` (YYYY-MM-DD) sets the due date of a commitment or work_state and is refused on any other kind. In a private conversation a `circle` or `workspace` scope is read as `personal` unless `share` is true, so what someone says in their own chat stays in their own memory until they ask for it to be shared; `repository` is untouched and a shared conversation writes where the model asked. The success carries `storedScope`, which is where the fact actually landed. With no `aboutMemberId`, a personal fact in a private conversation is about the person being helped, a circle or workspace fact that states their standing in the team and names them is about them too, and anything else keeps a null subject. A value that is not a member id is matched against the workspace's active members by display name, or by its first token when that is unique; an ambiguous or unmatched value writes the fact with a null subject and no failure, because the text names the person anyway. A fact that lands in member scope inside a conversation and is shared-shaped comes back with `promotable`, which carries the new memory's id, the Circles the member is in (at most five, alphabetical) and a `suggestedScope` of `circle` when that is their only Circle and `workspace` otherwise. Shared-shaped is `ai/tools/memoryPromotion.ts`: kind `profile`, `decision` or `knowledge` plus one of a bounded list of standing phrases (owns, maintains, on call, reviews, approves, responsible for, leads, runs) or team phrases (we decided, the team, the convention, the release). A call with no conversation, such as one from MCP, never carries the offer, because the multiChoice prompt that answers it needs one. Chain row reads "Remembered something" and never the text. |
+| `Remember({ text, kind, scope, circleId?, repositoryId?, aboutMemberId?, dueOn?, share? })` | Writes one fact with `manual` provenance to the triggering user and assistant messages. `dueOn` (YYYY-MM-DD) sets the due date of a commitment or work_state and is refused on any other kind. In a private conversation a `circle` or `workspace` scope is read as `personal` unless `share` is true, so what someone says in their own chat stays in their own memory until they ask for it to be shared; `repository` is untouched and a shared conversation writes where the model asked, as long as everyone who reads that scope also reads the chat (see [What a shared conversation gets](#what-a-shared-conversation-gets)). The success carries `storedScope`, which is where the fact actually landed. With no `aboutMemberId`, a personal fact in a private conversation is about the person being helped, a circle or workspace fact that states their standing in the team and names them is about them too, and anything else keeps a null subject. A value that is not a member id is matched against the workspace's active members by display name, or by its first token when that is unique; an ambiguous or unmatched value writes the fact with a null subject and no failure, because the text names the person anyway. A fact that lands in member scope inside a conversation and is shared-shaped comes back with `promotable`, which carries the new memory's id, the Circles the member is in (at most five, alphabetical) and a `suggestedScope` of `circle` when that is their only Circle and `workspace` otherwise. Shared-shaped is `ai/tools/memoryPromotion.ts`: kind `profile`, `decision` or `knowledge` plus one of a bounded list of standing phrases (owns, maintains, on call, reviews, approves, responsible for, leads, runs) or team phrases (we decided, the team, the convention, the release). A call with no conversation, such as one from MCP, never carries the offer, because the multiChoice prompt that answers it needs one. Chain row reads "Remembered something" and never the text. |
 | `Forget({ memoryId, reason? })` | Tombstones one visible fact. Without a usable id it returns the guidance "Give the id shown with the fact, or search for it first." rather than a silent `{ forgotten: false }`. A real id the caller cannot delete still returns `{ forgotten: false }` as a success with no echo, so the tool never confirms that a fact it may not touch exists. |
 | `PromoteMemory({ memoryId, scope, circleId? })` | Moves one of the caller's own current member-scope facts into a Circle they are in or into the workspace, after they picked where it should go in a `multiChoice` prompt. The target must be in the turn's granted scopes, the row must still be the caller's own member-scope row, and a `personal` fact is refused outright because a personal memory never leaves member scope. The write is `AgentMemory.rescope`, so the id, text, kind, salience and provenance survive and only the scope columns and the subject move. A target scope that already holds the same content hash is refused with the id it is already there as. It captures `memory_promoted` and schedules a one-id `sync-memories-to-meilisearch` batch with the per-memory dedup id, like `Remember` and `Forget`. Chain row: none. |
 
@@ -1158,13 +1158,77 @@ the decision nothing.
 
 #### What a shared conversation gets
 
-Member scope is dropped whenever the conversation is not private, gated by the same
-`conversationPrivacy` predicate as recent activity and favourites. Circle scope is the circle the
-conversation was shared with when it carries any circle grant, and otherwise the intersection of
-active circle memberships across the owner, every participant, and every member grant. Workspace
-and repository scope are unrestricted, because
-every party is an active workspace member and GitHub installation access is workspace-level.
-Execute runs are always treated as shared and receive the post's circle only.
+Once a chat is shared, everything the agent reads or writes follows one rule: nothing reaches the
+chat that some of its readers can't see. The readers are the owner, every member it is shared with,
+and every active member of every circle it is shared with (the same set `readersOfAudience` gives
+for the chat's `agentChat:<id>` story gate), plus the person whose turn it is. People who once
+replied but have since lost their share are not readers.
+
+Member scope is dropped from reads whenever the conversation is not private (apart from the asker's
+answer style, below), gated by the same `conversationPrivacy` predicate as recent activity and
+favourites. Circle scope is the circles every
+reader is an active member of, intersected with the circles the conversation was shared with when it
+carries any circle grant, so a chat shared with two circles never gets the union of their memory
+(`allowedScopesForConversation`, `packages/agent-memory/src/access/scopes.ts`). Workspace and
+repository scope stay readable, because every reader is an active workspace member and GitHub
+installation access is workspace-level. Execute runs are always treated as shared and receive the
+post's circle only. In a shared conversation the injected memory block and the memory tools leave out
+where each fact was learned (`sources: "omit"`), because that label names a conversation some
+readers may not see.
+
+The read tools get the same rule through `ChatReaders`, a context reference beside `ToolAudience`
+in `ai/tools/audience.ts`. `loadAgentTurnContext` fills it with `loadChatReaders`
+(`ai/tools/chatReaders.ts`) when the chat is not private: the reader ids and the circles all of them
+are in, or no circles at all when nobody can read the chat. `makeAgentToolsets` and
+`buildHarnessToolset` provide it to the workspace, coding and model-output tool effects; a DM run
+keeps its `Audience.Pair` and never gets it. The audience stays `Audience.Caller`, and only the
+Caller arm reads `ChatReaders`, so the circle agent, the DM agent and unshared chats behave exactly as
+before. With readers present:
+
+- `readableCircleWhere` narrows the caller's circles to the readers' circles, so `GetCircles`,
+  `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `ListCircleBookmarks`,
+  the call tools, references and decision blocks inside rendered messages, `SearchReintersect`'s
+  circle content and `SearchConversations`' post and call hits all stay inside them.
+- `SearchReintersect` drops the caller's own and member-shared files and dev-install app objects,
+  and a file hit needs a circle placement.
+- An agent chat is readable only when every reader can open it, checked with `filterCovered` against
+  the chat's own gate: `ReadConversation` on an agent chat, the agent chat and run blocks in rendered
+  messages, and `SearchConversations`' agent hits.
+- `loadAccessibleAsset` reads posts, replies and archives in the readers' circles, plus attachments
+  of an agent chat every reader can open, which includes this chat's own. Direct messages, drafts
+  and the caller's unplaced uploads are refused like a missing asset.
+- A restricted connector reference reads as no access, live app blocks show only public slots, and
+  `ReadConversation` leaves out the post's resource ledger.
+- `Remember` may write the asker's own member scope. `resolveScope` with `purpose: "write"` turns
+  `personal` into the member scope of `CurrentUser`, and only while the message being answered is
+  theirs (`attributionMemberId`, which follows steered messages); answering another reader's message
+  fails with `personalForAnotherPerson`. The fact is never granted back into the turn's scopes, the
+  result reports `storedScope: "personal"`, and no promotion offer is made. Every other write goes
+  only to a scope whose readers all read the chat (`requireWithinChatReaders`): a circle whose every
+  active member reads it, never workspace or repository memory unless the whole workspace reads the
+  chat. Anything else fails with `widerThanSharedChat`. `PromoteMemory` keeps that rule because it
+  widens. `Forget` is unchanged, because removing a fact the readers can see widens nothing.
+
+Recall never includes member scope: `SearchMemories` with `scope: personal` fails with
+`personalInShared`, and the profiles, today section and injected block read only the granted
+scopes. The one exception is the asker's answer style: their member-scope memories tagged
+`answer_style` shape the reply through the `## How to answer` prompt section
+(`ai/prompts/answerStyleSection.ts`) and are never listed in the injected memory block. The same
+narrowing applies to auto-shared chats and do-it runs. Reads narrow silently: a read tool returns
+less rather than failing.
+
+Extraction follows the same readers. A shared chat's window is offered only the scopes every reader
+can read (`sharedChatWriteScopes` in `memory/conversationSource.ts`, through
+`scopeWithinChatReaders`), never member or pair scope, and `runMemoryExtraction` drops any decoded
+memory outside those scope keys. A window with no scope left moves the cursor and writes nothing
+(`skipped: "no_shared_scope"`). When the chat later loses a share, `narrow-source-memories` narrows
+what it already wrote (see
+[Agent memory: Memories follow their sources](/packages/agent-memory#memories-follow-their-sources)).
+
+`GetStories` and `ReadStory` apply the readers rule through the story gates
+(`ai/tools/stories/access.ts`). Links (`ViewLink`, `FindInLink`) and custom emoji are already
+readable by every workspace member, and connected tools keep the asker's personal connections, the
+same policy the circle agent uses.
 
 #### Extraction cadence
 
@@ -2054,6 +2118,19 @@ schemas, `readConversationLive.ts` runs it (`ReadConversationLive`), and
 `conversationMessagePages.ts` defines message-window positions and pagination. The reader shares
 `resolveReply`, `REPLY_SELECT`, and the `ConversationNotFoundError`, `ConversationMergedError`, and
 `InvalidConversationMessageCursorError` leaves from `conversationReplies.ts`.
+
+`GetStories` (`ai/tools/getStories.ts`) lists live stories, waiting first, with each one's phase and
+where it stands, filtered by `query`, `phase` or `conversationId` and paged by `cursor`. `ReadStory`
+(`ai/tools/readStory.ts`) reads one through the collab client and returns its markdown with numbered
+footnotes to the cited sources (see [Tiptap: Story documents](/packages/tiptap#story-documents)).
+Both are on `ReintersectToolkit`, so the personal agent, the coding harness and MCP clients get them;
+the circle agent and the DM agent have them in their read set, and the story writer in its own
+toolkit. Each reads only what its tool audience covers (`ai/tools/stories/access.ts`): the caller's
+own access, the stories everyone in the circle or both people in the DM can open, or, in a shared
+chat, the stories every reader can open. `ReadStory` also passes only the gates that audience reads
+(`storyGatesFor`), so gated text the audience can't see never reaches the model. The circle agent
+doesn't offer either tool in an external or connected circle. See
+[Stories: every agent gets smarter](/architecture/stories#every-agent-gets-smarter).
 
 #### Reading a circle's chat and Apps log
 
@@ -3470,7 +3547,7 @@ The CLIs bring their own file, search, shell, and web tools, so `buildHarnessToo
 
 | Group | Tools |
 | --- | --- |
-| Workspace knowledge | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `CheckConnections`, `ReportProgress`, `ViewAsset`, `FindInAsset`, `ViewLink`, `FindInLink`, `RenderAssetPage`, `LookupEmoji`, `ListEmojis`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` |
+| Workspace knowledge | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `GetStories`, `ReadStory`, `CheckConnections`, `ReportProgress`, `ViewAsset`, `FindInAsset`, `ViewLink`, `FindInLink`, `RenderAssetPage`, `LookupEmoji`, `ListEmojis`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` |
 | Memory | `MEMORY_TOOL_NAMES` when memory is available, `MEMORY_EXTRAS_TOOL_NAMES` when memory extras are on |
 | Private conversations only | `GetRecentActivity` |
 | Repositories and publishing | `ListRepositories`, `OpenRepository`, `CommitChanges`, `SubmitDraftPullRequest`, `CheckPullRequest`, `MarkPullRequestReady`, `ClosePullRequest`, `DownloadAsset`, `PublishFiles` |

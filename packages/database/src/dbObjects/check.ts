@@ -25,6 +25,7 @@ const indexIntrospection = (introspection: DbIntrospection): IntrospectedIndex =
   trigger: indexByName(introspection.triggers),
   check: indexByName(introspection.checks),
   partialIndex: indexByName(introspection.partialIndexes),
+  publication: indexByName(introspection.publications),
 });
 
 const sameDefinition = (left: IntrospectedObject, right: Option.Option<IntrospectedObject>) =>

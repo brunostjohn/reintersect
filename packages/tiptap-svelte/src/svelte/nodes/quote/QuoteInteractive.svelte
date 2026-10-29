@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QuoteConversationSource, TextAnchor } from "@reintersect/tiptap/isomorphic";
   import type { JSONContent } from "@tiptap/core";
+  import type { Snippet } from "svelte";
   import type { CitationDataAdapter } from "#svelte/marks/provenance/types.ts";
   import type { QuoteChromeProps } from "./types";
   import { m } from "@reintersect/copy/messages";
@@ -17,7 +18,9 @@
   import { useCitationSource } from "#svelte/marks/provenance/useCitationSource.svelte.ts";
   import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import AuthorFace from "#svelte/nodes/mention/cards/AuthorFace.svelte";
+  import { useMentionDataAdapter } from "#svelte/nodes/mention/dataAdapter.ts";
   import { getQuoteNavigation } from "./navigation";
+  import QuoteAuthorCard from "./QuoteAuthorCard.svelte";
   import QuoteFrame from "./QuoteFrame.svelte";
 
   interface Props extends QuoteChromeProps {
@@ -34,10 +37,14 @@
   const navigation = getQuoteNavigation();
   const citationSource = useCitationSource(adapter, () => ({ kind: source.kind, ref: source.id }));
   const intent = usePrefetchIntent();
+  const mentionData = useMentionDataAdapter();
 
   const citation = $derived(citationSource.current);
   const quoted = $derived(citation.source);
   const author = $derived(quoted?.author ?? null);
+  const cardMemberId = $derived(
+    interactive && mentionData !== undefined && author?.kind === "member" ? author.id : null,
+  );
   const authorName = $derived.by(() => {
     if (!quoted) return undefined;
 
@@ -106,8 +113,19 @@
   {/if}
 {/snippet}
 
+{#snippet authorCard(byline: Snippet)}
+  {#if mentionData && cardMemberId && authorName}
+    <QuoteAuthorCard data={mentionData} memberId={cardMemberId} name={authorName}>
+      {@render byline()}
+    </QuoteAuthorCard>
+  {:else}
+    {@render byline()}
+  {/if}
+{/snippet}
+
 <QuoteFrame
   author={authorName}
+  authorCard={cardMemberId === null ? undefined : authorCard}
   createdAt={quoted?.createdAt ?? null}
   {note}
   {loadingAuthor}

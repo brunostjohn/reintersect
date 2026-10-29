@@ -12,10 +12,14 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { aiShareClientMutators } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
+import { scheduleSourceMemoryNarrowing } from "#agentMemorySync";
+import { publishStoryAccessChange } from "#collab/auth/publish";
 import {
   scheduleAgentConversationMessagesSync,
   scheduleConversationAssetsSync,
 } from "#meilisearchSync";
+import { deferBriefRefilter } from "#mutations/server/stories/briefRefilter";
+import { deferStoryRegate } from "#mutations/server/stories/regate";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 const seedSharedParticipant = Effect.fn("ai.seedSharedParticipant")(function* (options: {
@@ -89,6 +93,9 @@ export const aiShareServerMutators = {
         scheduleConversationAssetsSync(conversationId),
         scheduleAgentConversationMessagesSync(conversationId),
       );
+      yield* defer(
+        publishStoryAccessChange({ _tag: "agentChat", agentConversationId: conversationId }),
+      );
     }),
   ),
   addCircleShare: defineServerEffectMutator(
@@ -125,6 +132,9 @@ export const aiShareServerMutators = {
         scheduleConversationAssetsSync(conversationId),
         scheduleAgentConversationMessagesSync(conversationId),
       );
+      yield* defer(
+        publishStoryAccessChange({ _tag: "agentChat", agentConversationId: conversationId }),
+      );
     }),
   ),
   removeMemberShare: defineServerEffectMutator(
@@ -159,8 +169,21 @@ export const aiShareServerMutators = {
         }),
         scheduleConversationAssetsSync(conversationId),
         scheduleAgentConversationMessagesSync(conversationId),
+        scheduleSourceMemoryNarrowing({
+          organizationId: ctx.orgId,
+          source: "agentChat",
+          id: conversationId,
+        }),
+      );
+      yield* defer(
+        publishStoryAccessChange({ _tag: "agentChat", agentConversationId: conversationId }),
       );
       yield* defer(loseAgentChatAccess({ conversationId, memberId }));
+      yield* deferStoryRegate({
+        organizationId: ctx.orgId,
+        scope: { _tag: "agentChat", agentConversationId: conversationId },
+      });
+      yield* deferBriefRefilter({ organizationId: ctx.orgId, memberId });
     }),
   ),
   removeCircleShare: defineServerEffectMutator(
@@ -185,8 +208,20 @@ export const aiShareServerMutators = {
         }),
         scheduleConversationAssetsSync(conversationId),
         scheduleAgentConversationMessagesSync(conversationId),
+        scheduleSourceMemoryNarrowing({
+          organizationId: ctx.orgId,
+          source: "agentChat",
+          id: conversationId,
+        }),
+      );
+      yield* defer(
+        publishStoryAccessChange({ _tag: "agentChat", agentConversationId: conversationId }),
       );
       yield* defer(loseCircleAgentChatAccess({ conversationId, teamId }));
+      yield* deferStoryRegate({
+        organizationId: ctx.orgId,
+        scope: { _tag: "agentChat", agentConversationId: conversationId },
+      });
     }),
   ),
   leaveSharedConversation: defineServerEffectMutator(
@@ -216,8 +251,21 @@ export const aiShareServerMutators = {
         }),
         scheduleConversationAssetsSync(conversationId),
         scheduleAgentConversationMessagesSync(conversationId),
+        scheduleSourceMemoryNarrowing({
+          organizationId: ctx.orgId,
+          source: "agentChat",
+          id: conversationId,
+        }),
+      );
+      yield* defer(
+        publishStoryAccessChange({ _tag: "agentChat", agentConversationId: conversationId }),
       );
       yield* defer(loseAgentChatAccess({ conversationId, memberId: ctx.memberId }));
+      yield* deferStoryRegate({
+        organizationId: ctx.orgId,
+        scope: { _tag: "agentChat", agentConversationId: conversationId },
+      });
+      yield* deferBriefRefilter({ organizationId: ctx.orgId, memberId: ctx.memberId });
     }),
   ),
 };

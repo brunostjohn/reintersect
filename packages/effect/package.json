@@ -367,6 +367,10 @@
     "./schema/circleChat": {
       "types": "./src/schema/circleChat.ts",
       "default": "./src/schema/circleChat.ts"
+    },
+    "./schema/stories": {
+      "types": "./src/schema/stories.ts",
+      "default": "./src/schema/stories.ts"
     }
   },
   "scripts": {

@@ -11,6 +11,7 @@ import { Cause, Effect, Exit, Option, Schema } from "effect";
 import { BRUNO_CTX, createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { circleChatServerMutators } from "#mutations/server/circleChat";
 import { commentServerMutators } from "#mutations/server/comment";
+import { evidenceKeys, purgedEvidence } from "#mutations/server/stories/testFixtures";
 
 const sendUnfiled = Effect.fn("test.sendUnfiled")(function* (text: string) {
   const id = createId();
@@ -271,6 +272,29 @@ describe("[zero.server] comment.delete on an unfiled chat message", () => {
         yield* runMutator(commentServerMutators.delete, { args: { id }, ctx: BRUNO_CTX });
 
         expect(yield* db.teamMessageBoardPostComment.findUnique({ where: { id } })).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] comment.delete story evidence purge on an unfiled chat message", () => {
+  it.effect(
+    "queues a purge for the deleted message only, after the delete commits",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const kept = yield* sendUnfiled("Morning all");
+        const removed = yield* sendUnfiled("Typo, ignore me");
+
+        yield* runMutator(commentServerMutators.delete, { args: { id: removed }, ctx: BRUNO_CTX });
+
+        expect(
+          yield* db.teamMessageBoardPostComment.findUnique({ where: { id: kept } }),
+        ).not.toBeNull();
+        expect(yield* purgedEvidence).toStrictEqual(evidenceKeys([["chatMessage", removed]]));
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

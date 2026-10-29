@@ -19,6 +19,7 @@ import type {
   EntitiesIndexDocument,
   ImportedMessagesIndexDocument,
   LinksIndexDocument,
+  MeiliStoryDocument,
   MembersIndexDocument,
   MemoriesIndexDocument,
   PostsIndexDocument,
@@ -104,6 +105,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const directMessagesIndex = meilisearch.index<DirectMessagesIndexDocument>("directMessages");
       const appObjectsIndex = meilisearch.index<AppObjectsIndexDocument>("appObjects");
       const connectorToolsIndex = meilisearch.index<ConnectorToolsIndexDocument>("connectorTools");
+      const storiesIndex = meilisearch.index<MeiliStoryDocument>("stories");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
@@ -174,6 +176,10 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const connectorToolsIndexEffects = createMeilisearchIndexEffects<ConnectorToolsIndexDocument>(
         connectorToolsIndex,
         "connectorTools",
+      );
+      const storiesIndexEffects = createMeilisearchIndexEffects<MeiliStoryDocument>(
+        storiesIndex,
+        "stories",
       );
       return {
         federatedSearch: <Document extends RecordAny>(params: FederatedMultiSearchParams) =>
@@ -296,6 +302,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         directMessages: directMessagesIndexEffects,
         appObjects: appObjectsIndexEffects,
         connectorTools: connectorToolsIndexEffects,
+        stories: storiesIndexEffects,
       };
     }),
   },

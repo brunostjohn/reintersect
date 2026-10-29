@@ -24,6 +24,7 @@ import { PublicPassportPayloadSchema } from "@reintersect/effect/types";
 import { Effect, Layer, Option, Schema, Tuple } from "effect";
 import { createServerTestLayer } from "#__test__/index";
 import { PublicLinksApi } from "#api";
+import { StoryAccess } from "#collab/auth/access";
 import { BRUNO_OWNER_FABIA_MEMBER, seedInternalCircle } from "#connect/testFixtures";
 import {
   minutesAfterBase,
@@ -37,7 +38,10 @@ import { PublicLinksApiLive } from "./httpApi";
 type PublicLinkMediaEncoded = typeof PublicLinkMediaSchema.Encoded;
 
 export const createPublicLinksTestLayer = () =>
-  AgentMemory.DefaultWithoutDependencies.pipe(
+  Layer.mergeAll(
+    AgentMemory.DefaultWithoutDependencies,
+    StoryAccess.DefaultWithoutDependencies,
+  ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         createServerTestLayer({ seed: true }),

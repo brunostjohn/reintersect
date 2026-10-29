@@ -221,6 +221,13 @@ keep flowing through promise extraction.
 - Do it: `executePost` accepts `voiceMemo: { memoId, fromMs, toMs }` (not with `call`). The server
   checks that the memo is ready, filed in `postId` and the window is at most 300 s; the execute brief
   adds a "From the voice memo" section (`ai/execute/voiceMemoWindow.ts`).
+- Stories read a ready memo through the reply or DM message that holds it: its headline, gist and
+  speaker lines join that message's story unit and writer evidence, with the memo's speakers on the
+  evidence line, and `transcribe-voice-memo` and `refresh-voice-memo-summary` rebuild those units
+  when they finish. A relabel or confirm (`reattribute-voice-session`) and a call's speaker refine
+  send the stories citing the call or message an urgent correction run, and a public story link
+  freezes the memo as transcript lines with no audio (see
+  [Story intelligence: Relabeled voices](/architecture/stories-intelligence#relabeled-voices)).
 
 ## Kill switch and failure modes
 

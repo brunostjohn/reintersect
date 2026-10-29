@@ -1,4 +1,4 @@
-import type { FilePreviewKind } from "@reintersect/effect/types";
+import type { FilePreviewKind } from "@reintersect/effect/types/filePreviewKind";
 import type { FilePreviewFailureReason, FilePreviewSource, FilePreviewTrigger } from "./types.ts";
 import { getContext, setContext } from "svelte";
 

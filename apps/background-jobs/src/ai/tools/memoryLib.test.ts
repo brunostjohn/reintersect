@@ -109,10 +109,57 @@ describe("resolveScope", () => {
       const failure = yield* resolveScope({
         scope: "personal",
         context,
-        verify: "authoritative",
+        verify: "cached",
+        purpose: "read",
       }).pipe(Effect.flip, Effect.provide(stubLayer()));
 
       expect(failure.guidance).toBe(MEMORY_POLICY_GUIDANCE.personalInShared);
+    }),
+  );
+
+  it.effect("saves a personal fact from a shared conversation to the asker's own memory", () =>
+    Effect.gen(function* () {
+      const context = yield* makeContext({ privateConversation: false });
+
+      const scope = yield* resolveScope({
+        scope: "personal",
+        context,
+        verify: "authoritative",
+        purpose: "write",
+      }).pipe(Effect.provide(stubLayer()));
+
+      expect(scope).toStrictEqual(MEMBER_SCOPE);
+    }),
+  );
+
+  it.effect("refuses a personal write on a message another reader sent", () =>
+    Effect.gen(function* () {
+      const context = yield* makeContext({
+        privateConversation: false,
+        attributionMemberId: yield* Ref.make<string | undefined>("member-2"),
+      });
+
+      const failure = yield* resolveScope({
+        scope: "personal",
+        context,
+        verify: "authoritative",
+        purpose: "write",
+      }).pipe(Effect.flip, Effect.provide(stubLayer()));
+
+      expect(failure.guidance).toBe(MEMORY_POLICY_GUIDANCE.personalForAnotherPerson);
+    }),
+  );
+
+  it.effect("never grants personal memory to a shared conversation's reads", () =>
+    Effect.gen(function* () {
+      const shared = yield* makeContext({ privateConversation: false });
+      const own = yield* makeContext();
+
+      yield* grantResolvedScope(shared, MEMBER_SCOPE);
+      yield* grantResolvedScope(own, MEMBER_SCOPE);
+
+      expect(yield* Ref.get(shared.allowedScopes)).toStrictEqual([WORKSPACE_SCOPE, CIRCLE_SCOPE]);
+      expect(yield* Ref.get(own.allowedScopes)).toContainEqual(MEMBER_SCOPE);
     }),
   );
 
@@ -120,21 +167,25 @@ describe("resolveScope", () => {
     Effect.gen(function* () {
       const context = yield* makeContext();
 
-      const missingId = yield* resolveScope({ scope: "circle", context, verify: "cached" }).pipe(
-        Effect.flip,
-        Effect.provide(stubLayer()),
-      );
+      const missingId = yield* resolveScope({
+        scope: "circle",
+        context,
+        verify: "cached",
+        purpose: "read",
+      }).pipe(Effect.flip, Effect.provide(stubLayer()));
       const unknown = yield* resolveScope({
         scope: "circle",
         circleId: "circle-9",
         context,
         verify: "cached",
+        purpose: "read",
       }).pipe(Effect.flip, Effect.provide(stubLayer()));
       const known = yield* resolveScope({
         scope: "circle",
         circleId: "circle-1",
         context,
         verify: "cached",
+        purpose: "read",
       }).pipe(Effect.provide(stubLayer()));
 
       expect(missingId.guidance).toBe(MEMORY_POLICY_GUIDANCE.circleWithoutId);
@@ -153,6 +204,7 @@ describe("resolveScope", () => {
         scope: "workspace",
         context,
         verify: "authoritative",
+        purpose: "write",
       }).pipe(Effect.flip, Effect.provide(stubLayer()));
 
       expect(failure.guidance).toBe(MEMORY_POLICY_GUIDANCE.workspaceDenied);
@@ -168,16 +220,20 @@ describe("resolveScope", () => {
       const refused = yield* Effect.forEach(
         ["personal", "workspace", "repository"] as const,
         (scope) =>
-          resolveScope({ scope, repositoryId: "904812", context, verify: "cached" }).pipe(
-            Effect.flip,
-            Effect.provide(stubLayer({ accessible: ["904812"] })),
-          ),
+          resolveScope({
+            scope,
+            repositoryId: "904812",
+            context,
+            verify: "cached",
+            purpose: "read",
+          }).pipe(Effect.flip, Effect.provide(stubLayer({ accessible: ["904812"] }))),
       );
       const circle = yield* resolveScope({
         scope: "circle",
         circleId: "circle-1",
         context,
         verify: "cached",
+        purpose: "read",
       }).pipe(Effect.provide(stubLayer()));
 
       expect(refused.map(({ guidance }) => guidance)).toStrictEqual([
@@ -210,12 +266,14 @@ describe("resolveScope", () => {
         repositoryId: "904812",
         context,
         verify: "cached",
+        purpose: "read",
       }).pipe(Effect.flip, Effect.provide(stubLayer()));
       const allowed = yield* resolveScope({
         scope: "repository",
         repositoryId: "904812",
         context,
         verify: "cached",
+        purpose: "read",
       }).pipe(Effect.provide(stubLayer({ accessible: ["904812"] })));
 
       expect(denied.guidance).toBe(MEMORY_POLICY_GUIDANCE.repositoryUnavailable);
@@ -241,6 +299,7 @@ describe("resolveScope", () => {
         repositoryId: "904812",
         context,
         verify: "authoritative",
+        purpose: "write",
       }).pipe(Effect.provide(stubLayer({ accessRepository })));
 
       expect(scope).toStrictEqual({
@@ -346,30 +405,32 @@ describe("memory write policy", () => {
     }),
   );
 
-  it.effect("makes a personal fact with no subject about the person being helped", () =>
-    Effect.gen(function* () {
-      const context = yield* makeContext();
+  it.effect(
+    "makes a personal fact with no subject about the person being helped, shared or not",
+    () =>
+      Effect.gen(function* () {
+        const context = yield* makeContext();
 
-      const personal = yield* resolveAboutMember({
-        context,
-        kind: "personal",
-        scope: MEMBER_SCOPE,
-      }).pipe(Effect.provide(stubLayer()));
-      const workFact = yield* resolveAboutMember({
-        context,
-        kind: "knowledge",
-        scope: WORKSPACE_SCOPE,
-      }).pipe(Effect.provide(stubLayer()));
-      const shared = yield* resolveAboutMember({
-        context: yield* makeContext({ privateConversation: false }),
-        kind: "personal",
-        scope: MEMBER_SCOPE,
-      }).pipe(Effect.provide(stubLayer()));
+        const personal = yield* resolveAboutMember({
+          context,
+          kind: "personal",
+          scope: MEMBER_SCOPE,
+        }).pipe(Effect.provide(stubLayer()));
+        const workFact = yield* resolveAboutMember({
+          context,
+          kind: "knowledge",
+          scope: WORKSPACE_SCOPE,
+        }).pipe(Effect.provide(stubLayer()));
+        const shared = yield* resolveAboutMember({
+          context: yield* makeContext({ privateConversation: false }),
+          kind: "personal",
+          scope: MEMBER_SCOPE,
+        }).pipe(Effect.provide(stubLayer()));
 
-      expect(personal).toBe(USER.memberId);
-      expect(workFact).toBeNull();
-      expect(shared).toBeNull();
-    }),
+        expect(personal).toBe(USER.memberId);
+        expect(workFact).toBeNull();
+        expect(shared).toBe(USER.memberId);
+      }),
   );
 
   it.effect("resolves a name the model invented against the workspace's members", () =>
@@ -504,6 +565,49 @@ describe("app-written facts", () => {
   });
 });
 
+describe("story corrections", () => {
+  const storyFact = {
+    id: "memory-story",
+    text: "Launch: Ship it Monday.",
+    kind: "knowledge" as const,
+    salience: "useful" as const,
+    entities: [],
+    scope: WORKSPACE_SCOPE,
+    aboutMemberId: null,
+    createdAt: new Date("2026-10-24T09:00:00Z"),
+    validUntil: null,
+    dueAt: null,
+    tag: null,
+    score: 1,
+    hop: 0 as const,
+    sources: [
+      {
+        kind: "story" as const,
+        label: "Story · 🚀 Launch",
+        permalink: "https://app/stories/story-1#block-b1",
+      },
+    ],
+  };
+
+  it("hands the agent the story and the corrected passage as the fact's source", () => {
+    expect(
+      toMemoryFactOutput({ fact: storyFact, sensitiveValues: [], sources: "include" }),
+    ).toMatchObject({
+      text: "Launch: Ship it Monday.",
+      learnedIn: "Story · 🚀 Launch",
+      url: "https://app/stories/story-1#block-b1",
+    });
+  });
+
+  it("leaves out the story when sources are omitted", () => {
+    const output = toMemoryFactOutput({ fact: storyFact, sensitiveValues: [], sources: "omit" });
+
+    expect(output.text).toBe("Launch: Ship it Monday.");
+    expect(output.learnedIn).toBeUndefined();
+    expect(output.url).toBeUndefined();
+  });
+});
+
 describe("memory scopes under a circle audience", () => {
   it.effect("refuses personal and repository memory, whatever the model asks for", () =>
     Effect.gen(function* () {
@@ -518,7 +622,13 @@ describe("memory scopes under a circle audience", () => {
         Effect.succeed({ repository: { fullName: "reintersect/reintersect" } }),
       );
       const refusal = (scope: "personal" | "repository") =>
-        resolveScope({ scope, repositoryId: "904812", context, verify: "authoritative" }).pipe(
+        resolveScope({
+          scope,
+          repositoryId: "904812",
+          context,
+          verify: "authoritative",
+          purpose: "write",
+        }).pipe(
           Effect.flip,
           IN_CIRCLE,
           Effect.provide(stubLayer({ accessible: ["904812"], accessRepository })),
@@ -542,7 +652,7 @@ describe("memory scopes under a circle audience", () => {
         ]),
       });
       const resolve = (circleId: string | undefined, scope: "circle" | "workspace") =>
-        resolveScope({ scope, circleId, context, verify: "cached" }).pipe(
+        resolveScope({ scope, circleId, context, verify: "cached", purpose: "read" }).pipe(
           IN_CIRCLE,
           Effect.provide(stubLayer()),
         );
@@ -568,11 +678,14 @@ describe("memory scopes under a circle audience", () => {
           { scope: "circle", circleId: "circle-2" },
         ] as const,
         ({ scope, circleId }) =>
-          resolveScope({ scope, circleId, repositoryId: "904812", context, verify: "cached" }).pipe(
-            Effect.flip,
-            IN_CIRCLE,
-            Effect.provide(stubLayer({ accessible: ["904812"] })),
-          ),
+          resolveScope({
+            scope,
+            circleId,
+            repositoryId: "904812",
+            context,
+            verify: "cached",
+            purpose: "read",
+          }).pipe(Effect.flip, IN_CIRCLE, Effect.provide(stubLayer({ accessible: ["904812"] }))),
       );
 
       expect(refused.map(({ guidance }) => guidance)).toStrictEqual([

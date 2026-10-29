@@ -154,12 +154,14 @@ describe("stack environment", () => {
     const environment = createE2eEnvironment(lease, {
       AGENT_MEMORY_PROCESSING_ENABLED: "true",
       DECISION_PROCESSING_ENABLED: "true",
+      STORIES_JOBS: "true",
     });
 
     expect(environment.IN_PLAYWRIGHT).toBe("true");
     expect(environment.AGENT_FIXTURE_MODELS).toBe("1");
     expect(environment.AGENT_MEMORY_PROCESSING_ENABLED).toBe("false");
     expect(environment.DECISION_PROCESSING_ENABLED).toBe("false");
+    expect(environment.STORIES_JOBS).toBe("false");
   });
 
   it("gives the share app, fake Slack and fake Discord their own e2e ports", () => {
@@ -222,6 +224,22 @@ describe("stack environment", () => {
     expect(environment.STACK_SHARED_URL).not.toBe(
       createStackEnvironment(lease, {}).STACK_SHARED_URL,
     );
+  });
+
+  it("points the worker's story collab calls at the stack's own backend", () => {
+    const stack = createStackEnvironment(lease, {
+      STORY_COLLAB_INTERNAL_URL: "https://backend.shared.example",
+    });
+    const e2e = createE2eEnvironment(lease, {});
+
+    expect(stack.STORY_COLLAB_INTERNAL_URL).toBe(`http://127.0.0.1:${lease.ports.dev.backend}`);
+    expect(e2e.STORY_COLLAB_INTERNAL_URL).toBe(`http://127.0.0.1:${lease.ports.e2e.backend}`);
+    expect(stack.STORY_COLLAB_TICKET_SECRET).toBe("local-story-collab-ticket-secret");
+    expect(e2e.STORY_COLLAB_SERVICE_SECRET).toBe("local-story-collab-service-secret");
+    expect(
+      createStackEnvironment(lease, { STORY_COLLAB_SERVICE_SECRET: "inherited-secret" })
+        .STORY_COLLAB_SERVICE_SECRET,
+    ).toBe("inherited-secret");
   });
 
   it("points Discord Connect at the fake Discord's REST, gateway and interaction key", () => {

@@ -2,6 +2,7 @@ import type { Hit } from "meilisearch";
 import type { CirclesById } from "./hitAdapters";
 import { describe, expect, it } from "vitest";
 import { hitsToResults } from "./hitAdapters";
+import { STORY_HIGHLIGHT_POST_TAG, STORY_HIGHLIGHT_PRE_TAG } from "./storiesHits";
 
 const circle = {
   id: "circle-1",
@@ -823,5 +824,114 @@ describe("hitsToResults", () => {
 
   it("drops a part hit with an unknown part kind", () => {
     expect(hitsToResults({ hits: [partHit({ kind: "chapter" })] })).toEqual([]);
+  });
+});
+
+describe("hitsToResults for stories", () => {
+  const WHERE = "Waiting on legal to sign off the copy.";
+  const marked = (text: string) => `${STORY_HIGHLIGHT_PRE_TAG}${text}${STORY_HIGHLIGHT_POST_TAG}`;
+  const circles: CirclesById = new Map([["circle-1", { slug: "launch", name: "Launch" }]]);
+
+  const storyHit = (overrides: Partial<Hit> = {}): Hit => ({
+    id: "story-1",
+    storyId: "story-1",
+    gate: null,
+    emoji: "💸",
+    title: "Pricing page refresh",
+    phase: "waiting",
+    whereStands: WHERE,
+    lastActivityAt: 1_791_200_000,
+    _formatted: { text: "…the annual plans ship with the new page…", whereStands: WHERE },
+    _federation: { indexUid: "stories", queriesPosition: 0, weightedRankingScore: 0.9 },
+    ...overrides,
+  });
+
+  const storyOf = (hit: Hit) => hitsToResults({ hits: [hit], circles })[0];
+
+  it("adapts a story keyed by its story with its phase and where it stands", () => {
+    expect(storyOf(storyHit())).toStrictEqual({
+      key: "story:story-1",
+      kind: "story",
+      id: "story-1",
+      title: "Pricing page refresh",
+      context: "Waiting",
+      emoji: "💸",
+      phase: "waiting",
+      whereStands: WHERE,
+      lockLabel: null,
+      meiliScore: 0.9,
+      snippet: [{ text: WHERE, highlighted: false }],
+    });
+  });
+
+  it("keys a private part's hit by its story so the row opens the story", () => {
+    expect(
+      storyOf(storyHit({ id: "story-1_member:member-1", gate: "member:member-1" })),
+    ).toMatchObject({ key: "story:story-1", id: "story-1" });
+  });
+
+  it("shows the passage that matched when the match is in the story's text", () => {
+    const hit = storyHit({
+      _formatted: {
+        text: `…keep the annual ${marked("pricing")} toggle on the left…`,
+        whereStands: WHERE,
+      },
+    });
+
+    expect(storyOf(hit)?.snippet).toStrictEqual([
+      { text: "…keep the annual ", highlighted: false },
+      { text: "pricing", highlighted: true },
+      { text: " toggle on the left…", highlighted: false },
+    ]);
+  });
+
+  it("keeps where it stands when that line matched too", () => {
+    const hit = storyHit({
+      _formatted: {
+        text: `…the ${marked("legal")} review…`,
+        whereStands: `Waiting on ${marked("legal")} to sign off the copy.`,
+      },
+    });
+
+    expect(storyOf(hit)?.snippet).toStrictEqual([
+      { text: "Waiting on ", highlighted: false },
+      { text: "legal", highlighted: true },
+      { text: " to sign off the copy.", highlighted: false },
+    ]);
+  });
+
+  it("leaves only the phase when nothing matched in the text and nothing is written yet", () => {
+    const hit = storyHit({
+      whereStands: null,
+      _formatted: { text: "…first words…", whereStands: null },
+    });
+
+    expect(storyOf(hit)).toMatchObject({ whereStands: null, snippet: undefined });
+  });
+
+  it("names an untitled story and keeps a story without an emoji", () => {
+    expect(storyOf(storyHit({ title: "  ", emoji: null }))).toMatchObject({
+      title: "Untitled story",
+      emoji: null,
+    });
+  });
+
+  it("locks a hit from a private part and says who can see it when that is known", () => {
+    const lockOf = (gate: string) => {
+      const result = storyOf(storyHit({ gate }));
+
+      return result?.kind === "story" ? result.lockLabel : undefined;
+    };
+
+    expect(lockOf("circle:circle-1")).toBe("Only people in Launch can see this");
+    expect(lockOf("member:member-1")).toBe("Only you can see this");
+    expect(lockOf("circle:circle-unknown")).toBe("Only some people can see this");
+    expect(lockOf("pair:member-1:member-2")).toBe("Only some people can see this");
+    expect(lockOf("not a gate")).toBe("Only some people can see this");
+  });
+
+  it("drops a story hit with an unknown phase or without its story", () => {
+    expect(hitsToResults({ hits: [storyHit({ phase: "agreed" })] })).toEqual([]);
+    expect(hitsToResults({ hits: [storyHit({ storyId: undefined })] })).toEqual([]);
   });
 });

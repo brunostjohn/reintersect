@@ -12,6 +12,7 @@ import {
   DB_OBJECT_GROUPS,
   type DbObject,
   type DbObjectGroup,
+  type DbPublication,
   fingerprintObject,
   introspectAll,
   loadReferenceShapes,
@@ -33,6 +34,8 @@ CREATE TABLE "Widget" (
 );
 CREATE TABLE "WidgetAudit" ("id" SERIAL PRIMARY KEY, "widgetId" TEXT NOT NULL);
 `;
+
+const TEST_PUBLICATION: DbPublication = { name: "test_widgets", tables: ["Widget", "WidgetAudit"] };
 
 const TEST_GROUP: DbObjectGroup = {
   id: "test-widgets",
@@ -70,6 +73,7 @@ const TEST_GROUP: DbObjectGroup = {
       where: `"archivedAt" IS NULL`,
     },
   ],
+  publications: [TEST_PUBLICATION],
 };
 
 const UPDATE_TRIGGER: DbObject = {
@@ -133,6 +137,13 @@ describe("renderStatements", () => {
     ]);
   });
 
+  it("renders a publication that is created once and then set to the exact table list", () => {
+    expect(renderStatements({ kind: "publication", ...TEST_PUBLICATION })).toEqual([
+      `DO $fn$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'test_widgets') THEN CREATE PUBLICATION "test_widgets"; END IF; END $fn$;`,
+      `ALTER PUBLICATION "test_widgets" SET TABLE "Widget", "WidgetAudit";`,
+    ]);
+  });
+
   it("prefixes each object with its marker and orders groups by dependency", () => {
     const rendered = renderAll([TEST_GROUP]);
     const markers = [...rendered.matchAll(/^-- db-object (\S+) sha256:([0-9a-f]{64})$/gm)];
@@ -142,6 +153,7 @@ describe("renderStatements", () => {
       "Widget_quantity_check",
       "Widget_active_name_key",
       "test_widget_audit_insert",
+      "test_widgets",
     ]);
     expect(renderObject(UPDATE_TRIGGER).split("\n")[0]).toBe(
       `-- db-object post_edit sha256:${fingerprintObject(UPDATE_TRIGGER)}`,
@@ -204,6 +216,7 @@ describe("migration markers", () => {
       "Widget_quantity_check",
       "Widget_active_name_key",
       "test_widget_audit_insert",
+      "test_widgets",
     ]);
   });
 
@@ -308,6 +321,20 @@ describe("checkAgainstReference", () => {
       { kind: "function", name: "rogue_noop", problem: "unregistered" },
       { kind: "trigger", name: "rogue_update", problem: "unregistered" },
     ]);
+  }, 60_000);
+
+  it("reports a dropped publication as missing", async () => {
+    const findings = await findingsFor((pglite) => pglite.exec(`DROP PUBLICATION "test_widgets"`));
+
+    expect(findings).toEqual([{ kind: "publication", name: "test_widgets", problem: "missing" }]);
+  }, 60_000);
+
+  it("reports a publication that lost a table as stale", async () => {
+    const findings = await findingsFor((pglite) =>
+      pglite.exec(`ALTER PUBLICATION "test_widgets" DROP TABLE "WidgetAudit"`),
+    );
+
+    expect(findings).toEqual([{ kind: "publication", name: "test_widgets", problem: "stale" }]);
   }, 60_000);
 });
 

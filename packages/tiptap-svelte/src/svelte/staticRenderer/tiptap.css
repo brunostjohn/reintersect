@@ -134,6 +134,14 @@ img.ProseMirror-separator {
   pointer-events: none;
 }
 
+.storyContent .tiptap p.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  @apply text-muted-foreground;
+}
+
 .tiptapEditor {
   --tiptap-paragraph-leading: 1.65;
   --tiptap-paragraph-gap: 0.75rem;
@@ -188,15 +196,28 @@ img.ProseMirror-separator {
   }
 }
 
-.tiptapEditor p:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  p:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   line-height: var(--tiptap-paragraph-leading);
 }
 
-.tiptapEditor p + p:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  p
+  + p:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   margin-top: var(--tiptap-paragraph-gap);
 }
 
-.tiptapEditor p.emoji-jumbo:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  p.emoji-jumbo:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   line-height: 1.15;
 }
 
@@ -209,7 +230,11 @@ img.ProseMirror-separator {
   --emoji-size: 3rem;
 }
 
-.tiptapEditor strong:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  strong:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply font-semibold text-inherit;
 }
 
@@ -240,25 +265,55 @@ img.ProseMirror-separator {
   }
 }
 
-.tiptapEditor blockquote:where(:not(.notiptap, .notiptap-subtree *)),
-.tiptapEditor .tiptap blockquote:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  blockquote:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ),
+.tiptapEditor
+  .tiptap
+  blockquote:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply relative my-4 pl-4 leading-[1.6] text-muted-foreground italic;
 }
 
-.tiptapEditor blockquote:where(:not(.notiptap, .notiptap-subtree *))::before,
-.tiptapEditor .tiptap blockquote:where(:not(.notiptap, .notiptap-subtree *))::before {
+.tiptapEditor
+  blockquote:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  )::before,
+.tiptapEditor
+  .tiptap
+  blockquote:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  )::before {
   content: "";
   @apply absolute bottom-0 left-0 top-0 w-1 rounded-full bg-muted-foreground/50;
 }
 
-.tiptapEditor ol:where(:not(.notiptap, .notiptap-subtree *)),
-.tiptapEditor ul:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  ol:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ),
+.tiptapEditor
+  ul:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   list-style-position: outside;
   margin-bottom: var(--tiptap-list-gap);
   margin-top: var(--tiptap-list-gap);
 }
 
-.tiptapEditor ol:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  ol:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: 0.4em;
@@ -267,8 +322,14 @@ img.ProseMirror-separator {
 }
 
 .tiptapEditor
-  ol:where(:not(.notiptap, .notiptap-subtree *))
-  > li:where(:not(.notiptap, .notiptap-subtree *)) {
+  ol:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  )
+  > li:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
@@ -276,16 +337,28 @@ img.ProseMirror-separator {
 }
 
 .tiptapEditor
-  ol:where(:not(.notiptap, .notiptap-subtree *))
+  ol:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  )
   > li
-  > :where(:not(.notiptap, .notiptap-subtree *)) {
+  > :where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   grid-column: 2;
   min-width: 0;
 }
 
 .tiptapEditor
-  ol:where(:not(.notiptap, .notiptap-subtree *))
-  > li:where(:not(.notiptap, .notiptap-subtree *))::before {
+  ol:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  )
+  > li:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  )::before {
   content: counter(list-item) ".";
   grid-column: 1;
   grid-row: 1;
@@ -293,25 +366,53 @@ img.ProseMirror-separator {
   @apply text-muted-foreground;
 }
 
-.tiptapEditor ul:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  ul:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   padding-inline-start: 1em;
   @apply list-disc;
 }
 
-.tiptapEditor li + li:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  li
+  + li:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   margin-top: var(--tiptap-list-item-gap);
 }
 
-.tiptapEditor li > p:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  li
+  > p:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply m-0;
 }
 
-.tiptapEditor li > ol:where(:not(.notiptap, .notiptap-subtree *)),
-.tiptapEditor li > ul:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  li
+  > ol:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ),
+.tiptapEditor
+  li
+  > ul:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply my-2;
 }
 
-.tiptapEditor li:where(:not(.notiptap, .notiptap-subtree *))::marker {
+.tiptapEditor
+  li:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  )::marker {
   @apply text-muted-foreground;
 }
 
@@ -342,6 +443,22 @@ img.ProseMirror-separator {
 .dark ::highlight(rei-text-anchor-preview) {
   background-color: rgb(164 139 250 / 0.12);
   text-decoration-color: rgb(164 139 250 / 0.75);
+}
+
+.rei-passage-anchor {
+  background-color: rgb(144 104 247 / 0.22);
+}
+
+.rei-passage-anchor-active {
+  background-color: rgb(144 104 247 / 0.4);
+}
+
+.rei-passage-anchor-flash {
+  background-color: rgb(119 58 237 / 0.35);
+}
+
+.dark .rei-passage-anchor-flash {
+  background-color: rgb(164 139 250 / 0.35);
 }
 
 .tiptapEditor.decisionContent {
@@ -497,11 +614,20 @@ img.ProseMirror-separator {
   @apply inline-flex rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 align-middle text-xs font-medium leading-none text-muted-foreground;
 }
 
-.tiptapEditor pre:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  pre:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply my-4 overflow-x-auto rounded-lg border border-card-foreground/15 bg-muted/70 p-4 text-sm leading-[1.6];
 }
 
-.tiptapEditor :not(pre) > code:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  :not(pre)
+  > code:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply rounded-md border border-card-foreground/10 bg-muted/60 px-1.5 py-0.5 font-mono text-[0.875em] font-normal text-primary;
 }
 
@@ -531,15 +657,27 @@ img.ProseMirror-separator {
   overflow: hidden;
 }
 
-.tiptapEditor hr:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  hr:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply my-6 border-primary/30;
 }
 
-.tiptapEditor hr.ProseMirror-selectednode:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  hr.ProseMirror-selectednode:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply border-ring outline outline-2 outline-offset-4 outline-ring;
 }
 
-.tiptapEditor a:where(:not(.notiptap, .notiptap-subtree *)) {
+.tiptapEditor
+  a:where(
+    :not(.notiptap, .notiptap-subtree *),
+    .tiptap-island :not(.notiptap, .tiptap-island .notiptap-subtree *)
+  ) {
   @apply text-blue-600 underline dark:text-blue-400;
 }
 
@@ -886,4 +1024,87 @@ img.ProseMirror-separator {
 .tiptapEditor.resize-cursor,
 .tiptapEditor .resize-cursor {
   cursor: col-resize;
+}
+
+.tiptapEditor .story-caret {
+  position: relative;
+  pointer-events: none;
+  user-select: none;
+  word-break: normal;
+}
+
+.tiptapEditor .story-caret::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  border-radius: 1px;
+  background-color: var(--story-caret-color, hsl(var(--muted-foreground) / 0.6));
+}
+
+.tiptapEditor .story-caret-label {
+  @apply absolute bottom-full mb-px inline-flex h-[18px] max-w-[15rem] items-center gap-1 whitespace-nowrap rounded-full pe-1.5 ps-0.5 font-sans text-[11px] font-medium not-italic leading-none tracking-normal text-zinc-950;
+  left: -1px;
+  background-color: var(--story-caret-color);
+}
+
+.tiptapEditor .story-caret-avatar {
+  @apply m-0 size-3.5 shrink-0 rounded-full bg-white/70 object-cover;
+}
+
+.tiptapEditor .story-caret-name {
+  @apply min-w-0 truncate;
+}
+
+.tiptapEditor .story-caret-mark {
+  @apply h-3 w-auto shrink-0 text-foreground;
+}
+
+.tiptapEditor .story-caret[data-story-caret="agent"] .story-caret-label {
+  @apply overflow-hidden bg-muted ps-1.5 text-muted-foreground;
+}
+
+.tiptapEditor .story-caret[data-story-caret-writing]::before {
+  animation: story-caret-breathe 2s ease-in-out infinite;
+  animation-delay: var(--story-caret-shimmer-delay, 0ms);
+}
+
+.tiptapEditor .story-caret[data-story-caret-writing] .story-caret-label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.14), transparent);
+  transform: translateX(-100%);
+  animation: story-caret-sweep 2s linear infinite;
+  animation-delay: var(--story-caret-shimmer-delay, 0ms);
+}
+
+.tiptapEditor .story-caret-selection {
+  background-color: color-mix(in srgb, var(--story-caret-color) 22%, transparent);
+}
+
+.tiptapEditor .story-caret-selection[data-story-caret="agent"],
+.tiptapEditor .story-caret-selection[data-story-caret="unknown"] {
+  background-color: hsl(var(--muted-foreground) / 0.16);
+}
+
+@keyframes story-caret-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes story-caret-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiptapEditor .story-caret[data-story-caret-writing]::before,
+  .tiptapEditor .story-caret[data-story-caret-writing] .story-caret-label::after {
+    animation: none;
+  }
 }

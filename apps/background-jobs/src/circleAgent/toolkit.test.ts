@@ -57,6 +57,7 @@ import { PageRender } from "#services/pageRender";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { VideoMedia } from "#services/videoMedia";
+import { StoryCollabClient } from "#stories/collab/client";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
 import { CircleAgentCheckBackScheduling } from "./checkBackTypes";
 import { TOOL_TIMEOUT } from "./ledgerTools";
@@ -123,6 +124,8 @@ const READ_TOOLS = [
   "ReadConversation",
   "ReadCircleChat",
   "ReadAppLog",
+  "GetStories",
+  "ReadStory",
   "ViewLink",
   "FindInLink",
   "ViewAsset",
@@ -249,6 +252,7 @@ const toolServices = (agentMemory: unknown) =>
     Layer.succeed(VideoMedia, {} as never),
     Layer.succeed(ConnectedToolExecuteCatalog, {} as never),
     Layer.succeed(RedisClientService, {} as never),
+    Layer.succeed(StoryCollabClient, {} as never),
   );
 
 const withoutDatabase = (agentMemory: unknown) =>
@@ -431,6 +435,30 @@ describe("buildCircleAgentTools tool names", () => {
     }).pipe(Effect.provide(withoutDatabase({}))),
   );
 
+  it.effect("offers the story tools only outside connected and external circles", () =>
+    Effect.gen(function* () {
+      const storyTools = (tools: object) =>
+        Array.intersection(sortedNames(tools), ["GetStories", "ReadStory"]);
+      const build = (place: Pick<BuildToolsOptions, "connectedCircle" | "external">) =>
+        buildTools({
+          mode: "explicit",
+          capabilities: ALL_CAPABILITIES,
+          connections: Option.none(),
+          ...place,
+        });
+
+      const internal = yield* build({});
+      const connected = yield* build({ connectedCircle: true });
+      const external = yield* build({ external: true });
+
+      expect(storyTools(internal)).toStrictEqual(["GetStories", "ReadStory"]);
+      expect(storyTools(connected)).toStrictEqual([]);
+      expect(storyTools(external)).toStrictEqual([]);
+      expect(sortedNames(connected)).toContain("ReadConversation");
+      expect(sortedNames(external)).toContain("ReadConversation");
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
+
   it.effect("offers only reads and the two main outcomes with every capability off", () =>
     Effect.gen(function* () {
       const tools = yield* buildTools({
@@ -453,6 +481,7 @@ describe("buildCircleAgentTools tool names", () => {
         "GetCalls",
         "GetCircles",
         "GetConversations",
+        "GetStories",
         "ListCircleBookmarks",
         "ListEmojis",
         "LookupEmoji",
@@ -466,6 +495,7 @@ describe("buildCircleAgentTools tool names", () => {
         "ReadCircleChat",
         "ReadConversation",
         "ReadMyDirectMessages",
+        "ReadStory",
         "RenderAssetPage",
         "Reply",
         "ScheduleCall",
@@ -503,6 +533,7 @@ describe("buildCircleAgentTools tool names", () => {
         "GetCircles",
         "GetConnectorToolSchemas",
         "GetConversations",
+        "GetStories",
         "ListCircleBookmarks",
         "ListEmojis",
         "LookupEmoji",
@@ -516,6 +547,7 @@ describe("buildCircleAgentTools tool names", () => {
         "ReadCapabilityGuide",
         "ReadCircleChat",
         "ReadConversation",
+        "ReadStory",
         "Remember",
         "RenderAssetPage",
         "Reply",

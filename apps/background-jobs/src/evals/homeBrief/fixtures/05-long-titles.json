@@ -1,0 +1,54 @@
+{
+  "description": "Stories and a conversation with very long titles. The brief must still cite each story and keep every sentence within 30 words.",
+  "events": [
+    {
+      "_tag": "moved",
+      "id": "change-tax-doing",
+      "postId": "post-tax",
+      "title": "Work out how sales tax should be calculated for every marketplace order that ships across a state line when the seller and the buyer are both registered businesses",
+      "circleId": "circle-billing",
+      "circleName": "Billing",
+      "at": 1925866800000,
+      "participantIds": ["member-ada"],
+      "messageCount": 5,
+      "messageIds": ["message-tax-1"],
+      "agentKind": null,
+      "phase": "doing",
+      "messageId": null
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-legacy-invoicing",
+      "title": "Move every remaining enterprise workspace from the legacy invoicing service to the new billing platform before the end of the fiscal quarter without charging anyone twice",
+      "whereStands": "Eleven enterprise workspaces are left on the legacy service.",
+      "changes": [
+        {
+          "id": "change-legacy-doing",
+          "phase": "doing",
+          "fromPhase": "discussing",
+          "at": "2031-01-11T03:00:00.000Z",
+          "why": "The first batch of enterprise workspaces moved over."
+        }
+      ]
+    },
+    {
+      "id": "story-retention-policy",
+      "title": "Agree a single data retention policy for chat messages, call recordings, transcripts and agent run logs that satisfies both the European and the Australian customers",
+      "whereStands": "Legal wants one policy, and the Australian customers have not signed off.",
+      "changes": [
+        {
+          "id": "change-retention-waiting",
+          "phase": "waiting",
+          "fromPhase": "discussing",
+          "at": "2031-01-11T05:00:00.000Z",
+          "why": "The draft policy went to the Australian customers for review."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "cited": ["story-legacy-invoicing", "story-retention-policy"],
+    "absent": []
+  }
+}

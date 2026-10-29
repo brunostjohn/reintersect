@@ -3,6 +3,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { getContext } from "svelte";
   import { createAttachmentKey } from "svelte/attachments";
+  import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { createNonPropagatingHandler } from "#lib/utils.js";
   import { useMenuOpenState } from "./actionSheet";
@@ -41,9 +42,11 @@
 
   if (!ctx) {
     console.error(
-      "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>.",
+      "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root>.",
     );
   }
+
+  const contextOrDropdown = whichOne();
 
   const propsThing = {
     get id() {
@@ -62,7 +65,7 @@
     [createAttachmentKey()]: (node: HTMLButtonElement) => {
       if (!ctx) {
         throw new Error(
-          "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>.",
+          "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root>.",
         );
       }
       if (!ctx.triggerElement?.isConnected) ctx.triggerElement = node;
@@ -70,20 +73,22 @@
   };
 </script>
 
-{#if childMaybe}
-  {@render childMaybe({ props: propsThing })}
-{:else}
-  <Button
-    size={children ? undefined : "icon"}
-    variant={children ? undefined : "outline"}
-    bind:ref
-    class={className}
-    {...propsThing}
-  >
-    {#if children}
-      {@render children?.()}
-    {:else}
-      <Ellipsis />
-    {/if}
-  </Button>
+{#if contextOrDropdown === "contextMenu"}
+  {#if childMaybe}
+    {@render childMaybe({ props: propsThing })}
+  {:else}
+    <Button
+      size={children ? undefined : "icon"}
+      variant={children ? undefined : "outline"}
+      bind:ref
+      class={className}
+      {...propsThing}
+    >
+      {#if children}
+        {@render children?.()}
+      {:else}
+        <Ellipsis />
+      {/if}
+    </Button>
+  {/if}
 {/if}

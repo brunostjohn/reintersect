@@ -1,3 +1,4 @@
+import type { StoryPhase } from "@reintersect/effect/schema";
 import type {
   AssetKind,
   AssetPartKindSchema,
@@ -22,6 +23,7 @@ export type SearchKind =
   | "importedMessage"
   | "directMessage"
   | "appObject"
+  | "story"
   | "action"
   | "askAgent";
 
@@ -31,6 +33,7 @@ export type SearchCategory =
   | "people"
   | "circles"
   | "decisions"
+  | "stories"
   | "files"
   | "calls"
   | "links"
@@ -210,6 +213,13 @@ export interface AppObjectSearchResult extends SearchResultBase<"appObject"> {
   appIconAssetId: string | null;
 }
 
+export interface StorySearchResult extends SearchResultBase<"story"> {
+  emoji: string | null;
+  phase: StoryPhase;
+  whereStands: string | null;
+  lockLabel: string | null;
+}
+
 export interface ActionSearchResult extends SearchResultBase<"action"> {
   path: string[];
   icon: Component;
@@ -236,6 +246,7 @@ export type SearchResult =
   | ImportedMessageSearchResult
   | DirectMessageSearchResult
   | AppObjectSearchResult
+  | StorySearchResult
   | ActionSearchResult
   | AskAgentSearchResult;
 
@@ -254,6 +265,7 @@ export type PaletteIndex = Extract<
   | "importedMessages"
   | "directMessages"
   | "appObjects"
+  | "stories"
 >;
 
 export interface RankedResult {

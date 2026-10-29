@@ -3,7 +3,7 @@ import type {
   FilePreviewUrls,
   TextPreviewFormat,
 } from "#lib/components/ui/file-preview/types.js";
-import { filePreviewKind, isDelimitedText } from "@reintersect/effect/types";
+import { filePreviewKind, isDelimitedText } from "@reintersect/effect/types/filePreviewKind";
 import { Effect, Match, Option } from "effect";
 import { TEXT_MAX_BYTES } from "#lib/components/ui/file-preview/limits.js";
 import { loadBytes } from "./byteCache.ts";

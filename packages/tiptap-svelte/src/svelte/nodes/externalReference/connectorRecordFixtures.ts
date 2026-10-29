@@ -12,10 +12,14 @@ import type {
   ReferenceDataAdapter,
   ReintersectCallData,
   ReintersectCallMomentData,
+  ReintersectCircleReferenceData,
   ReintersectConversationData,
   ReintersectDecisionData,
   ReintersectMessageData,
+  ReintersectPersonData,
   ReintersectPostData,
+  ReintersectStoryData,
+  ReintersectStoryWaitingPersonData,
 } from "./types";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import {
@@ -26,6 +30,7 @@ import {
   snapshotOfReferenceDetails,
 } from "@reintersect/effect/schema";
 import { screenStudioMediaUrl } from "#svelte/nodes/referenceBlock/embed/poster.ts";
+import { FIXTURE_SELF_MEMBER_ID } from "./reintersectTargetFixtures";
 import { referenceTargetOfAttrs } from "./targets";
 import { faviconSrc, linkImageUrl } from "./webImages";
 
@@ -309,7 +314,20 @@ export interface ReintersectFixtureData {
   readonly conversation?: ReintersectConversationData;
   readonly call?: ReintersectCallData;
   readonly callMoment?: ReintersectCallMomentData;
+  readonly story?: ReintersectStoryData;
+  readonly stories?: readonly ReintersectStoryData[];
+  readonly people?: readonly ReintersectPersonData[];
+  readonly waitingPeople?: readonly ReintersectStoryWaitingPersonData[];
+  readonly circle?: ReintersectCircleReferenceData;
 }
+
+interface FixtureStoryOptions {
+  readonly reintersect: ReintersectFixtureData | undefined;
+  readonly storyId: string | undefined;
+}
+
+const fixtureStory = ({ reintersect, storyId }: FixtureStoryOptions) =>
+  reintersect?.stories ? reintersect.stories.find(({ id }) => id === storyId) : reintersect?.story;
 
 export interface ReferenceZeroState {
   readonly orgId: string;
@@ -337,7 +355,7 @@ export const referenceZeroContext = (
 ) => ({
   clientID: "reference-fixture",
   get context() {
-    return { memberId: "member-fixture", orgId: read().orgId, userId: "user-fixture" };
+    return { memberId: FIXTURE_SELF_MEMBER_ID, orgId: read().orgId, userId: "user-fixture" };
   },
   current: { preload: () => ({ complete: Promise.resolve(), cleanup: () => undefined }) },
   destroyView: () => undefined,
@@ -407,6 +425,7 @@ export const referenceFixtureData = (read: () => ReferenceZeroState): ReferenceD
     get scope() {
       return read().orgId;
     },
+    selfMemberId: FIXTURE_SELF_MEMBER_ID,
     useConnectorResource: (args) => gated(args, () => read().row),
     useReintersectPost: (args) => gated(args, () => read().reintersect?.post),
     useReintersectMessage: (args) => gated(args, () => read().reintersect?.message),
@@ -414,6 +433,19 @@ export const referenceFixtureData = (read: () => ReferenceZeroState): ReferenceD
     useReintersectConversation: (args) => gated(args, () => read().reintersect?.conversation),
     useReintersectCall: (args) => gated(args, () => read().reintersect?.call),
     useReintersectCallMoment: (args) => gated(args, () => read().reintersect?.callMoment),
+    useReintersectStory: (args) =>
+      gated(args, () =>
+        fixtureStory({ reintersect: read().reintersect, storyId: args()?.storyId }),
+      ),
+    useReintersectPerson: (args) =>
+      gated(args, () => read().reintersect?.people?.find(({ id }) => id === args()?.memberId)),
+    useReintersectStoryWaitingPeople: (args) =>
+      gated(args, () =>
+        (read().reintersect?.waitingPeople ?? []).filter(
+          ({ id }) => args()?.personIds.includes(id) === true,
+        ),
+      ),
+    useReintersectCircle: (args) => gated(args, () => read().reintersect?.circle),
     useGranolaMembers: (args) => gated(args, () => (read().members ?? []).map(fixtureMember)),
     imageUrls: FIXTURE_IMAGE_URLS,
     embedMedia: { screenStudio: screenStudioMediaUrl },

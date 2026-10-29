@@ -24,6 +24,7 @@ import { conversationHitTitle } from "./conversationHit";
 import { toDirectMessage } from "./directMessageHits";
 import { toImportedMessage } from "./importedMessageHits";
 import { matchTokens, pickMatchedField } from "./snippet";
+import { toStory } from "./storiesHits";
 import { resultKey } from "./types";
 
 export interface CircleRef {
@@ -449,6 +450,7 @@ const resultOf = (hit: Hit, { circles, memberId, apps = NO_APPS }: HitContext) =
     Match.when("importedMessages", () => toImportedMessage(hit)),
     Match.when("directMessages", () => toDirectMessage(hit, memberId)),
     Match.when("appObjects", () => toAppObject(hit, apps)),
+    Match.when("stories", () => toStory(hit, circles)),
     Match.orElse(() => Option.none<SearchResult>()),
   );
 

@@ -173,6 +173,26 @@ describe("activityRoute", () => {
     });
     expect(routeOf(move)).toBeNull();
   });
+
+  it("opens a story on the web, since the app has no story screen yet", () => {
+    const story = {
+      ...CHAT_MESSAGE,
+      subjectKind: "story" as const,
+      subjectId: "story-pricing",
+      circle: null,
+      reason: "storyUpdated" as const,
+    };
+
+    expect(routeOf(story)).toEqual({
+      pathname: "/web",
+      params: { path: "/stories/story-pricing" },
+    });
+    expect(routeOf({ ...story, reason: "mentioned", actor: ADA })).toEqual({
+      pathname: "/web",
+      params: { path: "/stories/story-pricing" },
+    });
+    expect(activityTarget(story)).toMatchObject({ kind: "route" });
+  });
 });
 
 describe("activityTarget", () => {

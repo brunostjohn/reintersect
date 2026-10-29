@@ -253,7 +253,67 @@ const seedAppMemory = Effect.gen(function* () {
   });
 });
 
+const STORY_PASSAGE_URL = "https://app.example.com/stories/memory-story#block-b1";
+
+const seedStoryMemory = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const story = yield* db.story.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      audienceKind: "workspace",
+      emoji: "🚀",
+      title: "Launch",
+      createdByKind: "agent",
+    },
+    select: { id: true },
+  });
+
+  return yield* db.agentMemory.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      scopeKind: "workspace",
+      scopeKey: `workspace:${REINTERSECT_ORG_ID}`,
+      kind: "knowledge",
+      text: "Launch: Ship it Monday with Fabia.",
+      contentHash: "story-memory-content-hash",
+      provenance: {
+        create: {
+          sourceKind: "storyEdit",
+          sourceKey: "storyEdit:edit:memory-story-b1-1",
+          storyId: story.id,
+          storySteerId: "edit:memory-story-b1-1",
+          externalUrl: STORY_PASSAGE_URL,
+          authorMemberId: BRUNO_MEMBER_ID,
+          observedAt: new Date(Date.UTC(2026, 1, 1, 9)),
+        },
+      },
+    },
+    select: { id: true },
+  });
+});
+
 describe("retrieveMemories", () => {
+  it.effect(
+    "credits the story a person corrected a fact in",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        const fact = yield* seedStoryMemory;
+
+        yield* meilisearch.setSearchResponses([[indexedHit(fact.id, {})]]);
+
+        const memories = yield* retrieve(FABIA, [WORKSPACE_SCOPE]);
+
+        expect(memories.map(({ id }) => id)).toStrictEqual([fact.id]);
+        expect(memories[0]?.sources).toStrictEqual([
+          { kind: "story", permalink: STORY_PASSAGE_URL, label: "Story · 🚀 Launch" },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
   it.effect(
     "credits the app a fact came through",
     () =>

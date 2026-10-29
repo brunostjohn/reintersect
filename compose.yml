@@ -63,10 +63,12 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     environment:
+      NODE_OPTIONS: --max-old-space-size=8192
       NODE_ENV: development
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
       OTEL_SERVICE_NAME: reintersect-zero-cache
+      ZERO_APP_PUBLICATIONS: reintersect_zero
       ZERO_AUTO_RESET: "true"
       ZERO_CVR_MAX_CONNS: "6"
       ZERO_LOG_FORMAT: text

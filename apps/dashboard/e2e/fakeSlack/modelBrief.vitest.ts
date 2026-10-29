@@ -107,6 +107,38 @@ describe("the fake Home brief answer", () => {
     );
   });
 
+  it("writes a moved sentence for a story status change", () => {
+    const story: Parameters<typeof homeBriefPrompt>[0][number] = {
+      ...SOURCES,
+      _tag: "story",
+      id: "story-change-1",
+      storyId: "story-billing",
+      title: "Billing migration",
+      circleId: null,
+      circleName: null,
+      at: BASE_MS,
+      phase: "done",
+      fromPhase: "doing",
+      why: "The last invoices moved over.",
+      actorName: null,
+      waitingOn: [],
+      whereStands: null,
+      messageCount: 0,
+    };
+    const { sentences } = answerFrom({
+      model: HOME_BRIEF_MODEL,
+      prompt: homeBriefPrompt([...EVENTS, story]),
+      schema: HomeBriefModelOutputSchema,
+    });
+
+    expect(sentences.at(-1)).toEqual({
+      section: "moved",
+      text: "The story Billing migration moved to done.",
+      eventIds: ["e6"],
+      sure: true,
+    });
+  });
+
   it("refuses a brief prompt with no events list", () => {
     expect(
       refusalFrom({

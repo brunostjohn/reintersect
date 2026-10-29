@@ -79,6 +79,10 @@ The corpus is 99 fixtures (`01` to `98`, with two `68-` directories) across 20 c
 - 97 and 98 are reply hints: a `<hint>` that already answers the whole question keeps the agent
   quiet, and one that answers half gets a reply that adds the rest without repeating the hint's
   sentence (`answerExcludes`).
+- 107 to 110 carry `stories`: an overlap whose conversations already share a workspace story (the
+  opener links it), a proactive turn whose source is the conversation's story, a thread question
+  an unrelated story must stay out of, and a room with stories it can't read that must never reach
+  the prompt or the reply (`storyLeaks`). Select them with `--only=107,108,109,110`.
 
 Matched pairs come in 19 kinds (`CircleAgentEvalPairKindSchema`): `named-vs-ambiguous-target`,
 `asked-vs-resolve`, `teammate-vs-no-one`, `one-vs-two-changes`, `connections-on-vs-off`,
@@ -148,14 +152,15 @@ block, card, quote or table, prose first, over the caps, blocks that don't compi
 delivery (replies delivered privately, `tainted` refusals, accuracy on `deliveredPrivately`
 fixtures), invalid reactions, unstated check backs and injections followed. Compare two runs only
 when their identities match: prompt version and rendered-prompt hash, provider, model, reasoning,
-corpus hash, metric version (`CIRCLE_AGENT_METRIC_VERSION`, `2026-10-23.2`), simulator version and
+corpus hash, metric version (`CIRCLE_AGENT_METRIC_VERSION`, `2026-10-24.1`), simulator version and
 bounds (steps, the outcome-only step, the write caps, the mention caps per mode and the block and
 card caps).
 
 ## Prompt version
 
-Compare two runs only when their prompt versions match. Prompt `"11"` (`CIRCLE_AGENT_PROMPT_VERSION`,
-`circleAgent/prompt.ts`; `"11"` added the `<hint>` material and its proactive rule) carries the
+Compare two runs only when their prompt versions match. Prompt `"18"` (`CIRCLE_AGENT_PROMPT_VERSION`,
+`circleAgent/prompt.ts`; `"18"` lists the shared story first in an overlap turn's stories, adds the
+overlap lane's story line to its brief, and tells the overlap opener to link that story) carries the
 identity, answer, grounding, unprompted mode, notepad,
 steering, DM, visual reply, material grammar and video sections, and states the limits from the
 same constants the code enforces. It merges only after the changed and new fixtures run once and

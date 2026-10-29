@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { connectionKindLock } from "@reintersect/database/circleChat";
 import { CHAT_CAPABLE_PEER_SELECT } from "@reintersect/database/circleChat/prisma";
 import { Effect, Option } from "effect";
+import { requestRegateQuietly } from "#stories/regate/requests";
 import { workspaceFilter } from "./mediaDiscovery";
 
 export const processConnectedCircleKind = Effect.fn("backfills.connectCircleKindAlign.process")(
@@ -14,7 +15,12 @@ export const processConnectedCircleKind = Effect.fn("backfills.connectCircleKind
     const circle = yield* db.team
       .findFirst({
         where: { AND: [{ id: request.target.id }, { orgId: workspaceFilter(request.scope) }] },
-        select: { id: true, kind: true, connectPeer: { select: CHAT_CAPABLE_PEER_SELECT } },
+        select: {
+          id: true,
+          orgId: true,
+          kind: true,
+          connectPeer: { select: CHAT_CAPABLE_PEER_SELECT },
+        },
       })
       .pipe(Effect.map(Option.fromNullable));
 
@@ -35,6 +41,11 @@ export const processConnectedCircleKind = Effect.fn("backfills.connectCircleKind
     });
 
     if (count === 0) return { status: "skipped", reason: "changed_concurrently" } as const;
+
+    yield* requestRegateQuietly({
+      organizationId: circle.value.orgId,
+      scope: { _tag: "circle", teamId: circle.value.id },
+    });
 
     return {
       status: "succeeded",

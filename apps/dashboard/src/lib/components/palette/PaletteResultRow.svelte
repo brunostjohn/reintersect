@@ -13,6 +13,7 @@
   import ImportedMessageRow from "./ImportedMessageRow.svelte";
   import LinkRow from "./LinkRow.svelte";
   import MemberRow from "./MemberRow.svelte";
+  import PaletteStoryRow from "./PaletteStoryRow.svelte";
   import PostRow from "./PostRow.svelte";
   import ReplyRow from "./ReplyRow.svelte";
 
@@ -45,6 +46,8 @@
   <DirectMessageRow {result} {onSelect} />
 {:else if result.kind === "appObject"}
   <AppObjectRow {result} {onSelect} />
+{:else if result.kind === "story"}
+  <PaletteStoryRow {result} {onSelect} />
 {:else if result.kind === "agentConversation"}
   <AgentChatRow {result} {onSelect} />
 {:else if result.kind === "call"}

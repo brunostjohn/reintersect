@@ -34,6 +34,7 @@ import {
   toolEvidenceIssues,
   validUntilIssues,
 } from "./invariants";
+import { remapPrivateSourceMemory } from "./privateSource";
 import {
   createMemoryResolutionContext,
   resolveAboutMember,
@@ -301,20 +302,33 @@ export const decodeMemoryExtraction = ({
   now,
 }: DecodeMemoryExtractionOptions): DecodedMemoryExtraction => {
   const context = createMemoryResolutionContext({ source, registry, identities });
-  const supersedeHandles = Array.map(wire.memories, (item) =>
-    item.operation === "supersede" ? item.supersedes : null,
+  const remapped = Array.map(wire.memories, (item, index) =>
+    remapPrivateSourceMemory({ context, item, path: ["memories", index] }),
   );
-  const decoded = Array.map(wire.memories, (item, index) =>
-    decodeMemoryItem({
-      context,
-      item,
-      index,
-      mode,
-      now,
-      alreadyClaimed:
-        item.operation === "supersede" &&
-        item.supersedes !== null &&
-        Array.contains(Array.take(supersedeHandles, index), item.supersedes),
+  const supersedeHandles = Array.map(remapped, ({ item }) =>
+    Option.match(item, {
+      onNone: () => null,
+      onSome: (wireItem) => (wireItem.operation === "supersede" ? wireItem.supersedes : null),
+    }),
+  );
+  const decoded = Array.map(remapped, ({ item, issues: remapIssues }, index) =>
+    Option.match(item, {
+      onNone: (): DecodedMemoryItem => ({ candidate: null, issues: remapIssues }),
+      onSome: (wireItem): DecodedMemoryItem => {
+        const entry = decodeMemoryItem({
+          context,
+          item: wireItem,
+          index,
+          mode,
+          now,
+          alreadyClaimed:
+            wireItem.operation === "supersede" &&
+            wireItem.supersedes !== null &&
+            Array.contains(Array.take(supersedeHandles, index), wireItem.supersedes),
+        });
+
+        return { ...entry, issues: [...remapIssues, ...entry.issues] };
+      },
     }),
   );
   const candidates = Array.filterMap(decoded, (entry) => Option.fromNullable(entry.candidate));

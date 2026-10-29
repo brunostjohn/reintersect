@@ -548,6 +548,111 @@ describe("recordProjectionOf for Reintersect", () => {
   });
 });
 
+describe("recordProjectionOf for a story, a person and a circle", () => {
+  const record = { ...RECORD, provider: "Reintersect" as const, title: "Story" };
+  const story = decodeDetails({
+    provider: "reintersect",
+    kind: "story",
+    identifier: "story_1",
+    url: "https://app.reintersect.com/stories/story_1",
+    title: "Acquisition shortlist",
+    description: null,
+    access: "full",
+    emoji: null,
+    phase: "doing",
+    whereStands: "Legal signs off on Friday.",
+    lastActivityAt: "2026-10-20T09:00:00.000Z",
+    dismissed: false,
+    archived: true,
+  });
+  const person = decodeDetails({
+    provider: "reintersect",
+    kind: "person",
+    identifier: "member_1",
+    url: "https://app.reintersect.com/people/member_1",
+    title: "Mira Chen",
+    description: null,
+    access: "full",
+    memberId: "member_1",
+    subtitle: "Design lead",
+  });
+  const circle = decodeDetails({
+    provider: "reintersect",
+    kind: "circle",
+    identifier: "secret-board",
+    url: "https://app.reintersect.com/circles/secret-board",
+    title: "Secret board",
+    description: "Where the board meets",
+    access: "full",
+    circleId: "team-board",
+    circleSlug: "secret-board",
+    circleEmoji: null,
+    visibility: "private",
+    external: false,
+  });
+
+  it.each([
+    { details: story, kind: "story", title: "Story" },
+    { details: person, kind: "person", title: "Person" },
+    { details: circle, kind: "circle", title: "Circle" },
+  ])("withholds a $kind the host can't be shown to its label", ({ details, kind, title }) => {
+    const projection = recordProjectionOf(input({ details, record }));
+
+    expect(projection).toEqual({
+      kind,
+      kindLabel: kind,
+      sourceLabel: "Reintersect",
+      title,
+      facts: [],
+      text: null,
+      quotable: false,
+    });
+    expect(JSON.stringify(projection)).not.toMatch(/Acquisition|Legal|Mira|Design|board/);
+  });
+
+  it.each([
+    { externalRef: "reintersect:story:story_1", kind: "story", title: "Story" },
+    { externalRef: "reintersect:person:member_1", kind: "person", title: "Person" },
+    { externalRef: "reintersect:circle:eng", kind: "circle", title: "Circle" },
+  ])("names an undecoded $kind record by its ref", ({ externalRef, kind, title }) => {
+    expect(recordProjectionOf(input({ record: { ...record, externalRef } }))).toMatchObject({
+      kind,
+      title,
+      facts: [],
+    });
+  });
+
+  it("reads a story's standing only when the host can read the story", () => {
+    expect(
+      recordProjectionOf(
+        input({ details: story, linked: { teamId: HOST_TEAM, sharedWithTeamIds: [] }, record }),
+      ),
+    ).toMatchObject({
+      kind: "story",
+      title: "Acquisition shortlist",
+      facts: ["phase: doing", "archived: yes", "last activity: 2026-10-20"],
+      text: "Legal signs off on Friday.",
+    });
+  });
+
+  it("reads a person's role and a circle's description only when the host can read them", () => {
+    const linked = { teamId: HOST_TEAM, sharedWithTeamIds: [] };
+
+    expect(recordProjectionOf(input({ details: person, linked, record }))).toMatchObject({
+      kind: "person",
+      title: "Mira Chen",
+      facts: ["role: Design lead"],
+      text: null,
+    });
+    expect(recordProjectionOf(input({ details: circle, linked, record }))).toMatchObject({
+      kind: "circle",
+      title: "Secret board",
+      facts: ["visibility: private"],
+      text: "Where the board meets",
+    });
+  });
+});
+
 describe("recordProjectionOf without decoded details", () => {
   it("yields a title-only projection from the record", () => {
     expect(recordProjectionOf(input({}))).toEqual({
@@ -620,6 +725,9 @@ describe("referenceKindOf and kindLabelOf", () => {
     expect(kindLabelOf("agent_chat")).toBe("agent chat");
     expect(kindLabelOf("call")).toBe("call");
     expect(kindLabelOf("message")).toBe("message");
+    expect(kindLabelOf("story")).toBe("story");
+    expect(kindLabelOf("person")).toBe("person");
+    expect(kindLabelOf("circle")).toBe("circle");
   });
 });
 

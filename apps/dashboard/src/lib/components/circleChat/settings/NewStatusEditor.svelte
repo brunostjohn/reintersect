@@ -5,12 +5,12 @@
   import { m } from "@reintersect/copy/messages";
   import { ConversationPhaseSchema, LOOP_PHASES } from "@reintersect/effect/schema";
   import { Button, Select } from "@reintersect/ui";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { CONVERSATION_TITLE_MAX_LENGTH } from "@reintersect/zero/mutations";
   import { Schema } from "effect";
   import { untrack } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { fade } from "svelte/transition";
-  import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import StatusIconPicker from "./StatusIconPicker.svelte";
   import { checkNewStatus, NewStatusCheck } from "./statusSet";

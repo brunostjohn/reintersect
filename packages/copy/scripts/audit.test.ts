@@ -431,6 +431,17 @@ describe("cli and file selection", () => {
     expect(isScanned(ui, "components/code-preview/Preview.svelte")).toBe(false);
     expect(isScanned(ui, "components/ai-elements/Example.svelte")).toBe(false);
   });
+
+  it("scans the share app's public story page although its files are named after stories", () => {
+    const shared = SCAN_ROOTS.find(({ root }) => root === "apps/shared/src");
+    if (!shared) throw new Error("audit root missing");
+
+    expect(isScanned(shared, "lib/publicLinks/story/PublicStoryView.svelte")).toBe(true);
+    expect(isScanned(shared, "lib/publicLinks/story/storyBlocks.ts")).toBe(true);
+    expect(isScanned(shared, "lib/og/PublicLinkOgStory.svelte")).toBe(true);
+    expect(isScanned(shared, "lib/publicLinks/publicStoryStoryFixture.ts")).toBe(false);
+    expect(isScanned(shared, "lib/publicLinks/PublicStoryLinkPage.stories.svelte")).toBe(false);
+  });
 });
 
 describe("frequency table", () => {

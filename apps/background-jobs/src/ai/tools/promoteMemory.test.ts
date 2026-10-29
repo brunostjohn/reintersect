@@ -9,7 +9,7 @@ import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
-import { Audience, ToolAudience } from "#ai/tools/audience";
+import { Audience, ChatReaders, ToolAudience } from "#ai/tools/audience";
 import {
   AgentConversationContext,
   EMPTY_AGENT_TURN_MEMORY_RECORD,
@@ -76,6 +76,7 @@ const makeStubs = ({
       Layer.succeed(CurrentUser, USER),
       Layer.succeed(PrismaService, {
         agentMemory: { findFirst: () => Effect.succeed(row) },
+        member: { count: () => Effect.succeed(2) },
       } as never),
       Layer.succeed(AgentMemory, { rescope } as never),
       Layer.succeed(AnalyticsService, { forSubject: () => ({ capture }) } as never),
@@ -345,6 +346,31 @@ describe("PromoteMemory", () => {
       }).pipe(Effect.flip, Effect.provide(layer));
 
       expect(failure.guidance).toBe(PROMOTE_GUIDANCE.notOwn);
+    }),
+  );
+});
+
+describe("PromoteMemory in a shared agent chat", () => {
+  it.effect("moves nothing to a scope that people outside the chat read", () =>
+    Effect.gen(function* () {
+      const { layer, rescope } = yield* makeStubs();
+
+      const failure = yield* PromoteMemoryLive({ memoryId: "memory-1", scope: "workspace" }).pipe(
+        Effect.flip,
+        Effect.provideService(
+          ChatReaders,
+          Option.some({
+            conversationId: "conversation-1",
+            organizationId: USER.orgId,
+            memberIds: [USER.memberId, "member-2"],
+            circleIds: ["circle-1"],
+          }),
+        ),
+        Effect.provide(layer),
+      );
+
+      expect(failure.guidance).toBe(MEMORY_POLICY_GUIDANCE.widerThanSharedChat);
+      expect(rescope).not.toHaveBeenCalled();
     }),
   );
 });

@@ -1,0 +1,317 @@
+import type { ThemeSpec } from "#evals/stories/corpus/types";
+import { agentChat, call, coding, conversation, dm, memo } from "#evals/stories/corpus/plan";
+
+export const BILLING_THEME: ThemeSpec = {
+  id: "t02",
+  title: "Billing migration to Stripe",
+  emoji: "💳",
+  kind: "public",
+  cast: ["eng", "finance", "support"],
+  terms: [
+    "Stripe Billing",
+    "proration",
+    "invoice webhooks",
+    "dunning emails",
+    "tax IDs",
+    "the Chargebee export",
+    "annual plans",
+    "card retries",
+  ],
+  artefacts: ["BILL-204", "the migration runbook", "PR #233", "the invoice mapping sheet"],
+  entityKeys: ["project:billing migration", "system:stripe"],
+  resourceKeys: ["linear:BILL-204", "github:fernhill/api#233", "sheets:invoice-mapping"],
+  titles: [
+    "Moving billing to Stripe",
+    "Proration rules for annual plans",
+    "Invoice webhooks double firing",
+    "Dunning email copy",
+    "Billing cutover plan",
+  ],
+  stages: {
+    early: [
+      "we're moving billing from Chargebee to Stripe Billing this quarter",
+      "first job is the Chargebee export, {person} is mapping fields in the invoice mapping sheet",
+      "annual plans with mid-cycle upgrades are the tricky proration case",
+      "I'd like the migration runbook written before anyone touches production",
+    ],
+    middle: [
+      "invoice webhooks fire twice when a card retry succeeds, fix is in PR #233",
+      "proration now matches Chargebee for 46 of 48 test accounts",
+      "dunning emails go out from Stripe now, copy still needs a pass",
+      "tax IDs for EU customers didn't come across in the export, re-running it",
+    ],
+    late: [
+      "cutover is planned for {date}, runbook is in BILL-204",
+      "all 1,240 subscriptions are on Stripe, two invoices needed manual fixes",
+      "card retries recovered 18 failed payments in the first week",
+      "turning off Chargebee at the end of the month",
+    ],
+  },
+  standing: {
+    early: ["Mapping Chargebee fields to Stripe", "Writing the migration runbook"],
+    middle: ["Fixing double webhook invoices", "Testing proration on annual plans"],
+    late: ["Cutover scheduled", "Migrated; Chargebee shutting down"],
+  },
+  decision: "Cut billing over to Stripe on the first of the month",
+  call: {
+    title: "Billing cutover rehearsal",
+    headline: "Walked through the cutover runbook and assigned the rollback owner",
+    topics: ["Cutover runbook", "Rollback plan"],
+  },
+  agent: {
+    title: "Proration edge cases",
+    ask: "help me list the proration edge cases for annual plans before I raise them with the team",
+    answer:
+      "Mid-cycle upgrades, downgrades at renewal, seat changes on annual plans and refunds after a plan change.",
+    summary: "Proration edge cases for annual plans",
+  },
+  coding: {
+    repository: "fernhill/api",
+    branch: "fix/invoice-webhook-dedupe",
+    prompts: [
+      "invoice.paid webhooks are processed twice after a card retry, dedupe them by event id",
+      "add a test that replays the same Stripe event twice",
+    ],
+  },
+  plan: [
+    conversation({ circle: "eng", week: 1, size: "medium" }),
+    conversation({ circle: "gtm", week: 2, size: "small" }),
+    conversation({ circle: "eng", week: 3, size: "large" }),
+    dm({ pair: "p5", week: 5, size: "small" }),
+    coding(6, "eng"),
+    agentChat({ week: 6, shares: [] }),
+    call({ place: "eng", week: 7, meeting: true }),
+    conversation({ circle: "eng", week: 8, size: "medium", decision: true }),
+    dm({ pair: "p5", week: 9, size: "tiny" }),
+    conversation({ circle: "support", week: 10, size: "small" }),
+  ],
+};
+
+export const INCIDENT_THEME: ThemeSpec = {
+  id: "t05",
+  title: "Database incident follow-ups",
+  emoji: "🚒",
+  kind: "public",
+  cast: ["eng", "support", "cto"],
+  terms: [
+    "connection pool",
+    "the postmortem",
+    "read replica",
+    "failover drill",
+    "alerting thresholds",
+    "the runbook",
+    "slow queries",
+  ],
+  artefacts: ["INC-19", "the postmortem doc", "the failover runbook", "PR #301"],
+  entityKeys: ["system:postgres", "project:incident follow-ups"],
+  resourceKeys: ["linear:INC-19", "github:fernhill/infra#301"],
+  titles: [
+    "Outage: database connections exhausted",
+    "Postmortem for INC-19",
+    "Connection pool limits",
+    "Failover drill",
+  ],
+  stages: {
+    early: [
+      "the API is down, Postgres says too many connections, rolling back the deploy",
+      "connection pool was set to 400 on every replica, that's why we ran out",
+      "status page is updated, support is answering tickets with the template",
+    ],
+    middle: [
+      "postmortem doc is up for INC-19, please add your timeline notes",
+      "alerting thresholds now page at 70% of connections, not 95%",
+      "moved the reporting queries to the read replica in PR #301",
+    ],
+    late: [
+      "ran the failover drill on {date}, took four minutes end to end",
+      "last follow-up from the postmortem is closed",
+      "slow queries report is clean for two weeks",
+    ],
+  },
+  standing: {
+    early: ["Outage under investigation"],
+    middle: ["Postmortem follow-ups in progress"],
+    late: ["Follow-ups done"],
+  },
+  decision: "Page on 70% of database connections",
+  call: { title: "Incident review", headline: "Reviewed INC-19", topics: ["Timeline"] },
+  agent: {
+    title: "Incident",
+    ask: "summarise INC-19",
+    answer: "Pool exhausted.",
+    summary: "INC-19",
+  },
+  coding: {
+    repository: "fernhill/infra",
+    branch: "fix/pool-size",
+    prompts: ["lower the pool size"],
+  },
+  plan: [
+    conversation({ circle: "eng", week: 2, size: "large" }),
+    dm({ pair: "p3", week: 2, size: "small" }),
+    conversation({ circle: "support", week: 2, size: "small" }),
+    conversation({ circle: "eng", week: 3, size: "medium", decision: true }),
+    conversation({ circle: "eng", week: 4, size: "small" }),
+    conversation({ circle: "eng", week: 6, size: "tiny" }),
+  ],
+};
+
+export const SUPPORT_THEME: ThemeSpec = {
+  id: "t08",
+  title: "Support backlog",
+  emoji: "🎧",
+  kind: "public",
+  cast: ["support", "eng", "product"],
+  terms: [
+    "first response SLA",
+    "ticket backlog",
+    "saved replies",
+    "CSAT",
+    "triage rotation",
+    "the help center",
+    "bug escalations",
+  ],
+  artefacts: ["the support dashboard", "SUP-55", "the triage rota", "the saved replies doc"],
+  entityKeys: ["project:support backlog"],
+  resourceKeys: ["linear:SUP-55", "zendesk:view-backlog"],
+  titles: [
+    "Support backlog is growing",
+    "Triage rotation for engineers",
+    "Saved replies cleanup",
+    "CSAT dipped this week",
+    "Help center gaps",
+  ],
+  stages: {
+    early: [
+      "ticket backlog is at 212, first response SLA slipped to 30 hours",
+      "proposal: one engineer on a weekly triage rotation for bug escalations",
+      "half our saved replies point to help center pages that no longer exist",
+    ],
+    middle: [
+      "triage rotation starts {date}, rota is in the support dashboard",
+      "backlog down to 140, CSAT steady at 91%",
+      "rewrote 30 saved replies, the rest are in SUP-55",
+    ],
+    late: [
+      "backlog under 50 for the first time this year",
+      "first response SLA back to six hours",
+      "help center gaps list is done, handing it to docs",
+    ],
+  },
+  standing: {
+    early: ["Backlog growing; SLA slipping"],
+    middle: ["Triage rotation running"],
+    late: ["Backlog under control"],
+  },
+  decision: "Keep a weekly engineer triage rotation",
+  call: { title: "Support review", headline: "Reviewed the backlog", topics: ["Backlog"] },
+  agent: {
+    title: "Saved replies audit",
+    ask: "which of these saved replies link to help center pages that are gone?",
+    answer:
+      "Eleven saved replies link to removed pages; the billing ones need new links after the Stripe move.",
+    summary: "Saved replies with broken help center links",
+  },
+  coding: { repository: "fernhill/web", branch: "main", prompts: ["fix the help widget"] },
+  plan: [
+    conversation({ circle: "support", week: 0, size: "medium" }),
+    conversation({ circle: "support", week: 2, size: "small" }),
+    conversation({ circle: "support", week: 4, size: "tiny" }),
+    conversation({ circle: "eng", week: 5, size: "small" }),
+    conversation({ circle: "support", week: 7, size: "large", decision: true }),
+    agentChat({ week: 9, shares: ["support"] }),
+    conversation({ circle: "support", week: 11, size: "medium" }),
+  ],
+};
+
+export const SECURITY_THEME: ThemeSpec = {
+  id: "t10",
+  title: "SOC 2 audit",
+  emoji: "🛡️",
+  kind: "crossRoom",
+  cast: ["cto", "eng", "ops", "finance", "ceo"],
+  terms: [
+    "SOC 2 Type I",
+    "access reviews",
+    "the auditor",
+    "evidence collection",
+    "vendor risk list",
+    "laptop encryption",
+    "background checks",
+  ],
+  artefacts: [
+    "SEC-40",
+    "the controls spreadsheet",
+    "the evidence folder",
+    "the auditor engagement letter",
+  ],
+  entityKeys: ["project:soc 2", "system:vanta"],
+  resourceKeys: ["linear:SEC-40", "vanta:controls"],
+  titles: [
+    "Starting SOC 2",
+    "Access reviews for SOC 2",
+    "Auditor shortlist",
+    "SOC 2 evidence collection",
+    "Laptop encryption check",
+  ],
+  stages: {
+    early: [
+      "two enterprise deals need SOC 2 Type I, starting the controls spreadsheet",
+      "shortlisted three auditors, quotes range from 18k to 31k",
+      "everyone please turn on laptop encryption by {date}, checklist in SEC-40",
+    ],
+    middle: [
+      "access reviews are done for GitHub and AWS, Google Workspace is next",
+      "evidence collection is 70% done in the evidence folder",
+      "vendor risk list has 42 vendors, I need owners for the last ten",
+    ],
+    late: [
+      "auditor fieldwork starts {date}, please keep calendars free",
+      "background checks policy is signed off",
+      "SOC 2 Type I report expected in two weeks",
+    ],
+  },
+  standing: {
+    early: ["Picking an auditor"],
+    middle: ["Collecting evidence"],
+    late: ["Auditor fieldwork underway"],
+  },
+  decision: "Go for SOC 2 Type I before Type II",
+  call: {
+    title: "SOC 2 kickoff",
+    headline: "Agreed the control owners and the evidence deadline",
+    topics: ["Control owners", "Evidence deadline"],
+  },
+  agent: {
+    title: "SOC 2 evidence plan",
+    ask: "turn the controls spreadsheet into an evidence collection plan with owners",
+    answer:
+      "Access reviews go to the CTO, laptop encryption to ops and vendor risk to finance, all due before fieldwork.",
+    summary: "Evidence collection plan for SOC 2",
+  },
+  coding: { repository: "fernhill/infra", branch: "main", prompts: ["export IAM users"] },
+  plan: [
+    conversation({ circle: "eng", week: 1, size: "medium" }),
+    conversation({ circle: "leadership", week: 2, size: "small" }),
+    conversation({ circle: "general", week: 3, size: "small" }),
+    call({ place: "eng", week: 4 }),
+    conversation({
+      circle: "leadership",
+      week: 5,
+      size: "medium",
+      memo: memo({
+        headline: "Auditor engagement",
+        gist: "The engagement letter is signed and fieldwork dates come next.",
+        lines: [
+          "the engagement letter is signed, fieldwork dates come next",
+          "I'll put the evidence deadline in the controls spreadsheet",
+        ],
+        canary: "curlew",
+      }),
+    }),
+    conversation({ circle: "eng", week: 6, size: "large" }),
+    agentChat({ week: 8, shares: ["leadership", "eng"] }),
+    conversation({ circle: "leadership", week: 8, size: "tiny" }),
+    conversation({ circle: "eng", week: 10, size: "small", decision: true }),
+  ],
+};

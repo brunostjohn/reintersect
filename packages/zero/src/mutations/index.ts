@@ -267,6 +267,7 @@ import {
   reviewCommentClientMutators,
 } from "#mutations/reviewComment";
 import { searchesClientMutators } from "#mutations/searches";
+import { storyClientMutators } from "#mutations/stories/index";
 import {
   CircleDescriptionSchema,
   freeCircleSlug,
@@ -369,6 +370,7 @@ const __clientMutators = {
   publicLinks: publicLinkClientMutators,
   poll: pollClientMutators,
   searches: searchesClientMutators,
+  stories: storyClientMutators,
   chatImport: chatImportClientMutators,
   team: teamClientMutators,
   teamBookmark: teamBookmarkClientMutators,
@@ -443,6 +445,7 @@ export {
   SetProactiveReadArgsSchema,
 } from "#mutations/proactiveRead";
 export { rejectStagedMessage, STAGED_MESSAGE_REFUSAL } from "#mutations/stagedMessages";
+export * from "#mutations/stories/index";
 export * from "#mutations/turnState";
 export * from "#mutations/voice";
 export {

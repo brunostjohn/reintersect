@@ -3,6 +3,7 @@ import {
   COMPACTION_SYSTEM_EVENT_KIND,
   EXECUTE_SYSTEM_EVENT_KIND,
 } from "@reintersect/database/browser";
+import { STORY_MESSAGE_RUN_MAX_MESSAGES } from "@reintersect/tiptap/isomorphic/story/attrs";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
@@ -414,6 +415,21 @@ export const aiQueries = {
         ),
       ).one(),
   ),
+  messagesByIds: defineQuery(
+    Schema.Struct({
+      conversationId: Schema.String,
+      ids: Schema.Array(Schema.String).pipe(Schema.maxItems(STORY_MESSAGE_RUN_MAX_MESSAGES)),
+    }),
+    ({ args: { conversationId, ids }, ctx }) =>
+      withEventMessageRelated(ctx)(
+        accessibleAgentConversationEvents(
+          ctx,
+          conversationId,
+        )(builder.memberAgentConversationEvent)
+          .where("id", "IN", [...ids])
+          .where("parentId", "IS", null),
+      ).orderBy("sortPath", "asc"),
+  ),
   codingPreviews: defineQuery(
     Schema.Struct({
       conversationId: Schema.String,
@@ -498,3 +514,5 @@ export type AnyExecuteVisibleResult = QueryResultType<typeof aiQueries.anyExecut
 export type QueuedMessageAttachmentsResult = QueryResultType<
   typeof aiQueries.queuedMessageAttachments
 >;
+
+export type AgentMessagesByIdsResult = QueryResultType<typeof aiQueries.messagesByIds>;

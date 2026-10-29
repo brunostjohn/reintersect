@@ -34,7 +34,7 @@
   import type { LoopLane } from "./labScenarioFixtures";
   import type { LabStatus } from "./types";
   import { Skeleton } from "@reintersect/ui";
-  import { PhaseGlyph } from "$lib/components/circleChat/primitives";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import LabEmpty from "./LabEmpty.svelte";
   import LabError from "./LabError.svelte";
   import LoopCard from "./LoopCard.svelte";

@@ -122,7 +122,13 @@ const withRepositoryDefault = ({ context, granted, repositoryId }: RepositoryDef
   Option.match(Option.fromNullable(repositoryId), {
     onNone: () => Effect.succeed(granted),
     onSome: (id) =>
-      resolveScope({ scope: "repository", repositoryId: id, context, verify: "cached" }).pipe(
+      resolveScope({
+        scope: "repository",
+        repositoryId: id,
+        context,
+        verify: "cached",
+        purpose: "read",
+      }).pipe(
         Effect.tap((resolved) => grantResolvedScope(context, resolved)),
         Effect.map((resolved) => dedupeScopes([...granted, resolved])),
         Effect.catchTag("ToolExecutionFailedError", () => Effect.succeed(granted)),
@@ -169,6 +175,7 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
             repositoryId: resolvedRepositoryId,
             context: memory,
             verify: "cached",
+            purpose: "read",
           }).pipe(
             Effect.tap((resolved) => grantResolvedScope(memory, resolved)),
             Effect.map((resolved) => [resolved]),

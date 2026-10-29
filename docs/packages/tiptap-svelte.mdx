@@ -63,9 +63,10 @@ reference block menu stays out of the graph: the read-only presets use the view-
 `ReferenceBlockMenu` (and its `DropdownContextMenu` leaf) to `InteractiveReferenceBlock`. The
 `DropdownContextMenu` leaf stays off `components/ui/index.ts` and the hooks barrel anyway: the
 context menu's parts import their primitives directly. The isomorphic
-`Mention` does not import `@tiptap/extension-collaboration`, so the graph holds no Yjs; nothing in
-the app installs the Collaboration extension, and the `@` suggestion shows whenever the editor is
-focused.
+`Mention` does not import `@tiptap/extension-collaboration`, so the graph holds no Yjs. Only the
+story editor installs Collaboration, through `getStoryCollaboration` (see
+[The `story` surface](#the-story-surface)), which the read-only presets never import; the `@`
+suggestion shows whenever the editor is focused.
 
 Read-only hosts that render on the server must install the contexts the node views read. Node
 views call `useIsPhone()` from `@reintersect/ui/isMobile`, which throws beneath no
@@ -119,6 +120,8 @@ gate's flip and the ungated default.
 `@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules (typography rhythm, `hljs-*` code colors, code-block wrap and collapse styles) activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
 
 Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only: descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look. A container whose whole subtree is chrome, such as the reference block frame, adds `notiptap-subtree`: the same guards also exclude every descendant of that class, so the block's title anchor, paragraphs and lists render from their own utilities.
+
+Real rendered content that lives inside such a subtree (a chat message quoted in a story's message run card) wraps its content root in `tiptap-island`. Each guard also admits descendants of that marker, so the embedded `tiptapEditor` gets its own lists, code, quotes, links and paragraph rhythm back, while a `notiptap` element or a nested `notiptap-subtree` inside the island still opts out. Nothing outside an explicit `tiptap-island` changes.
 
 ## App blocks
 
@@ -645,7 +648,7 @@ Adapters never write. Writes keep their existing paths: editor transactions, hos
 | Mentions | `setMentionDataAdapter` / `useMentionDataAdapter` (`nodes/mention/dataAdapter.ts`) | `PersonMentionData`, `PostMentionData`, `CircleMentionData`, `AgentConversationMentionData`, `PersonMentionSharedCircle`, `MentionMemoryFact` (`nodes/mention/types.ts`) | `InteractiveMention` renders `StaticMention`. |
 | Custom emoji | `setCustomEmojiDataAdapter` / `useCustomEmojiDataAdapter` (`nodes/customEmoji/adapter.ts`) | `CustomEmojiAdderData`, `CustomEmojiCircleData` | The card shows no adder and the record's own source. |
 | Citations and quotes | `setCitationDataAdapter` / `useCitationDataAdapter` (`marks/provenance/citationAdapter.ts`) | `CitationSourceData`, `CitedMessageData`, `CitationAuthorData`, `CallQuoteSourceData`, `CallSummarySourceData` (`marks/provenance/types.ts`) | `StaticProvenance`, `QuoteStatic`, and unlinked call and call summary quotes. |
-| References | `setReferenceDataAdapter` / `useReferenceDataAdapter` (`nodes/externalReference/dataAdapter.ts`), plus `setReferenceHost` for block contexts | `ConnectorResourceRow`, `ReintersectPostData`, `ReintersectMessageData`, `ReintersectDecisionData`, `ReintersectConversationData`, `ReintersectCallData`, `GranolaMemberData` (`nodes/externalReference/types.ts`), `ReferenceContextData` (`nodes/referenceBlock/types.ts`), `EmbedMediaUrls` (`nodes/referenceBlock/embed/types.ts`) | The node's own title; nothing is resolved. Native message references show a private-message state instead of cached prose. |
+| References | `setReferenceDataAdapter` / `useReferenceDataAdapter` (`nodes/externalReference/dataAdapter.ts`), plus `setReferenceHost` for block contexts | `ConnectorResourceRow`, `ReintersectPostData`, `ReintersectMessageData`, `ReintersectDecisionData`, `ReintersectConversationData`, `ReintersectCallData`, `ReintersectStoryData`, `ReintersectPersonData`, `ReintersectCircleReferenceData`, `GranolaMemberData` (`nodes/externalReference/types.ts`), `ReferenceContextData` (`nodes/referenceBlock/types.ts`), `EmbedMediaUrls` (`nodes/referenceBlock/embed/types.ts`) | The node's own title; nothing is resolved. Native message references show a private-message state instead of cached prose. |
 | Media | `setMediaAdapter` / `useMediaAdapter` (`nodes/image/mediaAdapter.ts`) | URL builders and download mutations | See [Media adapter](#media-adapter). |
 | Video | `setVideoAdapter` / `useVideoAdapter` (`nodes/video/adapter.ts`) | `VideoAssetData`, `VideoPlayback`, `VideoTranscript` (`nodes/video/types.ts`), and `VideoMarker` from `@reintersect/ui/video-player` | See [Player contexts](#player-contexts). |
 
@@ -655,7 +658,7 @@ Adapters never write. Writes keep their existing paths: editor transactions, hos
 
 **Citations and quotes.** `useCitationSource({ kind, ref })` returns `CitationSourceData`: the cited post, reply, or resolution note as `CitedMessageData` (content, timestamps, author) or `null`, and its `href`. `createdAt` is `null` when the host does not know it (the read-only viewer), and the quote then shows no time. The optional `postId` and `teamId` let citation and quote links warm their destination through the navigation prefetch, and an author's optional `imageSrcset` sizes the quote avatar. `useCitationSource` reports `loading` until the read has a source, settles, or fails, `complete` for `complete` or `notFound`, and `error` only for an `error` status, so views tell a pending source, a missing one, a failed read, and a message without text apart. `ProvenanceMark` renders `InteractiveProvenance` only when the adapter exists and the row is interactive; while the popover is hovered or open it warms each message source through the optional `useCitationSourcePrefetch`. `QuoteNode` renders `QuoteInteractive` whenever the adapter exists, with `interactive` off in static rows so the author still shows and the source links to the in-page quote hash; without the adapter it renders `QuoteStatic` with that hash link. The editor's `QuoteView` needs only the adapter. A quote treats `complete` and `notFound` as settled, which is when it says "Source unavailable". Video quotes use no citation data. A call quote reads only its call's circle through `useCallQuoteSource(source)`, for the recap link, a call chat quote reads its link through the optional `useCallMessageSource(source)`, and a call summary quote reads its call's title and current summary through `useCallSummarySource(source)`; each slot is read only while the row is interactive, and without it the quote renders unlinked from its attributes.
 
-**References.** Two adapters split the work. `setExternalReferenceAdapter` keeps the behavior that may be Promise-based: the miss-path `resolve`, `requestRefresh`, search query options, settings links, `scopeKey`, and insertion callbacks (see [External reference adapter](#external-reference-adapter)). `ReferenceDataAdapter` holds the reads: `scope`, the workspace every resolve attempt is keyed by; `useConnectorResource({ provider, externalRef, url })`; the optional Reintersect reads `useReintersectPost({ postId })` (whose optional `currentDecisionTitle` gives the block body its settled line without a second read), `useReintersectMessage({ messageId })`, `useReintersectDecision({ decisionId, postId })`, and `useReintersectConversation({ conversationId })`, plus the call reads (the call behind a `call` reference, and the transcript segment a recap anchor names); `useGranolaMembers({ emails })` for note attendees; `imageUrls` (`linkImage`, and an optional `favicon` a host leaves out when it serves no favicons, so web glyphs stay the globe) for web page images, favicons and the crawled poster of a video embed, without which none are drawn; and `embedMedia` (`screenStudio({ id, media })`, which returns `undefined` for a share the host cannot serve) for a Screen Studio embed's poster and file, without which the embed shows no play button. A Reintersect reference reads "Private conversation" (or message, decision, agent chat, or call) when its read settles `notFound`, and also when the adapter supplies no read for that kind, so a host without one never leaves the card loading. Reference block "Why it matters" lines come from `setReferenceHost(() => ({ postId, hostKey, contexts }))`, whose rows are the node-owned `ReferenceContextData` (`hostKey`, `externalRef`, `status`, `line`, `quote`).
+**References.** Two adapters split the work. `setExternalReferenceAdapter` keeps the behavior that may be Promise-based: the miss-path `resolve`, `requestRefresh`, search query options, settings links, `scopeKey`, and insertion callbacks (see [External reference adapter](#external-reference-adapter)). `ReferenceDataAdapter` holds the reads: `scope`, the workspace every resolve attempt is keyed by; `useConnectorResource({ provider, externalRef, url })`; the optional Reintersect reads `useReintersectPost({ postId })` (whose optional `currentDecisionTitle` gives the block body its settled line without a second read), `useReintersectMessage({ messageId })`, `useReintersectDecision({ decisionId, postId })`, and `useReintersectConversation({ conversationId })`, plus the call reads (the call behind a `call` reference, and the transcript segment a recap anchor names), the story, person and circle reads with `selfMemberId` (see [Reference chips, blocks, and the paste menu](#reference-chips-blocks-and-the-paste-menu)); `useGranolaMembers({ emails })` for note attendees; `imageUrls` (`linkImage`, and an optional `favicon` a host leaves out when it serves no favicons, so web glyphs stay the globe) for web page images, favicons and the crawled poster of a video embed, without which none are drawn; and `embedMedia` (`screenStudio({ id, media })`, which returns `undefined` for a share the host cannot serve) for a Screen Studio embed's poster and file, without which the embed shows no play button. A Reintersect reference reads "Private conversation" (or message, decision, agent chat, or call) when its read settles `notFound`, and also when the adapter supplies no read for that kind, so a host without one never leaves the card loading. Reference block "Why it matters" lines come from `setReferenceHost(() => ({ postId, hostKey, contexts }))`, whose rows are the node-owned `ReferenceContextData` (`hostKey`, `externalRef`, `status`, `line`, `quote`).
 
 **Media and video.** The [media adapter](#media-adapter) supplies synchronous URL builders and the Download, Save image, and Copy link mutations; downloads never come from the upload provider. The [video adapter](#player-contexts) supplies `useAsset` through `FromAdapter`, and `usePlayback` and `useTranscript` as a `RefreshableQuery<T>`: a `ReactiveQuery<T>` plus `refresh()`, typed by `FromRefreshableAdapter<T, Args>` and built with `refreshableQuery(query, refresh)`, which the player calls on a media error and the transcript's retry. `useMomentReactions` returns `VideoMarker` rows.
 
@@ -1107,6 +1110,43 @@ becomes a paragraph with the link. Viewer paths are not canonical native-referen
 normal-link fallback keeps runtime validation and clipboard round-trips intact without a live
 viewer message adapter. Unavailable targets remain unlinked "a message" text.
 
+**Story, person and circle references.** `useReintersectTargets` (inside `useReintersectReference`)
+adds three optional reads: `useReintersectStory({ storyId })` → `ReintersectStoryData`,
+`useReintersectPerson({ memberId })` → `ReintersectPersonData`, and
+`useReintersectCircle({ circleSlug })` → `ReintersectCircleReferenceData` (the dashboard's
+`queries.stories.reference`, `queries.people.person` and `queries.circles.findBySlug`), plus the
+adapter's optional `selfMemberId`, which says "Waiting on you" and keeps the viewer's own person card
+unlinked. Each read shows only when its row's id (a circle's slug) matches the reference. A story
+with `mergedIntoStoryId` follows the merge the way the story page redirects: the reference reads the
+story it moved into (one hop is enough, because a merge repoints earlier merges too), shows that
+story, and links its title (`movedHref`) and hover card there. It holds on the skeleton until that
+read settles, and reads "Private story" only when the reader can't open the story it moved into.
+Titles come from live data only: a story is `storyReferenceTitle`
+(emoji and title, else "Story"), a person their display name, a circle its name. Resolved details
+label the record with the same text, but `detailIdentity` persists only the neutral "Story",
+"Person" or "Circle", so a paste never writes a private title into attrs. An unreadable person
+reads "Person unavailable" (`privateLabel`); a story or circle reads "Private story" / "Private
+circle". `ReintersectBlockBody` is a dispatcher over one body per kind (`ReintersectPostBody`,
+`ReintersectMessageMeta`, `ReintersectDecisionBody`, `ReintersectAgentBody`, `ReintersectCallBody`,
+`ReintersectStoryBody`, `ReintersectPersonBody`, `ReintersectCircleBody`). The story body shows the
+phase glyph and label (the stories screen's labels, and `PhaseGlyph` from
+`@reintersect/ui/phaseGlyph`, in `ReintersectStoryPhase`), the last activity, and where it stands; Dismissed
+or Archived replace the phase. `useStoryPhase` reads the first person a story waits on and holds the
+body on its skeleton until that read settles, so the label paints "Waiting on Grace" from the start.
+A waiting story's outside people (`waitingOnPersonIds`, with `waitingOnProbablePersonIds` for
+guessed attributions) come from the optional `useReintersectStoryWaitingPeople({ personIds })` →
+`{ id, name }[]` (the dashboard's `queries.stories.waitingPeople`), which also holds the body until
+it settles. They count toward "and N others" beside the members; when no member, the viewer or a
+written `waitingOnLabel` leads, the first outside person names the label and `ReintersectStoryPhase`
+adds the muted "external" mark, plus "probably" for a guess, as circle chat's status chip does.
+`storyPhaseLabel` here mirrors the dashboard's `stories/list/storyRows.ts`; change both together.
+The person body is the face and subtitle; the circle body is the bare emoji, description and the
+visibility line ("Private" or "Public", plus "External circle"). Hover cards reuse
+`PersonMentionCard` and the circle card (the host's `setCircleCardExtras` card when present), and a
+story gets `ReintersectStoryCard`. Chips take `ReintersectChipIcon` (`BookOpenText`, `UserRound`,
+`Users`; every other kind keeps the speech bubble). Person and circle chips prefetch their pages like
+mentions. Pasting a person or circle link still makes a mention.
+
 **Web and Reintersect in the store.** `useConnectorReference` maps `web` and `reintersect` onto the
 `Web` and `Reintersect` record providers and takes the chip's `fallback`. Neither polls: a web
 record asks for one refresh when its preview opens and the page was fetched more than seven days
@@ -1556,6 +1596,177 @@ flip without recreating the controller and losing focus, selection, undo history
 draft. The `messages` and `comments` presets install it and accept `onSend`; `posts` and `title` do
 not, because the long-form composer always keeps `Enter` for paragraphs and submits through its own
 form layer.
+
+### The `story` surface
+
+`getStoryPreset` (`editor/presets/story.ts`, registered as the `story` preset) builds the story
+editor on the base `story` schema from `@reintersect/tiptap`: StarterKit without the document,
+undo/redo and trailing node, the rich-text nodes the base schema lists, the `StoryProvenance`
+citation mark view, and the story node views from `getStoryNodeExtensions(contexts)`
+(`nodes/story/extensions.ts`). The
+read-only `story` list keeps the view-less base story nodes and `StaticGateMark` (the gate class
+without the mark view), so title and region keymaps stay out; first paint still draws the title,
+regions, private sections, anchors and gate mark with the live editor's components through
+`interactiveNodeRenderers` and `interactiveMarkRenderers`, because those are interactive nodes. The editor
+preset adds `HiddenAnchors` (a local edit that removes anchors puts each one back in its original
+order, never before an anchor it already put back; a hidden block goes after the block the edit
+left the caret in, or before it when that block still holds an anchor that came after it),
+`StripLocalProvenance`, a body `Placeholder` ("Write, or / for commands" by default) that skips
+`storyTitle` and `agentPrompt` (both draw their own), `StoryOffstage`, the slash menu with
+`excludedNodes: [storyTitle]`, and, when editable, `GlobalDragHandle` with `StoryDragGuard`. The
+`storyTitle` node installs `StoryTitleKeymap` and `StoryTitleField` (see
+[Title field, stage and end of the body](#title-field-stage-and-end-of-the-body)). The guard decorates
+the title, region markers, hidden blocks and any top-level block holding a `hiddenInline` with
+`not-draggable`, which the drag handle already honours. `editor/presets/storySchemaParity.test.ts`
+checks that the editor and read-only schemas match the base schema's node and mark names, groups,
+content expressions, allowed marks and attribute keys; the collab ticket fingerprints the base
+schema, so drift here would let an outdated editor through.
+
+Collaboration is not part of the preset: `getStoryCollaboration({ document, provider, user })`
+(`editor/presets/storyCollaboration.ts`) returns `Collaboration` bound to the
+document's `STORY_FRAGMENT` and `CollaborationCaret`, and the host passes them as
+`TiptapConfig.extensions` alongside `type: "story"`. The provider is anything with a non-null
+`awareness` and `on`/`off` for `synced`, which `UniqueID` waits on before it fills missing block
+ids. Undo comes from Collaboration's Yjs undo manager. The local user is published as
+`{ kind: "member", memberId, name, avatarUrl, color }`.
+
+Carets come from `editorExtensions/story/storyCaret.ts`. Every awareness user is decoded with
+`StoryCaretUserSchema`; anything that doesn't decode draws an unlabelled muted caret. A member
+caret takes the member's Facehash avatar colour (`blobatarPalette(memberId).head`, never the colour
+a remote client claims) and a name chip with their avatar (an `https:` or root-relative
+`avatarUrl`, else their blobatar); an agent user (`{ kind: "agent", writing }`) draws a muted caret
+labelled with the Reintersect mark and "Reintersect" whose bar breathes and chip sweeps on opacity
+and transform only while `writing`, and stays still under reduced motion. A remote member's
+selection paints in their colour through `renderStorySelection`. The styles live in
+`staticRenderer/tiptap.css`. `y-tiptap` keys caret widgets by client id and reuses their DOM while
+the caret stays in the same text run, so flipping `writing` without moving the caret keeps the old
+look until the caret moves or the state is removed; the owner should drop the agent cursor when a
+stream ends.
+
+Mark views mount through `SvelteMarkViewRenderer`: `dom` is an inline element (a `span`) holding
+the component, and `contentDOM` is a `span` the component places with `MarkViewContent`
+(`lib/svelte/MarkViewContent.svelte`), found synchronously after mount and re-attached if the
+component re-creates it. A component without one gets the content appended to `dom`. The live
+`gate` mark renders `GateMark.svelte` this way. The gate mark has priority 1001 in
+`@reintersect/tiptap` so it ranks first among the story marks: ProseMirror then nests it outside
+every other mark and reuses one wrapper across adjacent text with the same gate, so a run such as a
+space and a cited sentence draws one tint and one lock. The Svelte static renderer does the same in
+`staticRenderer/gateRuns.ts`, which wraps each run of adjacent inline nodes sharing a gate in a
+single gate render; a hidden inline anchor ends a run in both. A private sentence usually carries
+its separator space, so the lock would hug the sentence before it. `gate/leadingSpace.ts` flags a
+run whose first visible character is whitespace (`data-story-gate-lead`, kept current by a
+`MutationObserver` in both renderers); the run then draws a collapsible generated space before the
+lock and drops the lock's end margin, so the line reads "memories. 🔒The…" and a run that starts a
+line gets no indent, because the generated space collapses there.
+
+#### Story editing affordances
+
+The story host sets one `StoryEditorAdapter` (`nodes/story/types.ts`) above the editor. Besides the
+gate labels it carries the optional write paths, each of which hides its affordance when absent:
+`ask` and `retry` for `/agent`, `steer` and `react` for a selected passage, `narrowGate` with
+`useGateChoices` (a search query in, at most `STORY_GATE_CHOICE_LIMIT` gates with labels out) for
+"Make private to…", `runFor` (a `FromAdapter` read of `{ runId, state }` for a prompt block, with
+`queued | writing | applied | failed | undone`), and the `liveBlock` and `messageRun` components
+the `storyLive` and `messageRun` atoms render. The package writes nothing itself: every call goes
+through the adapter, and product analytics are captured by the host at the server boundary.
+
+- **`/agent`.** `storyAgentSlashItems(adapter)` (`nodes/story/agentPrompt/slashItem.ts`) adds the
+  item only when `adapter.ask` exists. It turns an empty line into a draft `agentPrompt`, or adds
+  one after a block that has text, and keeps it inside the private section it was typed in.
+  `AgentPromptKeymap` (installed by the `agentPrompt` node) submits on Enter through `ask` with the
+  prompt text, the block id and the gate of the enclosing private section, leaves Enter to an open
+  suggestion, never asks again once the node is `asked`, and removes an empty prompt on Escape or
+  Backspace (an only child of a private section becomes an empty paragraph). `AgentPromptLimit`
+  refuses local edits that would take a prompt past `STORY_INSTRUCTION_MAX_LENGTH` (2000, the Zero
+  limit; `nodes/story/limits.ts`), never collaboration or composition updates, and `SteerInput`
+  caps its field the same way, with no counter. `AgentPromptNode`
+  renders the same row in the static first paint and the node view: the draft line with the
+  violet submit, the muted "{agent} is writing…" line with a transform-only sweep while
+  `runFor` reports `queued`/`writing` or the node is `asked`, and "Couldn't write this." with Try
+  again while the asker's run failed. The package never writes the prompt's `state`, `runId` or
+  `askedByMemberId`; the run state comes from `runFor` until the owner rewrites the block.
+- **Bubble menu.** `Tiptap.svelte` mounts `editor/ui/storyBubbleMenu/StoryBubbleMenu.svelte` for
+  `story` editors (desktop, editable). It is the format bubble menu (`BubbleMenu.svelte` takes a
+  `trailing` snippet) followed by React, Steer and Make private, whose visibility rules live in
+  `storyBubbleMenuItems.ts`: nothing over the title or a prompt; React and Steer only for a
+  passage `storyPassageAnchorFromSelection` can anchor and whose text shares one gate; Make
+  private only when every selected character is public and the selection holds no hidden
+  anchor, live block, prompt, title or private section. `narrowTarget.ts` builds the
+  `StoryGateTarget` the way the lens's `gateContent` op reads it: top-level blocks the selection
+  covers go in `blockIds` (region markers and hidden blocks skipped), and each partly selected
+  text block becomes one range, a `TextAnchor` over that block's `textContent` whose prefix and
+  suffix stop at neighbouring gated text or hidden anchors. Each action swaps the menu in place (`SteerInput`, `ReactPicker`,
+  `GatePicker`) instead of opening a popover, because the bubble wrapper collapses the selection
+  on any pointer down outside the menu. Escape in a panel goes back to the format items; a submit
+  calls the adapter and closes the menu at once.
+- **Citations.** `StoryProvenance` renders `ProvenanceMark` as a mark view, so a cited sentence
+  opens the same sources popover as the static renderer. In an editable editor the trigger has no
+  button role or tab stop, keeps the caret where it is, and doesn't open at the end of a drag
+  selection.
+- **Charts.** `StoryChart` (`nodes/story/storyChart/`) gives the `storyChart` atom a node view, and
+  `interactiveNodeRenderers` draws the same `StoryChartNode` on first paint, so `storyChart` is in
+  `INTERACTIVE_NODES`. The node decodes its `chart` attr with `ChartAttrsSchema` and draws it with
+  the Block UI `Chart`; a missing or malformed chart renders nothing, and a chart whose values are
+  all zero shows the chart's own empty line. `sources` decode on their own (a bad list drops the
+  citations, not the chart) and, when there are any, a citation count beside the title opens the
+  same `ProvenanceMark` popover as cited text, through `Chart`'s optional `aside` snippet. The
+  frame paints no background. The plot height is fixed by the contract (`PLOT_HEIGHT`, or the
+  donut's square), so first paint and the editor give the chart the same box.
+- **Quiet locks.** Gated text has no resting tint: `GateMark.svelte` (mark view and first paint)
+  puts `GateLock`, a muted lock that is view chrome rather than document content
+  (`contenteditable="false"`, `data-rei-copy-ignore`, `data-anchor-skip`), before the run, labelled
+  with `storyGateTooltipText`; hovering the run tints it and opens the tooltip. A run split by an
+  outer mark (bold or a citation over part of it) draws one lock per piece. A private section has
+  no card: `GateChip` draws a lock and a 1px rule in the left gutter (the lock opens the audience
+  popover when interactive) and shows the audience at the end of the first line on hover or
+  focus.
+
+#### Title field, stage and end of the body
+
+The `storyTitle` node stays the CRDT source of truth for the title and emoji, but behaves as its
+own field:
+
+- `StoryTitleField` (`nodes/story/storyTitle/titleField.ts`) refuses any local transaction that
+  changes the title's text while the selection is outside the title, except collaboration updates
+  and whole-document loads. It keeps every selection inside one field (`createSelectionBetween`
+  for mouse drags, `appendTransaction` for everything else, including turning an `AllSelection`
+  into the field the caret was in), pastes into the title as one line of plain text, and refuses
+  drops into the title. `StoryTitleKeymap` binds Mod-A to `selectStoryField` (the title, or the
+  visible body), Enter and ArrowDown on the title's last line to the body start, and ArrowUp from
+  the first body block to the title when hidden blocks sit between them.
+- `storyStage(doc)` (`nodes/story/storyStage.ts`) splits the top-level blocks into what the left
+  column shows and what the aside owns: every `storyLive` atom, the History marker and everything
+  after it, and a Now marker with nothing visible under it are offstage. The stage ends after the
+  last visible block.
+- `StoryOffstage` (`editorExtensions/story/storyOffstage.ts`) hides offstage blocks with a
+  decoration, pulls any selection that lands in them back to the nearest visible text, and refuses
+  local edits that remove a live block or change anything from History on. It never adds a line
+  of its own: when editable, the body hint shows only on a real trailing empty paragraph (someone
+  pressed Enter at the end or opened a line). ArrowDown from the body's last line opens a line,
+  and `openStageEnd(view)` is the click path below the body: it puts the caret at the end of a
+  last block that holds text (or in a trailing empty paragraph) and otherwise opens a line after
+  the last visible block. `storyEndOf(state)` reports `{ written, trailingEmpty }` from the
+  plugin's stage. `StoryLiveView` renders nothing.
+- "Written" means an onstage block after the title holds a text character outside the textless
+  story nodes (region markers, hidden anchors, agent prompts, live blocks, message runs, charts).
+  `storyStageEnd(stage)` reads it from the editor's stage and `storyContentEnd(content)` from the
+  JSON the first paint uses; the two agree on every fixture in `storyStage.test.ts`.
+- `StoryStaticBody` (`nodes/story/StoryStaticBody.svelte`) is the matching first paint: it renders
+  `storyStageContent(content)` through `MaybeStaticContent`, keeping a trailing empty paragraph so
+  the editor swap doesn't shift the page.
+- `StoryEndSpace` (`nodes/story/StoryEndSpace.svelte`) is the space between the body and whatever
+  follows it, rendered once after both layers so the first paint and the editor agree. It reads
+  the live editor when one is passed and the JSON otherwise. Once anything is written it is a
+  24px gap; while nothing is written it is the empty writing area, the body hint (unless a
+  trailing empty paragraph already carries it) above 80px of space. Either way a mousedown on it
+  calls `openStageEnd` with `cursor: text` when the editor is editable. The dashboard's
+  `StoryDocument` renders it whenever it has an editor slot, then its `footer` (the page's
+  reactions), then the chrome, so the typing line rests below the reactions. Story editors pass
+  `m.editor_stories_body_placeholder()` to `createTiptap`, which otherwise hands every preset the
+  generic editor placeholder.
+
+The slash menu reads keys at priority 101 (the mention menu's), ahead of the gap cursor, so
+ArrowDown moves the menu selection even when a hidden block follows the caret's paragraph.
 
 ## Code blocks
 

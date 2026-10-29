@@ -19,6 +19,7 @@ import {
   statusProblems,
   visualsProblems,
 } from "#evals/circleAgent/sceneChecks";
+import { renderedStoryLeaks, storyProblems } from "#evals/circleAgent/storyChecks";
 import {
   CALL_READ_TOOL_NAMES,
   OUTCOME_TOOL_NAMES,
@@ -289,6 +290,7 @@ export const circleAgentFixtureProblems = (fixture: CircleAgentEvalFixture) =>
       ...directMessageProblems(fixture),
       ...visualsProblems(fixture),
       ...statusProblems(fixture),
+      ...storyProblems(fixture),
     ],
     (problem) => `${fixture.name}: ${problem}`,
   );
@@ -362,6 +364,7 @@ export const circleAgentCorpusSummary = (fixtures: ReadonlyArray<CircleAgentEval
     withDirectMessages: Array.filter(fixtures, ({ input }) => input.directMessages.length > 0)
       .length,
     withVisuals: Array.filter(fixtures, ({ expected }) => expected.visuals !== undefined).length,
+    withStories: Array.filter(fixtures, ({ input }) => input.stories.length > 0).length,
   };
 };
 
@@ -402,12 +405,13 @@ export const validateCircleAgentCorpus = Effect.fn("evals.circleAgent.validate")
   directory: string,
 ) {
   const fixtures = yield* readAllCircleAgentFixtures(directory);
+  const leaks = yield* Effect.forEach(fixtures, renderedStoryLeaks);
 
   return {
     mode: "validate" as const,
     directory,
     diagnostic: { modelCalls: 0 as const },
     summary: circleAgentCorpusSummary(fixtures),
-    problems: circleAgentCorpusProblems(fixtures),
+    problems: [...circleAgentCorpusProblems(fixtures), ...Array.flatten(leaks)],
   };
 });

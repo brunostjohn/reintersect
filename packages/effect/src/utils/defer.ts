@@ -5,13 +5,30 @@ import { CurrentProduct } from "#product";
 export const DEFERRED_SHUTDOWN_GRACE_PERIOD = Duration.seconds(10);
 
 // biome-ignore lint/suspicious/noExplicitAny: type erasure is intentional for deferred storage
-export const deferredJobStore = new AsyncLocalStorage<Effect.Effect<any, any, any>[]>();
+type DeferredStore = Effect.Effect<any, any, any>[];
+
+export const deferredJobStore = new AsyncLocalStorage<DeferredStore>();
+
+export const CurrentDeferredStore = FiberRef.unsafeMake<Option.Option<DeferredStore>>(
+  Option.none(),
+);
+
+export const withDeferredStore = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() =>
+    Option.match(Option.fromNullable(deferredJobStore.getStore()), {
+      onNone: () => effect,
+      onSome: (store) => Effect.locally(effect, CurrentDeferredStore, Option.some(store)),
+    }),
+  );
 
 export const defer = <R>(
   ...effects: Effect.Effect<unknown, unknown, R>[]
 ): Effect.Effect<void, unknown, R> =>
   Effect.gen(function* () {
-    const store = deferredJobStore.getStore();
+    const fiberStore = yield* FiberRef.get(CurrentDeferredStore);
+    const store = Option.getOrUndefined(
+      Option.orElse(fiberStore, () => Option.fromNullable(deferredJobStore.getStore())),
+    );
     const product = yield* FiberRef.get(CurrentProduct);
     if (store) {
       const linkedSpan = yield* Effect.option(Effect.currentSpan).pipe(

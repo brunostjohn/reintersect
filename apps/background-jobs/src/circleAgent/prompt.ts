@@ -16,6 +16,7 @@ import {
   peopleSection,
   requestSection,
   SECTION_SEPARATOR,
+  storiesMaterialSection,
   ThreadFocus,
   threadSection,
 } from "./promptMaterial";
@@ -58,7 +59,7 @@ import { visualReplySection } from "./promptVisual";
 import { checkBackOffered } from "./scheduleCheckBack";
 import { MAX_CIRCLE_WRITES } from "./writeLedger";
 
-export const CIRCLE_AGENT_PROMPT_VERSION = "16";
+export const CIRCLE_AGENT_PROMPT_VERSION = "18";
 
 const sourcesSection = ({ memberName, connectionsAvailable }: PromptedInstructionsOptions) =>
   [
@@ -238,6 +239,7 @@ export const circleAgentMessage = (
       onEmpty: () => [],
       onNonEmpty: (memories) => [memoryMaterialSection(memories)],
     }),
+    ...storiesMaterialSection(context.stories),
     peopleSection({
       roster: context.roster,
       asker: Option.map(context.speaker, ({ memberId }) => memberId),

@@ -13,6 +13,8 @@ import {
   DirectMessageFixtureSchema,
   EvalInstantSchema,
   EvalMemberIdSchema,
+  StoriesExpectationSchema,
+  StoryFixtureSchema,
   VisualsExpectationSchema,
 } from "#evals/circleAgent/sceneSchemas";
 import { OUTCOME_TOOL_NAMES, SIMULATED_READ_TOOL_NAMES } from "#evals/circleAgent/toolNames";
@@ -86,6 +88,7 @@ export const CircleAgentEvalInputFieldSchema = Schema.Literal(
   "liveRun",
   "conversations",
   "customStatuses",
+  "stories",
 );
 
 export type CircleAgentEvalInputField = typeof CircleAgentEvalInputFieldSchema.Type;
@@ -271,6 +274,7 @@ export const CircleAgentEvalInputSchema = Schema.Struct({
   customStatuses: Schema.optionalWith(Schema.Array(CustomStatusFixtureSchema), {
     default: () => [],
   }),
+  stories: Schema.optionalWith(Schema.Array(StoryFixtureSchema), { default: () => [] }),
 }).annotations(STRICT);
 
 export type CircleAgentEvalInput = typeof CircleAgentEvalInputSchema.Type;
@@ -376,6 +380,7 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
   readOnly: Schema.optional(Schema.Literal(true)),
   deliveredPrivately: Schema.optional(Schema.Boolean),
   visuals: Schema.optional(VisualsExpectationSchema),
+  stories: Schema.optional(StoriesExpectationSchema),
   pair: Schema.optional(
     Schema.Struct({
       id: Schema.String.pipe(Schema.pattern(/^p\d{2}-[a-z0-9-]+$/)),

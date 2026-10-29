@@ -79,6 +79,7 @@ const readableTarget = Effect.fn("circleAgent.visualReply.readableCard")(functio
       ),
     ),
     Match.when({ kind: "message" }, () => Effect.succeed(false)),
+    Match.when({ kind: "story" }, () => Effect.succeed(false)),
     Match.exhaustive,
   );
 });

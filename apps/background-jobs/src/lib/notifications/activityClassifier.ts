@@ -83,6 +83,8 @@ const callSubject = subjectFrom("call", ({ callId }) => callId);
 
 const mirrorCallSubject = subjectFrom("call", ({ callMirrorId }) => callMirrorId);
 
+const storySubject = subjectFrom("story", ({ storyId }) => storyId);
+
 const conversation =
   (placement: Placement): ActivityClassifier =>
   (input) =>
@@ -426,6 +428,26 @@ export const ACTIVITY_KINDS: Readonly<Record<NotificationIds, ActivityKind>> = {
     verb: "readDecision",
   }),
   "promise-due": kind("promise", promiseDue),
+  "story-agent-updated-your-text": kind(
+    "story",
+    on(storySubject, { reason: "storyUpdated", tier: "worthKnowing", verb: null }),
+  ),
+  "story-mention": kind(
+    "story",
+    on(storySubject, { reason: "mentioned", tier: "needsYou", verb: null }),
+  ),
+  "story-thread-empty": kind(
+    "story",
+    on(storySubject, { reason: "storyNotFound", tier: "worthKnowing", verb: null }),
+  ),
+  "story-thread-failed": kind(
+    "story",
+    on(storySubject, { reason: "storyWriteFailed", tier: "worthKnowing", verb: null }),
+  ),
+  "story-thread-ready": kind(
+    "story",
+    on(storySubject, { reason: "storyWritten", tier: "worthKnowing", verb: null }),
+  ),
   "workspace-integration-needs-reconnect": kind(
     "none",
     on(

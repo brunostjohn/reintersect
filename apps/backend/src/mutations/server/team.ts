@@ -22,11 +22,15 @@ import {
 } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import emojiRegex from "emoji-regex";
+import { scheduleSourceMemoryNarrowing } from "#agentMemorySync";
 import { requireCircleChatFlag } from "#circleChat/availability";
+import { publishStoryAccessChange } from "#collab/auth/publish";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCircleSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
+import { circleEvidenceRefs } from "#mutations/server/stories/evidencePurge";
+import { deferStoryRegate } from "#mutations/server/stories/regate";
 import {
   hasConnectPeer,
   publicTeamCallIds,
@@ -179,7 +183,12 @@ export const teamServerMutators = {
           Array.map(({ memberId }) => ({ teamId: id, memberId })),
         ),
       );
-      yield* defer(invalidateTeamPublicLinks({ teamId: id }));
+      yield* defer(
+        invalidateTeamPublicLinks({ teamId: id }),
+        scheduleSourceMemoryNarrowing({ organizationId: ctx.orgId, source: "circle", id }),
+      );
+      yield* defer(publishStoryAccessChange({ _tag: "team", teamId: id }));
+      yield* deferStoryRegate({ organizationId: ctx.orgId, scope: { _tag: "circle", teamId: id } });
     }),
   ),
   transitionToPublic: defineServerEffectMutator(
@@ -199,6 +208,7 @@ export const teamServerMutators = {
       );
 
       yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
+      yield* defer(publishStoryAccessChange({ _tag: "team", teamId: id }));
     }),
   ),
   updateDescription: defineServerEffectMutator(
@@ -257,6 +267,7 @@ export const teamServerMutators = {
       const publicCallIds = yield* publicTeamCallIds(team.id);
       const publicLinks = yield* tx.run(builder.publicLink.where("teamId", "=", team.id));
       const connected = yield* hasConnectPeer(team.id);
+      const storyRefs = yield* circleEvidenceRefs({ organizationId: ctx.orgId, teamId: team.id });
 
       yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
       yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
@@ -269,7 +280,9 @@ export const teamServerMutators = {
         publicCallIds,
         publicLinks,
         connected,
+        storyRefs,
       });
+      yield* defer(publishStoryAccessChange({ _tag: "team", teamId: team.id }));
     }),
   ),
   setJoinPolicy: defineServerEffectMutator(
@@ -313,6 +326,10 @@ export const teamServerMutators = {
           defer,
           Effect.when(() => previousKind !== kind),
         );
+      yield* deferStoryRegate({
+        organizationId: ctx.orgId,
+        scope: { _tag: "circle", teamId },
+      }).pipe(Effect.when(() => previousKind !== kind));
     }),
   ),
   setCircleAgentLevel: defineServerEffectMutator(

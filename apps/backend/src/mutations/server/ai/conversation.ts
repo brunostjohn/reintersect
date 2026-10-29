@@ -7,10 +7,12 @@ import { builder } from "@reintersect/zero";
 import { aiClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { refreshAvailableModels } from "#availableModelsCache";
+import { publishStoryAccessChange } from "#collab/auth/publish";
 import {
   scheduleAgentConversationMessagesSync,
   scheduleConversationAssetsSync,
 } from "#meilisearchSync";
+import { agentChatEvidenceRefs, deferEvidencePurge } from "#mutations/server/stories/evidencePurge";
 import { cancelConversationGeneration } from "#services/generationCancellation";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -105,6 +107,7 @@ export const aiConversationServerMutators = {
       const chatLinks = yield* tx.run(
         builder.publicLink.where("agentConversationId", "=", args.id),
       );
+      const storyRefs = yield* agentChatEvidenceRefs(args.id);
 
       yield* aiClientMutators.deleteConversation.effect({ args, ctx });
 
@@ -121,6 +124,8 @@ export const aiConversationServerMutators = {
         scheduleAgentConversationMessagesSync(args.id),
         invalidatePublicLinks({ links: chatLinks }),
       );
+      yield* defer(publishStoryAccessChange({ _tag: "agentChat", agentConversationId: args.id }));
+      yield* deferEvidencePurge({ organizationId: ctx.orgId, refs: storyRefs });
     }),
   ),
 };

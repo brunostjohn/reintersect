@@ -21,7 +21,7 @@ Use the explicit domain prefix in documentation and repeatable workflows. The CL
 an unprefixed command across all registered domains, but rejects it once multiple domains define
 that command.
 
-Thirteen domains are registered: `calls` (call summaries: `validate <directory>` and
+Fifteen domains are registered: `calls` (call summaries: `validate <directory>` and
 `summarize <directory>`; the live minute pass: `live-validate <directory>` checks the
 `evals/calls/liveFixtures` windows without a model, and `live <directory> [--runs=<1..10>]
 [--model=<id>] [--out=<report.json>]` sends each window through `buildCallMinutePrompt` to
@@ -58,15 +58,21 @@ that answers and speaks up in circle conversations; see `circle-agent-commands-a
 promise detection eval, `promise dry-run|run|rescore`, which gates whether due promises may
 push; and the circle agent's structuring lanes, see [Structuring lane evals](#structuring-lane-evals);
 see `apps/background-jobs/src/evals/structuring/baselines/README.md` and the Evals section
-of `docs/architecture/circle-chat.mdx`) and `voice` (the voice memo summary:
-`memo-summary validate|run|rescore`; see [Voice memo summary](#voice-memo-summary)). Because they
+of `docs/architecture/circle-chat.mdx`), `voice` (the voice memo summary:
+`memo-summary validate|run|rescore`; see [Voice memo summary](#voice-memo-summary)), `stories` (the
+Stories pipeline: the synthetic corpus, the leak lens and leak run, the `themes`, `write`,
+`longitudinal` and `interactive` suites and the snapshot source, on the local Claude Code or Codex
+subscription by default, OpenRouter only with `--provider=OpenRouter --cap=<usd> --allow-paid`, and
+the writer on Codex only; see `stories-commands-and-fixtures.md`) and `home-brief` (the "While you
+were away" brief with story moves; see [Home brief](#home-brief)). Because they
 share command names such as `validate`, `run`, `extract`, `replay` and `record-baseline`, always
 prefix the domain (`pnpm evals calls validate …`, `pnpm evals call-debrief validate …`,
 `pnpm evals decisions validate …`, `pnpm evals memory validate …`,
 `pnpm evals documents validate …`, `pnpm evals links validate …`,
 `pnpm evals slack grouping run …`, `pnpm evals chat-import matching run …`,
 `pnpm evals circle-agent validate …`, `pnpm evals connected-tools run …`,
-`pnpm evals structuring validate …`, `pnpm evals voice memo-summary validate …`); an unprefixed collision
+`pnpm evals structuring validate …`, `pnpm evals voice memo-summary validate …`,
+`pnpm evals stories validate …`, `pnpm evals home-brief validate …`); an unprefixed collision
 fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
 and tests exist.
@@ -374,6 +380,46 @@ The ambient run calls Jev directly, so it never reads or adds to the
 `AMBIENT_JEV_DAILY_CALLS_CAP` counter, and it refuses to start a paid run without
 `TYPESAFE_API_KEY` (`requireJev`). Ambient and overlap artifacts record `CORPUS_VERSION`, because
 a corpus bump changes the windows and pairs.
+
+## Home brief
+
+`home-brief` (`apps/background-jobs/src/evals/homeBrief`) measures the "While you were away"
+brief on 7 synthetic fixtures (`fixtures/NN-name.json`, no customer data): story moves alone,
+story moves among conversation moves, a move that went Quiet, more story moves than the brief
+keeps, long titles, a story whose reason was cleared, and a story beside a conversation on the
+same theme.
+
+```bash
+cd apps/background-jobs
+pnpm evals home-brief validate src/evals/homeBrief/fixtures
+pnpm stack exec -- ../../node_modules/.bin/infisical run --env=dev -- sh -c '
+  env REDIS_URL="${STACK_REDIS_URL:-$REDIS_URL}" APP_STAGE=local-dev \
+      pnpm evals home-brief run src/evals/homeBrief/fixtures --runs=1 \
+      --out=../../.claude/experiments/home-brief/run.json'
+```
+
+`run` is a subscription-class command: it writes on the local Claude Code or Codex subscription
+by default (the light pick, `gpt-6-luna` or `claude-sonnet-5-5`, through
+`evals/stories/routes/logins.ts`; `--provider=AnthropicClaudeCode|OpenAICodex` pins one) at no
+marginal cost, and records the provider and model that ran in `identity.model`. The production
+`HomeBriefModel` on OpenRouter runs only with `--provider=OpenRouter --cap=<usd> --allow-paid`,
+which prints the estimate and refuses above the cap.
+
+- Each fixture's stories go through the production selection (`latestStoryChanges` and
+  `storyPhaseEventOf` in `home/briefStories.ts`: the latest change per story, Quiet left out, the
+  four newest kept) and join its events in the order `loadHomeBriefEvents` uses. `run` sends them
+  through the production prompt and schema (`HOME_BRIEF_PROMPT_VERSION`), on the subscription
+  model or, with the OpenRouter opt-in, the production `HomeBriefModel` (`HOME_BRIEF_MODEL`), and
+  keeps the sentences the production `citedSentences` keeps.
+- `validate` makes no model call. It fails when a fixture's expected cited stories aren't what
+  the production selection keeps, when an expected absent story is kept, when a story is neither,
+  or when the rendered prompt shows a story or change id, and prints a token estimate per fixture.
+- `run` scores, per fixture and run: every expected story cited by some sentence to the story;
+  no citation of a story outside the input and no cited or named absent story; the sentence count
+  (at least the smaller of `HOME_BRIEF_MIN_SENTENCES` and the event count, at most
+  `HOME_BRIEF_MAX_SENTENCES`) and at most 30 words a sentence; and the voice (`proseViolations`,
+  "Rei" on its own, exclamation marks). The artifact holds the identity, integrity, the summary
+  with summed `costUsd`, and every output. `--runs` takes 1 to 5.
 
 ## Before any run
 

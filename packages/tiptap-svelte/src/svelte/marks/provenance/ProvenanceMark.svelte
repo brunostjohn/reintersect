@@ -9,9 +9,10 @@
   interface Props {
     children: Snippet;
     sources?: readonly ProvenanceSource[] | null;
+    editable?: boolean;
   }
 
-  const { children, sources }: Props = $props();
+  const { children, sources, editable = false }: Props = $props();
 
   const interactive = useRichContentInteractive();
   const data = useCitationDataAdapter();
@@ -19,7 +20,9 @@
 </script>
 
 {#if data && interactive.current && citations.length > 0}
-  <InteractiveProvenance {data} sources={citations}>{@render children()}</InteractiveProvenance>
+  <InteractiveProvenance {data} sources={citations} {editable}
+    >{@render children()}</InteractiveProvenance
+  >
 {:else}
   <StaticProvenance sources={citations}>{@render children()}</StaticProvenance>
 {/if}

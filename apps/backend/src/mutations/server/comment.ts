@@ -46,6 +46,7 @@ import { scheduleDocumentPollEffects } from "#mutations/server/documentPolls";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import { recordPostMentionEvents } from "#mutations/server/postMentions";
 import { validateQuotes } from "#mutations/server/quoteValidation";
+import { deferEvidencePurge, evidenceRefsOf } from "#mutations/server/stories/evidencePurge";
 import { rejectInvalidTables } from "#mutations/server/tableValidation";
 import {
   deleteUnfiledChatMessage,
@@ -170,6 +171,10 @@ export const commentServerMutators = {
       yield* defer(scheduleBindPostResources(post.id));
       yield* defer(scheduleBindPostLinks({ postId: post.id, trigger: "reply" }));
       yield* defer(invalidatePublicLinks({ links: publicLinks }));
+      yield* deferEvidencePurge({
+        organizationId: ctx.orgId,
+        refs: evidenceRefsOf("chatMessage", affectedCommentIds),
+      });
     }),
   ),
   create: defineServerEffectMutator(

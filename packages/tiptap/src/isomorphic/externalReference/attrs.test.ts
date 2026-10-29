@@ -1,5 +1,5 @@
 import { normalizeLinkUrl } from "@reintersect/effect/links";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   ExternalReferenceAttrsSchema,
@@ -8,6 +8,7 @@ import {
   externalReferenceText,
   makeExternalReferenceNode,
   parseReferenceUrl,
+  storyReferenceTitle,
   webReferenceDisplayUrl,
 } from "./attrs.ts";
 
@@ -240,6 +241,88 @@ describe("Reintersect references", () => {
     expect(externalReferenceText({ ...base, identifier: "post:post_1", title: null })).toBe(
       `Conversation (${conversationUrl})`,
     );
+    expect(externalReferenceLabel({ ...base, identifier: "story:story_1", title: null })).toBe(
+      "Story",
+    );
+    expect(externalReferenceLabel({ ...base, identifier: "person:member_1", title: null })).toBe(
+      "Person",
+    );
+    expect(externalReferenceLabel({ ...base, identifier: "circle:eng", title: null })).toBe(
+      "Circle",
+    );
+    expect(externalReferenceLabel({ ...base, identifier: "widget:w_1", title: null })).toBe(
+      "Conversation",
+    );
+  });
+});
+
+describe("story, person and circle references", () => {
+  const storyUrl = "https://app.reintersect.com/stories/story_1";
+  const personUrl = "https://app.reintersect.com/people/member_1";
+  const circleUrl = "https://app.reintersect.com/circles/eng";
+
+  it("turns a pasted story link into a story reference", () => {
+    const attrs = parseReferenceUrl(`${storyUrl}?from=inbox`, { appOrigins });
+
+    expect(attrs).toEqual({
+      provider: "reintersect",
+      identifier: "story:story_1",
+      url: storyUrl,
+      title: null,
+    });
+    expect(attrs && isAttrs(attrs)).toBe(true);
+  });
+
+  it("accepts person and circle references built from their pages", () => {
+    expect(
+      isAttrs({
+        provider: "reintersect",
+        identifier: "person:member_1",
+        url: personUrl,
+        title: null,
+      }),
+    ).toBe(true);
+    expect(
+      isAttrs({ provider: "reintersect", identifier: "circle:eng", url: circleUrl, title: null }),
+    ).toBe(true);
+    expect(
+      isAttrs({ provider: "reintersect", identifier: "story:story_1", url: storyUrl, title: null }),
+    ).toBe(true);
+  });
+
+  it("rejects a reference whose identifier disagrees with its page", () => {
+    expect(
+      isAttrs({
+        provider: "reintersect",
+        identifier: "person:member_2",
+        url: personUrl,
+        title: null,
+      }),
+    ).toBe(false);
+    expect(
+      isAttrs({ provider: "reintersect", identifier: "circle:eng", url: personUrl, title: null }),
+    ).toBe(false);
+    expect(
+      isAttrs({
+        provider: "reintersect",
+        identifier: "person:all",
+        url: "https://app.reintersect.com/people/all",
+        title: null,
+      }),
+    ).toBe(false);
+  });
+
+  it("titles a story by its emoji and title", () => {
+    expect(storyReferenceTitle({ emoji: "🚀", title: " Pricing launch " })).toStrictEqual(
+      Option.some("🚀 Pricing launch"),
+    );
+    expect(storyReferenceTitle({ emoji: null, title: "Pricing launch" })).toStrictEqual(
+      Option.some("Pricing launch"),
+    );
+    expect(storyReferenceTitle({ emoji: " ", title: "Pricing launch" })).toStrictEqual(
+      Option.some("Pricing launch"),
+    );
+    expect(storyReferenceTitle({ emoji: "🚀", title: "  " })).toStrictEqual(Option.none());
   });
 });
 

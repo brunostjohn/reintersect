@@ -365,6 +365,27 @@ const REINTERSECT_CALL_REF = /^reintersect:call:([^:]+)$/u;
 export const parseReintersectCallRef = (externalRef: string) =>
   Option.map(Option.fromNullable(REINTERSECT_CALL_REF.exec(externalRef)), (match) => match[1]);
 
+export const reintersectStoryRef = (storyId: string) => `reintersect:story:${storyId}`;
+
+const REINTERSECT_STORY_REF = /^reintersect:story:([^:]+)$/u;
+
+export const parseReintersectStoryRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(REINTERSECT_STORY_REF.exec(externalRef)), (match) => match[1]);
+
+export const reintersectPersonRef = (memberId: string) => `reintersect:person:${memberId}`;
+
+const REINTERSECT_PERSON_REF = /^reintersect:person:([^:]+)$/u;
+
+export const parseReintersectPersonRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(REINTERSECT_PERSON_REF.exec(externalRef)), (match) => match[1]);
+
+export const reintersectCircleRef = (circleSlug: string) => `reintersect:circle:${circleSlug}`;
+
+const REINTERSECT_CIRCLE_REF = /^reintersect:circle:([^:]+)$/u;
+
+export const parseReintersectCircleRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(REINTERSECT_CIRCLE_REF.exec(externalRef)), (match) => match[1]);
+
 export interface ConnectorResourceLink {
   readonly provider: ConnectorResourceProviderValue;
   readonly externalRef: string;

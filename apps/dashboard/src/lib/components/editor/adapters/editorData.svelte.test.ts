@@ -6,15 +6,21 @@ import type {
   PollDataAdapter,
   ReferenceDataAdapter,
 } from "@reintersect/tiptap-svelte";
+import { m } from "@reintersect/copy/messages";
 import {
+  agentConversationPath,
   callRecapPath,
   chatMessagePath,
   circlePath,
   conversationPath,
   dmCallRecapPath,
+  formatAgentMessagePermalinkHash,
+  formatMessagePermalinkHash,
   personPath,
   replyPath,
+  storyPath,
 } from "@reintersect/effect/schema";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { quoteSourceHash } from "@reintersect/tiptap/isomorphic/quote/attrs";
 import { screenStudioMediaUrl } from "@reintersect/tiptap-svelte/embedPoster";
 import { faviconSrc, linkImageUrl } from "@reintersect/tiptap-svelte/webImages";
@@ -65,19 +71,28 @@ vi.mock("@reintersect/zero", () => {
         mirrorReference: named("calls.mirrorReference"),
         dmReference: named("calls.dmReference"),
       },
-      circles: { byId: named("circles.byId") },
+      circles: { byId: named("circles.byId"), findBySlug: named("circles.findBySlug") },
       connect: { externalPerson: named("connect.externalPerson") },
       citations: {
         citedSource: named("citations.citedSource"),
         citedMessage: named("citations.citedMessage"),
+        citedAgentMessage: named("citations.citedAgentMessage"),
       },
       connectorResources: { byRef: named("connectorResources.byRef") },
       decisions: { byId: named("decisions.byId") },
       memories: { entityFacts: named("memories.entityFacts") },
       orgs: { orgMembers: named("orgs.orgMembers") },
-      people: { person: named("people.person"), sharedCircles: named("people.sharedCircles") },
+      people: {
+        person: named("people.person"),
+        sharedCircles: named("people.sharedCircles"),
+        messageWithPeople: named("people.messageWithPeople"),
+      },
       polls: { byId: named("polls.byId") },
       posts: { reference: named("posts.reference") },
+      stories: {
+        reference: named("stories.reference"),
+        waitingPeople: named("stories.waitingPeople"),
+      },
     },
   };
 });
@@ -329,7 +344,114 @@ describe("Zero citation data", () => {
     expect(mocks.reads.map(({ read }) => read()?.name)).toEqual([
       undefined,
       "citations.citedMessage",
+      undefined,
+      undefined,
+      undefined,
     ]);
+  });
+
+  it("reads a cited DM through the pair and links it to the other person's DM", () => {
+    mocks.views.set("people.messageWithPeople", () => ({
+      id: "dm-1",
+      fromMemberId: "member-ada",
+      toMemberId: "member-self",
+      fromMember: { id: "member-ada", userId: "user-ada", user: ADA_USER },
+      content: { type: "doc" },
+      createdAt: 7,
+      editedAt: null,
+    }));
+
+    const source = provided().citation.useCitationSource(() => ({
+      kind: "dm_message",
+      ref: "dm-1",
+    }));
+
+    expect(source.current?.href).toBe(
+      `${personPath({ personId: "member-ada" })}${formatMessagePermalinkHash("dm-1")}`,
+    );
+    expect(source.current?.message).toMatchObject({
+      authorId: "member-ada",
+      author: { id: "member-ada", kind: "member", name: "Ada Lovelace" },
+      createdAt: 7,
+    });
+    expect(mocks.reads.map(({ read }) => read()?.name)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      "people.messageWithPeople",
+      undefined,
+    ]);
+  });
+
+  it("links a DM the reader sent to the person who received it", () => {
+    mocks.views.set("people.messageWithPeople", () => ({
+      id: "dm-2",
+      fromMemberId: "member-self",
+      toMemberId: "member-ada",
+      fromMember: null,
+      content: { type: "doc" },
+      createdAt: 8,
+      editedAt: null,
+    }));
+
+    const source = provided().citation.useCitationSource(() => ({
+      kind: "dm_message",
+      ref: "dm-2",
+    }));
+
+    expect(source.current?.href).toBe(
+      `${personPath({ personId: "member-ada" })}${formatMessagePermalinkHash("dm-2")}`,
+    );
+  });
+
+  it("reads a cited agent answer through its chat and links to the answer in the chat", () => {
+    mocks.views.set("citations.citedAgentMessage", () => ({
+      id: "answer-1",
+      conversationId: "chat-1",
+      transcriptSummary: { lastText: "Annual plans start in March." },
+      createdAt: 9,
+      conversation: { id: "chat-1", conversationType: "reintersect" },
+    }));
+
+    const source = provided().citation.useCitationSource(() => ({
+      kind: "agent_message",
+      ref: "answer-1",
+    }));
+
+    expect(source.current?.href).toBe(
+      `${agentConversationPath({ conversationId: "chat-1" })}${formatAgentMessagePermalinkHash("answer-1")}`,
+    );
+    expect(source.current?.message).toMatchObject({
+      authorId: null,
+      author: { kind: "agent", name: m.common_labels_reintersect() },
+      content: textDocument("Annual plans start in March."),
+      createdAt: 9,
+    });
+    expect(mocks.reads.map(({ read }) => read()?.name)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "citations.citedAgentMessage",
+    ]);
+  });
+
+  it("shows an agent answer with no text as empty, never someone else's words", () => {
+    mocks.views.set("citations.citedAgentMessage", () => ({
+      id: "answer-2",
+      conversationId: "chat-1",
+      transcriptSummary: null,
+      createdAt: 9,
+      conversation: { id: "chat-1", conversationType: "codex" },
+    }));
+
+    const source = provided().citation.useCitationSource(() => ({
+      kind: "agent_message",
+      ref: "answer-2",
+    }));
+
+    expect(source.current?.message?.content).toBeNull();
+    expect(source.current?.message?.author?.name).toBe("Codex");
   });
 
   it("links an unfiled chat message to its place in the circle chat", () => {
@@ -392,6 +514,9 @@ describe("Zero citation data", () => {
     expect(mocks.prefetches.map((read) => read())).toEqual([
       { queries: undefined, ttl: "30s" },
       { queries: { name: "citations.citedMessage", args: { ref: "reply-1" } }, ttl: "30s" },
+      { queries: undefined, ttl: "30s" },
+      { queries: undefined, ttl: "30s" },
+      { queries: undefined, ttl: "30s" },
     ]);
   });
 
@@ -448,6 +573,133 @@ describe("Zero reference data", () => {
 
   it("serves Screen Studio embeds through the session-backed embed routes", () => {
     expect(provided().reference.embedMedia).toEqual({ screenStudio: screenStudioMediaUrl });
+  });
+});
+
+describe("Zero story, person and circle reference data", () => {
+  const STORY_ROW = {
+    id: "story-1",
+    emoji: "🚀",
+    title: "Pricing launch",
+    titleSource: "machine",
+    phase: "waiting",
+    phaseSource: "person",
+    whereStands: "Seat pricing is agreed.",
+    lastActivityAt: 7,
+    waitingOnMemberIds: ["member-ada"],
+    waitingOnPersonIds: ["person-dana", "person-sam"],
+    waitingOnProbablePersonIds: ["person-sam"],
+    waitingOnLabel: null,
+    dismissedAt: 9,
+    archivedAt: null,
+    mergedIntoStoryId: null,
+    audienceTeam: TEAM,
+  };
+
+  it("reads the viewer from the Zero session", () => {
+    expect(provided().reference.selfMemberId).toBe("member-self");
+  });
+
+  it("reads a story reference and links the story page, marked as opened from a reference", () => {
+    mocks.views.set("stories.reference", () => STORY_ROW);
+
+    const story = provided().reference.useReintersectStory?.(() => ({ storyId: "story-1" }));
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "stories.reference",
+      args: { storyId: "story-1" },
+    });
+    expect(story?.current).toEqual({
+      id: "story-1",
+      emoji: "🚀",
+      title: "Pricing launch",
+      phase: "waiting",
+      phaseSetByPerson: true,
+      whereStands: "Seat pricing is agreed.",
+      lastActivityAt: 7,
+      waitingOnMemberIds: ["member-ada"],
+      waitingOnPersonIds: ["person-dana", "person-sam"],
+      waitingOnProbablePersonIds: ["person-sam"],
+      waitingOnLabel: null,
+      dismissed: true,
+      archived: false,
+      mergedIntoStoryId: null,
+      href: `${storyPath({ storyId: "story-1" })}?from=reference`,
+    });
+  });
+
+  it("reads the outside people a story waits on by id, keeping only their names", () => {
+    mocks.views.set("stories.waitingPeople", () => [
+      { id: "person-dana", name: "Dana Whitfield", kind: "external", member: undefined },
+    ]);
+
+    const people = provided().reference.useReintersectStoryWaitingPeople?.(() => ({
+      personIds: ["person-dana", "person-sam"],
+    }));
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "stories.waitingPeople",
+      args: { personIds: ["person-dana", "person-sam"] },
+    });
+    expect(people?.current).toEqual([{ id: "person-dana", name: "Dana Whitfield" }]);
+  });
+
+  it("reads a person with their display name, first name and avatar", () => {
+    mocks.views.set("people.person", () => ({
+      id: "member-ada",
+      subtitle: "Analytical engines",
+      user: { ...ADA_USER, firstName: "Ada", lastName: "Lovelace" },
+    }));
+
+    const person = provided().reference.useReintersectPerson?.(() => ({ memberId: "member-ada" }));
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "people.person",
+      args: { memberId: "member-ada" },
+    });
+    expect(person?.current).toEqual({
+      id: "member-ada",
+      name: "Ada Lovelace",
+      shortName: "Ada",
+      subtitle: "Analytical engines",
+      imageUrl: "https://apollo.test/avatars/ada.png",
+      imageSrcset: undefined,
+      href: personPath({ personId: "member-ada" }),
+    });
+  });
+
+  it("falls back to the first word of the name when a person has no first name", () => {
+    mocks.views.set("people.person", () => ({ id: "member-ada", subtitle: null, user: ADA_USER }));
+
+    const person = provided().reference.useReintersectPerson?.(() => ({ memberId: "member-ada" }));
+
+    expect(person?.current?.shortName).toBe("Ada");
+  });
+
+  it("reads a circle by its slug", () => {
+    mocks.views.set("circles.findBySlug", () => ({
+      ...TEAM,
+      description: "Where the platform team plans.",
+      visibility: "private",
+      external: true,
+    }));
+
+    const circle = provided().reference.useReintersectCircle?.(() => ({ circleSlug: "eng" }));
+
+    expect(mocks.reads.at(-1)?.read()).toEqual({
+      name: "circles.findBySlug",
+      args: { teamSlug: "eng" },
+    });
+    expect(circle?.current).toEqual({
+      id: "team-1",
+      slug: "eng",
+      name: "Engineering",
+      emoji: "🧭",
+      description: "Where the platform team plans.",
+      visibility: "private",
+      external: true,
+      href: circlePath({ teamSlug: "eng" }),
+    });
   });
 });
 

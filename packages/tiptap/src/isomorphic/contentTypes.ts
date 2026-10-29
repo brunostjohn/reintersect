@@ -8,6 +8,7 @@ export const TiptapContentTypeSchema = Schema.Literal(
   "title",
   "decisions",
   "agentPrompt",
+  "story",
 );
 
 export type TiptapContentType = typeof TiptapContentTypeSchema.Type;

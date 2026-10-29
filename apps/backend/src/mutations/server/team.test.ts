@@ -13,10 +13,12 @@ import {
 import { CircleKindLockedByConnectionError } from "@reintersect/effect/errors";
 import { meilisearchTokenKey, RedisClientService } from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Cause, Effect, Equal, Exit, Option, ParseResult } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
 import {
   BRUNO_OWNER_FABIA_MEMBER,
   seedHostCircle,
@@ -787,6 +789,46 @@ describe("[zero.server] team membership token invalidation", () => {
         });
 
         expect(yield* redis.get(fabiaTokenKey)).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] team story access", () => {
+  it.effect(
+    "publishes a story access change for the circle once it turns private",
+    Effect.fn(
+      function* () {
+        const teamId = createId();
+        const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: teamId,
+            teamMemberId: createId(),
+            slug: "private-story-access",
+            name: "Private Story Access",
+            emoji: "🚀",
+            visibility: "public",
+          },
+          ctx,
+        });
+
+        const { publications } = yield* observeRedisPublications({
+          operation: runMutator(teamServerMutators.transitionToPrivate, {
+            args: { id: teamId },
+            ctx,
+          }),
+        });
+
+        expect(
+          publications
+            .filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)
+            .map(({ message }) => JSON.parse(message)),
+        ).toStrictEqual([{ _tag: "team", teamId }]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

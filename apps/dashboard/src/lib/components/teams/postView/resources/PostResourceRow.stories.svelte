@@ -23,6 +23,12 @@
     url: "https://app.reintersect.com/circles/product/conversation/post-1/call/call-1/summary",
     title: "Calls rollout",
   };
+  const PERSON = {
+    provider: "Reintersect" as const,
+    externalRef: "reintersect:person:member-grace",
+    url: "https://app.reintersect.com/people/member-grace",
+    title: "Grace Hopper",
+  };
   const CALL_RECORD = {
     status: "ended",
     title: CALL.title,
@@ -97,4 +103,13 @@
 
 <Story name="Private call">
   <PostResourcesPlayground linked={[CALL]} />
+</Story>
+
+<Story
+  name="Unavailable person"
+  play={async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText("Person unavailable")).toBeVisible();
+  }}
+>
+  <PostResourcesPlayground linked={[PERSON]} />
 </Story>

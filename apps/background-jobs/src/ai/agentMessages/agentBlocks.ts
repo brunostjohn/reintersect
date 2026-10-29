@@ -9,8 +9,10 @@ import {
   decodeAgentBlockAttrs,
   getMatchingNodes,
 } from "@reintersect/tiptap/isomorphic";
-import { Array, Effect, Either, HashMap, Match, Option, pipe, String } from "effect";
+import { Array, Effect, Either, HashMap, HashSet, Match, Option, pipe, String } from "effect";
 import { briefText } from "#ai/execute/text";
+import { chatReadersFor } from "#ai/tools/audience";
+import { agentChatsEveryReaderReads } from "#ai/tools/chatReaders";
 import { audienceAgentConversationWhere } from "./access.ts";
 import { agentBlockKey } from "./render.ts";
 
@@ -72,6 +74,7 @@ export const loadAgentBlocks = Effect.fn("ai.agentMessages.agentBlocks")(functio
 }: LoadAgentBlocksOptions) {
   const db = yield* PrismaService;
 
+  const readers = yield* chatReadersFor(access.audience);
   const blocks = pipe(
     Array.flatMap(documents, (document) => getMatchingNodes(document, AGENT_BLOCK)),
     Array.filterMap(({ attrs }) => Either.getRight(decodeAgentBlockAttrs(attrs))),
@@ -109,8 +112,16 @@ export const loadAgentBlocks = Effect.fn("ai.agentMessages.agentBlocks")(functio
       onFalse: () => Effect.succeed([]),
     },
   );
-  const [conversations, decisionRuns] = yield* Effect.all([conversationLookup, decisionLookup], {
+  const [found, decisionRuns] = yield* Effect.all([conversationLookup, decisionLookup], {
     concurrency: 2,
+  });
+  const conversations = yield* Option.match(readers, {
+    onNone: () => Effect.succeed(found),
+    onSome: (chat) =>
+      Effect.map(
+        agentChatsEveryReaderReads({ chat, conversationIds: Array.map(found, ({ id }) => id) }),
+        (covered) => Array.filter(found, ({ id }) => HashSet.has(covered, id)),
+      ),
   });
 
   return HashMap.fromIterable([

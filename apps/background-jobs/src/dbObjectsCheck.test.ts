@@ -5,6 +5,7 @@ import {
   DB_OBJECT_GROUPS,
   type DbIntrospection,
   loadReferenceShapes,
+  ZERO_PUBLICATION_NAME,
 } from "@reintersect/database/dbObjects";
 import { Array, Effect, Exit, Layer, Match, Option } from "effect";
 import { vi } from "vitest";
@@ -35,6 +36,10 @@ const rowsFor = (live: DbIntrospection, sql: string) =>
     Match.when(
       (query) => query.includes("pg_constraint"),
       () => live.checks,
+    ),
+    Match.when(
+      (query) => query.includes("pg_publication"),
+      () => live.publications,
     ),
     Match.orElse(() => live.partialIndexes),
   );
@@ -90,5 +95,32 @@ describe("assertDbObjectsMatchReference", () => {
         expect(sentry.captureException).toHaveBeenCalledOnce();
         expect(sentry.setTag).toHaveBeenCalledWith("worker.boot_gate", "db_objects");
       }),
+  );
+
+  it.effect("fails with a stale publication when the Zero publication lost its tables", () =>
+    Effect.gen(function* () {
+      const reference = yield* loadReferenceShapes();
+
+      const live = {
+        ...reference,
+        publications: reference.publications.map((publication) => ({
+          ...publication,
+          definition: "",
+        })),
+      };
+
+      const exit = yield* assertDbObjectsMatchReference.pipe(
+        Effect.provide(prismaReturning(live)),
+        Effect.exit,
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(
+          new DbObjectsDriftError({
+            findings: [{ kind: "publication", name: ZERO_PUBLICATION_NAME, problem: "stale" }],
+          }),
+        ),
+      );
+    }),
   );
 });

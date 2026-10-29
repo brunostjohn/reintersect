@@ -46,6 +46,7 @@ model MemberChatMessage {
 
   @@index([fromMemberId, toMemberId, createdAt(sort: Asc)])
   @@index([toMemberId, fromMemberId, createdAt(sort: Asc)])
+  @@index([fromMemberId, createdAt])
   @@index([replyToMessageId])
   @@index([callId])
   @@index([uploadStaged, createdAt])

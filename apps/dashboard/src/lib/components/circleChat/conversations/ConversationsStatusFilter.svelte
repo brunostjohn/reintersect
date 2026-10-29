@@ -5,8 +5,9 @@
   import { m } from "@reintersect/copy/messages";
   import { LOOP_PHASES } from "@reintersect/effect/schema";
   import { Button, cn, DropdownContextMenu } from "@reintersect/ui";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { Array } from "effect";
-  import { PhaseGlyph, phaseLabel } from "$lib/components/circleChat/primitives";
+  import { phaseLabel } from "$lib/components/circleChat/primitives";
   import { statusFilterLabel } from "./conversationsFilters";
 
   interface Props {

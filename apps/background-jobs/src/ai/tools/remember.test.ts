@@ -12,7 +12,7 @@ import {
 } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
-import { Audience, ToolAudience } from "./audience";
+import { Audience, ChatReaders, ToolAudience } from "./audience";
 import { MEMORY_POLICY_GUIDANCE } from "./memoryLib";
 import { Remember, RememberLive } from "./remember";
 
@@ -71,9 +71,22 @@ const WORKSPACE_MEMBERS = [
 
 const CIRCLES = [{ id: "circle-1", name: "Frens" }];
 
+const OUTSIDE_THE_CHAT = 3;
+
+const inSharedChat = Effect.provideService(
+  ChatReaders,
+  Option.some({
+    conversationId: CONVERSATION_ID,
+    organizationId: USER.orgId,
+    memberIds: [USER.memberId, "member-2"],
+    circleIds: ["circle-1"],
+  }),
+);
+
 const makeStubs = ({
   accessRepository = vi.fn(() => Effect.die(new Error("no github"))),
   added = [{ id: "memory-1" }],
+  attributionMemberId: attributedTo,
   circles = CIRCLES,
   connectedCircle = false,
   conversationId = CONVERSATION_ID,
@@ -82,6 +95,7 @@ const makeStubs = ({
 }: {
   accessRepository?: ReturnType<typeof vi.fn>;
   added?: ReadonlyArray<{ readonly id: string }>;
+  attributionMemberId?: string;
   circles?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   connectedCircle?: boolean;
   conversationId?: string | null;
@@ -98,7 +112,7 @@ const makeStubs = ({
     ]);
     const turnRecord = yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD);
     const assistantMessageId = yield* Ref.make("assistant-1");
-    const attributionMemberId = yield* Ref.make<string | undefined>(undefined);
+    const attributionMemberId = yield* Ref.make<string | undefined>(attributedTo);
 
     const layer = Layer.mergeAll(
       Layer.succeed(CurrentUser, USER),
@@ -107,6 +121,8 @@ const makeStubs = ({
           findFirst: ({ where }: { where: { id: string } }) =>
             Effect.succeed(where.id === USER.memberId ? HELPED_MEMBER : null),
           findMany: () => Effect.succeed(WORKSPACE_MEMBERS),
+          count: ({ where }: { where: { teamMember?: unknown } }) =>
+            Effect.succeed(where.teamMember === undefined ? OUTSIDE_THE_CHAT : 0),
         },
         team: { findMany: () => Effect.succeed(circles) },
       } as never),
@@ -982,6 +998,158 @@ describe("Remember under a pair audience", () => {
       expect(fromChat.guidance).toBe(MEMORY_POLICY_GUIDANCE.pairOutsideDirect);
       expect(fromCircle.guidance).toBe(MEMORY_POLICY_GUIDANCE.rememberOutsideCircle);
       expect(record).not.toHaveBeenCalled();
+    }),
+  );
+});
+
+describe("Remember in a shared agent chat", () => {
+  it.effect(
+    "saves a personal fact the asker states to their own memory and never reads it back",
+    () =>
+      Effect.gen(function* () {
+        const { allowedScopes, layer, record } = yield* makeStubs({ privateConversation: false });
+
+        const personal = yield* RememberLive({
+          text: "Bruno is allergic to peanuts.",
+          kind: "personal",
+          scope: "personal",
+        }).pipe(inSharedChat, Effect.provide(layer));
+        const standing = yield* RememberLive({
+          text: "Bruno St John owns billing for Reintersect.",
+          kind: "decision",
+          scope: "personal",
+        }).pipe(inSharedChat, Effect.provide(layer));
+
+        expect(personal).toStrictEqual({
+          remembered: true,
+          memoryId: "memory-1",
+          storedScope: "personal",
+        });
+        expect(standing).toStrictEqual({
+          remembered: true,
+          memoryId: "memory-1",
+          storedScope: "personal",
+        });
+        expect(record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            operations: [
+              expect.objectContaining({
+                memory: expect.objectContaining({
+                  scope: { kind: "member", organizationId: USER.orgId, memberId: USER.memberId },
+                  aboutMemberId: USER.memberId,
+                }),
+              }),
+            ],
+          }),
+        );
+        expect(yield* Ref.get(allowedScopes)).toStrictEqual([WORKSPACE_SCOPE, CIRCLE_SCOPE]);
+      }),
+  );
+
+  it.effect("writes another reader's turn to their own memory, never the owner's", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs({ privateConversation: false });
+
+      yield* RememberLive({
+        text: "Fabia is allergic to peanuts.",
+        kind: "personal",
+        scope: "personal",
+      }).pipe(
+        inSharedChat,
+        Effect.provideService(CurrentUser, { ...USER, memberId: "member-2", userId: "user-2" }),
+        Effect.provide(layer),
+      );
+
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({
+              memory: expect.objectContaining({
+                scope: { kind: "member", organizationId: USER.orgId, memberId: "member-2" },
+              }),
+            }),
+          ],
+        }),
+      );
+      expect(record).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          operations: [
+            expect.objectContaining({
+              memory: expect.objectContaining({
+                scope: expect.objectContaining({ memberId: USER.memberId }),
+              }),
+            }),
+          ],
+        }),
+      );
+    }),
+  );
+
+  it.effect("refuses a personal write while answering another reader's message", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs({
+        attributionMemberId: "member-2",
+        privateConversation: false,
+      });
+
+      const refused = yield* RememberLive({
+        text: "Bruno is allergic to peanuts.",
+        kind: "personal",
+        scope: "personal",
+      }).pipe(Effect.flip, inSharedChat, Effect.provide(layer));
+
+      expect(refused.guidance).toBe(MEMORY_POLICY_GUIDANCE.personalForAnotherPerson);
+      expect(record).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("saves to a circle whose members all read the chat", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs({ privateConversation: false });
+
+      const result = yield* RememberLive({
+        text: "The Frens circle ships on Thursdays.",
+        kind: "knowledge",
+        scope: "circle",
+        circleId: "circle-1",
+      }).pipe(inSharedChat, Effect.provide(layer));
+
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "circle",
+      });
+      expect(record).toHaveBeenCalledOnce();
+    }),
+  );
+
+  it.effect("refuses workspace and repository memory that people outside the chat read", () =>
+    Effect.gen(function* () {
+      const { allowedScopes, layer, record } = yield* makeStubs({
+        accessRepository: vi.fn(() =>
+          Effect.succeed({ repository: { fullName: "reintersect/indexer" } }),
+        ),
+        privateConversation: false,
+      });
+      const refused = (parameters: Parameters<typeof RememberLive>[0]) =>
+        RememberLive(parameters).pipe(Effect.flip, inSharedChat, Effect.provide(layer));
+
+      const workspace = yield* refused({
+        text: "Releases go out on Thursdays.",
+        kind: "knowledge",
+        scope: "workspace",
+      });
+      const repository = yield* refused({
+        text: "The indexer is written in Rust.",
+        kind: "knowledge",
+        scope: "repository",
+        repositoryId: "904812",
+      });
+
+      expect(workspace.guidance).toBe(MEMORY_POLICY_GUIDANCE.widerThanSharedChat);
+      expect(repository.guidance).toBe(MEMORY_POLICY_GUIDANCE.widerThanSharedChat);
+      expect(record).not.toHaveBeenCalled();
+      expect(yield* Ref.get(allowedScopes)).toStrictEqual([WORKSPACE_SCOPE, CIRCLE_SCOPE]);
     }),
   );
 });

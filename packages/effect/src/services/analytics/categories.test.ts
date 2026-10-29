@@ -2,6 +2,15 @@ import type { ModelProvider } from "@reintersect/database/browser";
 import type { CircleAgentLevel } from "#schema/circleAgentLevel";
 import type { CircleAgentNoteAudience, CircleAgentNoteKind } from "#schema/circleAgentNotepad";
 import type { ConversationPhase, ProactiveCase, TeamKind } from "#schema/circleChat";
+import type { ReactionEmojiKind } from "#schema/reactionKey";
+import type {
+  StoryAgentRunKind,
+  StoryAudienceKind,
+  StoryCorrectionKind,
+  StoryPhase,
+  StoryRevisionReason,
+  StorySourceKind,
+} from "#schema/stories";
 import type {
   BackendAnalyticsEventProperties,
   ChatImportProviderValue,
@@ -400,4 +409,62 @@ it("keeps notepad, routine, watch and level outcomes free of note text", () => {
   expectTypeOf<
     BackendAnalyticsEventProperties["circle_agent_reply_delivered_privately"]
   >().toEqualTypeOf<{ reason: "dm_participants" }>();
+});
+
+it("keeps story outcomes to identifiers, counts and closed categories", () => {
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["story_created"]["created_by"]
+  >();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["story_created"]["audience_kind"]
+  >().toEqualTypeOf<StoryAudienceKind>();
+  expectTypeOf<BackendAnalyticsEventProperties["story_created"]["unit_kinds"]>().toEqualTypeOf<
+    readonly StorySourceKind[]
+  >();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["story_detection_ran"]["room_kind"]
+  >().toEqualTypeOf<StoryAudienceKind>();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["story_updated"]["reason"]
+  >().toEqualTypeOf<StoryRevisionReason>();
+  expectTypeOf<BackendAnalyticsEventProperties["story_phase_changed"]>().toEqualTypeOf<{
+    story_id: string;
+    from_phase: StoryPhase;
+    to_phase: StoryPhase;
+    cause: "machine" | "person" | "sweep";
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["story_steer_applied"]>().toEqualTypeOf<
+    BackendAnalyticsEventProperties["story_agent_segment_written"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["story_agent_segment_written"]["outcome"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["story_agent_segment_written"]["gate_kind"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["story_edit_recorded"]["region"]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["story_corrected"]>().toEqualTypeOf<{
+    story_id: string;
+    kind: StoryCorrectionKind;
+    source_kind?: StorySourceKind;
+  }>();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["story_reaction_added"]["emoji_kind"]
+  >().toEqualTypeOf<ReactionEmojiKind>();
+  expectTypeOf<BackendAnalyticsEventProperties["story_phase_set"]>().toEqualTypeOf<{
+    story_id: string;
+    phase: StoryPhase;
+    from_phase: StoryPhase;
+  }>();
+  expectTypeOf<
+    BackendAnalyticsEventProperties["story_run_undone"]["kind"]
+  >().toEqualTypeOf<StoryAgentRunKind>();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["story_run_undone"]["outcome"]
+  >();
+  expectTypeOf<BackendAnalyticsEventProperties["story_update_requested"]>().toEqualTypeOf<{
+    story_id: string;
+  }>();
 });

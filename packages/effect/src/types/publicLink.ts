@@ -3,7 +3,6 @@ import {
   ConnectViewAuthorSchema,
   ConnectViewConversationSchema,
   ConnectViewDecisionSchema,
-  ConnectViewDocumentSchema,
   ConnectViewReplyPageSchema,
   ConnectViewResourcesSchema,
 } from "#schema/connectView";
@@ -12,77 +11,18 @@ import {
   PublicChatConversationPayloadSchema,
   PublicChatMessagePayloadSchema,
 } from "#types/publicChat";
+import { PublicChatTurnSchema } from "#types/publicChatTurns";
+import { PublicStoryPayloadSchema } from "#types/publicStory";
 
 export * from "#types/publicChat";
+export * from "#types/publicChatTurns";
 export {
   type PublicLinkKind,
   PublicLinkKindSchema,
   type PublicLinkShape,
   PublicLinkShapeSchema,
 } from "#types/publicLinkKind";
-
-export const PublicChatStepIconSchema = Schema.Literal(
-  "alert",
-  "ban",
-  "brain",
-  "bookOpen",
-  "bot",
-  "camera",
-  "check",
-  "connection",
-  "dot",
-  "eye",
-  "file",
-  "folderOpen",
-  "folderSearch",
-  "github",
-  "git",
-  "globe",
-  "listTodo",
-  "plan",
-  "pullRequest",
-  "pencil",
-  "pointer",
-  "questions",
-  "search",
-  "skill",
-  "smile",
-  "terminal",
-  "toolkit",
-  "tools",
-  "upload",
-  "workbench",
-);
-
-export type PublicChatStepIcon = typeof PublicChatStepIconSchema.Type;
-
-export const PublicChatPartSchema = Schema.Union(
-  Schema.TaggedStruct("text", { markdown: Schema.String }),
-  Schema.TaggedStruct("step", {
-    title: Schema.String,
-    icon: PublicChatStepIconSchema,
-    count: Schema.Int.pipe(Schema.positive()),
-  }),
-);
-
-export type PublicChatPart = typeof PublicChatPartSchema.Type;
-
-export const PublicChatTurnSchema = Schema.Union(
-  Schema.TaggedStruct("user", {
-    id: Schema.String,
-    createdAt: Schema.DateTimeUtc,
-    author: ConnectViewAuthorSchema,
-    content: ConnectViewDocumentSchema,
-    fileIds: Schema.Array(Schema.String),
-  }),
-  Schema.TaggedStruct("assistant", {
-    id: Schema.String,
-    createdAt: Schema.DateTimeUtc,
-    parts: Schema.Array(PublicChatPartSchema),
-  }),
-);
-
-export type PublicChatTurn = typeof PublicChatTurnSchema.Type;
+export * from "#types/publicStory";
 
 export const PublicPostPayloadSchema = Schema.Struct({
   conversation: ConnectViewConversationSchema,
@@ -166,6 +106,11 @@ export const PublicLinkSchema = Schema.Union(
     ...PublicLinkBaseSchema.fields,
     kind: Schema.Literal("chatConversation"),
     payload: PublicChatConversationPayloadSchema,
+  }),
+  Schema.Struct({
+    ...PublicLinkBaseSchema.fields,
+    kind: Schema.Literal("story"),
+    payload: PublicStoryPayloadSchema,
   }),
 );
 

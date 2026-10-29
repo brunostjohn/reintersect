@@ -16,6 +16,7 @@ describe("CATEGORIES", () => {
       "people",
       "circles",
       "decisions",
+      "stories",
       "files",
       "calls",
       "links",
@@ -35,6 +36,7 @@ describe("CATEGORIES", () => {
         "members",
         "circles",
         "decisions",
+        "stories",
         "assets",
         "assetParts",
         "agentConversations",
@@ -48,6 +50,7 @@ describe("CATEGORIES", () => {
       people: ["members"],
       circles: ["circles"],
       decisions: ["decisions"],
+      stories: ["stories"],
       files: ["assets", "assetParts"],
       calls: ["calls"],
       links: ["links"],
@@ -168,7 +171,15 @@ describe("categoryIncludesKind", () => {
     expect(categoryIncludesKind("agentChats", "callTurn")).toBe(false);
   });
 
-  it("labels the calls and agent chats categories", () => {
+  it("keeps stories in everything and their own category only", () => {
+    expect(categoryIncludesKind("everything", "story")).toBe(true);
+    expect(categoryIncludesKind("stories", "story")).toBe(true);
+    expect(categoryIncludesKind("stories", "decision")).toBe(false);
+    expect(categoryIncludesKind("decisions", "story")).toBe(false);
+  });
+
+  it("labels the stories, calls and agent chats categories", () => {
+    expect(CATEGORIES.find(({ id }) => id === "stories")?.label).toBe("Stories");
     expect(CATEGORIES.find(({ id }) => id === "calls")?.label).toBe("Calls");
     expect(CATEGORIES.find(({ id }) => id === "agentChats")?.label).toBe("Agent chats");
   });
@@ -181,6 +192,7 @@ describe("paletteIndexesFor", () => {
     "members",
     "circles",
     "decisions",
+    "stories",
     "assets",
     "assetParts",
     "links",
@@ -242,6 +254,7 @@ describe("paletteIndexesFor", () => {
 
     expect(paletteIndexesFor("files", gates)).toEqual(["assets", "assetParts"]);
     expect(paletteIndexesFor("links", gates)).toEqual(["links"]);
+    expect(paletteIndexesFor("stories", gates)).toEqual(["stories"]);
   });
 });
 
@@ -270,6 +283,7 @@ describe("visibleCategories", () => {
       "people",
       "circles",
       "decisions",
+      "stories",
       "files",
       "calls",
       "links",

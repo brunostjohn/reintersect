@@ -1,0 +1,688 @@
+enum StoryAudienceKind {
+  workspace
+  circle
+  pair
+  agentChat
+  member
+}
+
+enum StoryGateKind {
+  story
+  circle
+  pair
+  agentChat
+  member
+}
+
+enum StoryPhase {
+  discussing
+  waiting
+  doing
+  done
+  quiet
+}
+
+enum StorySourceKind {
+  conversation
+  call
+  decision
+  agentChat
+  dmWindow
+  codingSession
+}
+
+enum StorySourceState {
+  active
+  removed
+  gone
+}
+
+enum StoryAssignedRule {
+  explicit
+  similar
+  judge
+  cluster
+  person
+  derived
+  requested
+}
+
+enum StoryComposeState {
+  finding
+  writing
+  empty
+  failed
+}
+
+enum StoryActorKind {
+  agent
+  person
+}
+
+enum StoryAgentRunKind {
+  prompt
+  steer
+}
+
+enum StoryAgentRunState {
+  queued
+  gathering
+  streaming
+  applied
+  empty
+  failed
+  undone
+  undoConflict
+  superseded
+}
+
+enum StoryGuidanceKind {
+  instruction
+  preference
+  fact
+}
+
+enum StoryGuidanceStatus {
+  active
+  retired
+}
+
+enum StorySteerKind {
+  edit
+  highlight
+  prompt
+  sourceAdded
+  sourceRemoved
+  merge
+  split
+  rename
+  dismiss
+  restore
+  statusSet
+  guidanceEdit
+  gateChanged
+}
+
+enum StoryCorrectionKind {
+  merge
+  split
+  rename
+  addSource
+  removeSource
+  dismiss
+  restore
+  statusSet
+}
+
+enum StoryRevisionReason {
+  created
+  scheduled
+  urgent
+  manual
+  correction
+  distill
+  agentPrompt
+  steer
+  edit
+  merge
+}
+
+enum StoryMomentKind {
+  decision
+  agreed
+  call
+}
+
+enum StoryBlockOwner {
+  writer
+  requested
+  person
+}
+
+enum StoryBriefStatus {
+  pending
+  ready
+  failed
+}
+
+enum StoryUnitVerdict {
+  oneOff
+  smallTalk
+}
+
+enum StoryTaskKind {
+  theme
+  assign
+  write
+  segment
+  steer
+  distill
+  brief
+  label
+}
+
+model Story {
+  id                          String                   @id @default(cuid())
+  organizationId              String
+  organization                Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  audienceKind                StoryAudienceKind
+  audienceTeamId              String?
+  audienceTeam                Team?                    @relation("StoryAudienceTeam", fields: [audienceTeamId], references: [id], onDelete: Cascade)
+  audiencePairAId             String?
+  audiencePairBId             String?
+  audienceAgentConversationId String?
+  audienceAgentConversation   MemberAgentConversation? @relation("StoryAudienceAgentConversation", fields: [audienceAgentConversationId], references: [id], onDelete: Cascade)
+  audienceMemberId            String?
+  emoji                       String?
+  title                       String                   @default("")
+  titleSource                 ConversationChangeSource @default(machine)
+  phase                       StoryPhase               @default(discussing)
+  phaseRank                   Int                      @default(2)
+  phaseSource                 ConversationChangeSource @default(machine)
+  phaseChangedAt              DateTime                 @default(now())
+  waitingOnMemberIds          String[]                 @default([])
+  waitingOnLabel              String?
+  waitingOnPersonIds          String[]                 @default([])
+  waitingOnProbablePersonIds  String[]                 @default([])
+  participantMemberIds        String[]                 @default([])
+  whereStands                 String?
+  /// [StoryCitationRefs]
+  whereStandsSources          Json?
+  startedAt                   DateTime                 @default(now())
+  lastActivityAt              DateTime                 @default(now())
+  createdByKind               StoryActorKind
+  createdByMemberId           String?
+  createdByMember             Member?                  @relation("StoryCreatedBy", fields: [createdByMemberId], references: [id], onDelete: SetNull)
+  dismissedAt                 DateTime?
+  dismissedByMemberId         String?
+  archivedAt                  DateTime?
+  mergedIntoStoryId           String?
+  mergedInto                  Story?                   @relation("StoryMergedInto", fields: [mergedIntoStoryId], references: [id], onDelete: SetNull)
+  mergedFrom                  Story[]                  @relation("StoryMergedInto")
+  updateRequestedAt           DateTime?
+  readThroughAt               DateTime?
+  composeState                StoryComposeState?
+  composePrompt               String?
+  composeFailure              String?
+  composeRequestedByMemberId  String?
+  createdAt                   DateTime                 @default(now())
+  updatedAt                   DateTime                 @updatedAt
+  state                       StoryState?
+  sources                     StorySource[]
+  phaseChanges                StoryPhaseChange[]
+  revisions                   StoryRevision[]
+  reactions                   StoryReaction[]
+  agentRuns                   StoryAgentRun[]
+  guidance                    StoryGuidance[]
+  activityDays                StoryActivityDay[]
+  memoryFacts                 StoryMemoryFact[]
+  steers                      StorySteer[]
+  themeProfile                StoryThemeProfile?
+  passCursors                 StoryPassCursor[]
+  corrections                 StoryCorrection[]
+  blockOrigins                StoryBlockOrigin[]
+  doc                         StoryDoc?
+  publicLink                  PublicLink?
+  memoryProvenance            AgentMemoryProvenance[]  @relation("AgentMemoryProvenanceStory")
+  memberReads                 MemberStoryRead[]
+
+  @@index([organizationId, phaseRank, lastActivityAt, id])
+  @@index([organizationId, dismissedAt, mergedIntoStoryId, archivedAt, phaseRank, lastActivityAt, id], map: "Story_organizationId_live_phaseRank_lastActivityAt_idx")
+  @@index([organizationId, dismissedAt, mergedIntoStoryId, archivedAt, lastActivityAt, id], map: "Story_organizationId_live_lastActivityAt_idx")
+  @@index([audienceTeamId])
+  @@index([audienceAgentConversationId])
+  @@index([mergedIntoStoryId])
+  @@index([createdByMemberId])
+  @@index([composeRequestedByMemberId, composeState])
+}
+
+model StoryState {
+  storyId              String    @id
+  story                Story     @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  docRevision          Int       @default(0)
+  lastEditedAt         DateTime?
+  lastEditedByMemberId String?
+  lastWrittenAt        DateTime?
+  writingSince         DateTime?
+  updatedAt            DateTime  @updatedAt
+}
+
+model StorySource {
+  id                      String                        @id @default(cuid())
+  storyId                 String
+  story                   Story                         @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  organizationId          String
+  kind                    StorySourceKind
+  sourceKey               String
+  postId                  String?
+  post                    TeamMessageBoardPost?         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  callId                  String?
+  call                    Call?                         @relation(fields: [callId], references: [id], onDelete: Cascade)
+  decisionId              String?
+  decision                TeamMessageBoardPostDecision? @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  agentConversationId     String?
+  agentConversation       MemberAgentConversation?      @relation("StorySourceAgentConversation", fields: [agentConversationId], references: [id], onDelete: Cascade)
+  codingSessionId         String?
+  codingSession           AgentCodingSession?           @relation(fields: [codingSessionId], references: [id], onDelete: Cascade)
+  dmMemberAId             String?
+  dmMemberBId             String?
+  dmFirstMessageId        String?
+  dmLastMessageId         String?
+  gateKind                StoryGateKind                 @default(story)
+  gateKey                 String                        @default("story")
+  gateTeamId              String?
+  gateTeam                Team?                         @relation("StorySourceGateTeam", fields: [gateTeamId], references: [id], onDelete: Cascade)
+  gateAgentConversationId String?
+  gateAgentConversation   MemberAgentConversation?      @relation("StorySourceGateAgentConversation", fields: [gateAgentConversationId], references: [id], onDelete: Cascade)
+  gatePairAId             String?
+  gatePairBId             String?
+  gateMemberId            String?
+  assignedBy              ConversationChangeSource
+  assignedRule            StoryAssignedRule
+  assignedByMemberId      String?
+  score                   Float?
+  state                   StorySourceState              @default(active)
+  stateChangedAt          DateTime?
+  stateChangedByMemberId  String?
+  occurredAt              DateTime
+  lastActivityAt          DateTime
+  momentKind              StoryMomentKind?
+  momentTitle             String?
+  evidenceAt              DateTime?
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
+
+  @@unique([storyId, sourceKey])
+  @@index([storyId, state, lastActivityAt, id])
+  @@index([storyId, state, kind, lastActivityAt, id])
+  @@index([storyId, momentKind, occurredAt])
+  @@index([postId, state, lastActivityAt, id])
+  @@index([callId])
+  @@index([decisionId])
+  @@index([agentConversationId])
+  @@index([codingSessionId])
+  @@index([organizationId, kind])
+  @@index([gateTeamId])
+  @@index([gateAgentConversationId])
+}
+
+model StoryPhaseChange {
+  id        String                   @id @default(cuid())
+  storyId   String
+  story     Story                    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  phase     StoryPhase
+  fromPhase StoryPhase?
+  source    ConversationChangeSource
+  memberId  String?
+  why       String?
+  /// [StoryCitationRefs]
+  evidence  Json?
+  at        DateTime
+  createdAt DateTime                 @default(now())
+
+  @@index([storyId, at, id])
+}
+
+model StoryRevision {
+  id                      String                   @id @default(cuid())
+  storyId                 String
+  story                   Story                    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  gateKind                StoryGateKind            @default(story)
+  gateKey                 String                   @default("story")
+  gateTeamId              String?
+  gateTeam                Team?                    @relation("StoryRevisionGateTeam", fields: [gateTeamId], references: [id], onDelete: Cascade)
+  gateAgentConversationId String?
+  gateAgentConversation   MemberAgentConversation? @relation("StoryRevisionGateAgentConversation", fields: [gateAgentConversationId], references: [id], onDelete: Cascade)
+  gatePairAId             String?
+  gatePairBId             String?
+  gateMemberId            String?
+  actorKind               StoryActorKind
+  memberId                String?
+  reason                  StoryRevisionReason
+  summary                 String
+  model                   String?
+  promptVersion           String?
+  costUsd                 Float?
+  latencyMs               Int?
+  steps                   Int?
+  toolCalls               Int?
+  repaired                Boolean?
+  throughAt               DateTime?
+  at                      DateTime                 @default(now())
+  ops                     StoryRevisionOp[]
+
+  @@index([storyId, at, id])
+  @@index([gateTeamId])
+  @@index([gateAgentConversationId])
+}
+
+model StoryReaction {
+  id                      String                   @id @default(cuid())
+  storyId                 String
+  story                   Story                    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  memberId                String
+  member                  Member                   @relation("StoryReactionMember", fields: [memberId], references: [id], onDelete: Cascade)
+  emoji                   String
+  /// [StoryPassageAnchor]
+  anchor                  Json?
+  anchorKey               String                   @default("story")
+  gateKind                StoryGateKind            @default(story)
+  gateKey                 String                   @default("story")
+  gateTeamId              String?
+  gateTeam                Team?                    @relation("StoryReactionGateTeam", fields: [gateTeamId], references: [id], onDelete: Cascade)
+  gateAgentConversationId String?
+  gateAgentConversation   MemberAgentConversation? @relation("StoryReactionGateAgentConversation", fields: [gateAgentConversationId], references: [id], onDelete: Cascade)
+  gatePairAId             String?
+  gatePairBId             String?
+  gateMemberId            String?
+  createdAt               DateTime                 @default(now())
+
+  @@unique([storyId, memberId, emoji, anchorKey])
+  @@index([memberId])
+  @@index([storyId, createdAt, id])
+  @@index([gateTeamId])
+  @@index([gateAgentConversationId])
+}
+
+model StoryAgentRun {
+  id                      String                   @id @default(cuid())
+  storyId                 String
+  story                   Story                    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  memberId                String
+  member                  Member                   @relation("StoryAgentRunMember", fields: [memberId], references: [id], onDelete: Cascade)
+  kind                    StoryAgentRunKind
+  state                   StoryAgentRunState       @default(queued)
+  promptBlockId           String?
+  /// [StoryPassageAnchor]
+  anchor                  Json?
+  instruction             String
+  gateKind                StoryGateKind            @default(story)
+  gateKey                 String                   @default("story")
+  gateTeamId              String?
+  gateTeam                Team?                    @relation("StoryAgentRunGateTeam", fields: [gateTeamId], references: [id], onDelete: Cascade)
+  gateAgentConversationId String?
+  gateAgentConversation   MemberAgentConversation? @relation("StoryAgentRunGateAgentConversation", fields: [gateAgentConversationId], references: [id], onDelete: Cascade)
+  gatePairAId             String?
+  gatePairBId             String?
+  gateMemberId            String?
+  segmentBlockIds         String[]                 @default([])
+  writeIds                String[]                 @default([])
+  retryOfRunId            String?
+  attempt                 Int                      @default(1)
+  error                   String?
+  undoRequestedAt         DateTime?
+  settledAt               DateTime?
+  createdAt               DateTime                 @default(now())
+  finishedAt              DateTime?
+  updatedAt               DateTime                 @updatedAt
+
+  @@index([storyId, memberId, createdAt, id])
+  @@index([memberId])
+  @@index([gateTeamId])
+  @@index([gateAgentConversationId])
+}
+
+model StoryGuidance {
+  id                      String                   @id @default(cuid())
+  storyId                 String
+  story                   Story                    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  organizationId          String
+  gateKind                StoryGateKind            @default(story)
+  gateKey                 String                   @default("story")
+  gateTeamId              String?
+  gateTeam                Team?                    @relation("StoryGuidanceGateTeam", fields: [gateTeamId], references: [id], onDelete: Cascade)
+  gateAgentConversationId String?
+  gateAgentConversation   MemberAgentConversation? @relation("StoryGuidanceGateAgentConversation", fields: [gateAgentConversationId], references: [id], onDelete: Cascade)
+  gatePairAId             String?
+  gatePairBId             String?
+  gateMemberId            String?
+  kind                    StoryGuidanceKind
+  text                    String
+  authorKind              StoryActorKind
+  authorMemberId          String?
+  steerIds                String[]                 @default([])
+  assertedAt              DateTime?
+  status                  StoryGuidanceStatus      @default(active)
+  retiredReason           String?
+  editedAt                DateTime?
+  editedByMemberId        String?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+
+  @@index([storyId, status, createdAt, id])
+  @@index([gateTeamId])
+  @@index([gateAgentConversationId])
+}
+
+model MemberStoryBrief {
+  id                String           @id @default(cuid())
+  organizationId    String
+  memberId          String
+  member            Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  signatureKey      String
+  windowEndedAt     DateTime
+  status            StoryBriefStatus @default(pending)
+  /// [StoryBriefSentences]
+  sentences         Json             @default("[]")
+  model             String?
+  promptVersion     String?
+  costUsd           Float?
+  latencyMs         Int?
+  copiedFromBriefId String?
+  generatedAt       DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([memberId, windowEndedAt])
+  @@index([memberId, createdAt(sort: Desc)])
+  @@index([memberId, organizationId, windowEndedAt(sort: Desc), id])
+  @@index([organizationId, signatureKey, windowEndedAt])
+}
+
+model MemberStoryRead {
+  memberId String
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  storyId  String
+  story    Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  readAt   DateTime
+
+  @@id([memberId, storyId])
+  @@index([storyId])
+}
+
+model StoryActivityDay {
+  id                      String                   @id @default(cuid())
+  storyId                 String
+  story                   Story                    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  day                     DateTime                 @db.Date
+  gateKind                StoryGateKind            @default(story)
+  gateKey                 String                   @default("story")
+  gateTeamId              String?
+  gateTeam                Team?                    @relation("StoryActivityDayGateTeam", fields: [gateTeamId], references: [id], onDelete: Cascade)
+  gateAgentConversationId String?
+  gateAgentConversation   MemberAgentConversation? @relation("StoryActivityDayGateAgentConversation", fields: [gateAgentConversationId], references: [id], onDelete: Cascade)
+  gatePairAId             String?
+  gatePairBId             String?
+  gateMemberId            String?
+  count                   Int
+
+  @@unique([storyId, day, gateKey])
+  @@index([storyId, day, id])
+  @@index([gateTeamId])
+  @@index([gateAgentConversationId])
+}
+
+model StoryMemoryFact {
+  id                      String                   @id @default(cuid())
+  storyId                 String
+  story                   Story                    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  memoryId                String
+  memory                  AgentMemory              @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  gateKind                StoryGateKind            @default(story)
+  gateKey                 String                   @default("story")
+  gateTeamId              String?
+  gateTeam                Team?                    @relation("StoryMemoryFactGateTeam", fields: [gateTeamId], references: [id], onDelete: Cascade)
+  gateAgentConversationId String?
+  gateAgentConversation   MemberAgentConversation? @relation("StoryMemoryFactGateAgentConversation", fields: [gateAgentConversationId], references: [id], onDelete: Cascade)
+  gatePairAId             String?
+  gatePairBId             String?
+  gateMemberId            String?
+  createdAt               DateTime                 @default(now())
+
+  @@unique([storyId, memoryId])
+  @@index([storyId, createdAt, id])
+  @@index([memoryId])
+  @@index([gateTeamId])
+  @@index([gateAgentConversationId])
+}
+
+model StorySteer {
+  id             String         @id @default(cuid())
+  organizationId String
+  storyId        String
+  story          Story          @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  kind           StorySteerKind
+  memberId       String?
+  gateKey        String         @default("story")
+  blockId        String?
+  region         String?
+  anchor         Json?
+  instruction    String?
+  beforeText     String?
+  afterText      String?
+  runId          String?
+  relatedStoryId String?
+  sourceRef      String?
+  outcome        String?
+  distilledAt    DateTime?
+  guidanceIds    String[]       @default([])
+  createdAt      DateTime       @default(now())
+
+  @@index([storyId, createdAt])
+  @@index([storyId, distilledAt])
+}
+
+model StoryRevisionOp {
+  id         String        @id @default(cuid())
+  revisionId String
+  revision   StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  storyId    String
+  blockId    String
+  opKind     String
+  gateKey    String        @default("story")
+  beforeJson Json?
+  afterJson  Json?
+  why        String?
+  evidence   Json?
+  createdAt  DateTime      @default(now())
+
+  @@index([storyId, blockId])
+  @@index([revisionId])
+}
+
+model StoryUnit {
+  id               String            @id @default(cuid())
+  organizationId   String
+  kind             StorySourceKind
+  sourceKey        String
+  sourceId         String
+  gateKey          String
+  roomKey          String
+  eligible         Boolean
+  ineligibleReason String?
+  textHash         String?
+  embedding        Float[]           @default([])
+  embeddingModel   String?
+  startedAt        DateTime
+  lastActivityAt   DateTime
+  participantIds   String[]          @default([])
+  entityKeys       String[]          @default([])
+  resourceKeys     String[]          @default([])
+  verdict          StoryUnitVerdict?
+  verdictUnitCount Int?
+  judgedAt         DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([organizationId, sourceKey])
+  @@index([organizationId, roomKey, lastActivityAt])
+}
+
+model StoryUnitCursor {
+  organizationId String
+  feed           String
+  cursor         Json
+  updatedAt      DateTime @updatedAt
+
+  @@id([organizationId, feed])
+}
+
+model StoryThemeProfile {
+  storyId   String   @id
+  story     Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  centroid  Float[]  @default([])
+  unitCount Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model StoryPassCursor {
+  storyId   String
+  story     Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  gateKey   String
+  throughAt DateTime
+  updatedAt DateTime @updatedAt
+
+  @@id([storyId, gateKey])
+}
+
+model StoryCorrection {
+  id             String              @id @default(cuid())
+  organizationId String
+  storyId        String
+  story          Story               @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  kind           StoryCorrectionKind
+  memberId       String
+  payload        Json
+  createdAt      DateTime            @default(now())
+
+  @@index([storyId, createdAt])
+}
+
+model StoryTaskLog {
+  id             String        @id @default(cuid())
+  organizationId String
+  storyId        String?
+  task           StoryTaskKind
+  model          String
+  promptVersion  String
+  input          Json?
+  output         Json?
+  outcome        String
+  problems       Json?
+  costUsd        Float?
+  latencyMs      Int?
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, task, createdAt])
+}
+
+model StoryBlockOrigin {
+  storyId               String
+  story                 Story           @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  blockId               String
+  createdByKind         StoryActorKind
+  owner                 StoryBlockOwner
+  createdByMemberId     String?
+  createdByAgentWriteId String?
+  requestedByMemberId   String?
+  humanAuthored         Boolean         @default(false)
+  lastHumanEditAt       DateTime?
+  lastHumanEditorIds    String[]        @default([])
+  lastAgentEditAt       DateTime?
+  lastAgentWriteId      String?
+  removedAt             DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  @@id([storyId, blockId])
+}

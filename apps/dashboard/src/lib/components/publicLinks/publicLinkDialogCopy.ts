@@ -1,5 +1,10 @@
-import type { PublicLinkFreshness, PublicLinkSource } from "@reintersect/effect/publicLinks";
+import type {
+  PublicLinkFreshness,
+  PublicLinkKind,
+  PublicLinkSource,
+} from "@reintersect/effect/publicLinks";
 import type { PublicLinkShape } from "@reintersect/effect/types/publicLink";
+import type { StoryShareRefusal } from "./storySources";
 import { m } from "@reintersect/copy/messages";
 import { Match } from "effect";
 
@@ -45,10 +50,20 @@ export const dialogKindCopy = (source: PublicLinkSource, shared: SharedLinkChoic
             ? m.public_links_dialog_on_hint_outcome()
             : m.public_links_dialog_on_hint_conversation(),
       }),
+      story: () => ({
+        title: m.public_links_dialog_title_story(),
+        onHint: m.public_links_dialog_on_hint_story(),
+      }),
     }),
   );
 
-export const freshnessCopy = (freshness: PublicLinkFreshness | null, time: string) =>
+export interface FreshnessCopyOptions {
+  readonly freshness: PublicLinkFreshness | null;
+  readonly kind: PublicLinkKind;
+  readonly time: string;
+}
+
+export const freshnessCopy = ({ freshness, kind, time }: FreshnessCopyOptions) =>
   Match.value(freshness ?? AS_OF).pipe(
     Match.discriminatorsExhaustive("tag")({
       asOf: () => m.public_links_dialog_as_of({ time }),
@@ -56,7 +71,10 @@ export const freshnessCopy = (freshness: PublicLinkFreshness | null, time: strin
       newMessages: ({ count }) => m.public_links_dialog_new_messages({ count, time }),
       newThings: ({ count }) => m.public_links_dialog_new_on_map({ count, time }),
       newVersion: () => m.public_links_dialog_new_version({ time }),
-      movedOn: () => m.public_links_dialog_moved_on({ time }),
+      movedOn: () =>
+        kind === "story"
+          ? m.public_links_dialog_story_moved_on({ time })
+          : m.public_links_dialog_moved_on({ time }),
       edited: () => m.public_links_dialog_edited({ time }),
     }),
   );
@@ -89,3 +107,12 @@ export const shapeConfirmCopy = ({ shape, messageCount }: ShapeConfirmCopyOption
     ? m.public_links_confirm_shape_whole_count({ count: messageCount })
     : m.public_links_confirm_shape_whole();
 };
+
+export const storyRefusalCopy = (refusal: StoryShareRefusal, noun: string) =>
+  Match.value(refusal).pipe(
+    Match.when("pair_story", () => m.public_links_refused_pair_story()),
+    Match.when("not_owner", () => m.public_links_refused_story_owner({ noun })),
+    Match.when("story_closed", () => m.public_links_refused_story_closed()),
+    Match.when("external_circle", () => m.public_links_refused_story_external()),
+    Match.exhaustive,
+  );

@@ -1,6 +1,7 @@
 import type { ActorIdentityKind } from "@reintersect/effect/clientUtils";
 import type {
   ProvenanceMessageSourceKind,
+  ProvenanceSource,
   QuoteCallMessageSource,
   QuoteCallSource,
   QuoteCallSummarySource,
@@ -51,4 +52,5 @@ export interface CitationDataAdapter {
   readonly useCallQuoteSource?: FromAdapter<CallQuoteSourceData, QuoteCallSource>;
   readonly useCallMessageSource?: FromAdapter<CallQuoteSourceData, QuoteCallMessageSource>;
   readonly useCallSummarySource?: FromAdapter<CallSummarySourceData, QuoteCallSummarySource>;
+  readonly onOpen?: (sources: ReadonlyArray<ProvenanceSource>) => void;
 }

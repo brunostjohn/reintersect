@@ -2,6 +2,7 @@
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, spyOn, userEvent, within } from "storybook/test";
+  import { AGENT_NOUN_FORMS } from "$lib/preferences/agentNoun.svelte";
   import PublicLinkDialogPlayground from "./PublicLinkDialogPlayground.svelte";
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
@@ -35,6 +36,24 @@
     await clickButton(m.public_links_dialog_update())();
     await clickButton(m.public_links_dialog_update())();
   };
+
+  const footerReads = (line: string) => async () => {
+    const footer = await body().findByText((_, element) =>
+      Boolean(element?.tagName === "P" && element.textContent?.includes(line)),
+    );
+
+    await expect(footer).toBeVisible();
+  };
+
+  const refusedWith = (hint: string) => async () => {
+    await expect(await body().findByText(hint)).toBeVisible();
+    await expect(body().getByText(m.public_links_dialog_off_title())).toBeVisible();
+    await expect(body().queryByRole("button", { name: m.public_links_dialog_create() })).toBeNull();
+  };
+
+  const STORY = { kind: "story", title: "Mobile app launch" } as const;
+
+  const STORY_OFF = { ...STORY, status: "off" } as const;
 
   const { Story } = defineMeta({
     title: "Dashboard/Public links/Public link dialog",
@@ -179,6 +198,60 @@
   play={flipSwitch(m.public_links_dialog_people_label())}
 />
 
+<Story name="Story, no link" args={STORY_OFF} />
+
+<Story
+  name="Story, creating"
+  args={{ ...STORY_OFF, settleMs: null }}
+  play={clickButton(m.public_links_dialog_create())}
+/>
+
+<Story name="Story, shared" args={STORY} />
+
+<Story name="Story, circle" args={{ ...STORY, storyAudience: "circle" }} />
+
+<Story
+  name="Story, moved on"
+  args={{ ...STORY, newSince: 3, sharer: "Ana Kim" }}
+  play={footerReads(m.public_links_dialog_story_moved_on({ time: "" }).trim())}
+/>
+
+<Story
+  name="Story, update confirm"
+  args={{ ...STORY, newSince: 3 }}
+  play={clickButton(m.public_links_dialog_update())}
+/>
+
+<Story
+  name="Story, between two people"
+  args={{ ...STORY_OFF, storyAudience: "pair" }}
+  play={refusedWith(m.public_links_refused_pair_story())}
+/>
+
+<Story
+  name="Story, not the chat owner"
+  args={{ ...STORY_OFF, storyAudience: "agentChat", storyOwnedByOther: true }}
+  play={refusedWith(m.public_links_refused_story_owner({ noun: AGENT_NOUN_FORMS.agent.lower }))}
+/>
+
+<Story
+  name="Story, merged or dismissed"
+  args={{ ...STORY_OFF, storyClosed: true }}
+  play={refusedWith(m.public_links_refused_story_closed())}
+/>
+
+<Story
+  name="Story, circle shared with another workspace"
+  args={{ ...STORY_OFF, storyAudience: "circle", externalCircle: true }}
+  play={refusedWith(m.public_links_refused_story_external())}
+/>
+
+<Story name="Story, disabled by admin" args={{ ...STORY, status: "disabled" }} />
+
+<Story name="Story, loading" args={{ ...STORY, status: "loading" }} />
+
+<Story name="Story, error" args={{ ...STORY, status: "error" }} />
+
 <Story name="Updating" args={{ newSince: 3, settleMs: null }} play={update} />
 
 <Story
@@ -202,6 +275,15 @@
 <Story name="Phone stale" globals={PHONE} args={{ newSince: 3, sharer: "Ana Kim" }} />
 
 <Story name="Phone passport" globals={PHONE} args={{ kind: "passport", includePeople: true }} />
+
+<Story name="Phone story" globals={PHONE} args={{ ...STORY, newSince: 3 }} />
+
+<Story
+  name="Phone story, between two people"
+  globals={PHONE}
+  args={{ ...STORY_OFF, storyAudience: "pair" }}
+  play={refusedWith(m.public_links_refused_pair_story())}
+/>
 
 <Story name="Phone conversation" globals={PHONE} args={{ kind: "chatConversation" }} />
 

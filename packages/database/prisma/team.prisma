@@ -109,6 +109,15 @@ model Team {
   externalWaits  ConversationExternalWait[]
   personPromises PersonPromise[]
 
+  audienceStories       Story[]            @relation("StoryAudienceTeam")
+  storySourceGates      StorySource[]      @relation("StorySourceGateTeam")
+  storyRevisionGates    StoryRevision[]    @relation("StoryRevisionGateTeam")
+  storyReactionGates    StoryReaction[]    @relation("StoryReactionGateTeam")
+  storyAgentRunGates    StoryAgentRun[]    @relation("StoryAgentRunGateTeam")
+  storyGuidanceGates    StoryGuidance[]    @relation("StoryGuidanceGateTeam")
+  storyActivityDayGates StoryActivityDay[] @relation("StoryActivityDayGateTeam")
+  storyMemoryFactGates  StoryMemoryFact[]  @relation("StoryMemoryFactGateTeam")
+
   @@unique([slug, orgId])
   @@index([orgId, visibility])
 }
@@ -205,6 +214,8 @@ model TeamMessageBoardPost {
   integrationBlockMirrors  IntegrationBlockMirror[]
   appInvocations           AppInvocation[]
 
+  storySources StorySource[]
+
   @@unique([appStreamId, appThreadKey])
   @@index([teamId, createdAt(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
@@ -297,6 +308,8 @@ model TeamMessageBoardPostDecision {
   proactiveMessages     ProactiveMessage[]
   createdAt             DateTime                                  @default(now())
   updatedAt             DateTime                                  @default(now()) @updatedAt
+
+  storySources StorySource[]
 
   @@index([postId, createdAt(sort: Desc)])
   @@index([resolvedById])

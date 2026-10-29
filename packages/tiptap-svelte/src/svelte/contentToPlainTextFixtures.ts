@@ -11,6 +11,8 @@ import {
   makeReferenceBlockNode,
   makeVideoMomentNode,
   makeVideoQuoteNode,
+  STORY_GATE_MARK,
+  STORY_NODE,
 } from "@reintersect/tiptap/isomorphic";
 
 const text = (value: string, marks?: JSONContent["marks"]): JSONContent => ({
@@ -64,6 +66,29 @@ const RICH_BLOCKS: ReadonlyArray<JSONContent> = [
 ];
 
 const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
+
+const STORY = doc(
+  { type: STORY_NODE.title, attrs: { emoji: "🚀" }, content: [text("Mobile launch")] },
+  { type: STORY_NODE.region, attrs: { kind: "now" } },
+  paragraph(
+    text("The beta ships Friday "),
+    text("at the founder rate", [{ type: STORY_GATE_MARK, attrs: { gate: "circle:team-design" } }]),
+    text("."),
+  ),
+  {
+    type: STORY_NODE.privateSection,
+    attrs: { gate: "pair:member-ada:member-grace" },
+    content: [paragraph(text("Grace moves to payments after launch."))],
+  },
+  { type: STORY_NODE.hiddenBlock, attrs: { id: "hiddenBlockAnchor00001" } },
+  paragraph(
+    text("The build is"),
+    { type: STORY_NODE.hiddenInline, attrs: { id: "hiddenInlineAnchor0001" } },
+    text(" on TestFlight."),
+  ),
+  { type: STORY_NODE.region, attrs: { kind: "history" } },
+  paragraph(text("In September the team chose React Native.")),
+);
 
 const IMAGE: JSONContent = {
   type: "image",
@@ -220,4 +245,5 @@ export const PLAIN_TEXT_FIXTURES: ReadonlyArray<readonly [TiptapContentType, JSO
       ],
     },
   ],
+  ["story", STORY],
 ];

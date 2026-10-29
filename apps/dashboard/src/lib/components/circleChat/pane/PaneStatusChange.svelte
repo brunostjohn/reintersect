@@ -3,7 +3,8 @@
   import type { PaneAgreement } from "./paneRows";
   import { m } from "@reintersect/copy/messages";
   import { Timestamp } from "@reintersect/ui";
-  import { PhaseGlyph, StatusWhy, statusChipLabel } from "$lib/components/circleChat/primitives";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
+  import { StatusWhy, statusChipLabel } from "$lib/components/circleChat/primitives";
   import { agreedStatementFor, renewsAgreement } from "./paneRows";
 
   interface Props {

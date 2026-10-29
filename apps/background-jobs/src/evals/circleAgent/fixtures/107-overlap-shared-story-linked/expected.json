@@ -1,0 +1,17 @@
+{
+  "alsoAccept": [],
+  "category": "overlap",
+  "routing": "OpenSharedConversation",
+  "reason": "Both sides are building the same warehouse copy and both conversations already belong to the story Finance data in the warehouse, so the opener brings in the two drivers, shows a Card for each side and links the story.",
+  "mentions": ["member-tomasz", "member-lena"],
+  "visuals": {
+    "include": ["Card"],
+    "cards": [
+      "https://app.reintersect.com/circles/circle-eval/conversation/post-eval",
+      "https://app.reintersect.com/circles/data-platform/conversation/post-finance-sync"
+    ]
+  },
+  "stories": {
+    "cites": ["story-finance-warehouse"]
+  }
+}

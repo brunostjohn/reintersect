@@ -487,6 +487,36 @@ describe("Meilisearch index definitions", () => {
     expect(textDocumentTemplate("connectorTools")).not.toContain("inputSchemaJson");
   });
 
+  it("returns one story per hit and filters its readership without returning or embedding it", () => {
+    const stories = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "stories",
+    );
+
+    if (!stories) throw new Error("Missing stories index definition");
+
+    expect(stories.settings.filterableAttributes).toEqual([
+      "id",
+      "orgId",
+      "storyId",
+      "gate",
+      "workspace",
+      "readerMemberIds",
+    ]);
+    expect(stories.settings.searchableAttributes).toEqual(["title", "whereStands", "text"]);
+    expect(stories.settings.sortableAttributes).toEqual(["lastActivityAt"]);
+    expect(stories.settings.distinctAttribute).toBe("storyId");
+    expect(stories.settings.displayedAttributes).toEqual(
+      expect.arrayContaining(["id", "storyId", "gate", "workspace", "title", "text"]),
+    );
+    expect(stories.settings.displayedAttributes).not.toContain("readerMemberIds");
+    expect(stories.settings.foreignKeys).toBeUndefined();
+    expect(textDocumentTemplate("stories")).toBe(
+      `${DOCUMENT_PREFIX}A story titled {{doc.title}}.{% if doc.whereStands %} Where it stands: {{doc.whereStands}}{% endif %} Content: {{doc.text | truncatewords: 200}}`,
+    );
+    expect(textDocumentTemplate("stories")).not.toContain("readerMemberIds");
+    expect(textDocumentTemplate("stories")).not.toContain("gate");
+  });
+
   it("filters asset parts by the asset readership without hydrating their file", () => {
     const assetParts = MEILISEARCH_INDEX_DEFINITIONS.find(
       (definition) => definition.name === "assetParts",

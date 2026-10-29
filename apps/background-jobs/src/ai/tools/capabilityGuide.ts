@@ -25,6 +25,16 @@ Boundaries: shared conversations do not grant access to everyone's private infor
 excerpts are discovery, not the full evidence. Inaccessible content is unknown, not absent.
 Example: "What did we decide about the launch, and why?"
 
+## Follow the story of a piece of work
+
+Outcome: list the stories Reintersect keeps for work that runs across several conversations, calls
+and Decisions, see each one's phase and where it stands, and read one with links to what it cites.
+Availability: story-reading tools; a story is listed or read only when everyone in the current
+conversation can read it, and parts private to some of them are left out.
+Boundaries: a story is a written account, not the evidence. Open the cited sources before quoting
+what was agreed or decided. Reading a story does not change it.
+Example: "Where does the mobile launch stand, and what is it waiting on?"
+
 ## Check calls against what was said
 
 Outcome: read available call summaries, action items, chat and timestamped transcript segments to

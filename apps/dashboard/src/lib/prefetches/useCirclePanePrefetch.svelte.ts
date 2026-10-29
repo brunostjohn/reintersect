@@ -61,6 +61,11 @@ export const useCirclePanePrefetch = (getOptions: () => CirclePanePrefetchOption
   }));
   usePrefetch(() => ({
     queries:
+      target === undefined ? undefined : queries.stories.forConversation({ postId: target.postId }),
+    ttl,
+  }));
+  usePrefetch(() => ({
+    queries:
       target === undefined || replyId !== undefined
         ? undefined
         : getCircleChatPaneEventsPageQuery({

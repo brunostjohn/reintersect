@@ -3,6 +3,7 @@
   import ViewerContentScope from "@reintersect/connect-svelte/components/ViewerContentScope";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import PublicConversationView from "$lib/publicLinks/conversation/PublicConversationView.svelte";
+  import PublicStoryView from "$lib/publicLinks/story/PublicStoryView.svelte";
   import PublicDecisionView from "./PublicDecisionView.svelte";
   import PublicMessageView from "./PublicMessageView.svelte";
   import PublicPostView from "./PublicPostView.svelte";
@@ -32,6 +33,8 @@
       <PublicMessageView {link} />
     {:else if link.kind === "chatConversation"}
       <PublicConversationView {link} />
+    {:else if link.kind === "story"}
+      <PublicStoryView {link} />
     {/if}
   </ViewerContentScope>
 </QueryClientProvider>

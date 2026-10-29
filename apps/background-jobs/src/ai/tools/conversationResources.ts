@@ -1,12 +1,12 @@
 import { singleLineText } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import {
   EXECUTION_LEDGER_KINDS,
   executionLedgerEntries,
   loadExecutionResources,
 } from "#ai/executionResources";
-import { ToolAudience } from "#ai/tools/audience";
+import { ChatReaders, ToolAudience } from "#ai/tools/audience";
 
 export const ConversationResource = Schema.Struct({
   kind: Schema.Literal(...EXECUTION_LEDGER_KINDS),
@@ -34,8 +34,9 @@ export const conversationResources = Effect.fn("ai.ReadConversation.resources")(
 ) {
   const user = yield* CurrentUser;
   const audience = yield* ToolAudience;
+  const readers = yield* ChatReaders;
 
-  if (audience._tag !== "Caller") return [];
+  if (audience._tag !== "Caller" || Option.isSome(readers)) return [];
 
   return yield* loadExecutionResources({ postId, user }).pipe(
     Effect.map((resources) =>

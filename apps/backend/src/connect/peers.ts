@@ -16,6 +16,7 @@ import { mintConnectToken } from "@reintersect/effect/utils";
 import { Clock, Effect, Match, Option } from "effect";
 import { finalizeChatPeerDisconnect } from "#connect/chat/lifecycle";
 import { DbError } from "#errors/index";
+import { StoryScheduler } from "#mutations/server/stories/scheduler";
 import { assertCircleExternal, assertCircleNotConnected } from "./access";
 import { cancelPendingDeliveries } from "./deliveries";
 import { createInvite } from "./invite";
@@ -38,6 +39,7 @@ export const createHostConnection = Effect.fn("connect.createHostConnection")(fu
 }: CreateHostConnectionOptions) {
   const db = yield* PrismaService;
   const analytics = yield* AnalyticsService;
+  const stories = yield* StoryScheduler;
 
   const workspace = yield* loadWorkspaceIdentity(paid.org.id);
   const now = yield* Clock.currentTimeMillis;
@@ -86,6 +88,7 @@ export const createHostConnection = Effect.fn("connect.createHostConnection")(fu
     }),
   );
 
+  yield* stories.requestRegate({ organizationId: paid.org.id, scope: { _tag: "circle", teamId } });
   yield* analytics
     .sessionFromAuth(paid, { circleId: teamId })
     .capture("circle_connection_created", {

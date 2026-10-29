@@ -1,5 +1,5 @@
 import type { JSONContent, TextSerializer } from "@tiptap/core";
-import type { TranslatorConfigFactory } from "node-html-markdown";
+import type { TranslatorConfigFactory, TranslatorConfigObject } from "node-html-markdown";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 import { formatVideoTimestamp } from "@reintersect/effect/schema";
 import { generateText } from "@tiptap/core";
@@ -9,6 +9,8 @@ import { NodeHtmlMarkdown } from "node-html-markdown";
 import { ConvertToTextError, MarkdownConvertError } from "#errors/markdownConvert.ts";
 import { customEmojiShortcode, tableToMarkdown, VOICE_MEMO } from "#isomorphic/index.ts";
 import { getServerExtensions } from "./extensions";
+import { STORY_TEXT_ESCAPES, storyTextTranslators } from "./storyText";
+import { storyGateTranslator, storyTranslators } from "./storyTokens";
 
 type TranslatorNode = Parameters<TranslatorConfigFactory>[0]["node"];
 
@@ -32,7 +34,10 @@ const customEmojiSpanTranslator: TranslatorConfigFactory = ({ node }) =>
 const voiceMemoDivTranslator: TranslatorConfigFactory = ({ node }) =>
   node.getAttribute("data-type") === VOICE_MEMO ? { noEscape: true } : {};
 
-const cellMarkdown = new NodeHtmlMarkdown({}, { span: customEmojiSpanTranslator });
+const spanTranslator: TranslatorConfigFactory = (context) => ({
+  ...customEmojiSpanTranslator(context),
+  ...storyGateTranslator(context),
+});
 
 const TABLE_CELL_ALIGN = /text-align:\s*(left|center|right)/u;
 
@@ -45,7 +50,7 @@ const spanAttribute = (cell: HtmlTableCell, name: string) =>
     Option.getOrNull,
   );
 
-const tableCellNode = (cell: HtmlTableCell) => ({
+const tableCellNode = (cellMarkdown: NodeHtmlMarkdown, cell: HtmlTableCell) => ({
   type: "tableCell",
   attrs: {
     colspan: spanAttribute(cell, "colspan"),
@@ -55,30 +60,52 @@ const tableCellNode = (cell: HtmlTableCell) => ({
   content: [{ type: "text", text: cellMarkdown.translate(cell.innerHTML) }],
 });
 
-const tableTranslator: TranslatorConfigFactory = ({ node }) =>
-  Option.match(Option.liftPredicate(node, isParsedElement), {
-    onNone: () => ({}),
-    onSome: (table) => ({
-      content: tableToMarkdown(
-        {
-          type: "table",
-          content: Array.map(table.querySelectorAll("tr"), (row) => ({
-            type: "tableRow",
-            content: Array.map(row.querySelectorAll("th, td"), tableCellNode),
-          })),
-        },
-        (cellMarkdownNode) => cellMarkdownNode.text ?? "",
-      ),
-      noEscape: true,
-      recurse: false,
-      surroundingNewlines: 2,
-    }),
-  });
+const tableTranslator =
+  (cellMarkdown: NodeHtmlMarkdown): TranslatorConfigFactory =>
+  ({ node }) =>
+    Option.match(Option.liftPredicate(node, isParsedElement), {
+      onNone: () => ({}),
+      onSome: (table) => ({
+        content: tableToMarkdown(
+          {
+            type: "table",
+            content: Array.map(table.querySelectorAll("tr"), (row) => ({
+              type: "tableRow",
+              content: Array.map(row.querySelectorAll("th, td"), (cell) =>
+                tableCellNode(cellMarkdown, cell),
+              ),
+            })),
+          },
+          (cellMarkdownNode) => cellMarkdownNode.text ?? "",
+        ),
+        noEscape: true,
+        recurse: false,
+        surroundingNewlines: 2,
+      }),
+    });
 
-const nhm = new NodeHtmlMarkdown(
-  {},
-  { span: customEmojiSpanTranslator, table: tableTranslator, div: voiceMemoDivTranslator },
-);
+const markdownConverter = (
+  textReplace: ReadonlyArray<readonly [RegExp, string]>,
+  textTranslators: TranslatorConfigObject,
+) =>
+  new NodeHtmlMarkdown(
+    { textReplace: [...textReplace] },
+    {
+      span: spanTranslator,
+      table: tableTranslator(
+        new NodeHtmlMarkdown(
+          { textReplace: [...textReplace] },
+          { span: spanTranslator, ...textTranslators },
+        ),
+      ),
+      ...storyTranslators,
+      ...textTranslators,
+    },
+  );
+
+const nhm = markdownConverter([], { div: voiceMemoDivTranslator });
+const storyMarkdown = markdownConverter(STORY_TEXT_ESCAPES, storyTextTranslators);
+
 const BLOCK_SEPARATOR = "\n\n";
 const BYTES_PER_KB = 1024;
 const BYTES_PER_MB = BYTES_PER_KB * 1024;
@@ -163,9 +190,11 @@ export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
   content: JSONContent,
   { integrationBlocks, voiceMemos }: ConvertOptions = {},
 ) {
+  const converter = type === "story" ? storyMarkdown : nhm;
+
   return yield* Effect.try({
     try: () =>
-      nhm.translate(
+      converter.translate(
         generateHTML(content, getServerExtensions({ type, integrationBlocks, voiceMemos })),
       ),
     catch: (e) =>

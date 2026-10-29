@@ -18,6 +18,7 @@ import { deferMessageEdited } from "#circleChat/effects";
 import { scheduleChatMessageReferences } from "#circleChat/messageReferences";
 import { scheduleCommentSync } from "#meilisearchSync";
 import { validateQuotes } from "#mutations/server/quoteValidation";
+import { deferEvidencePurge, evidenceRefsOf } from "#mutations/server/stories/evidencePurge";
 import { messagePublicLinks } from "#publicLinks/messageLinks";
 import { reconcileEditedVoiceMemos } from "#voiceMemos/write";
 import { deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
@@ -90,6 +91,10 @@ export const deleteUnfiledChatMessage = Effect.fn("comment.delete.unfiled.server
     }),
   );
   yield* defer(invalidatePublicLinks({ links: publicLinks }));
+  yield* deferEvidencePurge({
+    organizationId: ctx.orgId,
+    refs: evidenceRefsOf("chatMessage", affectedCommentIds),
+  });
 });
 
 interface EditUnfiledChatMessageOptions extends UnfiledChatMessageOptions {

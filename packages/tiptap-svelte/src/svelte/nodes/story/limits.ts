@@ -1,0 +1,1 @@
+export const STORY_INSTRUCTION_MAX_LENGTH = 2000;

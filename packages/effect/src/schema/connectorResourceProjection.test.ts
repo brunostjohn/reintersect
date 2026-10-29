@@ -400,6 +400,60 @@ const FULL_CONVERSATION = {
   decision: { decisionId: "decision_1", title: "Ship the reference primitive" },
 } satisfies ExternalReferenceDetails;
 
+const STORY_URL = "https://app.reintersect.com/stories/story_1";
+
+const RESTRICTED_STORY = {
+  ...RESTRICTED_CONVERSATION,
+  kind: "story",
+  identifier: "story_1",
+  url: STORY_URL,
+  title: "Story",
+} satisfies ExternalReferenceDetails;
+
+const FULL_STORY = {
+  ...RESTRICTED_STORY,
+  access: "full",
+  title: "Private story title",
+  emoji: "🚀",
+  phase: "doing",
+  whereStands: "Private where it stands",
+  lastActivityAt: "2026-10-20T00:00:00.000Z",
+  dismissed: false,
+  archived: false,
+} satisfies ExternalReferenceDetails;
+
+const PERSON_URL = "https://app.reintersect.com/people/member_1";
+
+const RESTRICTED_PERSON = {
+  ...RESTRICTED_CONVERSATION,
+  kind: "person",
+  identifier: "member_1",
+  url: PERSON_URL,
+  title: "Person",
+} satisfies ExternalReferenceDetails;
+
+const CIRCLE_URL = "https://app.reintersect.com/circles/eng";
+
+const RESTRICTED_CIRCLE = {
+  ...RESTRICTED_CONVERSATION,
+  kind: "circle",
+  identifier: "eng",
+  url: CIRCLE_URL,
+  title: "Circle",
+} satisfies ExternalReferenceDetails;
+
+const FULL_CIRCLE = {
+  ...RESTRICTED_CIRCLE,
+  access: "full",
+  title: "Private circle name",
+  description: "Private circle description",
+  circleId: "circle_1",
+  circleSlug: "eng",
+  circleEmoji: null,
+  visibility: "private",
+  external: false,
+} satisfies ExternalReferenceDetails;
+
 interface RecordOptions {
   readonly details: ExternalReferenceDetails;
   readonly externalRef: string;
@@ -508,6 +562,9 @@ describe("referenceDetailsOfRecord", () => {
       ref: "reintersect:agent:conversation_1",
     },
     { name: "a call", details: RESTRICTED_CALL, ref: "reintersect:call:call_1" },
+    { name: "a story", details: RESTRICTED_STORY, ref: "reintersect:story:story_1" },
+    { name: "a person", details: RESTRICTED_PERSON, ref: "reintersect:person:member_1" },
+    { name: "a circle", details: RESTRICTED_CIRCLE, ref: "reintersect:circle:eng" },
   ])("round trips $name as the restricted record", ({ details, ref }) => {
     expect(roundTrip({ details, externalRef: ref, provider: "Reintersect" })).toStrictEqual(
       details,
@@ -529,6 +586,20 @@ describe("referenceDetailsOfRecord", () => {
         provider: "Reintersect",
       }),
     ).toStrictEqual(RESTRICTED_CALL);
+    expect(
+      roundTrip({
+        details: FULL_STORY,
+        externalRef: "reintersect:story:story_1",
+        provider: "Reintersect",
+      }),
+    ).toStrictEqual(RESTRICTED_STORY);
+    expect(
+      roundTrip({
+        details: FULL_CIRCLE,
+        externalRef: "reintersect:circle:eng",
+        provider: "Reintersect",
+      }),
+    ).toStrictEqual(RESTRICTED_CIRCLE);
   });
 
   it("answers none for a placeholder that was never synced", () => {
@@ -838,6 +909,43 @@ describe("snapshotOfReferenceDetails", () => {
       version: CONNECTOR_RESOURCE_DETAILS_VERSION,
       kind: "call",
       callId: "call_1",
+    });
+  });
+
+  it("writes a story, a person and a circle as ids only", () => {
+    expect(snapshotOfReferenceDetails(FULL_STORY)).toStrictEqual({
+      url: STORY_URL,
+      title: "Story",
+      description: "",
+      state: null,
+      authorLogin: null,
+      authorName: null,
+      authorAvatarUrl: null,
+      externalCreatedAt: null,
+      externalUpdatedAt: null,
+      details: {
+        _tag: "reintersect",
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+        kind: "story",
+        storyId: "story_1",
+      },
+    });
+    expect(snapshotOfReferenceDetails(RESTRICTED_PERSON).details).toStrictEqual({
+      _tag: "reintersect",
+      version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+      kind: "person",
+      memberId: "member_1",
+    });
+    expect(snapshotOfReferenceDetails(FULL_CIRCLE)).toMatchObject({
+      title: "Circle",
+      description: "",
+      details: {
+        _tag: "reintersect",
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+        kind: "circle",
+        circleSlug: "eng",
+        circleId: "circle_1",
+      },
     });
   });
 

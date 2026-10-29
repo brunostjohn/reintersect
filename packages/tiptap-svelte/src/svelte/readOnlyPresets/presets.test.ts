@@ -54,6 +54,8 @@ const EDITOR_ONLY_EXTENSIONS = [
   "pasteReferenceMenu",
   "placeholder",
   "sendBehavior",
+  "storyRegionKeymap",
+  "storyTitleKeymap",
   "tableEditing",
   "tablePaste",
 ];

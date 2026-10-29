@@ -98,6 +98,7 @@
           }),
     { ttl: "1m" },
   );
+  const storySources = useZeroQuery(() => queries.stories.forConversation({ postId }));
   const liveCard = $derived(
     !cardQuery.stale && cardQuery.current?.id === postId ? cardQuery.current : undefined,
   );
@@ -110,7 +111,14 @@
   });
   const cold = !(cardWarm && eventsWarm);
   const cardRow = $derived(!cardWarm && settled.sliding ? undefined : liveCard);
-  const secondaryReady = $derived(cold ? settled.current : settled.framed);
+  const storiesSettled = $derived(
+    !storySources.stale &&
+      (storySources.complete ||
+        storySources.incompleteWithData ||
+        storySources.error !== undefined),
+  );
+  const shellReady = $derived(cold ? settled.current : settled.framed);
+  const secondaryReady = $derived(shellReady && (storiesSettled || settled.current));
   const cardSettled = $derived(
     !cardQuery.stale && (cardQuery.complete || cardQuery.error !== undefined),
   );

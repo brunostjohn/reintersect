@@ -113,9 +113,7 @@
   const callWhen = $derived(reintersect?.callWhen);
   const title = $derived.by(() => {
     if (!(reintersectDetails && reintersect)) return singleLineText(row.title);
-    if (reintersect.status === "private") {
-      return m.circles_resource_private_reintersect({ noun: reintersect.noun });
-    }
+    if (reintersect.status === "private") return reintersect.privateLabel;
 
     return reintersect.callHeadline ?? reintersect.title ?? singleLineText(row.title);
   });

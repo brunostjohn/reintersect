@@ -6,6 +6,7 @@ import {
   activityFullHref,
   activityHash,
   activityOpenTarget,
+  activityPageHref,
   feedPostOf,
   hasLiveHost,
 } from "./activityHref";
@@ -169,10 +170,41 @@ describe("hasLiveHost", () => {
   });
 });
 
+const STORY: ActivityEntry = {
+  ...CHAT_MESSAGE,
+  subjectKind: "story",
+  subjectId: "story-pricing",
+  reason: "storyUpdated",
+  circle: null,
+  verb: null,
+  target: null,
+};
+
 describe("activityFullHref", () => {
   it("opens the circle chat at the message", () => {
     expect(activityFullHref(CHAT_MESSAGE)).toBe("/circles/launch#chat-message-1");
     expect(activityFullHref({ ...CHAT_MESSAGE, circle: null })).toBeNull();
+  });
+
+  it("opens a story on its own page, whatever brought it here", () => {
+    expect(activityFullHref(STORY)).toBe("/stories/story-pricing");
+    expect(activityFullHref({ ...STORY, reason: "mentioned", needsYou: true })).toBe(
+      "/stories/story-pricing",
+    );
+  });
+});
+
+describe("activityPageHref", () => {
+  it("sends a story straight to its page instead of a preview", () => {
+    expect(activityPageHref(STORY)).toBe("/stories/story-pricing");
+    expect(hasLiveHost(STORY)).toBe(false);
+  });
+
+  it("keeps every other item in the Activity detail", () => {
+    expect(activityPageHref(CHAT_MESSAGE)).toBeNull();
+    expect(
+      activityPageHref({ ...CHAT_MESSAGE, subjectKind: "call", subjectId: "call-1" }),
+    ).toBeNull();
   });
 });
 

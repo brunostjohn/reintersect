@@ -77,24 +77,22 @@
 
 {#snippet accountMenu()}
   <DropdownContextMenu.Root bind:dropdownOpen={accountMenuOpen}>
-    <DropdownContextMenu.Area class="flex h-full w-full" shouldOpen={() => false}>
-      <DropdownContextMenu.Button>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            variant="ghost"
-            class={cn("flex h-full w-full flex-row items-center justify-start gap-2 p-2 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25")}
-          >
-            <UserFooterIdentity
-              memberId={meMemberQuery.current?.id ?? ""}
-              user={meMemberQuery.current?.user ?? null}
-              subtitle={meMemberQuery.current?.subtitle ?? null}
-              status={memberStatus.displayed}
-            />
-          </Button>
-        {/snippet}
-      </DropdownContextMenu.Button>
-    </DropdownContextMenu.Area>
+    <DropdownContextMenu.Button>
+      {#snippet child({ props })}
+        <Button
+          {...props}
+          variant="ghost"
+          class={cn("flex h-full w-full flex-row items-center justify-start gap-2 p-2 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25")}
+        >
+          <UserFooterIdentity
+            memberId={meMemberQuery.current?.id ?? ""}
+            user={meMemberQuery.current?.user ?? null}
+            subtitle={meMemberQuery.current?.subtitle ?? null}
+            status={memberStatus.displayed}
+          />
+        </Button>
+      {/snippet}
+    </DropdownContextMenu.Button>
     <DropdownContextMenu.Content
       mobileAccessibleLabel={m.sidebar_account_menu_label()}
       dropdownClass={cn(

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PublicChatStatusWire } from "./statusText";
-  import { PHASE_ICONS, PHASE_TONES } from "./phaseGlyphs";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { publicStatusLabel } from "./statusText";
 
   interface Props {
@@ -8,8 +8,6 @@
   }
 
   const { status }: Props = $props();
-
-  const Icon = $derived(PHASE_ICONS[status.phase]);
 </script>
 
 <span
@@ -17,6 +15,6 @@
   data-testid="public-conversation-status"
   data-phase={status.phase}
 >
-  <Icon class={["size-3.5 shrink-0", PHASE_TONES[status.phase]]} aria-hidden="true" />
+  <PhaseGlyph phase={status.phase} />
   <span class="min-w-0 truncate">{publicStatusLabel(status)}</span>
 </span>

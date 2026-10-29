@@ -69,6 +69,7 @@ describe("public link OG image route", () => {
     ["decision", PUBLIC_LINK_FIXTURE_TOKENS.decision],
     ["chat", PUBLIC_LINK_FIXTURE_TOKENS.chat],
     ["passport", PUBLIC_LINK_FIXTURE_TOKENS.passport],
+    ["story", PUBLIC_LINK_FIXTURE_TOKENS.story],
   ] as const)("renders a %s link as a 1200 by 630 PNG kept for a day", async (kind, token) => {
     const response = await requestImage(kind, token);
     const png = new Uint8Array(await response.arrayBuffer());

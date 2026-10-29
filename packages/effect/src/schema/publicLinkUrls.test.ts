@@ -22,6 +22,7 @@ describe("public link segments", () => {
       Option.some("passport"),
       Option.some("chatMessage"),
       Option.some("chatConversation"),
+      Option.some("story"),
     ]);
   });
 
@@ -41,6 +42,7 @@ describe("public link paths", () => {
     ["passport", `/passport/${TOKEN}`],
     ["chatMessage", `/message/${TOKEN}`],
     ["chatConversation", `/conversation/${TOKEN}`],
+    ["story", `/story/${TOKEN}`],
   ] as const)("puts the %s page and its embed under the kind's segment", (kind, page) => {
     expect(publicLinkPath({ kind, token: TOKEN })).toBe(page);
     expect(publicLinkEmbedPath({ kind, token: TOKEN })).toBe(`/embed${page}`);

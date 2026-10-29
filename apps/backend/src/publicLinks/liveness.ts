@@ -3,7 +3,8 @@ import { HttpApiError } from "@effect/platform";
 import { PrismaService, teamAccessibleBy } from "@reintersect/database";
 import { PublicLinkUnavailableError } from "@reintersect/effect/errors";
 import { isPublicLinkTokenShape } from "@reintersect/effect/schema";
-import { Effect, Match, Option, pipe } from "effect";
+import { Effect, Match, Option, Predicate, pipe } from "effect";
+import { StoryAccess } from "#collab/auth/access";
 import { DbError } from "#errors/index";
 import { readCachedVerdict } from "#passport/cache";
 import { passportEnabled } from "#passport/flag";
@@ -58,6 +59,23 @@ export const LIVE_LINK_SELECT = {
     },
   },
   agentConversation: { select: { id: true, memberId: true, deletedAt: true } },
+  story: {
+    select: {
+      id: true,
+      emoji: true,
+      audienceKind: true,
+      audienceTeamId: true,
+      audiencePairAId: true,
+      audiencePairBId: true,
+      audienceAgentConversationId: true,
+      audienceMemberId: true,
+      dismissedAt: true,
+      mergedIntoStoryId: true,
+      archivedAt: true,
+      audienceTeam: { select: LIVE_CIRCLE_SELECT },
+      audienceAgentConversation: { select: { memberId: true } },
+    },
+  },
 } satisfies Prisma.PublicLinkSelect;
 
 export type LiveLink = Prisma.PublicLinkGetPayload<{ select: typeof LIVE_LINK_SELECT }>;
@@ -168,12 +186,56 @@ const sharerCanReadMessage = (link: LiveLink) =>
     }),
   );
 
+type LiveStory = NonNullable<LiveLink["story"]>;
+
+interface OpenStoryOptions {
+  readonly story: LiveStory;
+  readonly sharerId: string;
+}
+
+const openToSharer = ({ story, sharerId }: OpenStoryOptions) =>
+  story.dismissedAt === null &&
+  story.mergedIntoStoryId === null &&
+  story.archivedAt === null &&
+  story.audienceKind !== "pair" &&
+  (story.audienceKind !== "agentChat" || story.audienceAgentConversation?.memberId === sharerId) &&
+  !(
+    story.audienceTeam?.external === true ||
+    Predicate.isNotNullable(story.audienceTeam?.connectPeer)
+  );
+
+const sharerCanReadStory = Effect.fn("publicLinks.sharerCanReadStory")(function* (link: LiveLink) {
+  const access = yield* StoryAccess;
+
+  const story = Option.filter(Option.fromNullable(link.story), (candidate) =>
+    openToSharer({ story: candidate, sharerId: link.createdById }),
+  );
+
+  if (Option.isNone(story)) return false;
+
+  return yield* access
+    .canOpen({
+      session: {
+        memberId: link.createdById,
+        orgId: link.organizationId,
+        userId: link.createdBy.userId,
+      },
+      storyId: story.value.id,
+    })
+    .pipe(
+      Effect.as(true),
+      Effect.catchTag("StoryNotFoundError", () => Effect.succeed(false)),
+      Effect.mapError(linkFailure),
+    );
+});
+
 const sharerCanRead = (link: LiveLink) =>
   Match.value(link.kind).pipe(
     Match.when("agentChat", () => Effect.succeed(ownerCanReadChat(link))),
     Match.when("passport", () => bearerStillHasPassport(link)),
     Match.whenOr("post", "decision", "chatConversation", () => sharerCanReadSharedPost(link)),
     Match.when("chatMessage", () => sharerCanReadMessage(link)),
+    Match.when("story", () => sharerCanReadStory(link)),
     Match.exhaustive,
   );
 

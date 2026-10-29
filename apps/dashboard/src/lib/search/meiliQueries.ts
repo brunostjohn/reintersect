@@ -8,6 +8,7 @@ import type {
   ImportedMessagesIndexDocument,
   LinksIndexDocument,
   MeiliIndexName,
+  MeiliStoryDocument,
 } from "@reintersect/effect/types";
 import type { SearchableMentionable } from "@reintersect/tiptap/isomorphic";
 import type { MultiSearchQueryWithFederation } from "meilisearch";
@@ -15,6 +16,7 @@ import type { PaletteIndex, SearchCategory, SearchMode } from "./types";
 import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
 import { Record } from "effect";
 import { paletteIndexesFor } from "./categories";
+import { STORY_HIGHLIGHT_POST_TAG, STORY_HIGHLIGHT_PRE_TAG } from "./storiesHits";
 
 export type MeiliSearchMode = Exclude<SearchMode, "instant">;
 
@@ -83,6 +85,8 @@ type HiddenAppObjectField =
   | "circleIds"
   | "body";
 
+type HiddenStoryField = "orgId" | "workspace" | "readerMemberIds" | "text";
+
 export const KEYWORD_DEBOUNCE_MS = 80;
 export const HYBRID_DEBOUNCE_MS = 350;
 export const PALETTE_RANKING_SCORE_THRESHOLD = 0.1;
@@ -105,11 +109,13 @@ const GENERAL_FEDERATION_WEIGHT: Record.ReadonlyRecord<PaletteIndex, number> = {
   calls: 0.4,
   links: 0.38,
   appObjects: 0.38,
+  stories: 1,
 };
 const ONE_MOMENT_PER_CALL = { distinct: "callId" } as const;
 const PERSON_MENTION_FEDERATION_WEIGHT = 2;
 const HYBRID_SEMANTIC_RATIO = 0.5;
 const SNIPPET_CROP_LENGTH = 40;
+const STORY_SNIPPET_CROP_LENGTH = 24;
 const ALL_MENTION_TYPES: readonly SearchableMentionable[] = ["person", "circle", "post"];
 
 const RETRIEVED_ASSET_FIELDS: Record.ReadonlyRecord<
@@ -260,6 +266,20 @@ const RETRIEVED_APP_OBJECT_FIELDS: Record.ReadonlyRecord<
   updatedAt: true,
 };
 
+const RETRIEVED_STORY_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof MeiliStoryDocument, HiddenStoryField>,
+  true
+> = {
+  id: true,
+  storyId: true,
+  gate: true,
+  emoji: true,
+  title: true,
+  phase: true,
+  whereStands: true,
+  lastActivityAt: true,
+};
+
 const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOptions> = {
   posts: { showMatchesPosition: true },
   comments: {
@@ -321,6 +341,15 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     cropLength: SNIPPET_CROP_LENGTH,
     showMatchesPosition: true,
   },
+  stories: {
+    attributesToSearchOn: ["title", "whereStands", "text"],
+    attributesToRetrieve: Record.keys(RETRIEVED_STORY_FIELDS),
+    attributesToCrop: ["text"],
+    cropLength: STORY_SNIPPET_CROP_LENGTH,
+    attributesToHighlight: ["text", "whereStands"],
+    highlightPreTag: STORY_HIGHLIGHT_PRE_TAG,
+    highlightPostTag: STORY_HIGHLIGHT_POST_TAG,
+  },
 };
 
 const RECENT_SORT: Record.ReadonlyRecord<PaletteIndex, string> = {
@@ -337,6 +366,7 @@ const RECENT_SORT: Record.ReadonlyRecord<PaletteIndex, string> = {
   importedMessages: "createdAt:desc",
   directMessages: "createdAt:desc",
   appObjects: "updatedAt:desc",
+  stories: "lastActivityAt:desc",
 };
 
 const appInstallFilter = (installIds: ReadonlyArray<string>) =>

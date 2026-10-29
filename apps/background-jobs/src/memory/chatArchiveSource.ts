@@ -43,7 +43,7 @@ export const buildChatArchiveMemorySource = Effect.fn("memory.chatArchiveSource"
   const team = yield* db.team
     .findUnique({
       where: { id: window.teamId },
-      select: { name: true, slug: true, org: { select: { name: true } } },
+      select: { name: true, slug: true, visibility: true, org: { select: { name: true } } },
     })
     .pipe(
       Effect.map(Option.fromNullable),
@@ -61,6 +61,7 @@ export const buildChatArchiveMemorySource = Effect.fn("memory.chatArchiveSource"
       ),
     );
   const messages = yield* loadSlackWindowMessages({ importId, window });
+  const privateCircle = team.visibility === "private";
   const externalUrl = new URL(`/circles/${team.slug}/${provider}`, appUrl).toString();
   const built = yield* buildRawChatMemorySource({
     circle: {
@@ -70,8 +71,8 @@ export const buildChatArchiveMemorySource = Effect.fn("memory.chatArchiveSource"
     },
     currentDate,
     organizationId,
-    privateSource: window.privateSource,
-    circleScopeOnly: false,
+    privateSource: window.privateSource || privateCircle,
+    circleScopeOnly: privateCircle,
     messages,
     identityFor: ({ handle, messageId, authorMemberId }): MemoryMessageIdentity => ({
       handle,

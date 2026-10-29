@@ -1,6 +1,7 @@
 import type { ReintersectReferenceDetails } from "@reintersect/effect/schema/externalReferences";
 import type { JSONContent } from "@tiptap/core";
 import type { ReactiveQuery } from "#svelte/adapters/reactiveQuery.ts";
+import { m } from "@reintersect/copy/messages";
 import { conversationTitleText } from "@reintersect/effect/clientUtils";
 import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema/connectorResources";
 import { parseReintersectReferenceLocation } from "@reintersect/effect/schema/externalReferences";
@@ -8,6 +9,7 @@ import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Option } from "effect";
 import { callAnchorOfLink, callReferenceHeadline, callReferenceWhen } from "./callReference.ts";
 import { useReferenceDataAdapter } from "./dataAdapter";
+import { useReintersectTargets } from "./useReintersectTargets.svelte.ts";
 
 const referenceStatusOf = (query: ReactiveQuery<unknown> | undefined) => {
   if (query === undefined || query.status === "notFound") return "private";
@@ -16,6 +18,16 @@ const referenceStatusOf = (query: ReactiveQuery<unknown> | undefined) => {
 
   return "loading";
 };
+
+interface PrivateLabelOptions {
+  readonly kind: ReintersectReferenceDetails["kind"];
+  readonly noun: string;
+}
+
+const privateLabelOf = ({ kind, noun }: PrivateLabelOptions) =>
+  kind === "person"
+    ? m.editor_references_reintersect_person_unavailable()
+    : m.editor_references_reintersect_private({ noun });
 
 export const useReintersectReference = (
   reintersect: () => Pick<ReintersectReferenceDetails, "kind" | "identifier" | "url"> | undefined,
@@ -42,12 +54,18 @@ export const useReintersectReference = (
   const messageQuery = data?.useReintersectMessage?.(() =>
     details && kind === "message" ? { messageId: id } : undefined,
   );
+  const targets = useReintersectTargets(() => details);
   const kindQueries = {
     post: postQuery,
     decision: decisionQuery,
     agent: agentQuery,
     call: callQuery,
     message: messageQuery,
+    get story() {
+      return targets.storyQuery;
+    },
+    person: targets.personQuery,
+    circle: targets.circleQuery,
   };
 
   const status = $derived.by(() => {
@@ -56,6 +74,7 @@ export const useReintersectReference = (
     return referenceStatusOf(kindQueries[kind]);
   });
   const noun = $derived(REINTERSECT_REFERENCE_LABELS[kind].toLowerCase());
+  const privateLabel = $derived(privateLabelOf({ kind, noun }));
   const callHeadline = $derived(
     status === "ready" && callQuery?.current ? callReferenceHeadline(callQuery.current) : undefined,
   );
@@ -101,7 +120,7 @@ export const useReintersectReference = (
         )
       );
 
-    return undefined;
+    return targets.title;
   });
 
   return {
@@ -116,6 +135,9 @@ export const useReintersectReference = (
     },
     get noun() {
       return noun;
+    },
+    get privateLabel() {
+      return privateLabel;
     },
     get title() {
       return title;
@@ -136,6 +158,18 @@ export const useReintersectReference = (
       return kind === "message" && status === "ready" && messageQuery?.current?.id === id
         ? messageQuery.current
         : undefined;
+    },
+    get story() {
+      return status === "ready" ? targets.story : undefined;
+    },
+    get movedHref() {
+      return targets.movedHref;
+    },
+    get person() {
+      return status === "ready" ? targets.person : undefined;
+    },
+    get circle() {
+      return status === "ready" ? targets.circle : undefined;
     },
     get callHeadline() {
       return callHeadline;

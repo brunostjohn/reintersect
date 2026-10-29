@@ -288,10 +288,11 @@ describe("completeViewerSignIn", () => {
 
       yield* seedRosterMember({ peerId: slackPeerId, externalUserId: emulator.people.ada.id });
 
+      const seededJobs = Array.copy(yield* jobs.getScheduledJobs);
       const { url } = yield* signInWithSlack({ connectionId, key, person: "ada" });
 
       expect([...url.searchParams.keys()]).toEqual(["handoff"]);
-      expect(yield* jobs.getScheduledJobs).toEqual([]);
+      expect(yield* jobs.getScheduledJobs).toEqual(seededJobs);
     }).pipe(Effect.provide(ViewAuthEmulatedLayer)),
   );
 

@@ -1,0 +1,22 @@
+import type { ThemeSpec } from "#evals/stories/corpus/types";
+import { ACME_THEME, OFFSITE_THEME, PRICING_THEME } from "./company.ts";
+import { BILLING_THEME, INCIDENT_THEME, SECURITY_THEME, SUPPORT_THEME } from "./platform.ts";
+import { COFOUNDER_THEME, FUNDRAISE_THEME, HIRING_THEME } from "./private.ts";
+import { DOCS_THEME, MOBILE_THEME, ONBOARDING_THEME, SEARCH_THEME } from "./product.ts";
+
+export const THEME_SPECS: ReadonlyArray<ThemeSpec> = [
+  MOBILE_THEME,
+  BILLING_THEME,
+  SEARCH_THEME,
+  ONBOARDING_THEME,
+  INCIDENT_THEME,
+  DOCS_THEME,
+  OFFSITE_THEME,
+  SUPPORT_THEME,
+  ACME_THEME,
+  SECURITY_THEME,
+  PRICING_THEME,
+  FUNDRAISE_THEME,
+  HIRING_THEME,
+  COFOUNDER_THEME,
+];

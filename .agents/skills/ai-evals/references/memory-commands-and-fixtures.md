@@ -189,7 +189,12 @@ production-shaped cuid2 from the fixture name and the slug, so the model never s
 artifacts replay across machines. Handles (`m1`, `c1`, `r1`, `e1`, `s1`) are production-shaped and
 pass through unchanged. `deterministicMemoryEvalId(fixtureName, slug)` recovers a mapped id.
 
-Thirty-three fixtures ship. Among them are five role-handover cases (the text names the previous holder, the writer
+Thirty-six fixtures ship. Among them are two private-circle cases (`35-private-circle-stays-in-circle`:
+decisions made in a private circle stay in that circle's scope and nothing lands as personal;
+`36-private-circle-personal-fact`: a member's working preference stated there lands in member
+scope while the circle's decision stays in the circle, and nothing from that message is promoted to
+a wider scope),
+five role-handover cases (the text names the previous holder, the writer
 holds the role, the one other current holder is retired, nobody can be named so the handover retires
 nobody, and the answer arrives in the clarification chat and retires the writer), three
 workspace-directory cases (a handover to someone who never wrote in the post, a handover nobody is

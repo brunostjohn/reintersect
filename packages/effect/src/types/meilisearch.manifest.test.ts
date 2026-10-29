@@ -27,6 +27,7 @@ test("the checked-in Meilisearch manifest passes Effect validation", () => {
       "directMessages",
       "appObjects",
       "connectorTools",
+      "stories",
     ],
   );
 });
@@ -50,10 +51,12 @@ test("text indexes use a Voyage fragment embedder and assets and links a multimo
     directMessages: "directMessages-text",
     appObjects: "appObjects-text",
     connectorTools: "connectorTools-text",
+    stories: "stories-text",
   });
   assert.deepEqual(
     MEILISEARCH_INDEX_DEFINITIONS.map(({ embedder }) => embedder.settings.source),
     [
+      "rest",
       "rest",
       "rest",
       "rest",

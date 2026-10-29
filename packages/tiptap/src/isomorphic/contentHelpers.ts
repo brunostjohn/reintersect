@@ -10,6 +10,7 @@ import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { hasIncompletePoll } from "#isomorphic/poll/content.ts";
 import { isQuoteNode } from "#isomorphic/quote/attrs.ts";
 import { isCallQuoteNode } from "#isomorphic/quote/call.ts";
+import { STORY_GATE_MARK, STORY_NODE } from "#isomorphic/story/attrs.ts";
 import { VOICE_MEMO, voiceMemoAttrsOption } from "#isomorphic/voiceMemo/attrs.ts";
 import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 
@@ -139,8 +140,17 @@ const INTERACTIVE_NODES = [
   "poll",
   "video",
   "videoMoment",
+  STORY_NODE.title,
+  STORY_NODE.region,
+  STORY_NODE.privateSection,
+  STORY_NODE.hiddenBlock,
+  STORY_NODE.hiddenInline,
+  STORY_NODE.agentPrompt,
+  STORY_NODE.live,
+  STORY_NODE.messageRun,
+  STORY_NODE.chart,
 ] as const;
-const INTERACTIVE_MARKS = ["provenance"] as const;
+const INTERACTIVE_MARKS = ["provenance", STORY_GATE_MARK] as const;
 
 export const hasNode = (
   content: JSONContent | null | undefined,

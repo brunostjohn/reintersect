@@ -2,6 +2,7 @@
   import type { PublicLinkListItem } from "$lib/components/publicLinks/types";
   import type { PublicLinksCopySurface } from "./types";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
+  import BookOpenText from "@lucide/svelte/icons/book-open-text";
   import BookUser from "@lucide/svelte/icons/book-user";
   import Bot from "@lucide/svelte/icons/bot";
   import Copy from "@lucide/svelte/icons/copy";
@@ -54,6 +55,7 @@
     chatMessage: MessageSquare,
     chatConversation: MessagesSquare,
     chatOutcome: Flag,
+    story: BookOpenText,
   };
   const KIND_LABELS = {
     post: () => m.public_links_row_kind_post(),
@@ -64,6 +66,7 @@
     chatMessage: () => m.public_links_row_kind_message(),
     chatConversation: () => m.public_links_row_kind_post(),
     chatOutcome: () => m.public_links_row_kind_outcome(),
+    story: () => m.public_links_row_kind_story(),
   };
   const MENU_ICONS = { idle: Ellipsis, running: LoaderCircle, completed: Check, failed: X };
 

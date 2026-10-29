@@ -31,6 +31,7 @@ const flags = vi.hoisted(() => ({ memory: vi.fn(), memoryExtras: vi.fn() }));
 const memoryContext = vi.hoisted(() => ({ load: vi.fn() }));
 const favourites = vi.hoisted(() => ({ load: vi.fn() }));
 const circleBookmarks = vi.hoisted(() => ({ accessible: vi.fn(), executeCircleId: vi.fn() }));
+const stories = vi.hoisted(() => ({ findMany: vi.fn() }));
 
 vi.mock("#memory/flag", async (importOriginal) => ({
   ...(await importOriginal<typeof import("#memory/flag")>()),
@@ -46,6 +47,8 @@ beforeEach(() => {
   flags.memory.mockReturnValue(Effect.succeed(true));
   flags.memoryExtras.mockReturnValue(Effect.succeed(true));
   memoryContext.load.mockClear();
+  stories.findMany.mockReset();
+  stories.findMany.mockReturnValue(Effect.succeed([]));
   favourites.load.mockReturnValue(Effect.succeed({ circles: [], conversations: [], people: [] }));
   circleBookmarks.executeCircleId.mockReturnValue(Effect.succeed(Option.some("team-growth")));
   circleBookmarks.accessible.mockReturnValue(
@@ -163,6 +166,10 @@ const testLayer = Layer.mergeAll(
     workspaceIntegration: { findUnique: () => Effect.succeed(null) },
     postResource: { findMany: () => Effect.succeed(LEDGER_RESOURCES) },
     postLink: { findMany: () => Effect.succeed([]) },
+    story: { findMany: (args: unknown) => stories.findMany(args) },
+    memberAgentConversation: { findUnique: () => Effect.succeed(null) },
+    member: { findMany: () => Effect.succeed([]) },
+    person: { findMany: () => Effect.succeed([]) },
     customEmoji: {
       findMany: () =>
         Effect.succeed([
@@ -354,6 +361,63 @@ describe("loadAgentTurnContext", () => {
         '- issue "REI-42 Onboarding drop-off" (Linear, linked, In Progress, by Fabia Costa) https://linear.app/reintersect/issue/REI-42',
       );
       expect(context.promptSuffix).toContain(EXECUTION_BRIEF_INSTRUCTION);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("lists the stories this chat belongs to between the bookmarks and the favorites", () =>
+    Effect.gen(function* () {
+      favourites.load.mockReturnValue(
+        Effect.succeed({ circles: ["Growth"], conversations: [], people: [] }),
+      );
+      stories.findMany.mockReturnValue(
+        Effect.succeed([
+          {
+            id: "story-onboarding",
+            emoji: "🧭",
+            title: "Onboarding drop-off",
+            phase: "doing",
+            waitingOnMemberIds: [],
+            waitingOnLabel: null,
+            whereStands: "Fabia is testing the new step three.",
+          },
+        ]),
+      );
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
+        user: USER,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).toContain(
+        "## Stories\n\nThe stories this chat belongs to, most recently active first,",
+      );
+      expect(context.promptSuffix).toContain(
+        "- 🧭 Onboarding drop-off: Doing. Fabia is testing the new step three. (id story-onboarding, ",
+      );
+      expect(context.promptSuffix.indexOf("## Stories")).toBeLessThan(
+        context.promptSuffix.indexOf("## Favorites"),
+      );
+      expect(JSON.stringify(stories.findMany.mock.calls[0]?.[0])).toContain(
+        `"agentConversationId":"${CHAT_ID}"`,
+      );
+      expect(stories.findMany.mock.calls[0]?.[0]).toMatchObject({ take: 3 });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("leaves the stories out when the chat belongs to none", () =>
+    Effect.gen(function* () {
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
+        user: USER,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).not.toContain("## Stories");
     }).pipe(Effect.provide(testLayer)),
   );
 

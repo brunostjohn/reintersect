@@ -63,5 +63,6 @@ export const publicLinkOgPeople = (link: PublicLinkEncoded): readonly PublicLink
       chatMessage: ({ payload }) => [payload.message.author],
       chatConversation: (conversation) =>
         Array.take(Array.dedupeWith(publicLinkPeople(conversation), sameId), FACE_LIMIT),
+      story: (story) => Array.take(publicLinkPeople(story), FACE_LIMIT),
     }),
   );

@@ -228,7 +228,9 @@ export const useAnchoredReactionSurface = (get: () => AnchoredReactionSurfaceInp
   const activateMarker = (key: string) => openReactions(key, { source: "marker" });
 
   const attachment: Attachment<HTMLElement> = (element) => {
-    const created = createAnchorHighlightController({
+    const createController =
+      untrack(() => get().createController) ?? createAnchorHighlightController;
+    const created = createController({
       container: element,
       onResolvedChange: syncResolved,
       onLayoutChange: measureMarkers,

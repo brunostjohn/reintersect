@@ -293,6 +293,24 @@ describe("web link routing", () => {
     expect(webHandoffUrl(undefined)).toBeNull();
   });
 
+  it("opens stories on the web, from a notification, a link or the list", () => {
+    expect(redirectUrlToRoute(`${ORIGIN}/stories/story-pricing`)).toEqual({
+      pathname: "/web",
+      params: { path: "/stories/story-pricing" },
+    });
+    expect(redirectUrlToRoute("/stories/story-pricing/")).toEqual({
+      pathname: "/web",
+      params: { path: "/stories/story-pricing/" },
+    });
+    expect(redirectUrlToRoute("/stories?view=list")).toEqual({
+      pathname: "/web",
+      params: { path: "/stories?view=list" },
+    });
+    expect(webHandoffUrl("/stories/story-pricing")).toBe(`${DASHBOARD_URL}/stories/story-pricing`);
+    expect(webHandoffUrl("/stories/story-pricing/history")).toBeNull();
+    expect(redirectUrlToRoute("https://attacker.example/stories/story-pricing")).toBeNull();
+  });
+
   it("rejects malformed and external origins", () => {
     expect(redirectUrlToRoute("https://[")).toBeNull();
     expect(redirectUrlToRoute("https://attacker.example/agents/chat-1")).toBeNull();

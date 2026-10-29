@@ -12,7 +12,9 @@ import { createAllDbsLayer, runMutator, validParagraphContent } from "@reinterse
 import { Effect, Exit, Option } from "effect";
 import { expectParseError } from "#__test__/assertions";
 import { MockConfigProvider } from "#__test__/config";
+import { createServerTestLayer } from "#__test__/serverMutator";
 import { messageServerMutators } from "#mutations/server/message";
+import { evidenceKeys, purgedEvidence } from "#mutations/server/stories/testFixtures";
 
 const ctx = {
   memberId: BRUNO_MEMBER_ID,
@@ -316,6 +318,41 @@ describe("[zero.server] message.delete", () => {
         expect(yield* db.memberChatMessage.count({ where: { id } })).toBe(1);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] message.delete story evidence purge", () => {
+  it.effect(
+    "queues a purge for the deleted direct message after the delete commits",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        yield* runMutator(messageClientMutators.create, {
+          args: {
+            id,
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+            createdAt: Date.now(),
+            conversationId: createId(),
+            reverseConversationId: createId(),
+          },
+          ctx,
+        });
+
+        const result = yield* runMutator(messageServerMutators.delete, {
+          args: { id },
+          ctx,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* db.memberChatMessage.findUnique({ where: { id } })).toBeNull();
+        expect(yield* purgedEvidence).toStrictEqual(evidenceKeys([["dmMessage", id]]));
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

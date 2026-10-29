@@ -18,17 +18,19 @@ export type ProseViolation =
   | "stagedColon"
   | "stockPhrase"
   | "boldLabel"
-  | "emojiCap";
+  | "emojiCap"
+  | "productNickname";
 
 export interface ProseCheckOptions {
   readonly emojiCap: number;
+  readonly productName?: boolean;
 }
 
 const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 const EMOJI_SHORTCODE = /(?<![\w:]):(?![0-9]+:)[a-z0-9_+-]+:(?![\w:])/gi;
 
-const SENTENCE_BREAK = /\n+|(?<=[.!?])\s+/;
+export const SENTENCE_BREAK = /\n+|(?<=[.!?])\s+/;
 
 const TERMINAL_PUNCTUATION = /[.!?]+$/;
 
@@ -42,6 +44,8 @@ const MARKDOWN_MASKS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^[ \t|:*_-]+$/gm, ""],
   [/^[ \t]*(?:>[ \t]?)*(?:#{1,6}[ \t]+|(?:[-*+]|\d+[.)])[ \t]+)?/gm, ""],
 ];
+
+const PRODUCT_NICKNAME = /(?<![\p{L}\p{N}])rei(?![\p{L}\p{N}])/iu;
 
 const STOCK_PHRASE = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:${Array.join(Array.map(STOCK_PHRASES, EffectRegExp.escape), "|")})`,
@@ -58,6 +62,7 @@ const FEEDBACK: Readonly<Record<ProseViolation, string>> = {
     'Drop chatbot openers and sign-offs such as "Great question", "I hope this helps" and "Let me know if you need anything".',
   boldLabel: "Write each bold label such as **Summary:** as part of a plain sentence instead.",
   emojiCap: "Use fewer emoji, or none at all.",
+  productNickname: "Call the product and its agent Reintersect, never Rei.",
 };
 
 const wordStem = (word: string) =>
@@ -94,6 +99,7 @@ interface ProseChecks {
   readonly text: string;
   readonly clauses: ReadonlyArray<string>;
   readonly emojiCap: number;
+  readonly productName: boolean;
 }
 
 const CHECKS: ReadonlyArray<readonly [ProseViolation, (checks: ProseChecks) => boolean]> = [
@@ -104,11 +110,20 @@ const CHECKS: ReadonlyArray<readonly [ProseViolation, (checks: ProseChecks) => b
   ["stockPhrase", ({ text }) => STOCK_PHRASE.test(text)],
   ["boldLabel", ({ text }) => BOLD_LABEL.test(text)],
   ["emojiCap", ({ text, emojiCap }) => countEmoji(text) > emojiCap],
+  ["productNickname", ({ text, productName }) => productName && PRODUCT_NICKNAME.test(text)],
 ];
 
-export const proseViolations = (text: string, { emojiCap }: ProseCheckOptions) => {
+export const proseViolations = (
+  text: string,
+  { emojiCap, productName = false }: ProseCheckOptions,
+) => {
   const masked = maskMarkdown(text);
-  const checks: ProseChecks = { text: masked, clauses: clausesOf(masked), emojiCap };
+  const checks: ProseChecks = {
+    text: masked,
+    clauses: clausesOf(masked),
+    emojiCap,
+    productName,
+  };
 
   return Array.filterMap(CHECKS, ([violation, broken]) =>
     broken(checks) ? Option.some(violation) : Option.none(),

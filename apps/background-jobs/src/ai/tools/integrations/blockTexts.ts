@@ -21,7 +21,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Either, HashMap, Match, Option, pipe, Schema, String } from "effect";
 import { AGENT_MESSAGE_LIVE_BLOCKS_MAX } from "#ai/agentMessages/budgets";
-import { Audience, ToolAudience } from "#ai/tools/audience";
+import { Audience, ChatReaders, ToolAudience } from "#ai/tools/audience";
 
 const LIVE_BLOCKS_CONCURRENCY = 4;
 
@@ -123,8 +123,9 @@ const liveIntegrationBlockView = Effect.fn("ai.integrations.liveBlockView")(func
 ) {
   const db = yield* PrismaService;
   const audience = yield* ToolAudience;
+  const readers = yield* ChatReaders;
 
-  const publicOnly = Audience.$is("Circle")(audience);
+  const publicOnly = Audience.$is("Circle")(audience) || Option.isSome(readers);
   const block = yield* loadIntegrationBlock(blockId);
   const viewer = yield* authorizeIntegrationBlock(block, user);
   const slots = yield* Effect.if(publicOnly, {

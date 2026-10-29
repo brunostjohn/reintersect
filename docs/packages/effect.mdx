@@ -629,6 +629,20 @@ non-internal messages with a stream entry in the workspace and checks the viewer
 membership before returning message text or author details. Stored reference snapshots contain
 only `messageId`, `circleId`, and the neutral "Message" label, never copied source text.
 
+Stories, people and circles are Reintersect targets too (`ReintersectStoryReferenceTarget`,
+`ReintersectPersonReferenceTarget`, `ReintersectCircleReferenceTarget`; labels "Story", "Person",
+"Circle"). `parsePermalinkPath` reads `/stories/<id>` as kind `story` (`storyPath`,
+`getStoryPermalink`). A story's node identifier is `story:<storyId>` and its ref
+`reintersect:story:<storyId>`; a person is `person:<memberId>` from `/people/<memberId>`; a circle is
+`circle:<slug>` from `/circles/<slug>`, because the circle url carries only the slug. Person and
+circle targets come only from a bare page (no hash, never the `all` index), and only
+`parseReintersectReferenceLocation` reads them: `parseReintersectReferenceUrl`, which paste, link
+ingestion and agent cards use, still leaves person and circle links to mentions. The details live in
+`externalReferences/reintersectDetails.ts`: a story carries `emoji`, `phase`, `whereStands`,
+`lastActivityAt`, `dismissed` and `archived`; a person `memberId` and `subtitle`; a circle `circleId`,
+`circleSlug`, `circleEmoji`, `visibility` and `external`. Their stored snapshots keep `storyId`,
+`memberId`, or `circleSlug` plus `circleId`, with the neutral label.
+
 ### App references
 
 `schema/externalReferences/integration.ts` adds the `integration` provider for objects an installed
@@ -1334,7 +1348,7 @@ job adopt them in later phases.
 
 | Export | Use |
 | --- | --- |
-| `ActivitySignalSchema`, `ActivitySignal`, `ACTIVITY_SIGNAL_KINDS` | The signal port's closed union, grouped by shape: stream signals carry a `position` (`streamKind`, `streamId`, `key`) and each audience member's `readThroughKey` and `repliedThroughKey` snapshots; discrete signals carry each member's `readAt` snapshot, plus `repliedAt` for request kinds. Request-bearing kinds give each audience member a nullable `request` (`identity`, plus the `conversational` or `exact` mode fixed for that kind). Every signal has an `occurrenceKey`, `actorId`, `occurredAt` and `watchingMemberIds`. `added-to-circle`, `app-publish-requested` and `connect-conversion-reminder` join the union with their UI maps. |
+| `ActivitySignalSchema`, `ActivitySignal`, `ACTIVITY_SIGNAL_KINDS` | The signal port's closed union, grouped by shape: stream signals carry a `position` (`streamKind`, `streamId`, `key`) and each audience member's `readThroughKey` and `repliedThroughKey` snapshots; discrete signals carry each member's `readAt` snapshot, plus `repliedAt` for request kinds. Request-bearing kinds give each audience member a nullable `request` (`identity`, plus the `conversational` or `exact` mode fixed for that kind). Every signal has an `occurrenceKey`, `actorId`, `occurredAt` and `watchingMemberIds`. `added-to-circle`, `app-publish-requested` and `connect-conversion-reminder` join the union with their UI maps. The story kinds use a `story` subject: `StoryMentionSignalSchema` (`story-mention`, exact request) and `StoryNoticeSignalSchema` (`story-agent-updated-your-text`, `story-thread-ready`, `story-thread-empty`, `story-thread-failed`). |
 | `memberSignalsOf(signal)`, `ActivityMemberSignal` | Projects a signal into one input per audience member. |
 | `dmStreamKey(createdAt, messageId)` | A DM stream key: zero-padded milliseconds, then the message id, so byte order is createdAt then id. |
 | `ActivityDomainActSchema`, `ActivityDomainAct` | The act port's union: `replied`, `readThrough`, `requestResolved`, `requestCancelled`, `subjectRemoved`, `accessLost`. The older `ActivityActSchema` literal is unrelated and stays until mutators adopt acts. |
@@ -1356,7 +1370,7 @@ never evaluates the `types` barrel) holds the wire schemas:
 
 | Export | Shape |
 | --- | --- |
-| `PublicLinkKindSchema`, `PublicLinkKind` | `post`, `decision`, `agentChat`, `passport`, `chatMessage`, `chatConversation` |
+| `PublicLinkKindSchema`, `PublicLinkKind` | `post`, `decision`, `agentChat`, `passport`, `chatMessage`, `chatConversation`, `story` |
 | `PublicLinkShapeSchema`, `PublicLinkShape` | `whole` or `outcome`, what a chat conversation link shows |
 | `PublicLinkSchema`, `PublicLink`, `PublicLinkEncoded` | A union on `kind`; each member has `link` (`title`, `snapshotAt`, `includeReplies`), `workspace` (`name`, `logoUrl` or null, `seed`), `circle` (`name`, `emoji`, or null for chats and passports), `sharer` (`ConnectViewAuthorSchema`) and that kind's `payload` |
 | `PublicPostPayloadSchema` | `conversation` (`ConnectViewConversationSchema`) and `replies` (`ConnectViewReplyPageSchema` or null) |
@@ -1371,6 +1385,7 @@ never evaluates the `types` barrel) holds the wire schemas:
 | `PublicChatMessageSchema`, `PublicChatReplyTargetSchema`, `PublicChatAgentCardSchema` | One message (`id`, `author`, `createdAt`, `editedAt`, `content`, `fileIds`, `gif`, `replyTo`, `reactions`, `cards`); its reply target (`message` with `messageId`, `author`, `snippet`, `attachmentCount`, `onPage`, or `unavailable`); one line per agent block (`kind` `run`, `decision` or `chat`, `title`, `state`) |
 | `PublicChatItemSchema` | A timeline entry by `_tag`: `message`, `call`, `callTopic`, `run`, `decision` or `agreed` |
 | `PublicChatCardSchema`, `PublicChatOpeningSchema` | The conversation card (`title`, `whereStands`, `lineShown` (defaults to true for older snapshots), `status`, `agreed`, `decision`, `openQuestions`, `people`, `startedBy`, `startedAt`, `lastMessageAt`, `messageCount`) and what a person wrote to open it |
+| `PublicStoryPayloadSchema`, `PublicStoryPayload` | `masthead` (`emoji`, `title`, `phase`, `whereStands`, `people` as `ConnectViewAuthorSchema` faces), `blocks` and `resources` (`ConnectViewResourcesSchema`, for files, videos and agent chat prompts). `blocks` is a union on `_tag`: `prose` (`id`, `region`, `machine`, `content` as one sanitized document that may hold `storyQuote` nodes, see `PublicStoryQuoteAttrsSchema`), `messageRun` (`circle`, `messages` of `PublicStoryMessageSchema`: `id`, `author`, `createdAt`, `content`, `fileIds`), `agentRun` (`title`, `agent`, `turns` as `PublicChatTurnSchema`), `conversations` and `decisions` (frozen lists). `region` is `now`, `body`, `live` or `history`. Lives in `types/publicStory.ts`; the chat turn schemas it reuses live in `types/publicChatTurns.ts` |
 | `PublicLinkMediaSchema`, `PublicLinkMedia` | A manifest row (`fileId`, `kind` `image`, `file` or `videoPoster`, optional `name` and `size`, and `messageId` for a chat message's upload); backend-only |
 
 The chat schemas live in `types/publicChat.ts` and are re-exported from `types/publicLink.ts`.
@@ -1399,7 +1414,7 @@ Every builder takes the share app's origin as `origin`:
 
 | Export | Purpose |
 | --- | --- |
-| `PUBLIC_LINK_SEGMENTS` | The path segment per kind: `post`, `decision`, `chat` (for `agentChat`), `passport`, `message` (for `chatMessage`), `conversation` (for `chatConversation`) |
+| `PUBLIC_LINK_SEGMENTS` | The path segment per kind: `post`, `decision`, `chat` (for `agentChat`), `passport`, `message` (for `chatMessage`), `conversation` (for `chatConversation`), `story` |
 | `publicLinkPath({ kind, token })`, `getPublicLinkPermalink`, `getPublicLinkEmbedUrl` | `/<segment>/<token>`, the absolute page URL, and the `/embed/<segment>/<token>` URL |
 | `publicLinkEmbedPath({ kind, token })`, `kindOfSegment(segment)` | `/embed/<segment>/<token>`, and the kind for a URL segment as an `Option` |
 | `getPublicLinkEmbedHtml({ origin, kind, token, frameTitle, width? })` | The iframe the dashboard's "Copy code" copies and `/oembed` returns, with the src and title HTML-escaped |
@@ -1413,7 +1428,8 @@ no fields, the one answer for every unreadable link), `PublicLinksDisabledError`
 switch is off), `PublicLinkNotShareableError { reason }` (`PublicLinkNotShareableReason`:
 `external_circle`, `unsupported_post`, `no_decision`, `not_owner`, `no_passport`, `not_chat`,
 `unsupported_message`, `no_conversation`, `chat_circle` for a post link in a chat circle while
-`circle-chat` is on) and `PublicLinkTooLargeError`
+`circle-chat` is on, and for stories `no_story`, `story_closed` and `pair_story`) and
+`PublicLinkTooLargeError`
 (the snapshot is over 2 MB).
 
 `@reintersect/effect/publicLinks` holds the client-safe rules. `PublicLinkSource` has one member
@@ -1424,7 +1440,11 @@ currentDecisionId, unsupported }`. `canSharePublicly` also needs `chatSurface` (
 and answers `edited` for a message edited after the snapshot, `newMessages` for a whole
 conversation, and `movedOn` for an outcome whose card revision, phase or Decision changed.
 `PublicLinkEntry` adds `message_menu`, `message_chip`, `conversation_menu`, `conversation_chip` and
-`conversation_row_menu`.
+`conversation_row_menu`. The story member is `{ kind: "story", storyId, teamId, audience,
+ownerMemberId, closed, docRevision }`: `canSharePublicly` refuses a closed (merged, dismissed or
+archived) story, a pair story, a story in an external or connected circle, and anyone but
+`ownerMemberId` when it is set (the agent chat's owner); `publicLinkFreshness` answers `movedOn`
+once `docRevision` passes the snapshot's. Its entries are `story_header` and `story_menu`.
 
 The feature flag `public-links` (boolean) is typed in `src/types/featureFlags.ts`. The backend
 events are under [Public link events](#public-link-events).
@@ -2589,7 +2609,7 @@ carries a token, URL or title.
 | Event | Extra properties | Captured by |
 | --- | --- | --- |
 | `public_link_created`, `public_link_rotated` | `target_source_id`, `include_replies`, `include_people` | The `publicLinks.create` and `publicLinks.rotate` server overrides, after commit |
-| `public_link_stopped` | `target_source_id`, `stopped_by` (`sharer` or `admin`) | The `publicLinks.stop` override |
+| `public_link_stopped` | `target_source_id`, `stopped_by` (`sharer`, `admin`, `audience_moved` or `refresh_failed`) | The `publicLinks.stop` override; the worker's `stopStoryPublicLinks` for a story link whose audience moved or whose stored copy couldn't be narrowed |
 | `public_link_opened` | `link_shape` | `POST /public-links/:token/open`, through the sharer |
 | `public_link_conversion_started` | None | `GET /public-links/:token/start`, under an anonymous `public-link:` distinct id |
 | `public_link_workspace_created` | `target_workspace_id` | `createWorkspace`, when it consumes a public link claim |
@@ -3152,6 +3172,31 @@ fiber's cause rather than the `FiberFailure`: the AI SDK renders a rejected tool
 would otherwise read a stack trace instead of the encoded `{ error }` JSON that `src/ai/tools`
 throws for declared failures. That error carries an empty `name`, so the model receives the bare
 JSON rather than an `Error:` prefix.
+
+Structured output uses `effectObjectOutput(schema)` and `decodeEffectOutput(schema)` from
+`src/ai/vercelSdk/effectOutput.ts`. `effectObjectOutput` is an AI SDK `Output.object` whose schema
+is the same `toJsonSchema7` document `toAiSchema` sends, with no validator attached, so
+`result.output` is the parsed JSON as `unknown`. `decodeEffectOutput` then decodes it into the
+schema's type inside Effect and fails with `ModelOutputDecodeError` (the formatted parse issues)
+instead of the AI SDK's `NoObjectGeneratedError`. Validating inside the AI SDK as well would hand
+`decodeEffectOutput` an already decoded value, which breaks any transforming schema such as
+`Schema.DateFromString`. A reply that is not JSON at all still fails inside `generateText` as an
+`AiGenerationError`.
+
+`src/ai/openRouter.ts` is the OpenRouter entry point for AI SDK calls. `OpenRouterModels` reads
+`AI_KEY` and `AI_BASE_URL` (default `OPENROUTER_API_URL`), the same variables as the background
+jobs `OpenRouterLive` layer, and builds one `@openrouter/ai-sdk-provider` provider in `strict`
+compatibility so streamed responses include usage. `languageModel({ model, reasoning,
+providerOrder, allowFallbacks })` returns a chat model with usage accounting on
+(`usage: { include: true }`), reasoning effort sent as `reasoning.effort`, and provider routing
+sent as `provider.order` and `provider.allow_fallbacks` only when one of them is set.
+`openRouterCostUsd(providerMetadata)` decodes `openrouter.usage.cost` with Schema and returns
+`Option.none()` when the reply carried no cost; a multi-step call reports cost per step, so sum
+`steps[].providerMetadata`. `OpenRouterModelsTest(fetch)` builds the same service with a dummy key
+and an injected `fetch` for tests that stub OpenRouter chat-completions responses. OpenRouter sends
+`response_format.json_schema.strict: true` by default, and OpenAI strict mode requires every
+property to be listed as required, so output schemas for OpenAI models should avoid
+`Schema.optional` fields.
 
 `src/ai/tools` turns an `@effect/ai` `Toolkit` into an AI SDK `ToolSet`. `Tool.Title` becomes both
 the AI SDK's `title` and `metadata.title`, mirroring how `@ai-sdk/mcp` maps an MCP tool title; a tool
@@ -3886,7 +3931,7 @@ These services back [Web and Reintersect references](/architecture/references).
 | `services/webContent` | `Firecrawl`, configured by `Config.option(Config.redacted("FIRECRAWL_API_KEY"))` and answering a not-configured cause when the key is unset; `extractMainText({ html, url })` over `@mozilla/readability` and `linkedom`; `capWebText` at `WEB_PAGE_BODY_MAX_CHARS` (20,000); `markdownToText`. |
 | `services/webPages` | `WebPages` over Prisma: `read(normalizedUrl)`, `seed({ normalizedUrl, url, title?, publishedAt? })` which never overwrites an existing row, `recordCrawl`, `recordFailure`, `readContent(webPageId)` (the body with its `summaryShort` and `summaryText`), and `fanOut(webPageId)`, which rewrites every workspace record of the page in one `updateMany` and returns `{ organizationId, externalRef }` for each. `webReferenceDetailsOfPage` and `webPageContentHash` are the pure halves. |
 | `services/webReferences` | `WebReferences.resolve({ orgId, target, requestedBy?, trigger })`, which reads or seeds the global row, answers details from it, and schedules a crawl through the `WebPageCrawlScheduler` tag when the row is stale or retryable; it never fetches. A seed that loses a concurrent unique-constraint race re-reads the row the other view saved. `webReferenceStartsCrawl(normalizedUrl)` answers whether a resolve would start a crawl (a missing row, or a stale or retryable row that is not already `Pending`), so the backend charges its lookup budget only then. The worker provides the scheduler and exports it for the backend. |
-| `services/reintersectReferences` | `ReintersectReferences.resolve({ orgId, target, session? })` reads a conversation, decision, agent chat, or call (`call.ts`: the call's title, else the conversation's title, else "Call", with `postId` and `circleId`; a call whose circle the session cannot open answers the restricted shape; a call gone from the organization, or whose link names another conversation than the call's own, is `ExternalReferenceNotFound`) under `teamAccessibleBy` and `agentConversationAccessibleBy`, answering `access: "full"` details or `access: "restricted"` with ids and the neutral label. A conversation's title text comes from the `ReferenceDocumentText` tag, which the backend and the worker provide with the tiptap projection. |
+| `services/reintersectReferences` | `ReintersectReferences.resolve({ orgId, target, session? })` reads a conversation, decision, agent chat, or call (`call.ts`: the call's title, else the conversation's title, else "Call", with `postId` and `circleId`; a call whose circle the session cannot open answers the restricted shape; a call gone from the organization, or whose link names another conversation than the call's own, is `ExternalReferenceNotFound`) under `teamAccessibleBy` and `agentConversationAccessibleBy`, answering `access: "full"` details or `access: "restricted"` with ids and the neutral label. A conversation's title text comes from the `ReferenceDocumentText` tag, which the backend and the worker provide with the tiptap projection. `story.ts`, `person.ts` and `circle.ts` resolve the object targets: a story in the workspace (only a story that doesn't exist is `ExternalReferenceNotFound`), and a merged one follows the merge one hop to the story it moved into, answering with that story's content under the written reference's `identifier` and `url`; full only when the session passes `storyAccessibleWhere` for every story shown (the written one and, when merged, the one it moved into), so a circle agent reader always gets the restricted shape; a member of the workspace, restricted when deactivated; a circle by slug in the workspace, full only under `teamAccessibleBy`. |
 
 `utils/linkThumbnailToken.ts` signs the `/link/thumb/:webPageId/:token` url with
 `AssetThumbnailSigningSecret` under the `link-v1` prefix.

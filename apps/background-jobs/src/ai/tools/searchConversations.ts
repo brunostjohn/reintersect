@@ -12,7 +12,9 @@ import {
   searchAgentMessages,
   searchCalls,
 } from "@reintersect/effect/services";
-import { Array, Effect, HashMap, Option, Order, pipe, Schema } from "effect";
+import { Array, Effect, HashMap, HashSet, Option, Order, pipe, Schema } from "effect";
+import { callerChatReaders } from "#ai/tools/audience";
+import { agentChatsEveryReaderReads } from "#ai/tools/chatReaders";
 import {
   agentMessagesAccess,
   callRecapTargets,
@@ -187,6 +189,26 @@ const rankedMessageHits = Effect.fn("ai.SearchConversations.messageHits")(functi
   );
 });
 
+const everyReaderHits = Effect.fn("ai.SearchConversations.everyReaderHits")(function* (
+  hits: ReadonlyArray<AgentMessageHit>,
+) {
+  const readers = yield* callerChatReaders;
+
+  if (Option.isNone(readers)) return hits;
+
+  const covered = yield* agentChatsEveryReaderReads({
+    chat: readers.value,
+    conversationIds: Array.filterMap(hits, (hit) =>
+      hit.kind === "agent" ? Option.some(hit.conversationId) : Option.none(),
+    ),
+  });
+
+  return Array.filter(
+    hits,
+    (hit) => hit.kind !== "agent" || HashSet.has(covered, hit.conversationId),
+  );
+});
+
 const rankedCallHits = Effect.fn("ai.SearchConversations.callHits")(function* (
   hits: ReadonlyArray<CallHit>,
 ) {
@@ -237,7 +259,8 @@ export const SearchConversationsLive = Effect.fn("ai.SearchConversationsLive")(f
       { concurrency: 2 },
     ),
   );
-  const ranked = [...(yield* rankedMessageHits(messages)), ...(yield* rankedCallHits(calls))];
+  const readable = yield* withSafeToolFailure(everyReaderHits(messages));
+  const ranked = [...(yield* rankedMessageHits(readable)), ...(yield* rankedCallHits(calls))];
 
   return {
     hits: pipe(

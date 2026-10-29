@@ -13,6 +13,15 @@ describe("proseViolations", () => {
     ).toEqual([]);
   });
 
+  it("flags Rei as a whole word only when the caller asks for the product name", () => {
+    const named = (text: string) => proseViolations(text, { emojiCap: 0, productName: true });
+
+    expect(named("Rei agent delegation")).toEqual(["productNickname"]);
+    expect(named("Ask REI to triage it.")).toEqual(["productNickname"]);
+    expect(named("Reintersect agent delegation and a reissued invoice")).toEqual([]);
+    expect(violations("Rei agent delegation")).toEqual([]);
+  });
+
   it("flags dashes used as punctuation", () => {
     expect(violations("The deploy \u2014 which failed \u2014 is back.")).toEqual(["dash"]);
     expect(violations("It runs from 10\u201320 minutes.")).toEqual(["dash"]);

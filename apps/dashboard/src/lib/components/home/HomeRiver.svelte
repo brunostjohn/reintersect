@@ -2,6 +2,7 @@
   import type { HomeRiverGroup, HomeRiverGroupId } from "./homeRiver";
   import { m } from "@reintersect/copy/messages";
   import ActivityRow from "$lib/components/activity/ActivityRow.svelte";
+  import { activityPageHref } from "$lib/components/activity/activityHref";
   import HomeSection from "./HomeSection.svelte";
 
   interface Props {
@@ -23,7 +24,7 @@
     <ul class="flex flex-col gap-0.5" data-home-river={group.id}>
       {#each group.entries as entry (entry.id)}
         <li>
-          <ActivityRow {entry} href={itemHref(entry.id)} />
+          <ActivityRow {entry} href={activityPageHref(entry) ?? itemHref(entry.id)} />
         </li>
       {/each}
     </ul>

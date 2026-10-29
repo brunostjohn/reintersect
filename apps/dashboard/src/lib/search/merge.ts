@@ -62,6 +62,7 @@ const overlayMeili = (
         snippet: result.snippet,
         context: result.context,
         ...(result.kind === "file" && { part: result.part }),
+        ...(result.kind === "story" && { lockLabel: result.lockLabel }),
       },
     ] as const;
   });

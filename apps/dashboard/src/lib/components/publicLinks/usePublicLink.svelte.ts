@@ -21,6 +21,7 @@ import { useCircleConnection } from "$lib/components/connect/circleConnection.sv
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
 import { SHARE_URL } from "$lib/constants";
 import { useCircleChatFlag } from "$lib/hooks/useCircleChatFlag.svelte";
+import { storyShareRefusal } from "./storySources";
 import { usePublicLinksFlag } from "./usePublicLinksFlag.svelte";
 
 const CIRCLE_ADMIN_ROLES: ReadonlySet<string> = new Set(["owner", "admin"]);
@@ -50,6 +51,7 @@ const sourceIdOf = (source: PublicLinkSource) =>
       passport: ({ memberId }) => memberId,
       chatMessage: ({ messageId }) => messageId,
       chatConversation: ({ postId }) => postId,
+      story: ({ storyId }) => storyId,
     }),
   );
 
@@ -64,6 +66,7 @@ const circleIdOf = (source: PublicLinkSource | undefined) =>
           passport: () => undefined,
           chatMessage: ({ teamId }) => teamId,
           chatConversation: ({ teamId }) => teamId,
+          story: ({ teamId }) => teamId ?? undefined,
         }),
       );
 
@@ -128,6 +131,14 @@ const gateTarget = ({
         circle,
         unsupported,
         chatSurface,
+      }),
+      story: ({ teamId, audience, ownerMemberId, closed }) => ({
+        kind: "story",
+        audience,
+        circle: teamId === null ? null : circle,
+        ownerMemberId,
+        viewerMemberId,
+        closed,
       }),
     }),
   );
@@ -202,10 +213,10 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
     linkError !== undefined || orgQuery.error !== undefined || circleQuery.error !== undefined,
   );
 
-  const shareable = $derived.by(() => {
+  const gate = $derived.by(() => {
     const current = source();
 
-    if (!gateReady || current === undefined) return false;
+    if (!gateReady || current === undefined) return { shareable: false, refusal: null };
 
     const target = gateTarget({
       source: current,
@@ -215,7 +226,10 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
       viewerMemberId: auth.memberId,
     });
 
-    return canSharePublicly({ flagOn: visible, workspaceEnabled, target });
+    return {
+      shareable: canSharePublicly({ flagOn: visible, workspaceEnabled, target }),
+      refusal: storyShareRefusal(target),
+    };
   });
 
   const placeholder = $derived(link !== undefined && !isPublicLinkTokenShape(link.token));
@@ -306,11 +320,20 @@ export const usePublicLink = (source: () => PublicLinkSource | undefined) => {
     get ready() {
       return ready;
     },
+    get gateReady() {
+      return gateReady;
+    },
+    get flagResolved() {
+      return flag.flagResolved;
+    },
     get visible() {
       return visible;
     },
     get shareable() {
-      return shareable;
+      return gate.shareable;
+    },
+    get refusal() {
+      return gate.refusal;
     },
     get workspaceEnabled() {
       return workspaceEnabled;

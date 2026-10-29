@@ -26,6 +26,7 @@ import { PersonExternalsBackfill } from "./personExternals";
 import { PersonMembersBackfill } from "./personMembers";
 import { PostCountsBackfill } from "./postCounts";
 import { PostReplyHintSourcesBackfill } from "./postReplyHintSources";
+import { PrivateCircleMemoryScopesBackfill } from "./privateCircleMemoryScopes";
 import { PromiseVagueTextBackfill } from "./promiseVagueText";
 import { PublicCirclePeekRowsBackfill } from "./publicCirclePeekRows";
 import { QuietSweepRestoreBackfill } from "./quietSweepRestore";
@@ -68,6 +69,7 @@ export const BACKFILLS = [
   GithubMachineMemoriesBackfill,
   PersonMembersBackfill,
   PersonExternalsBackfill,
+  PrivateCircleMemoryScopesBackfill,
 ] as const;
 
 export const findBackfill = (id: string) =>

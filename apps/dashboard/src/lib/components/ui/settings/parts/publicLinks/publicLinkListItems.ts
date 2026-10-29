@@ -14,8 +14,10 @@ import {
   conversationPath,
   getPublicCallRecapPermalink,
   getPublicLinkPermalink,
+  storyPath,
 } from "@reintersect/effect/schema";
 import { DateTime, Match, Option } from "effect";
+import { storyDisplayTitle } from "$lib/components/stories/storyTitle";
 
 const PASSPORT_PATH = "/passport";
 
@@ -71,11 +73,20 @@ const linkSourceHref = ({ link, viewerMemberId }: PublicLinkItemOptions) =>
         Option.as(PASSPORT_PATH),
       ),
     ),
+    Match.when("story", () =>
+      Option.map(Option.fromNullable(link.storyId), (storyId) => storyPath({ storyId })),
+    ),
     Match.exhaustive,
   );
 
 const linkTitle = ({ kind, title }: PublicLinkRow) =>
-  kind === "chatMessage" && title.trim() === "" ? m.public_links_row_untitled_message() : title;
+  Match.value(kind).pipe(
+    Match.when("chatMessage", () =>
+      title.trim() === "" ? m.public_links_row_untitled_message() : title,
+    ),
+    Match.when("story", () => storyDisplayTitle(title)),
+    Match.orElse(() => title),
+  );
 
 export const publicLinkItem = (options: PublicLinkItemOptions) => {
   const { link, origin } = options;

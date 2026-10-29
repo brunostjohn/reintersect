@@ -270,6 +270,38 @@ const CASES: ReadonlyArray<Case> = [
     data: { messageId: "dm-3", partnerMemberId: ADA, blockId: "block-1" },
     expected: placed(`dm:${ADA}`, "worthKnowing", "appActivity", null, "dm-3"),
   },
+  {
+    kind: "story-mention",
+    data: { storyId: "story-1", blockId: "block-1", actor: { id: ADA } },
+    expected: placed("story:story-1", "needsYou", "mentioned", null),
+  },
+  { kind: "story-mention", data: { blockId: "block-1" }, expected: Option.none() },
+  {
+    kind: "story-agent-updated-your-text",
+    data: { storyId: "story-1", revisionId: "revision-1" },
+    expected: placed("story:story-1", "worthKnowing", "storyUpdated", null),
+  },
+  {
+    kind: "story-agent-updated-your-text",
+    data: { revisionId: "revision-1" },
+    expected: Option.none(),
+  },
+  {
+    kind: "story-thread-ready",
+    data: { storyId: "story-1" },
+    expected: placed("story:story-1", "worthKnowing", "storyWritten", null),
+  },
+  {
+    kind: "story-thread-empty",
+    data: { storyId: "story-1" },
+    expected: placed("story:story-1", "worthKnowing", "storyNotFound", null),
+  },
+  {
+    kind: "story-thread-failed",
+    data: { storyId: "story-1" },
+    expected: placed("story:story-1", "worthKnowing", "storyWriteFailed", null),
+  },
+  { kind: "story-thread-ready", data: {}, expected: Option.none() },
   { kind: "app-publish-requested", data: { requestId: "req-1" }, expected: Option.none() },
   { kind: "conversation-loop-changes", data: { circleId: "c-1" }, expected: Option.none() },
   { kind: "added-to-circle", data: { circleId: "c-1" }, expected: Option.none() },

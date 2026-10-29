@@ -1,7 +1,10 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ParseReferenceUrlOptions } from "./types.ts";
 import { linkHostname, normalizeLinkUrl, parseLinkUrl } from "@reintersect/effect/links";
-import { REINTERSECT_REFERENCE_LABELS } from "@reintersect/effect/schema/connectorResources";
+import {
+  REINTERSECT_REFERENCE_LABELS,
+  ReintersectReferenceKindSchema,
+} from "@reintersect/effect/schema/connectorResources";
 import {
   integrationReferenceTargetOf,
   isReintersectAppUrl,
@@ -13,7 +16,7 @@ import {
 } from "@reintersect/effect/schema/externalReferences";
 import { classifyReferenceUrl } from "@reintersect/effect/schema/referenceUrls";
 import { withoutTypographicDashes } from "@reintersect/effect/schema/singleLineText";
-import { Match, Option, Schema } from "effect";
+import { Match, Option, pipe, Schema, String } from "effect";
 
 export { parseExternalReferenceIdentifier };
 
@@ -140,17 +143,29 @@ export const webReferenceDisplayUrl = (identifier: string) =>
       `${linkHostname(identifier)}${truncatePath(pathname.replace(/\/+$/u, ""))}`,
   });
 
+const isReintersectReferenceKind = Schema.is(ReintersectReferenceKindSchema);
+
 const reintersectReferenceLabel = (identifier: string) => {
   const kind = identifier.slice(0, identifier.indexOf(":"));
 
-  return Match.value(kind).pipe(
-    Match.when("decision", () => REINTERSECT_REFERENCE_LABELS.decision),
-    Match.when("agent", () => REINTERSECT_REFERENCE_LABELS.agent),
-    Match.when("call", () => REINTERSECT_REFERENCE_LABELS.call),
-    Match.when("message", () => REINTERSECT_REFERENCE_LABELS.message),
-    Match.orElse(() => REINTERSECT_REFERENCE_LABELS.post),
-  );
+  return REINTERSECT_REFERENCE_LABELS[isReintersectReferenceKind(kind) ? kind : "post"];
 };
+
+export interface StoryReferenceTitleSource {
+  readonly emoji: string | null;
+  readonly title: string;
+}
+
+const trimmedText = (value: string | null) =>
+  pipe(Option.fromNullable(value), Option.map(String.trim), Option.filter(String.isNonEmpty));
+
+export const storyReferenceTitle = ({ emoji, title }: StoryReferenceTitleSource) =>
+  Option.map(trimmedText(title), (text) =>
+    Option.match(trimmedText(emoji), {
+      onNone: () => text,
+      onSome: (glyph) => `${glyph} ${text}`,
+    }),
+  );
 
 export const externalReferenceLabel = ({
   identifier,

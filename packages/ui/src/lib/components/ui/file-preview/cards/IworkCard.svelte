@@ -16,7 +16,7 @@
     FilePreviewSource,
     FilePreviewVariant,
   } from "#lib/components/ui/file-preview/types.js";
-  import { filePreviewExtension } from "@reintersect/effect/types";
+  import { filePreviewExtension } from "@reintersect/effect/types/filePreviewKind";
   import { Effect, Option } from "effect";
   import { untrack } from "svelte";
   import {

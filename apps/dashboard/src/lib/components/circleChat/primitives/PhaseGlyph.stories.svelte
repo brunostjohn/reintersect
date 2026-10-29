@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { LOOP_PHASES } from "@reintersect/effect/schema";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import PhaseGlyph from "./PhaseGlyph.svelte";
   import PrimitiveStoryFrame, { type StoryTheme } from "./PrimitiveStoryFrame.svelte";
   import { phaseLabel } from "./statusLabel";
 

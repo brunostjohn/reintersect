@@ -3,12 +3,12 @@
   import RotateCw from "@lucide/svelte/icons/rotate-cw";
   import { m } from "@reintersect/copy/messages";
   import { cn, HoverCard, Timestamp } from "@reintersect/ui";
+  import { PHASE_TONES } from "@reintersect/ui/phaseGlyph";
   import { flip } from "svelte/animate";
   import { cubicInOut, cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
   import ConversationPeople from "$lib/components/circleChat/board/ConversationPeople.svelte";
-  import { PHASE_TONES } from "$lib/components/circleChat/primitives/phases";
   import { statusChipLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import StatusIcon from "$lib/components/circleChat/settings/StatusIcon.svelte";
 

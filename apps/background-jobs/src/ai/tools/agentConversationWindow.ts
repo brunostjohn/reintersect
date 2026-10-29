@@ -6,9 +6,10 @@ import { getAgentConversationPermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { filePreviewKind } from "@reintersect/effect/types";
 import { appUrl } from "@reintersect/effect/utils";
-import { Array, Effect, HashMap, Option } from "effect";
+import { Array, Effect, HashMap, HashSet, Option } from "effect";
 import { agentMessagePage } from "#ai/tools/agentConversationMessages";
-import { ToolAudience } from "#ai/tools/audience";
+import { callerChatReaders, ToolAudience } from "#ai/tools/audience";
+import { agentChatsEveryReaderReads } from "#ai/tools/chatReaders";
 import { agentConversationAccessWhere } from "#ai/tools/conversationAccess";
 import { formatDisplayName, withSafeToolFailure } from "#ai/tools/lib";
 import { assistantMessageText, userMessageText } from "#jobs/meilisearch/agentMessageText";
@@ -27,7 +28,8 @@ export const agentWindow = Effect.fn("ai.ReadConversation.agentWindow")(function
 
   if (audience._tag === "Pair") return Option.none();
 
-  const found = yield* withSafeToolFailure(
+  const readers = yield* callerChatReaders;
+  const reachable = yield* withSafeToolFailure(
     db.memberAgentConversation.findFirst({
       where: {
         id: conversationId,
@@ -44,6 +46,19 @@ export const agentWindow = Effect.fn("ai.ReadConversation.agentWindow")(function
       },
     }),
   ).pipe(Effect.map(Option.fromNullable));
+  const found = yield* Option.match(readers, {
+    onNone: () => Effect.succeed(reachable),
+    onSome: (chat) =>
+      Effect.transposeMapOption(reachable, ({ id }) =>
+        withSafeToolFailure(agentChatsEveryReaderReads({ chat, conversationIds: [id] })),
+      ).pipe(
+        Effect.map((covered) =>
+          Option.filter(reachable, ({ id }) =>
+            Option.exists(covered, (ids) => HashSet.has(ids, id)),
+          ),
+        ),
+      ),
+  });
 
   if (Option.isNone(found)) return Option.none();
 

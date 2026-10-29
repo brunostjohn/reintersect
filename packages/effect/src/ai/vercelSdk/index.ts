@@ -1,5 +1,6 @@
 export * from "./clientTool";
 export * from "./createUIMessageStream";
+export * from "./effectOutput";
 export * from "./errorCleanup";
 export * from "./generateText";
 export * from "./harnessAgent";

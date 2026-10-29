@@ -121,7 +121,12 @@ the subscription) to reconnect on a `modelAccount` subject; `clearReconnectedMod
 `external-promise-overdue` puts a Nudge request for an outside person's overdue promise on the call
 it came from (or its conversation), settled when the promise is resolved by hand, automatically, or
 by reattribution (`settlePersonPromiseNudges`). `meeting-voices-unlabeled` is a worth knowing notice
-on the call. The current dashboard and mobile builds render `circle`, `appPublishRequest` and
+on the call. The story kinds (`activity/signals/stories.ts`) sit on a `story` subject titled from the
+live story row: `story-mention` asks the mentioned reader through the exact request
+`storyMention:{steerId}`, while `story-agent-updated-your-text` (`storyOverride:{storyId}:{revisionId}`)
+and the three Find a thread notices (`storyThread:{storyId}:{reason}:{updatedAt}`, reasons
+`storyWritten`, `storyNotFound` and `storyWriteFailed`) are worth knowing notices. None carries
+notification text, and summaries skip story subjects. The current dashboard and mobile builds render `circle`, `appPublishRequest` and
 `modelAccount` rows through `activity.list`,
 `activity.unreadCount`, `activity.retained`, `activity.row` and `activity.rowBySubject`; the queries
 deployed mobile builds still call (`needsYou`, `worthKnowing`, `needsYouCount`, `snoozed`, `byId`,
@@ -377,7 +382,17 @@ summary, with no hint line. A promise item reads the promise with `dmExtras.prom
 text, due date, who it is to and a link to where it was said, and its check calls `promise.markDone`
 (and Drop calls `promise.drop`), which close the promise and clear the item together; Undo reopens
 the promise. `promiseTheirs` items point at a relationship memory, not a promise, and keep the
-preview.
+preview. A story item has no pane: a click or Enter on its row goes straight to `/stories/<id>`
+(`activityPageHref` in `activityHref.ts`), and Home's river links it there too; arrow keys and the
+first-row auto-select still show the preview, whose full-page link is the same page. The story page
+reads `NotificationKeys.story(id)` once the story has loaded (`useNotificationRead` in
+`StoryScreen.svelte`), which marks the story's notifications read and reads its Activity row
+(`readActivityForReadKey` maps the key to the `story` subject), so `storyUpdated`, `storyWritten`,
+`storyNotFound` and `storyWriteFailed` stop being unread. A story mention keeps its open request in
+Needs you until Done, or until narrowing its block cancels it for someone outside the new gate
+(`dropStoryMentionNotifications` through `cancelMemberRequests`). The mobile app has no story screen yet, so a story item, a
+notification and any `/stories` link open on the web through the `/web` handoff (`WEB_ONLY_PATHS`
+in `apps/mobile/lib/routes.ts`).
 
 ## Poll closure notifications
 

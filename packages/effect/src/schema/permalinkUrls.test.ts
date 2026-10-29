@@ -36,6 +36,7 @@ import {
   getPublicLinkEmbedUrl,
   getPublicLinkPermalink,
   getReplyPermalink,
+  getStoryPermalink,
   isPublicLinkTokenShape,
   openInWorkspacePath,
   PUBLIC_LINK_EMBED_HEIGHT,
@@ -46,6 +47,7 @@ import {
   personPath,
   publicLinkFilePath,
   replyPath,
+  storyPath,
   videoMomentPath,
 } from "./permalinkUrls";
 import { videoMomentSearch } from "./videoMoments";
@@ -414,8 +416,19 @@ describe("agent conversation permalinks", () => {
   });
 });
 
+describe("story permalinks", () => {
+  it("builds the in-app path and the absolute URL from the same template", () => {
+    expect(storyPath({ storyId: "story-1" })).toBe("/stories/story-1");
+    expect(getStoryPermalink({ origin, storyId: "story-1" })).toBe(
+      "https://app.reintersect.com/stories/story-1",
+    );
+  });
+});
+
 describe("permalink path parsing", () => {
   it.each([
+    [storyPath({ storyId: "story-1" }), { kind: "story", storyId: "story-1" }],
+    ["/stories/story-1/", { kind: "story", storyId: "story-1" }],
     [personPath({ personId: "person-1" }), { kind: "person", personId: "person-1" }],
     [circlePath({ teamSlug: "product" }), { kind: "circle", teamSlug: "product" }],
     [
@@ -453,6 +466,10 @@ describe("permalink path parsing", () => {
     "/circles/product/conversation/post-1/call/call%2Fone",
     "/circles/product/conversation/post-1/call/call-1/transcript",
     "/circles/product/conversation/post-1/call/call-1/summary/extra",
+    "/stories",
+    "/stories/",
+    "/stories/story%2Fone",
+    "/stories/story-1/history",
   ])("rejects unsupported path %s", (pathname) => {
     expect(parsePermalinkPath(pathname)).toBeUndefined();
   });
@@ -500,6 +517,7 @@ describe("public links", () => {
       passport: "passport",
       chatMessage: "message",
       chatConversation: "conversation",
+      story: "story",
     });
   });
 

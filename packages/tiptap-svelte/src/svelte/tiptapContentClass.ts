@@ -25,6 +25,7 @@ export const tiptapContentClass = ({
     "empty-p-line-breaks",
     contentType === "title" && "titleContent",
     contentType === "decisions" && "decisionContent",
+    contentType === "story" && "storyContent",
     compactProse && "compactProse",
     editable && "editable",
     readOnly && "read-only",

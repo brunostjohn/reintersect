@@ -9,9 +9,9 @@
   import History from "@lucide/svelte/icons/history";
   import { m } from "@reintersect/copy/messages";
   import { Button, Popover, ReintersectMarkAvatar, Timestamp } from "@reintersect/ui";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { Option } from "effect";
   import {
-    PhaseGlyph,
     statusCauseLabel,
     statusChipLabel,
     statusSetterLabel,

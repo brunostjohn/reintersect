@@ -193,6 +193,20 @@ describe("agent reader", () => {
     });
   });
 
+  it("adds a list of granted circles only when one is given", () => {
+    expect(
+      teamAccessibleBy(
+        circleAgentReader({ orgId: "org-1", grantCircleIds: ["posts-1", "posts-2"] }),
+      ),
+    ).toStrictEqual({
+      orgId: "org-1",
+      OR: [READER_PUBLIC_CIRCLE, { id: { in: ["posts-1", "posts-2"] } }],
+    });
+    expect(
+      teamAccessibleBy(circleAgentReader({ orgId: "org-1", grantCircleIds: [] })),
+    ).toStrictEqual(READER_TEAM);
+  });
+
   it("shares one circle where with the search access policy", () => {
     expect(circleAgentReaderCircleWhere(GRANTED_READER)).toStrictEqual(
       teamAccessibleBy(GRANTED_READER),

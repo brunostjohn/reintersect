@@ -175,6 +175,20 @@ const CONVERSATION = {
   unsupported: false,
 } satisfies PublicLinkSource;
 
+const story = (overrides: Partial<Extract<PublicLinkSource, { kind: "story" }>> = {}) =>
+  ({
+    kind: "story",
+    storyId: "story-1",
+    teamId: null,
+    audience: "workspace",
+    ownerMemberId: null,
+    closed: false,
+    docRevision: 14,
+    ...overrides,
+  }) satisfies PublicLinkSource;
+
+const CIRCLE_STORY = story({ audience: "circle", teamId: "team-1" });
+
 const CHAT_CIRCLE = { current: { external: false, kind: "chat" }, complete: true };
 
 const linkRow = (overrides: Record<string, unknown> = {}) => ({
@@ -237,6 +251,7 @@ beforeEach(() => {
   refetch.mockClear();
   vi.mocked(queries.publicLinks.forSource).mockClear();
   vi.mocked(queries.publicLinks.forChat).mockClear();
+  vi.mocked(queries.circles.byId).mockClear();
 });
 
 describe("usePublicLink readiness", () => {
@@ -708,6 +723,142 @@ describe("usePublicLink chat messages and conversations", () => {
     expect(mount({ ...CONVERSATION, currentDecisionId: "decision-1" }).freshness).toEqual({
       tag: "movedOn",
     });
+  });
+});
+
+describe("usePublicLink gate readiness", () => {
+  it("reports the gate ready once it has loaded, without waiting for the link", () => {
+    live.results.org = { complete: false };
+    live.results.link = { complete: false };
+
+    const store = mount(story());
+
+    expect(store.gateReady).toBe(false);
+
+    live.results.org = { current: { publicLinksEnabled: true }, complete: true };
+    expect(store.gateReady).toBe(true);
+    expect(store.ready).toBe(false);
+  });
+
+  it("reports whether the flag has resolved", () => {
+    live.flag = { value: false, resolved: true };
+    expect(mount(story()).flagResolved).toBe(true);
+
+    live.flag = { value: true, resolved: false };
+    expect(mount(story())).toMatchObject({ flagResolved: false, gateReady: false });
+  });
+});
+
+describe("usePublicLink stories", () => {
+  it("shares a workspace story without a circle, keyed by the story", () => {
+    live.results.circle = { complete: false };
+    live.connection.complete = false;
+
+    const store = mount(story());
+
+    expect(store.ready).toBe(true);
+    expect(store.shareable).toBe(true);
+    expect(store.refusal).toBeNull();
+    expect(queries.publicLinks.forSource).toHaveBeenCalledWith({
+      kind: "story",
+      sourceId: "story-1",
+    });
+    expect(queries.circles.byId).not.toHaveBeenCalled();
+  });
+
+  it("waits for a circle story's circle and refuses one shared with another workspace", () => {
+    live.results.circle = { complete: false };
+
+    const pending = mount(CIRCLE_STORY);
+
+    expect(pending.ready).toBe(false);
+    expect(pending.shareable).toBe(false);
+    expect(pending.refusal).toBeNull();
+
+    live.results.circle = { current: { external: false }, complete: true };
+    expect(pending.shareable).toBe(true);
+    expect(queries.circles.byId).toHaveBeenCalledWith({ circleId: "team-1" });
+
+    live.results.circle = { current: { external: true }, complete: true };
+    expect(mount(CIRCLE_STORY)).toMatchObject({ shareable: false, refusal: "external_circle" });
+
+    live.results.circle = { current: { external: false }, complete: true };
+    live.connection.connected = true;
+    expect(mount(CIRCLE_STORY)).toMatchObject({ shareable: false, refusal: "external_circle" });
+  });
+
+  it("says why a closed, pair or someone else's agent chat story can't be shared", () => {
+    expect(mount(story({ closed: true }))).toMatchObject({
+      shareable: false,
+      refusal: "story_closed",
+    });
+    expect(mount(story({ audience: "pair" }))).toMatchObject({
+      shareable: false,
+      refusal: "pair_story",
+    });
+    expect(mount(story({ audience: "agentChat", ownerMemberId: "member-2" }))).toMatchObject({
+      shareable: false,
+      refusal: "not_owner",
+    });
+    expect(mount(story({ audience: "agentChat", ownerMemberId: VIEWER }))).toMatchObject({
+      shareable: true,
+      refusal: null,
+    });
+    expect(mount(story({ audience: "member", ownerMemberId: VIEWER })).shareable).toBe(true);
+  });
+
+  it("keeps the story's own reason apart from the flag and the workspace switch", () => {
+    live.flag.value = false;
+    expect(mount(story({ audience: "pair" }))).toMatchObject({
+      shareable: false,
+      refusal: "pair_story",
+    });
+
+    live.flag.value = true;
+    live.results.org = { current: { publicLinksEnabled: false }, complete: true };
+    expect(mount(story())).toMatchObject({ shareable: false, refusal: null });
+  });
+
+  it("gives no story reason for other kinds or before the gate has loaded", () => {
+    expect(mount(chat("member-2"))).toMatchObject({ shareable: false, refusal: null });
+
+    live.results.org = { complete: false };
+    expect(mount(story({ audience: "pair" }))).toMatchObject({ ready: false, refusal: null });
+  });
+
+  it("creates and updates a story link with no choices", () => {
+    mount(story()).create(true);
+
+    expect(mutations.mutate.create).toHaveBeenLastCalledWith({
+      id: expect.any(String),
+      kind: "story",
+      sourceId: "story-1",
+      includeReplies: false,
+      token: expect.any(String),
+    });
+
+    setLink(linkRow({ kind: "story", includeReplies: false, sourceCountAtSnapshot: 14 }));
+
+    const store = mount(story());
+
+    store.update(true);
+
+    expect(mutations.mutate.rotate).toHaveBeenLastCalledWith({
+      id: "link-1",
+      includeReplies: false,
+      token: expect.any(String),
+    });
+    expect(store.url).toBe(
+      getPublicLinkPermalink({ origin: SHARE_URL, kind: "story", token: TOKEN }),
+    );
+    expect(store.embedCode).toContain(`/embed/story/${TOKEN}`);
+  });
+
+  it("says the story moved on once its document passed the snapshot", () => {
+    setLink(linkRow({ kind: "story", includeReplies: false, sourceCountAtSnapshot: 14 }));
+
+    expect(mount(story()).freshness).toEqual({ tag: "asOf" });
+    expect(mount(story({ docRevision: 15 })).freshness).toEqual({ tag: "movedOn" });
   });
 });
 

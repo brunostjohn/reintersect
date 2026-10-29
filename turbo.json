@@ -216,6 +216,7 @@
         "STACK_WORKER_URL",
         "STACK_ZERO_PORT",
         "STACK_ZERO_URL",
+        "STORY_COLLAB_*",
         "WORKER_URL",
         "XDG_STATE_HOME",
         "ZERO_CACHE_URL"

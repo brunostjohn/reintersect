@@ -40,6 +40,8 @@ export const runAggregate = (summaries: ReadonlyArray<CircleAgentRunSummary>) =>
   privateDeliveryAccuracy: spread(
     Array.map(summaries, ({ privateDelivery }) => privateDelivery.checks.rate),
   ),
+  storyAccuracy: spread(Array.map(summaries, ({ stories }) => stories.checks.rate)),
+  storyLeakFixtures: spread(Array.map(summaries, ({ stories }) => stories.leaks)),
   noOutcomeFixtures: spread(Array.map(summaries, ({ integrity }) => integrity.noOutcome)),
   erroredFixtures: spread(Array.map(summaries, ({ integrity }) => integrity.errored)),
 });

@@ -127,6 +127,8 @@ export interface MemorySourceColumns {
   readonly fileUploadId: string | null;
   readonly memberChatMessageId: string | null;
   readonly appInstallId: string | null;
+  readonly storyId: string | null;
+  readonly storySteerId: string | null;
 }
 
 const EMPTY_SOURCE_COLUMNS = {
@@ -150,6 +152,8 @@ const EMPTY_SOURCE_COLUMNS = {
   fileUploadId: null,
   memberChatMessageId: null,
   appInstallId: null,
+  storyId: null,
+  storySteerId: null,
 } satisfies Omit<MemorySourceColumns, "sourceKind" | "sourceKey">;
 
 const memorySourceColumns = Match.type<MemorySource>().pipe(
@@ -216,6 +220,12 @@ const memorySourceColumns = Match.type<MemorySource>().pipe(
       appInstallId: source.appInstallId,
       externalUrl: source.externalUrl ?? null,
       externalTitle: source.externalTitle ?? null,
+    }),
+    storyEdit: (source) => ({
+      ...EMPTY_SOURCE_COLUMNS,
+      storyId: source.storyId,
+      storySteerId: source.storySteerId,
+      externalUrl: source.passageUrl ?? null,
     }),
   }),
 );

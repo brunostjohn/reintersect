@@ -61,6 +61,11 @@ export const ACTIVITY_SIGNAL_KINDS = [
   "connect-conversion-reminder",
   "app-publish-requested",
   "workspace-model-account-lapsed",
+  "story-mention",
+  "story-agent-updated-your-text",
+  "story-thread-ready",
+  "story-thread-empty",
+  "story-thread-failed",
 ] as const;
 
 export const ActivitySignalKindSchema = Schema.Literal(...ACTIVITY_SIGNAL_KINDS);
@@ -339,6 +344,25 @@ export const ModelAccountLapsedSignalSchema = Schema.Struct({
   audience: Schema.Array(discreteRequestAudience("exact")),
 });
 
+export const StoryMentionSignalSchema = Schema.Struct({
+  ...signalFields,
+  kind: Schema.Literal("story-mention"),
+  subject: subjectOf("story"),
+  audience: Schema.Array(discreteRequestAudience("exact")),
+});
+
+export const StoryNoticeSignalSchema = Schema.Struct({
+  ...signalFields,
+  kind: Schema.Literal(
+    "story-agent-updated-your-text",
+    "story-thread-ready",
+    "story-thread-empty",
+    "story-thread-failed",
+  ),
+  subject: subjectOf("story"),
+  audience: Schema.Array(discreteAudience),
+});
+
 export const ActivitySignalSchema = Schema.Union(
   ConversationProgressSignalSchema,
   AppStreamProgressSignalSchema,
@@ -362,6 +386,8 @@ export const ActivitySignalSchema = Schema.Union(
   CircleNoticeSignalSchema,
   AppPublishSignalSchema,
   ModelAccountLapsedSignalSchema,
+  StoryMentionSignalSchema,
+  StoryNoticeSignalSchema,
 );
 
 export type ActivitySignal = typeof ActivitySignalSchema.Type;

@@ -18,6 +18,7 @@ import {
   transcriptMessageData,
 } from "@reintersect/database/agentTranscript/prisma";
 import { createUlid } from "@reintersect/database/ulid";
+import { OpenRouterModels } from "@reintersect/effect/ai";
 import { HarnessAdapters } from "@reintersect/effect/ai/harness";
 import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
 import {
@@ -108,6 +109,9 @@ import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { StructuringExportStorage } from "#services/structuringExportStorage";
 import { VideoMedia } from "#services/videoMedia";
+import { StoryCollabClient } from "#stories/collab/client";
+import { StoryScheduling } from "#stories/scheduling";
+import { StoryTaskLogWriter } from "#stories/task/log";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const CHAT_ID = "run-generation-conversation";
@@ -292,6 +296,10 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(StructuringExportStorage),
   unreached(HomeBriefModel),
   unreached(ActivitySummaryModel),
+  unreached(OpenRouterModels),
+  unreached(StoryCollabClient),
+  unreached(StoryScheduling),
+  unreached(StoryTaskLogWriter),
 );
 
 const MaterializeTestLayer = Layer.succeed(

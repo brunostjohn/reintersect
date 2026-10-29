@@ -6,6 +6,7 @@ import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import type { DocumentSummaryScheduler } from "#services/documentSummaryScheduling";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import type { WebPageSummaryScheduler } from "#services/webPageSummaryScheduling";
+import { FetchHttpClient } from "@effect/platform";
 import { BunRuntime } from "@effect/platform-bun";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -35,10 +36,12 @@ import {
   ReindexMembersInMeilisearch,
   ReindexMemoriesInMeilisearch,
   ReindexPostsInMeilisearch,
+  ReindexStoriesInMeilisearch,
 } from "#jobs/meilisearch/index";
 import { DocumentSummarySchedulerLive } from "#services/documentSummaryScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 import { WebPageSummarySchedulerLive } from "#services/webPageSummaryScheduler";
+import { StoryCollabClient } from "#stories/collab/client";
 
 const MILLISECONDS_PER_SECOND = 1000;
 
@@ -54,6 +57,7 @@ interface IndexRebuild {
     | PrismaService
     | S3Service
     | SearchSyncScheduler
+    | StoryCollabClient
     | WebPageSummaryScheduler
     | WebPages
   >;
@@ -81,6 +85,7 @@ const REBUILDS: ReadonlyArray<IndexRebuild> = [
     run: ReindexDirectMessagesInMeilisearch.run({}, Option.none()),
   },
   { index: "appObjects", run: ReindexAppObjectsInMeilisearch.run({}, Option.none()) },
+  { index: "stories", run: ReindexStoriesInMeilisearch.run({}, Option.none()) },
 ];
 
 const IndexedPageLog = Schema.Tuple(
@@ -140,6 +145,7 @@ const RebuildLive = Layer.mergeAll(
   MeilisearchService.Default,
   PosthogService.Default,
   S3Service.Default,
+  StoryCollabClient.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   Layer.mergeAll(
     SearchSyncSchedulerLive,

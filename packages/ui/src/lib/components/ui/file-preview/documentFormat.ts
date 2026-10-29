@@ -1,5 +1,5 @@
 import type { FileNameAndMimeType } from "./types.ts";
-import { filePreviewExtension } from "@reintersect/effect/types";
+import { filePreviewExtension } from "@reintersect/effect/types/filePreviewKind";
 import { Array, Match, pipe, String } from "effect";
 
 const OOXML_PREFIX = "application/vnd.openxmlformats-officedocument.";

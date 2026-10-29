@@ -4,6 +4,7 @@ import type { CircleChatMessageTarget } from "@/components/circleChat/circleChat
 import type { ActivityEntry } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { Match, Option, pipe } from "effect";
+import { webHandoffRoute } from "@/lib/routes";
 import { isOwnPromiseItem } from "./activityEntry";
 
 export type ActivityTarget =
@@ -103,6 +104,9 @@ const integrationsHref = (entry: ActivityEntry): Href => ({
   params: { activity: entry.id },
 });
 
+const storyHref = ({ subjectId }: ActivityEntry) =>
+  webHandoffRoute(`/stories/${encodeURIComponent(subjectId)}`);
+
 export const activityRoute = (entry: ActivityEntry) =>
   Match.value(entry.subjectKind).pipe(
     Match.whenOr("conversation", "decision", () =>
@@ -136,6 +140,7 @@ export const activityRoute = (entry: ActivityEntry) =>
         personHref({ entry, personId: id, message: null }),
       ),
     ),
+    Match.when("story", () => Option.some(storyHref(entry))),
     Match.orElse(() => Option.none<Href>()),
   );
 

@@ -7,6 +7,7 @@ export * from "./cursor";
 export * from "./entityMembers";
 export * from "./forget";
 export * from "./kept";
+export * from "./narrow";
 export * from "./profile";
 export * from "./record";
 export * from "./rescope";

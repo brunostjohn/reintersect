@@ -65,6 +65,7 @@ export const chatMessageSource = Effect.fn("publicLinks.chatMessageSource.client
     agentConversationId: null,
     passportMemberId: null,
     messageId: message.id,
+    storyId: null,
     title: "",
     sourceCountAtSnapshot: 0,
   };
@@ -105,6 +106,7 @@ export const chatConversationSource = Effect.fn("publicLinks.chatConversationSou
       agentConversationId: null,
       passportMemberId: null,
       messageId: null,
+      storyId: null,
       title:
         card.titleText.trim() ||
         chatConversationTitle(post.title as JSONContent, post.aiGeneratedTitle),

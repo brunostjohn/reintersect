@@ -24,6 +24,9 @@ export const EXECUTION_RESOURCE_KINDS = [
   "decision",
   "agent chat",
   "call",
+  "story",
+  "person",
+  "circle",
   "integration item",
 ] as const;
 

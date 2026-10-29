@@ -228,6 +228,7 @@ model ConversationCard {
   @@index([teamId, lastMessageAt])
   @@index([teamId, phase, lastMessageAt])
   @@index([teamId, phaseChangedAt])
+  @@index([teamId, updatedAt])
   @@index([circleStatusId])
   @@index([agreedMessageId])
 }

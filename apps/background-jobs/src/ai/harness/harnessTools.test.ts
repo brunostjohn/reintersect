@@ -53,6 +53,7 @@ const assemble = ({
     conversationId: "conversation-1",
     user: { memberId: "member-1", orgId: "org-1", userId: "user-1" },
     turnContext: {
+      chatReaders: Option.none(),
       memoryAvailable: flags,
       memoryExtrasAvailable: flags,
       privateConversation: flags,

@@ -12,12 +12,28 @@
 
   const PHONE = { viewport: { value: "mobile1", isRotated: false } };
 
+  const STARTUP_IDLE_WAIT_MS = 3000;
+
   interface PlayContext {
     canvasElement: HTMLElement;
   }
 
   const settingsLink = (canvasElement: HTMLElement) =>
     within(canvasElement).findByRole("link", { name: m.common_labels_settings() });
+
+  const storiesBadgeReads =
+    (label: string) =>
+    async ({ canvasElement }: PlayContext) => {
+      const stories = await within(canvasElement).findByRole("link", { name: m.stories_title() });
+
+      await waitFor(
+        () =>
+          expect(stories.closest("li")?.textContent?.replace(/\s+/g, "")).toBe(
+            `${m.stories_title()}${label}`,
+          ),
+        { timeout: STARTUP_IDLE_WAIT_MS },
+      );
+    };
 
   const rightClickOpensSettingsInNewTab = async ({ canvasElement }: PlayContext) => {
     const body = within(canvasElement.ownerDocument.body);
@@ -70,6 +86,16 @@
 <Story name="Dark" args={{ theme: "dark" }} />
 <Story name="Loading" args={{ theme: "light", loading: true }} />
 <Story name="No drafts" args={{ theme: "light", drafts: 0 }} />
+<Story
+  name="Unread stories"
+  args={{ theme: "light", unreadStories: 3 }}
+  play={storiesBadgeReads("3")}
+/>
+<Story
+  name="Unread stories capped at 99+"
+  args={{ theme: "dark", unreadStories: 120 }}
+  play={storiesBadgeReads("99+")}
+/>
 <Story name="Phone" args={{ theme: "light" }} globals={PHONE} />
 <Story
   name="Right-click opens Settings in a new tab"

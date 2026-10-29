@@ -28,6 +28,7 @@ import {
   SlackMemoryCircleRemovedError,
 } from "#memory/chatArchiveSource";
 import { MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
+import { makeCirclePublic } from "#stories/regate/testFixtures";
 import {
   SLACK_MEMORY_IMPORT_ID,
   SLACK_MEMORY_POST_ID,
@@ -204,6 +205,7 @@ describe("buildChatArchiveMemorySource", () => {
   it.effect("renders one channel day without bots, promoted threads or older context", () =>
     Effect.gen(function* () {
       yield* seedSlackMemoryArchive;
+      yield* makeCirclePublic(BRUNO_TEAM_ID);
 
       const built = yield* buildChatArchiveMemorySource({
         currentDate: "2026-09-27",
@@ -246,7 +248,7 @@ describe("buildChatArchiveMemorySource", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("refuses workspace and wider circle facts from a private window", () =>
+  it.effect("keeps a private window's workspace fact in its circle and refuses other circles", () =>
     Effect.gen(function* () {
       yield* seedSlackMemoryArchive;
 
@@ -267,8 +269,37 @@ describe("buildChatArchiveMemorySource", () => {
 
       expect(source.mode.privateSource).toBe(true);
       expect(Array.map(decoded.issues, ({ code, path }) => [code, path])).toStrictEqual([
-        ["private_source_scope", ["memories", 0, "scope"]],
+        ["private_source_rescoped", ["memories", 0, "scope"]],
         ["unknown_circle_handle", ["memories", 1, "circleHandle"]],
+        ["duplicate_in_batch", ["memories", 2, "text"]],
+      ]);
+      expect(Array.map(decoded.operations, ({ memory }) => memory.scope)).toStrictEqual([
+        { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: BRUNO_TEAM_ID },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a window in a private circle to that circle, whatever its channel was", () =>
+    Effect.gen(function* () {
+      yield* seedSlackMemoryArchive;
+
+      const { source } = yield* buildWindowWithPrivacy(false);
+      const { identities, registry } = projectMemorySource(source);
+      const decoded = decodeMemoryExtraction({
+        wire: privateWindowFacts([{ kind: "workspace" }, { kind: "circle", circleHandle: "c1" }]),
+        source,
+        registry,
+        identities,
+        mode: source.mode,
+        now: new Date("2026-09-27T09:00:00.000Z"),
+      });
+
+      expect(source.mode.privateSource).toBe(true);
+      expect(source.workspace.profile).toBeNull();
+      expect(decoded.repairable).toBe(false);
+      expect(Array.map(decoded.issues, ({ code, path }) => [code, path])).toStrictEqual([
+        ["private_source_rescoped", ["memories", 0, "scope"]],
+        ["duplicate_in_batch", ["memories", 1, "text"]],
       ]);
       expect(Array.map(decoded.operations, ({ memory }) => memory.scope)).toStrictEqual([
         { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: BRUNO_TEAM_ID },

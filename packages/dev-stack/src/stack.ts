@@ -1,4 +1,4 @@
-import { Clock, Effect, Exit, Option, Schema } from "effect";
+import { Clock, Duration, Effect, Exit, Option, Schedule, Schema } from "effect";
 import { compose, readCompose, registerAliases, unregisterAliases, waitFor } from "#compose";
 import { createPrismaEnvironment, createStackEnvironment } from "#environment";
 import { validatePorts } from "#ports";
@@ -19,6 +19,13 @@ export interface ProvisionOptions {
   readonly snapshot?: string;
 }
 
+const PSQL_CONNECTION_FAILED = 2;
+
+const POSTGRES_PROBE_RETRY = Schedule.spaced(Duration.millis(500)).pipe(
+  Schedule.jittered,
+  Schedule.intersect(Schedule.recurs(60)),
+);
+
 const prepareData = Effect.fn("devStack.prepareData")(function* (
   runtime: StackRuntime,
   lease: StackLease,
@@ -37,6 +44,11 @@ const prepareData = Effect.fn("devStack.prepareData")(function* (
     "-Atc",
     "SELECT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public')",
   ]).pipe(
+    Effect.retry({
+      schedule: POSTGRES_PROBE_RETRY,
+      while: (error) =>
+        error._tag === "StackCommandError" && error.exitCode === PSQL_CONNECTION_FAILED,
+    }),
     Effect.map((output) => output.trim()),
     Effect.flatMap(Schema.decodeUnknown(Schema.Literal("t", "f"))),
     Effect.catchTag(

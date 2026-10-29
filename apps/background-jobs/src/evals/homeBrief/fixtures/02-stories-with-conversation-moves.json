@@ -1,0 +1,97 @@
+{
+  "description": "Story moves mixed with a Decision, a conversation status change, an agent run and a call recap.",
+  "events": [
+    {
+      "_tag": "agentRun",
+      "id": "run-rate-limits",
+      "conversationId": "chat-rate-limits",
+      "title": "Rate limits",
+      "circleId": null,
+      "circleName": null,
+      "at": 1925863200000,
+      "participantIds": ["member-kai"],
+      "messageCount": 2,
+      "messageIds": ["event-rate-ask", "event-rate-reply"],
+      "agentKind": "claudeCode",
+      "outcome": "changes",
+      "outcomeLine": "Opened PR #12 in harbor/api."
+    },
+    {
+      "_tag": "decided",
+      "id": "change-onboarding-decided",
+      "postId": "post-onboarding",
+      "title": "Onboarding checklist",
+      "circleId": "circle-product",
+      "circleName": "Product",
+      "at": 1925866800000,
+      "participantIds": ["member-kai", "member-maya"],
+      "messageCount": 6,
+      "messageIds": ["message-onboarding-1", "message-onboarding-2"],
+      "agentKind": null,
+      "actorName": "Kai",
+      "messageId": null
+    },
+    {
+      "_tag": "moved",
+      "id": "change-sso-doing",
+      "postId": "post-sso",
+      "title": "SSO for enterprise",
+      "circleId": "circle-product",
+      "circleName": "Product",
+      "at": 1925870400000,
+      "participantIds": ["member-theo"],
+      "messageCount": 3,
+      "messageIds": ["message-sso-1"],
+      "agentKind": null,
+      "phase": "doing",
+      "messageId": null
+    },
+    {
+      "_tag": "recap",
+      "id": "call-weekly-sync",
+      "callId": "call-weekly-sync",
+      "title": "Weekly sync",
+      "circleId": "circle-product",
+      "circleName": "Product",
+      "at": 1925874000000,
+      "participantIds": ["member-theo", "member-maya"],
+      "messageCount": 0,
+      "messageIds": [],
+      "agentKind": null
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-data-residency",
+      "title": "EU data residency",
+      "whereStands": "The Frankfurt cutover waits on the processing agreement review.",
+      "changes": [
+        {
+          "id": "change-residency-waiting",
+          "phase": "waiting",
+          "fromPhase": "doing",
+          "at": "2031-01-11T04:30:00.000Z",
+          "why": "Legal is reviewing the processing agreement."
+        }
+      ]
+    },
+    {
+      "id": "story-mobile-beta",
+      "title": "Mobile beta",
+      "whereStands": "Forty testers have the build and are sending feedback.",
+      "changes": [
+        {
+          "id": "change-mobile-doing",
+          "phase": "doing",
+          "fromPhase": "discussing",
+          "at": "2031-01-11T06:00:00.000Z",
+          "why": "The TestFlight build went out to 40 testers."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "cited": ["story-data-residency", "story-mobile-beta"],
+    "absent": []
+  }
+}

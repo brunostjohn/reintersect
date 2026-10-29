@@ -170,6 +170,24 @@ const kindRows = [
     kind: "message",
     messageId: "message-1",
   }),
+  kindRow("reintersect:story:story-1", "Reintersect", {
+    _tag: "reintersect",
+    version: 3,
+    kind: "story",
+    storyId: "story-1",
+  }),
+  kindRow("reintersect:person:member-1", "Reintersect", {
+    _tag: "reintersect",
+    version: 3,
+    kind: "person",
+    memberId: "member-1",
+  }),
+  kindRow("reintersect:circle:eng", "Reintersect", {
+    _tag: "reintersect",
+    version: 3,
+    kind: "circle",
+    circleSlug: "eng",
+  }),
 ];
 
 const otherPost = (id: string, title: string, slug: string) => ({
@@ -481,6 +499,9 @@ describe("connected item kinds", () => {
             ["issue", "Open"],
             ["file", "src/lib/login.ts @ dev"],
             ["message", "Message"],
+            ["story", "Story"],
+            ["person", "Person"],
+            ["circle", "Circle"],
             ["repository", "Archived"],
           ]);
           expect(resources.filter(({ gone }) => gone)).toHaveLength(1);

@@ -43,7 +43,7 @@ Queries live in `packages/zero/src/queries` and are registered in
 `packages/zero/src/queries/index.ts` through `defineQueries`.
 
 The `defineQueries` declaration is the complete registry. It includes circle, member, post,
-reply, event, notification, search, agent, integration, and developer-setting queries; consult
+reply, event, notification, search, agent, integration, story, and developer-setting queries; consult
 that declaration when adding or finding a query rather than maintaining a second module list.
 
 Every query uses `defineQuery` from `packages/zero/src/effect/query.ts` with an Effect Schema args validator and a callback that returns a Zero query.
@@ -64,7 +64,7 @@ export const meMember = defineQuery(Schema.Undefined, ({ ctx }) =>
 
 Client mutators live in `packages/zero/src/mutations`. Server overrides live in `apps/backend/src/mutations/server`.
 
-Registered client groups include ai, comments, comment reactions, integrations, members, messages, message reactions, notifications, orgs, posts, post reactions, searches, teams, and team members.
+Registered client groups include ai, comments, comment reactions, integrations, members, messages, message reactions, notifications, orgs, posts, post reactions, searches, stories, teams, and team members. The story groups are described in [Zero package: Stories](/packages/zero#stories).
 
 Server mutators are composed with `defineMutators(clientMutators, __serverOverrides)`.
 

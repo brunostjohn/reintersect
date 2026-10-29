@@ -38,6 +38,7 @@
 </script>
 
 <script lang="ts">
+  import type { StoryPageRow } from "@reintersect/zero";
   import type { LineStoryState } from "$lib/components/circleChat/linePendingStoryFixtures";
   import type { StoryTheme } from "$lib/components/circleChat/primitives/PrimitiveStoryFrame.svelte";
   import type { StoryDecisionRun } from "./paneStoryPosts";
@@ -46,6 +47,7 @@
   import ChatStoryProvider from "$lib/components/circleChat/chat/ChatStoryProvider.svelte";
   import { describingRow } from "$lib/components/circleChat/linePendingStoryFixtures";
   import CircleChatViewSlot from "$lib/components/circleChat/shell/CircleChatViewSlot.svelte";
+  import { paneStorySource } from "$lib/components/stories/pane/paneStoryLineFixtures";
   import { postIdOf } from "$lib/story/chatPlayground/chatRowFixtures";
   import PaneStoryScene from "./PaneStoryScene.svelte";
   import { storyPost, storyQueuedRun, storyReadOnlyConnection } from "./paneStoryPosts";
@@ -63,6 +65,7 @@
     describing?: LineStoryState;
     notEngaged?: boolean;
     lineHidden?: boolean;
+    stories?: ReadonlyArray<StoryPageRow>;
     theme?: StoryTheme;
   }
 
@@ -77,6 +80,7 @@
     describing,
     notEngaged = false,
     lineHidden = false,
+    stories = [],
     theme,
   }: Props = $props();
 
@@ -112,6 +116,9 @@
     }
     if (queryName === "connect.forCircle") {
       return view(readOnly ? storyReadOnlyConnection : undefined);
+    }
+    if (queryName === "stories.forConversation" && forThisPost(args)) {
+      return view(Array.map(stories, paneStorySource));
     }
 
     return base(queryName, args);

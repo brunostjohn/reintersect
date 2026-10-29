@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { LegendEntry } from "./types.ts";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
@@ -37,9 +38,10 @@
 
   interface Props {
     attrs: Pick<ChartAttrs, "kind" | "title" | "format" | "unit" | "currency" | "series">;
+    aside?: Snippet;
   }
 
-  const { attrs }: Props = $props();
+  const { attrs, aside }: Props = $props();
 
   const hydration = useContentHydration();
   const uid = $props.id();
@@ -76,13 +78,14 @@
 </script>
 
 <figure class="notiptap m-0 flex min-w-0 flex-col gap-2" data-type="uiChart" data-kind={attrs.kind}>
-  <figcaption class="min-w-0">
+  <figcaption class={cn("min-w-0", aside && "flex items-center gap-3")}>
     <BlockUiLabel
       id="{uid}-title"
       labelRole="title"
       text={attrs.title}
-      class={cn(BLOCK_UI_TYPE.label, "text-foreground")}
+      class={cn(BLOCK_UI_TYPE.label, "text-foreground", aside && "flex-1")}
     />
+    {@render aside?.()}
   </figcaption>
   {#if empty}
     <p class={cn(BLOCK_UI_TYPE.meta, "m-0")} data-chart-empty>

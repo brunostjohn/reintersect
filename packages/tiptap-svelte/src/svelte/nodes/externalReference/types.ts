@@ -8,6 +8,7 @@ import type {
   LinearIssueSearchFilter,
   LinearIssueSearchResults,
   ReintersectCallReferenceDetails,
+  StoryPhase,
 } from "@reintersect/effect/schema";
 import type { EmbedProvider } from "@reintersect/effect/schema/embeds";
 import type { CallRecapAnchor } from "@reintersect/effect/schema/externalReferences";
@@ -195,6 +196,56 @@ export interface ReintersectCallData {
   readonly circle: ReintersectCircleData | undefined;
 }
 
+export interface ReintersectStoryData {
+  readonly id: string;
+  readonly emoji: string | null;
+  readonly title: string;
+  readonly phase: StoryPhase;
+  readonly phaseSetByPerson: boolean;
+  readonly whereStands: string | null;
+  readonly lastActivityAt: number;
+  readonly waitingOnMemberIds: readonly string[];
+  readonly waitingOnPersonIds: readonly string[];
+  readonly waitingOnProbablePersonIds: readonly string[];
+  readonly waitingOnLabel: string | null;
+  readonly dismissed: boolean;
+  readonly archived: boolean;
+  readonly mergedIntoStoryId: string | null;
+  readonly href: string;
+}
+
+export interface ReintersectStoryWaitingPersonData {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface ReintersectStoryOutsidePerson {
+  readonly personId: string;
+  readonly name: string;
+  readonly probable: boolean;
+}
+
+export interface ReintersectPersonData {
+  readonly id: string;
+  readonly name: string;
+  readonly shortName: string;
+  readonly subtitle: string | null;
+  readonly imageUrl: string | undefined;
+  readonly imageSrcset: string | undefined;
+  readonly href: string;
+}
+
+export interface ReintersectCircleReferenceData {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly emoji: string | null;
+  readonly description: string | null;
+  readonly visibility: "public" | "private";
+  readonly external: boolean;
+  readonly href: string;
+}
+
 export interface ReintersectCallArgs {
   readonly callId: string;
   readonly anchor: CallRecapAnchor | undefined;
@@ -220,6 +271,7 @@ export interface GranolaMemberData {
 
 export interface ReferenceDataAdapter {
   readonly scope: string | undefined;
+  readonly selfMemberId?: string | undefined;
   readonly useConnectorResource: FromAdapter<
     ConnectorResourceRow,
     ConnectorResourceLookup | undefined
@@ -244,6 +296,22 @@ export interface ReferenceDataAdapter {
   readonly useReintersectCallMoment?: FromAdapter<
     ReintersectCallMomentData,
     ReintersectCallMomentArgs | undefined
+  >;
+  readonly useReintersectStory?: FromAdapter<
+    ReintersectStoryData,
+    { readonly storyId: string } | undefined
+  >;
+  readonly useReintersectPerson?: FromAdapter<
+    ReintersectPersonData,
+    { readonly memberId: string } | undefined
+  >;
+  readonly useReintersectStoryWaitingPeople?: FromAdapter<
+    readonly ReintersectStoryWaitingPersonData[],
+    { readonly personIds: readonly string[] } | undefined
+  >;
+  readonly useReintersectCircle?: FromAdapter<
+    ReintersectCircleReferenceData,
+    { readonly circleSlug: string } | undefined
   >;
   readonly useGranolaMembers?: FromAdapter<
     readonly GranolaMemberData[],

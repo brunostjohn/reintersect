@@ -46,6 +46,7 @@ brief, transport examples, response fields, polling behavior, and acceptance che
 | `github-machine-memories` | No current memory from the pull request rests only on comments or reviews a bot or app wrote, or on the description of a pull request an app opened. | 1 |
 | `person-members` | Every member created by the cutoff has a Person. | 4 |
 | `person-externals` | Every guest, counterpart contact and outside author with a known outside email has a Person. | 4 |
+| `private-circle-memory-scopes` | No current workspace, repository or circle memory reaches anyone who can't read the private circle it was learned in. | 2 |
 
 All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
 `overrideFeatureGates` booleans default to `false`, `circle-chat-unfiled-memory`, which takes
@@ -770,6 +771,27 @@ several workspaces or that has no email. Every write is `updateMany` on `personI
 or a live link that raced it changes nothing. The metric is `linked`; a run that linked nothing
 reports `already_complete`, and a worker without the `Persons` service reports
 `persons_unavailable`. It is invisible to people and adds no product event.
+
+### Private circle memory scopes
+
+A circle, workspace or repository memory should reach no further than the places it was learned in
+(see [Agent memory: Memories follow their sources](/packages/agent-memory#memories-follow-their-sources)).
+Live paths keep that true going forward: memories from a private circle's posts, calls and archive
+windows never land in workspace or repository scope, and a circle that goes private queues
+`narrow-source-memories`. Memories written before
+those rules, or before a circle went private, can still sit in workspace or repository scope.
+`private-circle-memory-scopes` moves them. Run it once for all workspaces after the deploy that
+ships private-circle extraction; a rerun is safe, because a memory that already fits is kept.
+
+A record is one private circle created at or before the cutoff. Processing runs the same pages as
+the live job (`narrowSourceMemoryPages` in `apps/background-jobs/src/memory/sourceNarrowing/`): it
+reads the current workspace, repository and circle memories with a provenance row in that circle, 100
+a page and at most 20 pages a step, and keeps, narrows or retires each one. A memory moves to the
+widest circle whose members can all read its sources, and is retired through `retract-memories`
+when no circle fits. Member and pair memories never move. Each step saves
+`{ after, narrowed, retired }` as its checkpoint, and the metrics are `narrowed` and `retired`. A circle that is gone or
+outside the run's scope is skipped as `missing_or_out_of_scope`, and one that is public again as
+`not_private`. It accepts `{}`, makes no model call, and adds no product event.
 
 ### Encryption key rotation
 

@@ -10,6 +10,7 @@
 
   interface Props extends QuoteChromeProps {
     author?: string;
+    authorCard?: Snippet<[Snippet]>;
     avatar?: Snippet;
     createdAt?: number | null;
     footer?: Snippet;
@@ -25,6 +26,7 @@
   const {
     actions,
     author,
+    authorCard,
     avatar,
     bodyAttributes,
     children,
@@ -45,12 +47,22 @@
   <span class="rei-quote-dot" aria-hidden="true">•</span>
 {/snippet}
 
-{#snippet source()}
+{#snippet byline()}
   <span class="rei-quote-avatar" class:invisible={!author} aria-hidden="true">
     {@render avatar?.()}
   </span>
   {#if author}
     <span class="rei-quote-author">{author}</span>
+  {/if}
+{/snippet}
+
+{#snippet source()}
+  {#if author && authorCard}
+    {@render authorCard(byline)}
+  {:else}
+    {@render byline()}
+  {/if}
+  {#if author}
     {#if time}
       {@render dot()}
       <time datetime={time.datetime} class="rei-quote-time">{time.label}</time>

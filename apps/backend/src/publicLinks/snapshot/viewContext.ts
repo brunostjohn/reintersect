@@ -1,3 +1,4 @@
+import type { ActorIdentity } from "@reintersect/effect/utils";
 import type { ViewContext } from "#connect/viewContext";
 import type { ViewLinks } from "#connect/viewPaths";
 import type { ViewVisibility } from "#connect/viewVisibility";
@@ -34,6 +35,20 @@ export const publicCdnPrefix = Effect.gen(function* () {
 export const absoluteCdnUrl = (prefix: Option.Option<string>, key: string) =>
   ABSOLUTE_URL.test(key) ? Option.some(key) : Option.map(prefix, (value) => `${value}${key}`);
 
+export const publicAvatarUrl = (apollo: Option.Option<string>) => (identity: ActorIdentity) =>
+  pipe(
+    identity.avatar,
+    Option.flatMap(
+      ActorAvatar.$match({
+        StorageKey: ({ key }) => absoluteCdnUrl(apollo, key),
+        Url: ({ url }) => Option.some(url),
+        Toolkit: ({ slug }) =>
+          Option.some(`${backendUrl}/toolkit-logo/${encodeURIComponent(slug)}?v=2`),
+      }),
+    ),
+    Option.getOrNull,
+  );
+
 export interface PublicViewVisibilityOptions {
   readonly teamId: string;
   readonly postId: string;
@@ -59,19 +74,7 @@ const publicViewLinks = ({ token, apollo, ...paths }: PublicViewLinksOptions) =>
     ...paths,
     assetPath: (fileId) => publicLinkFilePath({ token, fileId }),
     itemMediaPath: () => Option.none(),
-    avatarUrl: (identity) =>
-      pipe(
-        identity.avatar,
-        Option.flatMap(
-          ActorAvatar.$match({
-            StorageKey: ({ key }) => absoluteCdnUrl(apollo, key),
-            Url: ({ url }) => Option.some(url),
-            Toolkit: ({ slug }) =>
-              Option.some(`${backendUrl}/toolkit-logo/${encodeURIComponent(slug)}?v=2`),
-          }),
-        ),
-        Option.getOrNull,
-      ),
+    avatarUrl: publicAvatarUrl(apollo),
     callUrl: () => Option.none(),
     callRecapPath: () => Option.none(),
   }) satisfies ViewLinks;

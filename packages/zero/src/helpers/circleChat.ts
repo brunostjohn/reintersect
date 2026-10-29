@@ -8,12 +8,11 @@ import {
   accessibleNarrowedAgentConversation,
 } from "./agentConversation";
 import { executeConversationsChip, withConversationFilter } from "./agentConversationQuery";
-import { commentReactions, visibleComment } from "./comment";
+import { commentReactions, readableMessage, visibleComment } from "./comment";
 import { externalWaitHistory, openExternalWaits } from "./externalWait";
 import { circleHostedBlockMirrors, circleHostedBlocks } from "./integrationBlock";
 import { inAccessibleTeam, inAccessibleTeamBySession, postReactions } from "./post";
 import { ilikeContains } from "./search";
-import { hasAccess } from "./team";
 import { isActiveTeamMemberBySession } from "./teamMember";
 import { withConversationState, withPostCounts } from "./turnState";
 import { readableVoiceMemo, voiceMemoPreviews } from "./voiceMemo";
@@ -109,15 +108,6 @@ const withProactive =
 
 export const withAppInvocationHeader = <TReturn>(q: Query<"appInvocation", LiveSchema, TReturn>) =>
   q.related("invoker", (member) => member.related("user")).related("app");
-
-const readableMessage =
-  (ctx: SessionCtx) =>
-  <TReturn>(q: Query<"teamMessageBoardPostComment", LiveSchema, TReturn>) =>
-    visibleComment(ctx)(q)
-      .where("internal", "=", false)
-      .where(({ or, exists }) =>
-        or(exists("post", inAccessibleTeam(ctx)), exists("team", hasAccess(ctx))),
-      );
 
 const withReplyHint =
   (ctx: SessionCtx) =>

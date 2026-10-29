@@ -13,6 +13,7 @@ export const MemorySourceKindSchema = Schema.Literal(
   "fileUpload",
   "directMessage",
   "app",
+  "storyEdit",
 );
 
 export type MemorySourceKind = typeof MemorySourceKindSchema.Type;
@@ -31,6 +32,7 @@ export const MemorySourceLinkKindSchema = Schema.Literal(
   "document",
   "directMessage",
   "app",
+  "story",
 );
 
 export interface MemorySourceAgentConversation {
@@ -121,6 +123,14 @@ export interface MemorySourceApp {
   readonly externalTitle?: string;
 }
 
+export interface MemorySourceStoryEdit {
+  readonly sourceKind: "storyEdit";
+  readonly storyId: string;
+  readonly storySteerId: string;
+  readonly factKey?: string;
+  readonly passageUrl?: string;
+}
+
 export type MemorySource =
   | MemorySourceAgentConversation
   | MemorySourceCodingCommand
@@ -133,7 +143,8 @@ export type MemorySource =
   | MemorySourceConnector
   | MemorySourceFileUpload
   | MemorySourceDirectMessage
-  | MemorySourceApp;
+  | MemorySourceApp
+  | MemorySourceStoryEdit;
 
 export interface MemoryProvenanceInput {
   readonly source: MemorySource;
@@ -181,6 +192,12 @@ const callSegmentAnchor = (segment: MemorySourceCallSegment | null) =>
     onSome: ({ seq }) => `:s${seq}`,
   });
 
+const storyFactAnchor = ({ factKey }: MemorySourceStoryEdit) =>
+  Option.match(Option.fromNullable(factKey), {
+    onNone: () => "",
+    onSome: (key) => `:${key}`,
+  });
+
 const agentConversationAnchor = (source: MemorySourceAgentConversation) =>
   messageAnchor("user", source.userMessageId).pipe(
     Option.orElse(() => messageAnchor("assistant", source.assistantMessageId)),
@@ -205,5 +222,6 @@ export const sourceKey = Match.type<MemorySource>().pipe(
     fileUpload: (source) => `fileUpload:${source.fileUploadId}:r${source.revision}`,
     directMessage: (source) => `directMessage:${source.memberChatMessageId}`,
     app: (source) => `app:${source.appInstallId}:${source.nonce}`,
+    storyEdit: (source) => `storyEdit:${source.storySteerId}${storyFactAnchor(source)}`,
   }),
 );

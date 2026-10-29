@@ -1,6 +1,7 @@
 <script module lang="ts">
   import type { ActivitySubjectKind } from "@reintersect/effect/schema";
   import Blocks from "@lucide/svelte/icons/blocks";
+  import BookOpenText from "@lucide/svelte/icons/book-open-text";
   import Bot from "@lucide/svelte/icons/bot";
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import FolderInput from "@lucide/svelte/icons/folder-input";
@@ -27,6 +28,7 @@
     circle: UsersRound,
     appPublishRequest: PackageCheck,
     modelAccount: KeyRound,
+    story: BookOpenText,
   };
 
   const GLYPH = "size-3.5 shrink-0";
@@ -38,8 +40,8 @@
   import type { ConversationType } from "@reintersect/database/browser";
   import type { ActivityReason } from "@reintersect/effect/schema";
   import type { ActivityEntry } from "./types";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { cn } from "@reintersect/ui/utils";
-  import { PhaseGlyph } from "$lib/components/circleChat/primitives";
   import { reasonTone } from "./activityReasons";
   import { agentGlyph } from "./agentGlyph";
 

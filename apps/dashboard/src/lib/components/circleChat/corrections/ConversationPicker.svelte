@@ -13,10 +13,10 @@
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { Command, cn, Skeleton } from "@reintersect/ui";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { getCircleChatConversationsPageQuery } from "@reintersect/zero";
   import { Debounced } from "runed";
   import { conversationsSearchTerm } from "$lib/components/circleChat/conversations/conversationsFilters";
-  import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { pickerConversations } from "./correctionOptions";
 

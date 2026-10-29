@@ -1,4 +1,5 @@
 import type { JsonValue } from "@reintersect/database";
+import type { StoryPhase } from "#schema/stories";
 import type { FilePreviewKind } from "./filePreviewKind";
 import { CallSummaryItemKindSchema } from "@reintersect/calls";
 import { Option, Schema } from "effect";
@@ -398,6 +399,21 @@ export interface ConnectorToolsIndexDocument {
   inputSchemaJson: string;
 }
 
+export interface MeiliStoryDocument {
+  id: string;
+  orgId: string;
+  storyId: string;
+  gate: string | null;
+  workspace: boolean;
+  readerMemberIds: ReadonlyArray<string>;
+  emoji: string | null;
+  title: string;
+  phase: StoryPhase;
+  whereStands: string | null;
+  text: string;
+  lastActivityAt: number;
+}
+
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
   author?: MembersIndexDocument | null;
@@ -430,7 +446,8 @@ export type MeiliIndexDocument =
   | CallsIndexDocument
   | DirectMessagesIndexDocument
   | AppObjectsIndexDocument
-  | ConnectorToolsIndexDocument;
+  | ConnectorToolsIndexDocument
+  | MeiliStoryDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -457,6 +474,7 @@ export type MeiliIndexByName = {
   directMessages: DirectMessagesIndexDocument;
   appObjects: AppObjectsIndexDocument;
   connectorTools: ConnectorToolsIndexDocument;
+  stories: MeiliStoryDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
@@ -488,6 +506,7 @@ const [
   directMessages,
   appObjects,
   connectorTools,
+  stories,
 ] = MEILISEARCH_INDEX_DEFINITIONS;
 
 export const EMBEDDER_NAME_BY_INDEX = {
@@ -508,4 +527,5 @@ export const EMBEDDER_NAME_BY_INDEX = {
   directMessages: directMessages.embedder.name,
   appObjects: appObjects.embedder.name,
   connectorTools: connectorTools.embedder.name,
+  stories: stories.embedder.name,
 } satisfies MeiliEmbedderNameByIndex;

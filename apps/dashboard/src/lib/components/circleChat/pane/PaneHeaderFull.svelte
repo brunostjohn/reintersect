@@ -19,6 +19,7 @@
     statusChipLabel,
   } from "$lib/components/circleChat/primitives";
   import { ExternalWaitChip, externalWaitAuthor } from "$lib/components/persons";
+  import PaneStoryLine from "$lib/components/stories/pane/PaneStoryLine.svelte";
   import PaneActions from "./PaneActions.svelte";
   import PaneDecisionJump from "./PaneDecisionJump.svelte";
   import PanePeople from "./PanePeople.svelte";
@@ -218,6 +219,8 @@
         <PaneActions {post} {teamSlug} />
       </div>
     {/if}
+
+    <PaneStoryLine postId={card.postId} visible={ready} />
 
     {#if post && ready}
       <PaneSections {post} {teamSlug} />

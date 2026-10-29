@@ -26,6 +26,8 @@ const TURN_STATE_TABLES: ReadonlyArray<string> = [
   "teamHead",
   "teamMemberReadState",
   "memberPresence",
+  "storyState",
+  "memberStoryRead",
 ];
 
 const HEAD_TABLE = "teamHead";
@@ -139,6 +141,21 @@ describe("turn-state fan-out guard rule", () => {
         builder.appStream.related("activity", (activity) => activity.related("appStream")),
       ),
     ).toStrictEqual(["appStream.activity: is not a leaf"]);
+  });
+
+  it("allows a member's story read mark under its story and rejects it under a many-to-one hop", () => {
+    expect(
+      guardViolations(
+        builder.story.related("memberReads", (read) => read.where("memberId", "=", "member-1")),
+      ),
+    ).toStrictEqual([]);
+    expect(
+      guardViolations(
+        builder.storyRevision.related("story", (story) => story.related("memberReads")),
+      ),
+    ).toStrictEqual([
+      "storyRevision.story.memberReads: reached through the many-row hop storyRevision.story",
+    ]);
   });
 
   it("allows the team head, read state and presence under rows that pin one owner", () => {

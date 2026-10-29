@@ -22,6 +22,7 @@ import { afterDirectMessageDeleted, afterDirectMessageEdited } from "#dmExtras/h
 import { completeDirectMessageSend } from "#dmExtras/sent";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { validateDmQuotes } from "#mutations/server/dmQuoteValidation";
+import { deferEvidencePurge, evidenceRefsOf } from "#mutations/server/stories/evidencePurge";
 import { stagedSendContentIssue } from "#stagedMessages/content";
 import { publishStagedDirectMessage } from "#stagedMessages/direct";
 import { reconcileEditedVoiceMemos } from "#voiceMemos/write";
@@ -201,6 +202,10 @@ export const messageServerMutators = {
 
       yield* deleteAssociatedUploads("Message", id);
       yield* defer(afterDirectMessageDeleted(id));
+      yield* deferEvidencePurge({
+        organizationId: restCtx.orgId,
+        refs: evidenceRefsOf("dmMessage", [id]),
+      });
     }),
   ),
 };

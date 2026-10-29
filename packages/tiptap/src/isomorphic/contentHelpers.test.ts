@@ -436,6 +436,14 @@ describe("contentHelpers", () => {
       ).toBe(true);
     });
 
+    it("treats a story chart as interactive so first paint draws it", () => {
+      expect(
+        hasInteractiveNode(
+          documentNode([{ attrs: { chart: null, sources: [] }, type: "storyChart" }]),
+        ),
+      ).toBe(true);
+    });
+
     it("does not treat placeholders as interactive nodes", () => {
       expect(
         hasInteractiveNode(

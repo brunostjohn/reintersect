@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
+  import type { Snippet } from "svelte";
   import { m } from "@reintersect/copy/messages";
   import { Separator } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
@@ -20,9 +21,11 @@
 
   interface Props {
     editor: Editor;
+    leading?: Snippet;
+    trailing?: Snippet;
   }
 
-  const { editor }: Props = $props();
+  const { editor, leading, trailing }: Props = $props();
 
   let menuElement: HTMLDivElement | null = $state(null);
 
@@ -110,6 +113,10 @@
   onfocus={handleFocus}
   class="flex rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-2 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
 >
+  {#if leading}
+    {@render leading()}
+    <Separator orientation="vertical" class="mx-1 h-7" />
+  {/if}
   <HeadingDropdown {editor} />
   <Bold {editor} pressed={activeMarks.current.bold} />
   <Italic {editor} pressed={activeMarks.current.italic} />
@@ -122,4 +129,8 @@
   <ListDropdown {editor} />
   <Separator orientation="vertical" class="mx-1 h-7" />
   <ClearFormatting {editor} />
+  {#if trailing}
+    <Separator orientation="vertical" class="mx-1 h-7" />
+    {@render trailing()}
+  {/if}
 </div>

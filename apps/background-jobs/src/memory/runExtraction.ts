@@ -92,6 +92,7 @@ export interface RunMemoryExtractionOptions<E, R> {
   readonly owner: Option.Option<MemoryConversationOwner>;
   readonly route?: MemoryModelRoute;
   readonly routeFallbackReason?: MemorySubscriptionFallbackReason;
+  readonly scopeKeys?: ReadonlyArray<string>;
   readonly scopeKinds?: ReadonlyArray<MemoryScopeKind>;
   readonly source: MemoryExtractionSource;
 }
@@ -106,6 +107,7 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
   rescope,
   route = OPENROUTER_ROUTE,
   routeFallbackReason,
+  scopeKeys,
   scopeKinds,
   source,
 }: RunMemoryExtractionOptions<E, R>) {
@@ -138,7 +140,9 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
   const scoped = rescopeOperations(
     Array.filter(
       attempt.decoded.operations,
-      ({ memory }) => scopeKinds === undefined || Array.contains(scopeKinds, memory.scope.kind),
+      ({ memory }) =>
+        (scopeKinds === undefined || Array.contains(scopeKinds, memory.scope.kind)) &&
+        (scopeKeys === undefined || Array.contains(scopeKeys, scopeKey(memory.scope))),
     ),
     rescope,
   );

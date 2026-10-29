@@ -10,7 +10,7 @@ import * as Sentry from "@sentry/node";
 import { Array, Effect, Layer, Schema } from "effect";
 
 const DbObjectFindingSchema = Schema.Struct({
-  kind: Schema.Literal("function", "trigger", "check", "partialIndex"),
+  kind: Schema.Literal("function", "trigger", "check", "partialIndex", "publication"),
   name: Schema.String,
   problem: Schema.Literal("missing", "stale", "disabled", "unregistered"),
 });

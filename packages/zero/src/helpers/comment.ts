@@ -2,6 +2,7 @@ import type { LiveSchema, Query } from "@reintersect/database/zero";
 import type { SessionCtx, WithMemberId } from "./types";
 import { withActorIdentity } from "./actor";
 import { inAccessibleTeam, inAccessibleTeamBySession, inAccessibleTeamFull } from "./post";
+import { hasAccess } from "./team";
 
 type BuilderSchema = LiveSchema;
 
@@ -13,6 +14,15 @@ export const visibleComment =
     q.where(({ cmp, or }) =>
       or(cmp("uploadStaged", "=", false), cmp("authorId", "=", ctx.memberId)),
     );
+
+export const readableMessage =
+  (ctx: SessionCtx) =>
+  <TReturn>(q: Query<"teamMessageBoardPostComment", LiveSchema, TReturn>) =>
+    visibleComment(ctx)(q)
+      .where("internal", "=", false)
+      .where(({ or, exists }) =>
+        or(exists("post", inAccessibleTeam(ctx)), exists("team", hasAccess(ctx))),
+      );
 
 export const inAccessiblePost =
   (ctx: WithMemberId) =>

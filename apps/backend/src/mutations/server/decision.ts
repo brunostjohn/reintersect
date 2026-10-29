@@ -11,8 +11,10 @@ import {
   RemoveDecisionArgsSchema,
 } from "@reintersect/zero/mutations";
 import { failUnscheduledDecisionRun } from "@reintersect/zero/server";
-import { Effect, Option } from "effect";
+import { Array, Effect, Option } from "effect";
 import { schedulePostDecisionSync, schedulePostSync } from "#meilisearchSync";
+import { deferEvidencePurge, evidenceRefsOf } from "#mutations/server/stories/evidencePurge";
+import { retireRemovedDecisionSources } from "#mutations/server/stories/sources";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const decisionServerMutators = {
@@ -95,6 +97,9 @@ export const decisionServerMutators = {
       yield* Effect.fail(new DecisionRemovalTargetChangedError({ postId })).pipe(
         Effect.when(() => !didRemove),
       );
+      yield* Effect.transposeMapOption(Option.fromNullable(removedDecisionId), (decisionId) =>
+        retireRemovedDecisionSources({ ctx, decisionId }),
+      );
 
       yield* Option.fromNullable(removedDecisionId).pipe(
         Option.map((decisionId) =>
@@ -125,6 +130,10 @@ export const decisionServerMutators = {
           .pipe(Effect.when(() => removedDecisionId !== null)),
         invalidatePublicLinks({ links: decisionLinks }),
       );
+      yield* deferEvidencePurge({
+        organizationId: ctx.orgId,
+        refs: evidenceRefsOf("decision", Array.fromNullable(removedDecisionId)),
+      });
     }),
   ),
 };

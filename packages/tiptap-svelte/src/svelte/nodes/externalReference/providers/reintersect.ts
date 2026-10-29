@@ -6,11 +6,13 @@ import {
   REINTERSECT_REFERENCE_LABELS,
   ReintersectReferenceKindSchema,
 } from "@reintersect/effect/schema/connectorResources";
-import { Schema } from "effect";
+import { storyReferenceTitle } from "@reintersect/tiptap/isomorphic";
+import { Option, Schema } from "effect";
 import {
   ReintersectBlockBody,
   ReintersectBlockTitle,
 } from "#svelte/nodes/referenceBlock/bodies/index.ts";
+import ReintersectChipIcon from "./ReintersectChipIcon.svelte";
 import ReintersectProviderCard from "./ReintersectProviderCard.svelte";
 
 const isReintersectKind = Schema.is(ReintersectReferenceKindSchema);
@@ -24,9 +26,17 @@ const reintersectKindOf = (identifier: string) => {
 const reintersectDetails = (details: ExternalReferenceDetails) =>
   details.provider === "reintersect" ? details : undefined;
 
+const NEUTRAL_IDENTITY_KINDS: ReadonlySet<string> = new Set([
+  "message",
+  "story",
+  "person",
+  "circle",
+]);
+
 export const reintersectReferenceProvider: ReferenceProvider = {
   label: m.editor_references_reintersect_provider_label(),
   Icon: MessageSquare,
+  ChipIcon: ReintersectChipIcon,
   Card: ReintersectProviderCard,
   Block: ReintersectBlockBody,
   BlockTitle: ReintersectBlockTitle,
@@ -35,6 +45,11 @@ export const reintersectReferenceProvider: ReferenceProvider = {
     const reintersect = reintersectDetails(details);
     if (!reintersect) return "";
     if (reintersect.kind === "message") return REINTERSECT_REFERENCE_LABELS.message;
+    if (reintersect.kind === "story" && reintersect.access === "full")
+      return Option.getOrElse(
+        storyReferenceTitle(reintersect),
+        () => REINTERSECT_REFERENCE_LABELS.story,
+      );
 
     const title = reintersect.access === "full" ? reintersect.title.trim() : "";
 
@@ -46,7 +61,10 @@ export const reintersectReferenceProvider: ReferenceProvider = {
     return {
       identifier: reintersect ? `${reintersect.kind}:${reintersect.identifier}` : "",
       url: reintersect?.url,
-      title: reintersectReferenceProvider.detailLabel(details),
+      title:
+        reintersect && NEUTRAL_IDENTITY_KINDS.has(reintersect.kind)
+          ? REINTERSECT_REFERENCE_LABELS[reintersect.kind]
+          : reintersectReferenceProvider.detailLabel(details),
     };
   },
   chip: ({ attrs }) => ({

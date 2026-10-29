@@ -32,6 +32,9 @@ export const MEMORY_VALIDATION_SEVERITIES = {
   third_party_kind: "repairable",
   unsupported_memory: "repairable",
   page_only_support: "normalisable",
+  private_source_rescoped: "normalisable",
+  private_source_dropped: "normalisable",
+  private_source_supersede_outside: "normalisable",
   quote_not_verbatim: "normalisable",
   quote_contains_secret: "normalisable",
   valid_until_unsupported: "normalisable",
@@ -73,6 +76,8 @@ export const MEMORY_VALIDATION_SEVERITIES = {
 export type MemoryValidationCode = keyof typeof MEMORY_VALIDATION_SEVERITIES;
 
 const REPAIRED_IN_PLACE_CODES = [
+  "private_source_rescoped",
+  "private_source_supersede_outside",
   "quote_not_verbatim",
   "quote_contains_secret",
   "valid_until_unsupported",

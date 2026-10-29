@@ -1,4 +1,4 @@
-import type { MemoryCircleSource, MemoryScope } from "@reintersect/agent-memory";
+import type { MemoryCircleSource, MemoryScope, MemoryScopeCircle } from "@reintersect/agent-memory";
 import type { PostMemoryRun } from "#memory/postFirewall";
 import type { RenderedMemoryEntry } from "#memory/types";
 import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
@@ -17,6 +17,7 @@ export interface PostMemoryContextOptions {
   readonly organizationId: string;
   readonly teamId: string;
   readonly circleName: string;
+  readonly privateSource: boolean;
   readonly run: PostMemoryRun;
   readonly memberIds: ReadonlyArray<string>;
   readonly entries: ReadonlyArray<Pick<RenderedMemoryEntry, "role" | "text">>;
@@ -27,6 +28,7 @@ export const loadPostMemoryContext = Effect.fn("memory.postSource.context")(func
   organizationId,
   teamId,
   circleName,
+  privateSource,
   run,
   memberIds,
   entries,
@@ -34,11 +36,11 @@ export const loadPostMemoryContext = Effect.fn("memory.postSource.context")(func
 }: PostMemoryContextOptions) {
   const agentMemory = yield* AgentMemory;
 
-  const circleScope: MemoryScope = { kind: "circle", organizationId, teamId };
+  const circleScope: MemoryScopeCircle = { kind: "circle", organizationId, teamId };
   const memberScopes = memberIds.map(
     (memberId): MemoryScope => ({ kind: "member", organizationId, memberId }),
   );
-  const readScopes = postRunReadScopes({ organizationId, run, teamId });
+  const readScopes = postRunReadScopes({ circle: circleScope, privateSource, run });
   const circleOffered = run !== "local";
   const scopes: ReadonlyArray<MemoryScope> = [...readScopes, ...memberScopes];
   const scopeProfiles = yield* agentMemory.profile.get({ scopes: readScopes });

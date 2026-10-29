@@ -122,6 +122,14 @@ const captureReferences = sources.flatMap(({ path, source }) => {
 });
 
 const dynamicOwners: Record<string, { path: string; capture: string }> = {
+  story_agent_segment_written: {
+    path: "apps/background-jobs/src/stories/interactive/analytics.ts",
+    capture: ".capture(event,",
+  },
+  story_steer_applied: {
+    path: "apps/background-jobs/src/stories/interactive/analytics.ts",
+    capture: ".capture(event,",
+  },
   onboarding_step_viewed: {
     path: "apps/dashboard/src/lib/components/onboarding/useOnboardingFlow.svelte.ts",
     capture: "analytics.capture(event,",

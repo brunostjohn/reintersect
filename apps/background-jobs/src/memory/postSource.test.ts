@@ -23,6 +23,7 @@ import {
   ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
+  BRUNO_TEAM_ID,
   createAllDbsLayer,
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
@@ -33,6 +34,7 @@ import { buildPostMemorySource, POST_SELECT } from "#memory/postSource";
 import { MEMORY_ATTACHMENT_BLOCK_HEADER } from "#memory/sourceAttachments";
 import { MEMORY_LINK_BLOCK_HEADER } from "#memory/sourceLinks";
 import { memoryWindowHash } from "#memory/watermark";
+import { makeCirclePublic } from "#stories/regate/testFixtures";
 import {
   SLACK_MEMORY_IMPORT_ID,
   SLACK_MEMORY_POST_ID,
@@ -301,9 +303,10 @@ describe("buildPostMemorySource", () => {
   );
 
   it.effect(
-    "leaves a post written in Reintersect open",
+    "leaves a post written in a public circle open",
     () =>
       Effect.gen(function* () {
+        yield* makeCirclePublic(ALL_HANDS_TEAM_ID);
         yield* seedPost({ postId: FIRST_RUN_POST_ID, replies: [] });
 
         const built = yield* buildFirstWindow(FIRST_RUN_POST_ID);
@@ -314,11 +317,40 @@ describe("buildPostMemorySource", () => {
   );
 
   it.effect(
+    "keeps a post in a private circle to that circle and its people",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          postId: FIRST_RUN_POST_ID,
+          replies: [
+            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+          ],
+        });
+
+        const built = yield* buildFirstWindow(FIRST_RUN_POST_ID);
+
+        expect(built.source.mode.privateSource).toBe(true);
+        expect(built.scopes).toEqual([
+          { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: ALL_HANDS_TEAM_ID },
+          { kind: "member", organizationId: REINTERSECT_ORG_ID, memberId: BRUNO_MEMBER_ID },
+          { kind: "member", organizationId: REINTERSECT_ORG_ID, memberId: FABIA_MEMBER_ID },
+        ]);
+        expect(built.source.workspace.profile).toBeNull();
+        expect(built.source.existingMemories.every(({ scope }) => scope.kind !== "workspace")).toBe(
+          true,
+        );
+        expect(built.source.circles.map(({ handle }) => handle)).toEqual(["c1"]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "leaves a post promoted from a public channel open",
     () =>
       Effect.gen(function* () {
         yield* seedSlackMemoryArchive;
         yield* seedSlackMemoryChannels([]);
+        yield* makeCirclePublic(BRUNO_TEAM_ID);
 
         const built = yield* buildFirstWindow(SLACK_MEMORY_POST_ID);
 
@@ -386,6 +418,8 @@ describe("buildPostMemorySource", () => {
     "renders the post itself and every reply on the first run",
     () =>
       Effect.gen(function* () {
+        yield* makeCirclePublic(ALL_HANDS_TEAM_ID);
+
         const post = yield* seedPost({
           postId: FIRST_RUN_POST_ID,
           replies: [
@@ -1902,6 +1936,7 @@ describe("buildPostMemorySource in a connected circle", () => {
           create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
           update: {},
         });
+        yield* makeCirclePublic(ALL_HANDS_TEAM_ID);
         yield* connectAllHands("active");
         yield* seedPost({ postId: CONNECTED_POST_ID, replies: CONNECTED_THREAD });
 
@@ -1968,6 +2003,7 @@ describe("buildPostMemorySource in a connected circle", () => {
     "extracts every reply into the circle again once no other peer is live",
     () =>
       Effect.gen(function* () {
+        yield* makeCirclePublic(ALL_HANDS_TEAM_ID);
         yield* connectAllHands("revoked");
         yield* seedPost({
           postId: CONNECTION_ENDED_POST_ID,

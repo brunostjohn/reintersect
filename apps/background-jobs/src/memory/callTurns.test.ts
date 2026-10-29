@@ -60,7 +60,7 @@ const callWith = (voice: MemoryParticipant): MemoryCall => ({
   summary: null,
   summaryTranscriptVersion: 1,
   createdBy: { userId: "user-ines", timeZone: null },
-  team: { name: "Offsite", org: { name: "Reintersect" } },
+  team: { name: "Offsite", visibility: "public", org: { name: "Reintersect" } },
   post: {
     id: "post-1",
     authorId: "member-ines",

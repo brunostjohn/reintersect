@@ -20,6 +20,7 @@ import {
 } from "@reintersect/agent-memory";
 import { formatCallTimestamp } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
+import { arrayIf } from "@reintersect/effect/utils";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
@@ -226,10 +227,11 @@ export const buildCallMemorySource = Effect.fn("memory.callSource")(function* ({
     call.createdBy.timeZone ?? undefined,
   );
   const connected = yield* connectedCircleIds([call.teamId]);
+  const privateCircle = call.team.visibility === "private";
   const circleScope: MemoryScope = { kind: "circle", organizationId, teamId: call.teamId };
   const granted: ReadonlyArray<MemoryScope> = [
     circleScope,
-    { kind: "workspace", organizationId },
+    ...arrayIf(!privateCircle, { kind: "workspace", organizationId } satisfies MemoryScope),
     ...members.map(({ memberId }): MemoryScope => ({ kind: "member", organizationId, memberId })),
   ];
   const writeScopes = HashSet.has(connected, call.teamId)
@@ -302,7 +304,11 @@ export const buildCallMemorySource = Effect.fn("memory.callSource")(function* ({
     },
   ];
   const source: MemoryExtractionSource = {
-    mode: { personalExtraction: false, sourceKind: "call_transcript" },
+    mode: {
+      personalExtraction: false,
+      sourceKind: "call_transcript",
+      privateSource: privateCircle,
+    },
     currentDate,
     workspace: {
       name: call.team.org.name || UNNAMED_WORKSPACE,

@@ -27,6 +27,7 @@ import { GetCall, GetCallLive } from "#ai/tools/getCall";
 import { GetCalls, GetCallsLive } from "#ai/tools/getCalls";
 import { GetCircles, GetCirclesLive } from "#ai/tools/getCircles";
 import { GetConversations, GetConversationsLive } from "#ai/tools/getConversations";
+import { GetStories, GetStoriesLive } from "#ai/tools/getStories";
 import { ListCircleBookmarks, ListCircleBookmarksLive } from "#ai/tools/listCircleBookmarks";
 import { ListEmojis, ListEmojisLive } from "#ai/tools/listEmojis";
 import { LookupEmoji, LookupEmojiLive } from "#ai/tools/lookupEmoji";
@@ -34,6 +35,7 @@ import { ReadCallChat, ReadCallChatLive } from "#ai/tools/readCallChat";
 import { ReadCallTranscript, ReadCallTranscriptLive } from "#ai/tools/readCallTranscript";
 import { ReadCapabilityGuide, ReadCapabilityGuideLive } from "#ai/tools/readCapabilityGuide";
 import { ReadConversation, ReadConversationLive } from "#ai/tools/readConversation";
+import { ReadStory, ReadStoryLive } from "#ai/tools/readStory";
 import { Remember, RememberLive } from "#ai/tools/remember";
 import { RenderAssetPage, RenderAssetPageLive } from "#ai/tools/renderAssetPage";
 import { SearchMemories, SearchMemoriesLive } from "#ai/tools/searchMemories";
@@ -53,6 +55,8 @@ export const READ_TOOL_NAMES: ReadonlyArray<string> = [
   ReadConversation.name,
   ReadCircleChat.name,
   ReadAppLog.name,
+  GetStories.name,
+  ReadStory.name,
   ViewLink.name,
   FindInLink.name,
   ViewAsset.name,
@@ -66,6 +70,8 @@ export const READ_TOOL_NAMES: ReadonlyArray<string> = [
   ListEmojis.name,
   LookupEmoji.name,
 ];
+
+export const STORY_TOOL_NAMES: ReadonlyArray<string> = [GetStories.name, ReadStory.name];
 
 export const MEMORY_READ_TOOL_NAMES: ReadonlyArray<string> = [
   SearchMemories.name,
@@ -97,6 +103,8 @@ export const SharedAgentToolkit = Toolkit.make(
   ReadConversation,
   ReadCircleChat,
   ReadAppLog,
+  GetStories,
+  ReadStory,
   ViewLink,
   FindInLink,
   ViewAsset,
@@ -155,6 +163,8 @@ export const SharedAgentToolkitLive = SharedAgentToolkit.toLayer(
     ReadConversation: ReadConversationLive,
     ReadCircleChat: ReadCircleChatLive,
     ReadAppLog: ReadAppLogLive,
+    GetStories: GetStoriesLive,
+    ReadStory: ReadStoryLive,
     ViewLink: ViewLinkLive,
     FindInLink: FindInLinkLive,
     ViewAsset: ViewAssetLive,

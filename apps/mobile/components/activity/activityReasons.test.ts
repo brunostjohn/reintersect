@@ -9,6 +9,7 @@ import {
   reasonText,
   reasonTone,
   SNOOZE_PRESETS,
+  SUBJECT_ICONS,
   untitledLabel,
   VERB_LABELS,
 } from "./activityReasons";
@@ -72,6 +73,12 @@ describe("reasonText", () => {
       "Sounds agreed, and you're in it",
     );
   });
+
+  it("says Reintersect changed your words in a story", () => {
+    expect(reasonText({ reason: "storyUpdated", actor: null, agentKind: null })).toBe(
+      "Reintersect updated what you wrote",
+    );
+  });
 });
 
 describe("reasonTone", () => {
@@ -86,6 +93,12 @@ describe("reasonTone", () => {
   it("gives every reason a glyph", () => {
     expect(Object.values(REASON_GLYPHS).every(({ icon }) => icon !== undefined)).toBe(true);
   });
+
+  it("gives every subject a glyph, stories included", () => {
+    expect(Object.values(SUBJECT_ICONS).every((icon) => icon !== undefined)).toBe(true);
+    expect(SUBJECT_ICONS.story).toBeDefined();
+    expect(reasonTone("storyUpdated")).toBeUndefined();
+  });
 });
 
 describe("labels", () => {
@@ -94,6 +107,7 @@ describe("labels", () => {
     expect(untitledLabel("chatMessage")).toBe("Message in a circle");
     expect(untitledLabel("promise")).toBe("Promise");
     expect(untitledLabel("call")).toBe("Untitled");
+    expect(untitledLabel("story")).toBe("Untitled story");
   });
 
   it("labels verbs and snooze presets like the web", () => {

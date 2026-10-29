@@ -17,14 +17,20 @@ import {
   DecisionPostNotFoundError,
   DecisionRemovalTargetChangedError,
 } from "@reintersect/zero/mutations";
-import { Effect, Exit, Option } from "effect";
+import { Effect, Exit, Layer, Option } from "effect";
 import {
   createServerTestLayer,
   MockConfigProvider,
   runMutator,
+  seedStory,
   validParagraphContent,
 } from "#__test__/index";
 import { decisionServerMutators } from "#mutations/server/decision";
+import {
+  evidenceKeys,
+  FailingStorySchedulerLive,
+  purgedEvidence,
+} from "#mutations/server/stories/testFixtures";
 
 const austinCtx = {
   memberId: AUSTIN_MEMBER_ID,
@@ -557,6 +563,180 @@ describe("[zero.server] decision.remove", () => {
         ).toMatchObject({ currentDecisionId: decisionId, latestDecisionRunId: newerRunId });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const seedCurrentDecision = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const decisionId = createId();
+  const runId = createId();
+
+  yield* db.teamMessageBoardPostDecisionRun.create({
+    data: {
+      id: runId,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      requestedByMemberId: AUSTIN_MEMBER_ID,
+      status: "published",
+    },
+  });
+  yield* db.teamMessageBoardPostDecision.create({
+    data: {
+      id: decisionId,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      sourceRunId: runId,
+      titleText: "Launch with the revised plan",
+      document: validParagraphContent,
+      summaryText: "The team agreed to launch with the revised plan.",
+      resolvedById: AUSTIN_MEMBER_ID,
+    },
+  });
+  yield* db.teamMessageBoardPost.update({
+    where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+    data: { currentDecisionId: decisionId, latestDecisionRunId: runId },
+  });
+
+  return { decisionId, runId };
+});
+
+describe("[zero.server] decision.remove story evidence purge", () => {
+  it.effect(
+    "queues a purge for the removed decision after the removal commits",
+    Effect.fn(
+      function* () {
+        const { decisionId, runId } = yield* seedCurrentDecision;
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* purgedEvidence).toStrictEqual(evidenceKeys([["decision", decisionId]]));
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "retires the story rows the removed decision was derived into, leaving people's own picks",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { decisionId, runId } = yield* seedCurrentDecision;
+        const derivedStory = yield* seedStory();
+        const pickedStory = yield* seedStory();
+        const decisionRow = (storyId: string, assignedRule: "derived" | "person") =>
+          db.storySource.create({
+            data: {
+              storyId,
+              organizationId: REINTERSECT_ORG_ID,
+              kind: "decision",
+              sourceKey: `decision:${decisionId}`,
+              decisionId,
+              assignedBy: assignedRule === "derived" ? "machine" : "person",
+              assignedRule,
+              state: "active",
+              occurredAt: new Date(),
+              lastActivityAt: new Date(),
+            },
+            select: { id: true },
+          });
+        const derived = yield* decisionRow(derivedStory.id, "derived");
+        const picked = yield* decisionRow(pickedStory.id, "person");
+
+        yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        });
+
+        const states = yield* db.storySource.findMany({
+          where: { id: { in: [derived.id, picked.id] } },
+          select: { id: true, state: true },
+        });
+
+        expect(states).toEqual(
+          expect.arrayContaining([
+            { id: derived.id, state: "gone" },
+            { id: picked.id, state: "active" },
+          ]),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "queues nothing when the decision changed before the removal",
+    Effect.fn(
+      function* () {
+        const { runId } = yield* seedCurrentDecision;
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: createId(),
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new DecisionRemovalTargetChangedError({ postId: ALL_HANDS_LAUNCH_RETRO_POST_ID }),
+          ),
+        );
+        expect(yield* purgedEvidence).toStrictEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "still removes the decision when the purge can't be scheduled",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { decisionId, runId } = yield* seedCurrentDecision;
+
+        const mutatorResult = yield* runMutator(decisionServerMutators.remove, {
+          args: {
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            expectedDecisionId: decisionId,
+            expectedDecisionRunId: runId,
+          },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+        expect(
+          yield* db.teamMessageBoardPost.findUniqueOrThrow({
+            where: { id: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          }),
+        ).toMatchObject({ currentDecisionId: null, latestDecisionRunId: null });
+        expect(yield* purgedEvidence).toStrictEqual([]);
+      },
+      Effect.provide(
+        Layer.mergeAll(
+          createServerTestLayer({ seed: true }),
+          Layer.fresh(FailingStorySchedulerLive),
+        ),
+      ),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

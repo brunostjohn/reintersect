@@ -31,7 +31,7 @@ const EMOJI_SHORTCODE = new RegExp(CUSTOM_EMOJI_SHORTCODE_PATTERN.source, "gu");
 
 const MentionType = Schema.Literal("person", "circle", "conversation");
 
-const CHAT_FILE_SELECT = {
+export const CHAT_FILE_SELECT = {
   id: true,
   fileName: true,
   mimeType: true,
@@ -43,7 +43,7 @@ const CHAT_FILE_SELECT = {
   videoAsset: { select: { status: true, aspectRatio: true, durationMs: true } },
 } satisfies Prisma.FileUploadSelect;
 
-type ChatFileRow = Prisma.FileUploadGetPayload<{ select: typeof CHAT_FILE_SELECT }>;
+export type ChatFileRow = Prisma.FileUploadGetPayload<{ select: typeof CHAT_FILE_SELECT }>;
 
 export interface MarkdownMention {
   readonly type: typeof MentionType.Type;
@@ -60,6 +60,9 @@ const capture = (text: string, pattern: RegExp) => Option.fromNullable(pattern.e
 export const markdownFileIds = (markdown: string) => captures(markdown, MARKDOWN_FILE_ID);
 
 export const markdownEmojiNames = (markdown: string) => captures(markdown, EMOJI_SHORTCODE);
+
+export const markdownMentionKey = ({ type, id }: MarkdownMention) =>
+  connectViewMentionKey({ itemType: type === "conversation" ? "post" : type, id });
 
 export const markdownMentions = (markdown: string) =>
   Array.filterMap(
@@ -146,6 +149,29 @@ const chatVideoResource = (base: string, file: ChatFileRow) =>
     }),
   );
 
+export interface PublicFileResourcesOptions {
+  readonly token: string;
+  readonly rows: ReadonlyArray<ChatFileRow>;
+}
+
+export const publicFileResources = ({ token, rows }: PublicFileResourcesOptions) => {
+  const located = Array.map(rows, (file) => ({
+    file,
+    base: publicLinkFilePath({ token, fileId: file.id }),
+  }));
+
+  return {
+    files: Record.fromEntries(
+      Array.map(located, ({ file, base }) => [file.id, chatFileResource(base, file)] as const),
+    ),
+    videos: Record.fromEntries(
+      Array.filterMap(located, ({ file, base }) =>
+        Option.map(chatVideoResource(base, file), (video) => [file.id, video] as const),
+      ),
+    ),
+  };
+};
+
 export interface LoadChatFilesOptions {
   readonly conversationId: string;
   readonly token: string;
@@ -176,21 +202,8 @@ export const loadChatFiles = Effect.fn("publicLinks.snapshot.chatFiles")(functio
       select: CHAT_FILE_SELECT,
     })
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to load the shared chat files" })));
-  const located = Array.map(rows, (file) => ({
-    file,
-    base: publicLinkFilePath({ token, fileId: file.id }),
-  }));
 
-  return {
-    files: Record.fromEntries(
-      Array.map(located, ({ file, base }) => [file.id, chatFileResource(base, file)] as const),
-    ),
-    videos: Record.fromEntries(
-      Array.filterMap(located, ({ file, base }) =>
-        Option.map(chatVideoResource(base, file), (video) => [file.id, video] as const),
-      ),
-    ),
-  };
+  return publicFileResources({ token, rows });
 });
 
 const hiddenMentionLabel = Match.type<MarkdownMention["type"]>().pipe(
@@ -232,7 +245,7 @@ export const loadChatMentions = Effect.fn("publicLinks.snapshot.chatMentions")(f
       mentions,
       ({ type, id }) =>
         [
-          connectViewMentionKey({ itemType: type === "conversation" ? "post" : type, id }),
+          markdownMentionKey({ type, id }),
           Option.match(
             Option.filter(HashMap.get(names, id), () => type === "person"),
             {

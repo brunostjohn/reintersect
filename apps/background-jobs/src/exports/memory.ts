@@ -8,3 +8,4 @@ export {
 } from "#memory/connectorScheduling";
 export { memoryEnabled } from "#memory/flag";
 export { resolveSubscriptionRoute, subscriptionRoutingEnabled } from "#memory/route";
+export { SOURCE_MEMORY_NARROWING_JOB_OPTIONS } from "#memory/sourceNarrowing/contract";

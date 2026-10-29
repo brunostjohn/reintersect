@@ -1,8 +1,10 @@
 import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
 import { createRender } from "@humanspeak/svelte-render";
-import { decodeProvenanceAttrs } from "@reintersect/tiptap/isomorphic";
-import { Either } from "effect";
+import { StoryGateSchema } from "@reintersect/effect/schema";
+import { decodeProvenanceAttrs, STORY_GATE_MARK } from "@reintersect/tiptap/isomorphic";
+import { Either, Option, Schema } from "effect";
 import { ProvenanceMark } from "#svelte/marks/provenance/index.ts";
+import GateMarkNode from "#svelte/nodes/story/gate/GateMark.svelte";
 import {
   createHtmlComponent,
   planRenderSegments,
@@ -37,5 +39,9 @@ export const interactiveMarkRenderers: Record<
         onLeft: () => null,
         onRight: ({ sources }) => sources,
       }),
+    }).slot(...slotChildren(children)),
+  [STORY_GATE_MARK]: ({ mark, children }: MarkOptions) =>
+    createRender(GateMarkNode, {
+      gate: Option.getOrNull(Schema.decodeUnknownOption(StoryGateSchema)(mark.attrs?.gate)),
     }).slot(...slotChildren(children)),
 };

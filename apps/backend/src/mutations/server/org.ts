@@ -20,6 +20,7 @@ import {
 } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { invalidateBetterAuthOrganizationCache } from "#billing/subscriptions";
+import { publishStoryAccessChange } from "#collab/auth/publish";
 import { DbError } from "#errors/index";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
@@ -104,9 +105,10 @@ export const orgServerMutators = {
       });
       const revokedAt = yield* Clock.currentTimeMillis;
 
-      yield* invalidateMeilisearchTokens([removedMemberId]);
-
-      yield* defer(invalidateBetterAuthOrganizationCache(removedMember.userId, orgId));
+      yield* defer(
+        invalidateMeilisearchTokens([removedMemberId]),
+        invalidateBetterAuthOrganizationCache(removedMember.userId, orgId),
+      );
       yield* defer(
         schedule("sync-organization-subscription-seats", {
           payload: { orgId },
@@ -133,6 +135,7 @@ export const orgServerMutators = {
           target_member_id: removedMemberId,
         }),
       );
+      yield* defer(publishStoryAccessChange({ _tag: "member", memberId: removedMemberId }));
     }),
   ),
   setMemberRole: defineServerEffectMutator(

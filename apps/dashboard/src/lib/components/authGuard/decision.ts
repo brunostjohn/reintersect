@@ -64,10 +64,9 @@ export const getAuthRedirectDestination = (
   }
 
   if (!data?.member?.id) {
-    return {
-      reason: "no_member",
-      targetPath: inviteId ? "/onboarding/join-workspace" : "/onboarding/workspace",
-    };
+    return hasAnyOrganization(data)
+      ? { reason: "no_member", targetPath: "/auth/pick-org" }
+      : { reason: "no_member", targetPath: "/onboarding/workspace" };
   }
 
   if (!data?.activeSubscription) {

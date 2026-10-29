@@ -11,6 +11,7 @@ const ENTRYPOINTS = [
   "exports/services/index.ts",
   "exports/ai/index.ts",
   "exports/modelContracts.ts",
+  "stories/access/index.ts",
 ].map((entrypoint) => join(SOURCE_ROOT, entrypoint));
 
 const WORKER_ENTRY_PRIVATE = ["instrument.ts", "layers.ts", "runtime.ts"].map((module) =>

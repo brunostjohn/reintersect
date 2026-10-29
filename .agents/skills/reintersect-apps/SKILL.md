@@ -82,7 +82,10 @@ them. Everything is behind the `integrations` PostHog flag.
 ## Schema and migrations
 
 1. Edit the domain `.prisma` file. Decide Zero exposure: add secret or server-only tables to
-   `excludeTables` in `schema.prisma`; add Zero permissions and queries for synced ones.
+   `excludeTables` in `schema.prisma`; add Zero permissions and queries for synced ones. A synced
+   table also joins the `reintersect_zero` publication, so append its `ALTER PUBLICATION` with
+   `db:objects:migration <name> --append <folder>` onto the migration that creates the table
+   (`dbObjects.test.ts` fails until you do).
 2. Classify every new table in `apps/backend/scripts/snapshot/manifest.ts` (a scoped export query or
    `EXCLUDED_TABLES`); `manifest.test.ts` fails otherwise.
 3. Generate the migration with `prisma migrate diff` against a migrated check database rather than

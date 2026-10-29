@@ -10,6 +10,7 @@ import { Array, Match, Option, Record, String } from "effect";
 import { connectFact } from "$lib/og/connectCardParts";
 import { connectExcerpt } from "$lib/og/connectExcerpt";
 import {
+  phaseLabel,
   publicStatusLabel,
   shownWhereStands,
   showsStatus,
@@ -69,6 +70,9 @@ export const publicLinkTitle = (link: PublicLink | PublicLinkEncoded) =>
       m.public_links_viewer_message_title({ name: payload.message.author.name }),
     ),
     Match.when({ kind: "chatConversation" }, ({ payload }) => payload.card.title),
+    Match.when({ kind: "story" }, ({ payload }) =>
+      Option.getOrElse(nonEmpty(payload.masthead.title), () => m.stories_untitled()),
+    ),
     Match.orElse(({ link: { title } }) => title),
   );
 
@@ -85,6 +89,7 @@ export const publicLinkExcerpt = (link: PublicLinkEncoded) =>
       passport: () => Option.none(),
       chatMessage: ({ payload }) => connectExcerpt(payload.message.content),
       chatConversation: ({ payload }) => conversationExcerpt(payload),
+      story: ({ payload }) => nonEmpty(payload.masthead.whereStands),
     }),
   );
 
@@ -140,6 +145,10 @@ export const publicLinkFacts = (link: PublicLinkEncoded) =>
           : []),
         connectFact(factDate(payload.card.lastMessageAt)),
       ],
+      story: ({ payload: { masthead } }) => [
+        { text: m.public_links_viewer_og_story(), accent: true },
+        connectFact(phaseLabel(masthead.phase)),
+      ],
     }),
   );
 
@@ -166,6 +175,11 @@ export const publicLinkPeople = (link: PublicLinkEncoded) =>
         chatConversation: ({ payload: { card } }) =>
           Array.match([...(card.agreed?.by ?? []), ...card.people], {
             onEmpty: () => [card.startedBy],
+            onNonEmpty: (people) => people,
+          }),
+        story: ({ sharer, payload: { masthead } }) =>
+          Array.match(masthead.people, {
+            onEmpty: () => [sharer],
             onNonEmpty: (people) => people,
           }),
       }),

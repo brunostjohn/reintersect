@@ -46,6 +46,13 @@ import { IntegrationBlockNotifyNotification } from "#notifications/integrationBl
 import { MeetingVoicesUnlabeledNotification } from "#notifications/meetingVoicesUnlabeled";
 import { MoveRequestedNotification } from "#notifications/moveRequested";
 import { PromiseDueNotification } from "#notifications/promiseDue";
+import { StoryAgentUpdatedYourTextNotification } from "#notifications/storyAgentUpdatedYourText";
+import { StoryMentionNotification } from "#notifications/storyMention";
+import {
+  StoryThreadEmptyNotification,
+  StoryThreadFailedNotification,
+  StoryThreadReadyNotification,
+} from "#notifications/storyThread";
 import { WorkspaceIntegrationNeedsReconnectNotification } from "#notifications/workspaceIntegrationNeedsReconnect";
 import { WorkspaceModelAccountLapsedNotification } from "#notifications/workspaceModelAccountLapsed";
 
@@ -93,6 +100,11 @@ export const notifications = [
   WorkspaceModelAccountLapsedNotification,
   MeetingVoicesUnlabeledNotification,
   ExternalPromiseOverdueNotification,
+  StoryMentionNotification,
+  StoryAgentUpdatedYourTextNotification,
+  StoryThreadReadyNotification,
+  StoryThreadEmptyNotification,
+  StoryThreadFailedNotification,
 ] as const;
 
 export type NotificationIds = (typeof notifications)[number]["id"];

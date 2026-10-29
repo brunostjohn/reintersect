@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
@@ -23,8 +24,10 @@ import {
   runMutator,
   seedAppConversation,
   seedAppStream,
+  validParagraphContent,
 } from "#__test__/index";
 import { postServerMutators } from "#mutations/server/post";
+import { evidenceKeys, purgedEvidence } from "#mutations/server/stories/testFixtures";
 
 const brunoCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
@@ -213,6 +216,96 @@ describe("[zero.server] post.delete moderation", () => {
         expect(exit).toStrictEqual(NOT_ALLOWED);
         expect(post).not.toBeNull();
         expect(deleted).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] post.delete story evidence purge", () => {
+  it.effect(
+    "queues the conversation and every reply, call and decision its delete cascades",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const replyId = createId();
+        const callId = createId();
+        const decisionRunId = createId();
+        const decisionId = createId();
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: replyId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            content: validParagraphContent,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+        yield* db.call.create({
+          data: {
+            id: callId,
+            organizationId: REINTERSECT_ORG_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            createdById: FABIA_MEMBER_ID,
+            status: "ended",
+            shareToken: `share-${callId}`,
+            roomName: `call_${callId}`,
+          },
+        });
+        yield* db.teamMessageBoardPostDecisionRun.create({
+          data: {
+            id: decisionRunId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            requestedByMemberId: FABIA_MEMBER_ID,
+            status: "published",
+          },
+        });
+        yield* db.teamMessageBoardPostDecision.create({
+          data: {
+            id: decisionId,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            sourceRunId: decisionRunId,
+            titleText: "Launch with the revised plan",
+            document: validParagraphContent,
+            summaryText: "The team agreed to launch with the revised plan.",
+          },
+        });
+
+        const where = { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID };
+        const comments = yield* db.teamMessageBoardPostComment.findMany({
+          where: { ...where, streamEntry: { is: null } },
+          select: { id: true },
+        });
+        const calls = yield* db.call.findMany({ where, select: { id: true } });
+        const decisions = yield* db.teamMessageBoardPostDecision.findMany({
+          where,
+          select: { id: true },
+        });
+
+        const exit = yield* deletePost(ALL_HANDS_LAUNCH_RETRO_POST_ID, fabiaCtx);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(
+          yield* db.teamMessageBoardPostComment.findUnique({ where: { id: replyId } }),
+        ).toBeNull();
+        expect(yield* db.call.findUnique({ where: { id: callId } })).toBeNull();
+        expect(
+          yield* db.teamMessageBoardPostDecision.findUnique({ where: { id: decisionId } }),
+        ).toBeNull();
+        expect(comments.map(({ id }) => id)).toContain(replyId);
+        expect(calls.map(({ id }) => id)).toContain(callId);
+        expect(decisions.map(({ id }) => id)).toContain(decisionId);
+        expect(yield* purgedEvidence).toStrictEqual(
+          evidenceKeys([
+            ["conversation", ALL_HANDS_LAUNCH_RETRO_POST_ID],
+            ...comments.map(({ id }) => ["chatMessage", id] as const),
+            ...calls.map(({ id }) => ["call", id] as const),
+            ...decisions.map(({ id }) => ["decision", id] as const),
+          ]),
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

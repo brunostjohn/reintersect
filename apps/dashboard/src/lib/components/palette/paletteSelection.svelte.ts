@@ -16,6 +16,7 @@ import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { useStartAgentConversation } from "$lib/components/agents/hooks/useStartAgentConversation.svelte";
 import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
+import { storyPath } from "$lib/components/stories/storiesPage";
 import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 import { useZeroMutation } from "$lib/components/zero";
 import {
@@ -134,6 +135,7 @@ export const destinationOf = (result: SearchResult) =>
       directMessage: ({ id, partnerId }) =>
         `${resolve(`/people/${partnerId}`)}${formatMessagePermalinkHash(id)}`,
       appObject: ({ url }) => url,
+      story: ({ id }) => storyPath(id),
       action: () => undefined,
       askAgent: () => undefined,
     }),
@@ -166,6 +168,7 @@ export const selectionRecordOf = (result: SearchResult) =>
       importedMessage: ({ postId }) => (postId ? { type: "post" as const, postId } : null),
       directMessage: () => null,
       appObject: ({ appId }) => ({ type: "app_object" as const, appId }),
+      story: () => null,
       action: ({ id }) => ({ type: "action" as const, actionId: id }),
       askAgent: () => null,
     }),
@@ -234,6 +237,9 @@ export const useSelectResult = () => {
 
     if (result.kind === "importedMessage" && result.postId === undefined) {
       analytics.capture("import_archive_opened", { provider: result.provider, source: "search" });
+    }
+    if (result.kind === "story") {
+      analytics.capture("story_opened", { story_id: result.id, from: "search" });
     }
 
     await record(result, options.query);

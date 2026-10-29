@@ -3,7 +3,7 @@
   import PanelRightOpen from "@lucide/svelte/icons/panel-right-open";
   import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu } from "@reintersect/ui";
-  import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
 
   interface Props {

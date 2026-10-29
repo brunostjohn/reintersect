@@ -7,6 +7,7 @@ export interface ActivitySession {
   orgId: string;
   userId: string;
   readonly grantCircleId?: string;
+  readonly grantCircleIds?: ReadonlyArray<string>;
 }
 
 export const READABLE_SHARE_PERMISSIONS: SharePermission[] = ["read", "readWrite"];
@@ -41,9 +42,14 @@ const READER_PUBLIC_CIRCLE_WHERE = {
 export const circleAgentReaderCircleWhere = ({
   orgId,
   grantCircleId,
+  grantCircleIds = [],
 }: ActivitySession): Prisma.TeamWhereInput => ({
   orgId,
-  OR: [READER_PUBLIC_CIRCLE_WHERE, ...(grantCircleId ? [{ id: grantCircleId }] : [])],
+  OR: [
+    READER_PUBLIC_CIRCLE_WHERE,
+    ...(grantCircleId ? [{ id: grantCircleId }] : []),
+    ...(grantCircleIds.length > 0 ? [{ id: { in: [...grantCircleIds] } }] : []),
+  ],
 });
 
 export const teamAccessibleBy = (session: ActivitySession): Prisma.TeamWhereInput =>

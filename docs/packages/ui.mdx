@@ -246,6 +246,13 @@ while their first page loads.
 
 `ReintersectMarkAvatar` puts that mark on a full-round `bg-muted` disc in `text-foreground`, at 62% of the disc's height. Size it with a class such as `size-6`. Pass `label` (from the message catalog) when the avatar is the only thing naming Reintersect: the disc then has `role="img"` and that `aria-label`. Without `label` it is `aria-hidden`, for places where a visible name sits beside it. It is how Reintersect appears as a participant, for example on its replies and in mention suggestions, and `packages/tiptap-svelte` can use it because it lives here rather than in the dashboard.
 
+`@reintersect/ui/phaseGlyph` is the loop phase glyph: `PhaseGlyph` (`phase`, `class`) draws a
+conversation or story phase as its lucide icon in the phase tone, 14px by default and `aria-hidden`,
+and `PHASE_ICONS` and `PHASE_TONES` are the maps behind it, keyed by `ConversationPhase`. It is the
+only copy: the dashboard's circle chat, stories, DMs and Activity, and the story reference body in
+`packages/tiptap-svelte`, all import it from this leaf. The tone sits on the glyph, never on a fill
+or a border.
+
 ### Date and time picker
 
 `DateTimePicker` pairs a date button, which opens the shared `Calendar` in a compact menu popover
@@ -287,6 +294,12 @@ default. `closeOnSelect={false}` keeps the sheet open. Use `Item.deferSelectUnti
 dismissal, scrolling, and safe-area padding. Downward gestures may start over the actions; scrollable content keeps its normal scrolling until it reaches the top. It has no visible title or close button. Drawers disable animations, transitions, and page scaling
 when reduced motion is requested. Desktop positioning and custom `child`
 rendering are not used by the sheet; ordinary `children` define its action list.
+
+`DropdownContextMenu.Button` renders only in the context-menu branch, as `Area` does, so a
+dropdown-only trigger sits directly under `Root` without an `Area` and still renders once while its
+dropdown is open. `Root` renders its children in both branches while the dropdown is open, so any
+other markup placed directly under `Root`, outside `Area`, `Button` and `Content`, renders twice:
+put a layout wrapper outside `Root`, or wrap that markup in `ContextOnly`.
 
 One `Root` and `Area` can serve a whole list. `DropdownContextMenu.Button` anchors the dropdown to
 the button that was clicked, and on mount it only claims the anchor when the current one is

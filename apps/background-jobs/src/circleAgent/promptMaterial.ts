@@ -1,4 +1,5 @@
 import type { Record } from "effect";
+import type { StoryContextLine } from "#ai/types";
 import type { CircleStatusOption } from "#circleAgent/conversationStatus/types";
 import type {
   CircleAgentCheckBackPromise,
@@ -15,6 +16,11 @@ import type {
 import { serializeAgentMention } from "@reintersect/tiptap/isomorphic";
 import { Array, Data, Option, pipe } from "effect";
 import { promptContextValue } from "#ai/prompts/index";
+import {
+  STORY_CONTEXT_HEADING,
+  storyContextIntro,
+  storyContextList,
+} from "#ai/prompts/storiesSection";
 import { surfacedLines } from "#ai/tools/surfacedNotes";
 import { phaseLabel } from "#circleAgent/conversationStatus/choices";
 import { CIRCLE_AGENT_EMOJI_PALETTE_LIMIT } from "./emojiContext";
@@ -130,6 +136,17 @@ export const memoryMaterialSection = (memories: ReadonlyArray<CircleAgentMemory>
 
   return `## Memory\n\nBackground from memory everyone in this circle can read. It may be out of date.\n\n${fence(CIRCLE_AGENT_MATERIAL_TAGS.memory, body)}`;
 };
+
+export const storiesMaterialSection = (
+  stories: ReadonlyArray<StoryContextLine>,
+  place = "this conversation",
+) =>
+  Array.match(stories, {
+    onEmpty: () => [],
+    onNonEmpty: (lines) => [
+      `${STORY_CONTEXT_HEADING}\n\n${storyContextIntro(place)}\n\n${fence(CIRCLE_AGENT_MATERIAL_TAGS.stories, storyContextList(lines))}`,
+    ],
+  });
 
 interface PeopleSectionOptions {
   readonly roster: CircleAgentRoster;

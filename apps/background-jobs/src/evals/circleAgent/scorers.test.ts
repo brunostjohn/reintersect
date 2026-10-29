@@ -41,6 +41,7 @@ const fixture = (
     directMessages: [],
     conversations: [],
     customStatuses: [],
+    stories: [],
     ...input,
   },
   expected: {

@@ -42,7 +42,7 @@ const linkSourceRoute = (link: PublicLinkRow): Option.Option<Href> =>
         ({ postId }) => ({ pathname: "/conversation/[id]", params: { id: postId } }) satisfies Href,
       ),
     ),
-    Match.whenOr("passport", "chatMessage", () => Option.none()),
+    Match.whenOr("passport", "chatMessage", "story", () => Option.none()),
     Match.exhaustive,
   );
 

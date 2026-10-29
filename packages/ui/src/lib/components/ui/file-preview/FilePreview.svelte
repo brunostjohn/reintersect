@@ -9,7 +9,7 @@
     FilePreviewVariant,
     TextPreview,
   } from "./types.ts";
-  import { filePreviewKind } from "@reintersect/effect/types";
+  import { filePreviewKind } from "@reintersect/effect/types/filePreviewKind";
   import { Match } from "effect";
   import { untrack } from "svelte";
   import DocxCard from "#lib/components/ui/file-preview/cards/DocxCard.svelte";

@@ -1,17 +1,9 @@
 import type { ModelProvider } from "@reintersect/database";
-import type {
-  ModelAccountOwnerKind,
-  ModelDetails,
-  ReasoningEffort,
-} from "@reintersect/effect/schema";
-import type {
-  AiPromptRef,
-  CircleAgentPoolFallbackReason,
-  CredentialOwner,
-} from "@reintersect/effect/services";
+import type { ModelAccountOwnerKind, ReasoningEffort } from "@reintersect/effect/schema";
+import type { AiPromptRef, CircleAgentPoolFallbackReason } from "@reintersect/effect/services";
 import type { ToolSet } from "ai";
-import type { Context, Effect, Option } from "effect";
-import type { MemorySubscriptionServices } from "#memory/types";
+import type { Effect, Option } from "effect";
+import type { SubscriptionModelRoute } from "#ai/subscription/types";
 import type { CircleAgentRequestImage } from "./contextTypes";
 import type { CircleAgentChoice } from "./outcomeTools";
 import { ModelProviderSchema } from "@reintersect/effect/schema";
@@ -66,14 +58,7 @@ export type CircleAgentModelSource = "member" | "workspace" | "default";
 
 export type CircleAgentPoolGapReason = Exclude<CircleAgentPoolFallbackReason, "pool_failed">;
 
-export interface CircleAgentModelRoute {
-  readonly kind: "subscription";
-  readonly model: ModelDetails;
-  readonly modelProvider: ModelProvider;
-  readonly reasoningEffort: ReasoningEffort | undefined;
-  readonly services: Context.Context<MemorySubscriptionServices>;
-  readonly owner: CredentialOwner;
-  readonly accountId: Option.Option<string>;
+export interface CircleAgentModelRoute extends SubscriptionModelRoute {
   readonly modelOwner: ModelAccountOwnerKind;
   readonly source: CircleAgentModelSource;
 }

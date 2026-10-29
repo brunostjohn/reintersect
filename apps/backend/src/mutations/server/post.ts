@@ -61,6 +61,11 @@ import {
   removePostMentionEventsBySource,
 } from "#mutations/server/postMentions";
 import { validateQuotes } from "#mutations/server/quoteValidation";
+import {
+  deferEvidencePurge,
+  evidenceRefsOf,
+  postCascadeEvidenceRefs,
+} from "#mutations/server/stories/evidencePurge";
 import { rejectInvalidTables } from "#mutations/server/tableValidation";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import {
@@ -378,6 +383,7 @@ export const postServerMutators = {
 
       const publicCallIds = yield* publicPostCallIds(postId);
       const publicLinks = yield* tx.run(builder.publicLink.where("postId", "=", postId));
+      const cascadeRefs = yield* postCascadeEvidenceRefs(postId);
 
       yield* announceDeletedHostBlocks({ kind: "post", id: postId });
       yield* postClientMutators.delete.effect({
@@ -418,6 +424,14 @@ export const postServerMutators = {
       yield* schedulePostSync(postId).pipe(defer);
       yield* defer(invalidatePublicRecaps({ callIds: publicCallIds }));
       yield* defer(invalidatePublicLinks({ links: publicLinks }));
+      yield* deferEvidencePurge({
+        organizationId: orgId,
+        refs: [
+          ...evidenceRefsOf("conversation", [postId]),
+          ...evidenceRefsOf("chatMessage", commentIds),
+          ...cascadeRefs,
+        ],
+      });
     }),
   ),
   edit: defineServerEffectMutator(

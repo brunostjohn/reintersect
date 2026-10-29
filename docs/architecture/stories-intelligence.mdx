@@ -1,0 +1,1256 @@
+---
+title: "Story intelligence"
+description: "How the worker finds themes and keeps stories written: units, edges, Leiden communities, the theme judge, the assignment cascade, the writer's passes, validators and budgets, apply, nightly distill, edits and story memories, the per-viewer brief and the kill switch."
+icon: "brain"
+---
+
+Everything a story learns on its own happens in the worker, under `apps/background-jobs/src/stories/`.
+The worker turns conversations, calls, DMs, agent chats and coding sessions into units, clusters
+them into themes, assigns new units to the stories they belong to, and rewrites each story through
+the collab engine when its evidence changes. This page follows that pipeline. What a story is, its
+audience and gates, and the interactive paths are in [Stories](/architecture/stories); the document
+engine the worker writes through is in [Story collaboration](/architecture/stories-collab).
+
+```mermaid
+flowchart LR
+  Feeds["Cards, calls, DMs, agent chats, coding sessions"] --> Sweep["sweep-story-units (every 5 min)"]
+  Sweep --> Units["StoryUnit rows + embeddings"]
+  Units --> Assign["assign-story-units (cascade)"]
+  Units --> Detect["detect-story-themes (nightly, pool, backfill)"]
+  Detect --> Judge["Leiden communities + theme judge"]
+  Judge --> Create["New story, join, dismissed sink or promotion"]
+  Assign --> Sources["StorySource rows"]
+  Create --> Sources
+  Sources --> Window["Quiet window per story"]
+  Window --> Write["write-story: passes, model loop, validators"]
+  Write --> Collab["Collab owner: block ops on the core"]
+  Write --> Rows["StoryRevision, StoryPhaseChange, mirrors"]
+  Edits["Human edit sessions"] --> Record["record-story-edit"]
+  Record --> Steers["StorySteer"]
+  Steers --> Distill["distill-story (nightly, 5+ steers)"]
+  Distill --> Guidance["StoryGuidance, History eras, Now refresh"]
+  Record --> Memory["record-story-memory"]
+```
+
+| Area | Code |
+| --- | --- |
+| Gates, coverage and readers | `stories/access/` (`gateOf.ts`, `covers.ts`, `readers.ts`, `merge.ts`), exported as `@reintersect/background-jobs/stories/access` |
+| Units | `stories/units/` (one loader per kind, `eligibility.ts`, `text.ts`, `codingPrompts.ts`, `dmWindow.ts`, `upsert.ts`) |
+| Sweep | `stories/sweep/` (`fanOut.ts`, `run.ts`, `feed.ts`, `cursors.ts`, `deletions.ts`, `repair.ts`) |
+| Themes | `stories/themes/` (`room.ts`, `features.ts`, `edges.ts`, `knn.ts`, `communities.ts`, `clusters.ts`, `match.ts`, `judge*.ts`, `verdicts.ts`, `proposals.ts`, `creations.ts`, `create.ts`, `promoteRoom.ts`, `promote.ts`, `detect.ts`), and `stories/jobs/rescore.ts` for the pool re-score after a run creates or joins stories |
+| Assignment | `stories/assign/` (`candidates.ts`, `cascade.ts`, `neighborhood.ts`, `crossRooms.ts`, `vote.ts`, `decide.ts`, `thresholds.ts`, `judge.ts`, `labels.ts`, `unitLabels.ts`, `apply.ts`, `profiles.ts`, `sourceWrites.ts`, `decisions.ts`, `regates.ts`) |
+| Model calls | `stories/model/` (`routes.ts`, `language.ts`, `cost.ts`), `stories/task/` (`run.ts`, `call.ts`, `judge.ts`, `log.ts`) |
+| Voices and memos | `stories/voice/` (`speakers.ts`, `memoSpeakers.ts`, `summarySpeakers.ts`, `credits.ts`, `relabel*.ts`, `notify.ts`), `stories/units/memos.ts`, `stories/sweep/memo.ts` |
+| Outside people | `stories/write/waitingPeople.ts` |
+| Writer | `stories/write/` (passes, context and evidence, the loop and its toolkit, `contract.ts`, `validate/`, `compile.ts`, `apply.ts`, `historyLead.ts`, `charts.ts`, `mirror.ts`, `coveredActivity.ts`) and `stories/jobs/write.ts` |
+| Quiet phase | `stories/quiet/` (`decide.ts`, `sweep.ts`, `wake.ts`, `move.ts`, `analytics.ts`) |
+| Activity days | `stories/activity/` (`refresh.ts`, `contract.ts`) |
+| Distill | `stories/distill/` |
+| Edits and memories | `stories/edits/`, `stories/memory/` |
+| Brief | `stories/brief/` |
+| Scheduling | `stories/scheduling.ts` (`StoryScheduling`, also used by the backend) and `stories/jobs/` |
+| Config | `stories/config.ts` |
+
+Every job, queue, trigger, idempotency key and kill switch is listed in
+[Background jobs: Stories](/apps/background-jobs#stories).
+
+## Units
+
+A unit is one piece of activity that can belong to a story, stored as a server-only `StoryUnit`
+(`STORY_UNIT_KINDS` in `units/types.ts`). Decisions are not units: they ride their conversation and
+join its stories as derived sources.
+
+| Kind | Source key | Eligible when |
+| --- | --- | --- |
+| `conversation` | `conv:<postId>` | Always, unless the conversation was merged into another. There is no size floor. |
+| `call` | `call:<callId>` | The call has ended and its summary decodes. |
+| `dmWindow` | `dm:<lo>:<hi>:<firstMessageId>` | At least 2 messages, both people wrote real words, and at least 12 words in all once greetings, thanks, laughter and acknowledgements are stripped. A ready voice memo's words count as its message's words. |
+| `agentChat` | `agent:<id>` | A top-level chat that isn't deleted, with an answered first prompt or the `execute` purpose. |
+| `codingSession` | `coding:<id>` | At least one prompt the person wrote survives cleaning (else `noPrompt`), and the agent answered after the first person prompt (else `unanswered`). |
+
+DM history is cut into windows (`dmWindow.ts`): a new window starts after an 8 hour gap, once a
+window spans 3 days, or at 40 messages. Tombstoned messages never count.
+
+Each unit gets a gate from `access/gateOf.ts` (see
+[Audiences and gates](/architecture/stories#audiences-and-gates)), and its `gateKey` doubles as its
+`roomKey`: ungated units have gate key `story` and room `workspace`, a gated unit's room is its gate.
+Units of different rooms are never clustered or compared. A room's candidate stories are the
+workspace stories, the room's own stories and, for a pair or an agent chat room, the circle stories
+whose circle holds every reader of that gate (`assign/candidates.ts`); the theme judge sees only the
+workspace stories and the room's own. Gate and room follow the source: the sweep's upsert rewrites
+them when they change, and a circle or agent chat regate moves the units it covers at once
+(`regate/units.ts`).
+
+The unit text is built in memory and never stored (`units/text.ts`): at most 1,200 characters, from
+the title, where it stands, the Agreed statement, a Decision's title and the first six person
+messages for a conversation; the title, headline and topics for a call; for a DM window, the pair's
+Agreed statement when its message falls in the window, then the window's messages (each line clipped
+at 240 characters); the title, latest summary, first prompt and final answer for an agent chat; the
+first three prompts the person wrote for a coding session.
+
+A coding session's repository and branch stay out of its text: nearly every session shares them, so
+they pulled unrelated sessions together. Its prompts are cleaned first (`units/codingPrompts.ts`,
+reading the first 20 person events, `CODING_SESSION_PROMPT_SCAN`). A prompt the app or harness
+wrote is dropped whole: the Codex next-message suggestion request and suggestions overview,
+compaction summaries, question form answers, usage limit notes, skill re-invocations and anything
+that says it isn't a user message. Harness blocks are cut out of the rest: system reminders, task
+notifications, subagent hand-backs, cross-session messages, CI monitor events, Codex browser state,
+annotations, question replies and heartbeats, slash command names, shell and local command output,
+and the Reintersect memory and prompt hooks. What the person typed survives: slash command
+arguments, pasted text and a reply after a side agent's note. Codex attachment headers keep only
+what follows `## My request:`, image placeholders, truncation markers, file paths and skill mention
+links go, and a markdown link becomes its label. A prompt that is only a URL, or empty after
+cleaning, is skipped. The capture plugin splits a message longer than 12,000 characters into
+consecutive events, so a person event right after one of at least 11,900 characters
+(`CODING_SESSION_SPLIT_CHARS`) is that message's tail and never counts as a prompt.
+
+A reply or DM message that holds a ready voice memo with transcript lines adds the memo's headline,
+gist and speaker lines to its text (`units/memos.ts`, the same text circle chat structuring reads),
+and a memo still transcribing or without a transcript adds nothing. A call's summary items are
+prefixed with the speaker each one credits, from the refined voice attribution, and its unit's
+participants include the members its room meeting voices resolve to (`units/call.ts`,
+`voice/summarySpeakers.ts`). Messages still being uploaded (`uploadStaged`) never count, in units,
+evidence, activity days, briefs or public story copies (`lib/publishedMessages.ts`).
+
+The row keeps a SHA-256 `textHash`, the
+512-dimension embedding from `AI_STORIES_EMBEDDING_MODEL` (default
+`openai/text-embedding-3-small`), its participants, memory entity keys (projects, products, systems,
+repositories and organisations, so a customer's name links its conversations, calls, DMs and agent
+chats in one room) and connector resource keys. The workspace's own name, `organisation:` plus
+`normalizeEntityName` of the organization's name, is never a key: it sits on about a fifth of the
+workspace room's units, just under the ubiquity ceiling, and would link everything to everything.
+People are not keys either; unlinked person entities include bots and team members' first names.
+An upsert whose text hash changed clears the embedding, and only changed rows move on.
+
+## The unit sweep
+
+`sweep-story-units` runs every 5 minutes on deployed workers. With no organization in the payload
+it fans out (`sweep/fanOut.ts`): a workspace is due when any of the seven feeds has no
+`StoryUnitCursor` row yet, which is how the first deploy backfills every workspace, or when an
+`EXISTS` probe finds a row past that feed's cursor. Each cursor also stores its feed's version
+(`STORY_SWEEP_FEED_VERSIONS`: a unit kind's `STORY_UNIT_VERSIONS` from `units/text.ts`, and 1
+for the two deletion feeds). A cursor whose version isn't the code's, or that has none, counts as
+missing in both the fan-out and the run, so the feed reads again from the start and the upsert's
+hash check re-embeds only the units whose text changed; a unit whose text is the same but whose
+keys changed is rewritten without a new embedding and queued for assignment again. Bump a kind's
+version with any change to how its unit text, entity keys or resource keys are built (every kind
+went up one when organisations joined the entity keys). The feeds (`STORY_SWEEP_FEEDS`) are
+conversation cards, calls, DM messages, agent chats, coding sessions, deleted agent chats and
+structuring tombstones, and the probes ride the `CONCURRENTLY` indexes from migrations
+`20261223100200` to `20261223100600`.
+
+The per-workspace run (`sweep/run.ts`) holds the Redis mutex `stories-sweep:<org>` and stops 30
+seconds short of now (`STORY_SWEEP_LAG`), so a row that commits late is never skipped. Feeds run one
+after another, at most 5 pages of 200 each, and the cursor is saved after every page. A page
+upserts its units, embeds the changed ones and queues `assign-story-units` for them grouped by
+room. When any feed has more to read, the run queues one continuation for the workspace 5 seconds
+later, which runs every feed again. A second run for the same workspace while one holds the mutex
+logs and skips.
+
+The two deletion feeds (`sweep/deletions.ts`) queue the [evidence purge](/architecture/stories#deleted-evidence-always-goes)
+before the cursor moves: a deleted agent chat purges as `agentChat`, a message tombstone as
+`chatMessage`, a conversation tombstone as `conversation` (its unit rows go), and a DM message
+tombstone as `dmMessage`. When the deleted DM message opened a window, that window's unit goes, its
+active sources turn `gone`, the pair's windows are rebuilt and the stories that held it are marked
+dirty.
+
+A repair pass (`sweep/repair.ts`) runs at the end of each workspace sweep. It walks eligible units
+whose embedding is missing or came from another model, newest activity first, 100 a run, on a keyset
+cursor kept as the `embeddingRepair` row of `StoryUnitCursor`. A full page saves its last row so the
+next sweep continues from there; a short page clears the cursor and the walk starts again from the
+newest. Units with empty or changed text are skipped, and units that had no embedding are queued
+for assignment once their embedding call succeeds.
+
+When `transcribe-voice-memo` finishes a transcript or `refresh-voice-memo-summary` writes a new
+summary, the job rebuilds the units that hold the now ready memo straight away (`refreshMemoStoryUnits` in
+`sweep/memo.ts`): the conversation of a published reply, or the DM pair's windows of a published DM
+message. Changed units are embedded and queued for assignment like a sweep page. A failure there is
+logged and never fails the memo job, and the rebuild doesn't check `STORIES_JOBS` (the assignment it
+queues does). The DM feed's probe and pages skip messages still being uploaded.
+
+The fan-out tick also moves idle stories to Quiet across every workspace, so a workspace with no new
+rows still gets its stories quieted; see [Quiet and activity days](#quiet-and-activity-days).
+
+Local development runs no story crons (`localDevelopmentCrons` has none). Run a sweep from the
+dashboard devtools Crons panel.
+
+## Theme edges
+
+Detection works on a weighted graph per room (`themes/features.ts` loads the signals, `edges.ts`
+fuses them). Each pair of units gets these terms:
+
+| Signal | Weight |
+| --- | --- |
+| Explicit link: a mention, a call topic on the conversation, `initiatedFromPostId`, a conversation merge, or an overlap pointer that nobody dismissed or marked unhelpful | 1.0 |
+| Semantic: the 8 nearest neighbours, weighted as below, or a `PostLink` of kind `similar` with its score, whichever is higher | up to 1.0 |
+| Each shared connector resource | 0.8, damped as `1 / (1 + ln(df / 15))` once more than 15 units share it |
+| Shared memory entities | 0.6 × IDF-weighted Jaccard; an entity in more than `max(2, 0.2N)` units is dropped |
+| Shared participants | 0.15 × Jaccard, only when the semantic term is at least 0.45 or the entity term is above zero |
+
+The terms combine as a noisy-or. A pair whose activity is more than 45 days apart is multiplied by
+0.75, and an edge under 0.35 is dropped. Semantic edges use only embeddings from the current model.
+A two-unit room gets no entity weight, because the IDF of a shared entity there is zero.
+
+The semantic weight has two mappings (`StorySemanticBar` in `edges.ts`):
+
+- Absolute (`STORY_ASSIGN_SEMANTIC`, `storyRoomGraph`'s default, which no production caller uses
+  since assignment moved to the neighbourhood vote): neighbours with cosine at least 0.55, weighted
+  `(cos - 0.5) / 0.5`, so similarity alone makes an edge from cosine 0.675.
+- Detection (`STORY_DETECTION_SEMANTIC`, `loadDetectionRoom`, the assignment cascade and the themes
+  eval): neighbours with cosine at least 0.4, weighted by the larger of that same absolute term and
+  a room-relative term
+  `(z - 1.3) / 2.5`, where `z = (cos - mean) / sd` over every pair of embedded units in the room
+  (`nearestNeighbors` measures the mean and spread in the same pass). Similarity alone makes an edge
+  at `mean + 2.175 sd`.
+
+The relative term exists because real pairs sit far below 0.675. On the 2026-10-25 snapshot the
+workspace room's 573 units have pairwise mean 0.329 and sd 0.100; mention-linked conversations have
+median cosine 0.534 and only 4 of 47 reach 0.675, so 424 of 573 units had no similarity edge at all.
+The relative bar there is 0.547 (1,734 kNN edges touching 465 units, against 121 edges and 149
+units before). Rooms whose units already read alike keep today's bar: both DM rooms have mean
+0.50 to 0.55 and a relative bar of 0.75 to 0.77, so the absolute 0.675 wins. A room with fewer than
+two pairs, or whose pairs are all equal, has no relative term, and a room of three units or fewer
+can never reach `z` 2.175, so tiny rooms rely on the absolute term and explicit links. The term only
+ever adds weight, so no pair loses an edge it had. Assignment used to keep the absolute mapping
+because its score took the strongest single edge; its vote is a share of the unit's own edges (see
+[Assignment](#assignment)), so denser edges no longer push a unit over a bar and it uses the same
+relative mapping as detection.
+
+## Communities
+
+`themes/communities.ts` runs Leiden (`ngraph.leiden`, CPM quality, refinement on, at most 8 levels,
+communities of at most `max(12, ceil(0.25N))` units) over the units active in the last 120 days
+(`STORY_DETECTION_HORIZON`), plus the active units of live stories in the room whatever their age.
+It starts at resolution 0.35 and runs 5 seeds; when their mean pairwise adjusted Rand index is
+below 0.8 it steps down once to 0.3 and keeps that.
+
+A community becomes a candidate when it has at least 2 unassigned units, at least 3 units or a call
+or a conversation with a Decision, and either activity in 2 ISO weeks or 2 unit kinds. A unit
+stamped in the last 14 days (`STORY_REJUDGE_AFTER`) is left out of its cluster unless the cluster
+has grown by at least 2 units since (`STORY_REJUDGE_GROWTH`), and what remains must still pass the
+candidate test. Units are stamped when the judge calls them a one-off or small talk (only the units
+the verdict covers; see below) and when it judged their cluster but placed it nowhere.
+
+A unit the cascade flagged for a re-judge (see [Assignment](#assignment)) is judged again in its
+room's next detection: that run counts it as unassigned, ignores its last verdict, and can place it
+in the story its cluster joins or creates. It keeps the source it already has, so a re-judge adds a
+story and never moves the unit out of one. When its cluster joins the story that already holds it,
+nothing changes for the unit, though the run still counts the join and marks that story for a
+write.
+
+The nightly detection (23:25 Los Angeles time) fans out the workspace room of every workspace with
+an eligible unit in the horizon; the workspace job then chains each private room. Pool growth (see
+[Assignment](#assignment)) triggers one room at a time. Each room's detection holds the Redis mutex
+`stories-detect:<org>:<room>` for the whole run, so a second run for the same room, such as a pool
+request during the nightly run, waits for it instead of skipping.
+
+Pool growth waits for a workspace's first sweep. Until a sweep tick of the workspace ends with
+every feed at its horizon, `detect-story-themes` with trigger `pool` logs a line and does nothing
+(`sweepBackfilled` in `sweep/backfill.ts`), because the rooms are still filling: on the 2026-10-26
+prod-snapshot re-run the workspace room's first detection ran while the sweep was still paging in
+its 2,705 units, clustered 3-unit fragments, trimmed real themes below creation size and formed 6
+stories, where a run on the full room formed 21. The first tick that ends with no feed left to page
+(`more` false in `sweep/run.ts`) requests one workspace detection with trigger `backfill` and then
+stores a `backfill` row in `StoryUnitCursor` (`finishBackfill`). That run chains every private room
+like the nightly run, under the same trigger, and its idempotency key is its own, so a nightly run
+earlier that day can't swallow it. Later ticks find the row and request nothing, and pool requests
+run as before. The row is the record because the feed cursors can't tell on their own: a feed that
+stopped at its horizon usually stores an empty id, but one whose last row sits at the horizon keeps
+that row's id, and a feed whose version changes loses its cursor and reads from the start while its
+rooms are already full. The nightly run doesn't wait for the row, so a workspace whose sweep keeps
+failing still gets its nightly detection. A workspace swept before the row existed gets it, and one
+full detection, on its next sweep.
+
+## Matching, the theme judge and creation
+
+`themes/match.ts` decides each candidate in code first:
+
+1. When exactly one live story holds at least 60% of the cluster, the cluster joins it.
+2. When a dismissed story holds at least 30% of it, or its centroid has cosine at least 0.82 to
+   the cluster, the units are absorbed into that dismissed story, so a dismissed theme never comes
+   back.
+3. Anything else goes to the theme judge.
+
+The theme judge (`themes/judge.ts`, task `theme`) sees at most 8 clusters per call and, for each,
+the 3 closest stories among the workspace stories and the stories of that room. It answers
+`new_story`, `joins_story`, `one_off` or `small_talk`, with a title of 1 to 5 words, one emoji, a
+confidence, a long-running score, outliers and at most 4 splits (`STORY_THEME_MAX_SPLITS`), each
+with its own title and emoji. A new story needs confidence at least 0.7 and long-running at least
+0.6; a join or an absorb needs confidence 0.6. A new story whose title matches a dismissed story, or
+a join that names one, is absorbed into the dismissed story instead, and so is a split titled like
+one; titles are matched against every dismissed story the room can see, not only the ones the judge
+was shown. A batch whose judge call fails is logged and its clusters wait, unstamped, for the next
+run while the other batches still apply. `STORY_THEME_PROMPT_VERSION` is `2026-10-26.3`.
+
+The prompt sets how wide a theme is, from the decisions on the 2026-10-26 prod-snapshot run, which
+made three investor stories, an "Editing and interface usability" story of 114 sources over the
+editor, mobile, the sidebar and 22 coding sessions, and "Sales demos and onboarding" beside
+"Customer onboarding". One initiative seen from different angles is one theme: a raise's memo, its
+investor updates and its investor relationships are one fundraising story, and a cluster that is
+another angle of a nearest story's initiative joins it. The same workflow run for several
+customers is one initiative too: the final run of that snapshot made three onboarding stories named
+for single customers (3 to 8 sources each) beside a general onboarding story of 22, and onboarding
+each customer is now one onboarding story. A customer gets its own story only from the
+material in its own external Circle, where the room's audience already makes it a Circle story, so
+no story is created just because a customer exists. A theme so broad that people follow its parts
+separately is one story per area, so the judge splits an umbrella cluster, such as interface
+usability across the editor, mobile and the sidebar, into one theme per area (the split cap went
+from 3 to 4 so an umbrella's real areas fit). Work that shares a subject but follows different
+people and timelines stays apart, such as demos before a customer signs and onboarding after, which
+are different stages whichever customer they're for, so the first rule doesn't swallow it. The
+same-run check carries the first and third rules, the per-customer case included, so per-customer
+creations group with each other and with a live onboarding story. An umbrella story that already
+exists isn't split by detection; the rules apply to new clusters.
+
+A `one_off` or `small_talk` verdict covers the cluster less its outliers: for those verdicts the
+judge lists as outliers the units that are real ongoing work, and only the covered units are
+stamped with the verdict. The outliers stay unstamped, so a later cluster can judge them with their
+own theme; when the same cluster forms again, its stamped units are left out and a single leftover
+can't pass the candidate test, so it waits for its theme to grow instead of costing a judge call
+every night. An answer that lists every unit as an outlier is sent back for repair.
+
+Outliers leave a new story's kept units to pass the candidate test again (`creationFrom` in
+`themes/creations.ts`). A strong theme survives a trim that would fail it: when the judge's
+confidence is at least 0.85 (`STORY_STRONG_THEME_CONFIDENCE`), or a kept unit carries a Decision or
+has at least 150 replies (`STORY_LARGE_UNIT_REPLIES`, from `TeamMessageBoardPostCounts`), the story
+is created from 2 kept units, or from 1 that carries a Decision. Anything smaller is placed nowhere
+and stamped without a verdict as before.
+
+One run never creates the same story twice. Its batches are judged in order, and each later batch
+also lists the new stories the earlier batches proposed (`themes/proposals.ts`), ranked with the
+room's stories by the centroid of their units, so a near-duplicate cluster can answer
+`joins_story` with one. That join needs the join confidence and adds the cluster's units, less its
+outliers, to the proposed story instead of placing them anywhere. The run's new stories whose titles
+match once trimmed, case-folded, with whitespace collapsed and a leading emoji dropped become one
+story with all their units (`mergeCreations` in `themes/creations.ts`), taking the title, emoji and
+confidence of the part with the most units, then the more confident one. The judge's `mergeHints`
+can only name listed stories, never clusters, and are only logged. There is no daily limit on how
+many stories a run creates.
+
+Once every batch is judged, and before anything is created, the run checks its new stories against
+each other and against the room's live stories (`checkSameRunCreations` in `themes/sameRun.ts`).
+Creations that share at least half of the smaller one's units merge in code first, the larger one's
+title winning (`STORY_DEDUPE_UNIT_OVERLAP`, `mergeOverlappingCreations` in `themes/dedupe.ts`).
+Leiden partitions the room and splits partition a cluster, so a run's creations don't overlap today
+and this guard is a safety net. Then, when the run still has 2 or more new stories, or 1 beside at
+least one live story the room's judge can see, one call checks them (`themes/dedupeJudge.ts`,
+task `theme` on the theme judge's route, `STORY_DEDUPE_PROMPT_VERSION` `2026-10-26.3`). It sees
+each new story's title, emoji, source count and its 6 latest sources with their lines, and each live
+story's title, emoji, where it stands and its latest source titles, all as untrusted data, and
+answers groups of items that follow one theme, each with a confidence and the member whose title and
+emoji to keep. A group with confidence at least 0.75 (`STORY_DEDUPE_CONFIDENCE`) becomes one new
+story with every unit, under the kept member's title and emoji and the larger part's confidence. A
+group holding a live story turns its new stories into joins of that story through the theme judge's
+join path (rule `judge`, score = the group's confidence), so an existing story only ever absorbs new
+ones; a group naming two existing stories is sent back for repair, and existing stories are never
+merged here. A new story holding a unit a person removed from that story is created as proposed
+instead. When the call fails, the run logs a warning and creates its stories as proposed. The call's
+cost joins the run's cost, it counts in `judge_calls`, and `story_detection_ran` carries `merged`:
+the new stories that folded into another one or into a live story.
+
+The check is a model call because no embedding bar separates the case it exists for: on the
+2026-10-26 prod-snapshot re-run one run created "Work communication positioning" and "Growth
+messaging and positioning", whose centroids sit at cosine 0.84, below the 0.86 that unrelated
+workspace pairs reach. Its bar sits above the 0.7 new-story bar because a wrong merge mixes two
+themes in one story, while a missed one leaves a duplicate a person can merge.
+
+`themes/create.ts` creates the story with the room's audience, phase Discussing, `createdByKind`
+`agent`, a `StoryState` row and the cluster's units as sources (rule `cluster`, score = the
+judge's confidence), and opens an urgent write window. Its `phaseChangedAt` is the cluster's latest
+activity, not the creation time, so a theme whose material went quiet more than 14 days ago goes
+Quiet on the next sweep (see [Quiet and activity days](#quiet-and-activity-days)). The story and its
+`StoryState` row are one nested create with no interactive transaction; the sources follow, and
+when placing them fails the story is deleted again so a retried detection starts clean. The
+document itself is created lazily by the collab owner the first time anyone reads or writes it.
+
+When a run creates stories or joins units to them (any trigger: backfill, nightly or pool), the
+detection job re-scores pooled units against those stories (`stories/jobs/rescore.ts`): every
+eligible unit in the horizon with no active source, in every room of the workspace whose candidate
+stories (`loadCandidateStories`, the same gate rules as assignment) include one of them. For a
+workspace run that means DM windows, agent chats, coding sessions and private-circle posts as well
+as the workspace's own pool, which matters on the first backfill: the sweep scores every unit
+before any story exists, so everything starts pooled. Each room goes through the normal cascade
+(`runAssignCascade` with `onlyStoryIds` set to those stories) 50 at a time, up to 4 rooms at
+once, with the cross-room vote and bars of [Assignment](#assignment); the stories' rooms' vectors
+are loaded once for the whole re-score and each room's own graph once per room. Only those
+stories are candidates, so units the judge already turned down for older, untouched stories aren't
+asked again. Units the vote pools stay pooled, the re-score adds nothing to the room's pool growth
+so it can't trigger another detection by itself, and a workspace run still chains detection in
+every private room afterwards.
+
+After the clusters of a private room, `themes/promoteRoom.ts` looks for live stories of that room
+whose closest live workspace story has centroid cosine at least 0.88
+(`STORY_PROMOTE_CENTROID_COSINE`) and leads the next closest by at least 0.05
+(`STORY_PROMOTE_MARGIN`). On the 2026-10-25 snapshot the known duplicate (a positioning story in a
+circle against the workspace's) sat at 0.896 with a 0.061 lead, unrelated workspace pairs reached
+0.862, and three unrelated private stories had best targets at 0.801 to 0.807; the bar sits in that
+gap from one positive example, so treat it as calibrated, not robust. A workspace run that created
+stories checks every room holding a live agent-made gated story again (`promoteGatedRooms`, under
+that room's detection mutex), so a private room whose own run came first still merges into a
+workspace story made later. Only a story Reintersect created (`createdByKind` `agent`) is promoted;
+a story a person created stays where it is. `themes/promote.ts` writes `absorbStory` to the
+workspace story (write id `promote:<story>:<target>`), which wraps the private story's content in a
+private section under its old audience, then commits the merge. Promotion is idempotent.
+
+## Assignment
+
+`assign-story-units` runs the cascade (`assign/cascade.ts`, decisions in `decide.ts`) for up to 50
+changed units of one room. A unit already held by a story keeps it; when its embedding has drifted
+below cosine 0.4 to a live story's centroid (`STORY_ASSIGN_REJUDGE_BELOW`), the cascade flags it for
+a re-judge instead of moving it.
+
+An unassigned unit joins a story by neighbourhood vote. The cascade builds the room's graph the way
+detection does (`assign/neighborhood.ts`): every eligible unit of the room active in the last 120
+days plus every candidate story's active units, fused with `STORY_DETECTION_SEMANTIC` (see
+[Theme edges](#theme-edges)). Pooled units are in that graph, so unclaimed neighbours count against
+every story. In `assign/vote.ts`:
+
+- **Neighbourhood**: the unit's 10 heaviest neighbours (`STORY_ASSIGN_VOTE_NEIGHBORS`), drawn from
+  its fused edges and its 10 nearest units by cosine at the semantic weight without the 0.35 edge
+  floor. `storyRoomNeighborhoods` (`themes/edges.ts`) returns both from detection's one kNN pass,
+  so detection's own edges don't change. Where both name a unit, the larger weight counts. A mention
+  or an overlap pointer counts at weight 1.0 whatever its fused weight.
+- **Vote**: the weight of those edges that land on a story's active units, divided by the
+  neighbourhood's total weight plus 1 (`STORY_ASSIGN_VOTE_PRIOR`, one full-weight neighbour that's in
+  no story). It's a share of the unit's own neighbourhood, so a story's size never raises it, one
+  strong neighbour in a big story can't carry a unit whose other neighbours are elsewhere, and a
+  lone link scores 0.5.
+- **Lift**: the unit's cosine to the story's centroid minus the median cosine of the story's room's
+  embedded units to that centroid, so a broad centroid that every unit sits near adds nothing.
+- **Another room**: a story's room is the workspace room for a workspace story and its gate for a
+  gated one. When that isn't the unit's room (a DM window, agent chat, coding session or private
+  circle post voting on a workspace story), the unit also takes its 10 nearest units of the story's
+  room (`nearestInRoom`, cosine at least 0.4, the same unfloored weight measured against that room's
+  cosine baseline) and votes over them the same way; the story counts the stronger of that vote and
+  the one from the unit's own room. `assign/crossRooms.ts` loads each such room's vectors and
+  baseline once per cascade run.
+
+The vote decides; lift only vetoes a `similar` assignment when it's below 0 and brings a story to the
+judge on its own when it's at least 0.15, never assigning by itself. Never considering a story a
+person removed the unit from:
+
+1. A structural link (a call topic on the conversation, `initiatedFromPostId` or a conversation
+   merge) to exactly one live story assigns it (rule `explicit`, score 1); to several, the judge
+   picks among them. Mentions and overlap pointers never assign alone; they count in the vote.
+2. A best vote of at least 0.55 that leads the runner-up's vote by 0.15, with lift not below 0,
+   assigns it (rule `similar`, score = the vote). A coding session needs 0.7 and a lead of 0.25
+   (`STORY_ASSIGN_CODING_SIMILAR_SCORE` and `STORY_ASSIGN_CODING_SIMILAR_MARGIN`), because coding
+   sessions read alike. Joining a story from another room needs at least 0.75
+   (`STORY_ASSIGN_CROSS_ROOM_SIMILAR_SCORE`, or the unit's own bar if that's higher) with the same
+   lead, because a private unit's nearest units in the workspace room often sit in its broadest
+   story only because they all talk about Reintersect.
+3. The dismissed sink absorbs it when a dismissed story's vote is at least 0.3 and leads the best
+   live vote by 0.15, or when its centroid cosine is at least 0.82 with lift at least 0.15 and no
+   live story's vote reaches 0.2. Both guards stop the sink from taking what a live story's
+   neighbourhood claims.
+4. Every story with a vote of at least 0.2 (`STORY_ASSIGN_JUDGE_VOTE`) or lift of at least 0.15
+   (`STORY_ASSIGN_JUDGE_LIFT`) goes to the assign judge, the top 3 by vote and then lift. With none,
+   the unit waits in the pool, and pool growth triggers detection. A coding session under its 0.7
+   bar goes to the judge the same way.
+
+The assign judge (task `assign`) needs confidence 0.65; a failed call leaves the unit pooled. The
+pool re-score after a detection run (`stories/jobs/rescore.ts`) uses this same rule. A unit from
+another room is offered only the stories `loadCandidateStories` already allows for its room, and it
+joins a workspace story as a source under its own gate, so its material becomes a gated section.
+
+On the 2026-10-26 re-run, voting against workspace stories' rooms places 10 agent chats by
+`similar`, all positioning chats going to the product positioning story at 0.78 to 0.90, and no
+DM window, circle post or coding session; 427 unassigned private units reach the judge band (186
+agent chats, 137 coding sessions, 54 DM windows, 49 circle posts, 1 call), about $0.035 of judge
+calls on a cold re-run. At the same-room bar of 0.55 the vote would have placed 40 units, 39 of
+them in that broadest story: real positioning DMs at 0.60 to 0.72, but also general "about
+Reintersect" chats (an SDK format comparison at 0.718, a role split at 0.612, an unreleased-feature
+question at 0.583) that neither vote weight nor lift separated from the on-theme ones; the 0.75
+bar sends all of those to the judge. A DM about a customer's billing, whose nearest workspace
+units are split between positioning, pricing and onboarding posts, goes to the judge with those
+three stories. Before this, a private unit's neighbourhood in its own room was empty, so it
+reached a workspace story only through lift, which an agent chat alone in its room never has.
+
+The bars come from the 2026-10-26 re-run of the prod snapshot, recomputed with read-only SQL over
+the rebuilt room graph. Against the current members of the two catch-all stories (each unit left
+out of its own vote), the off-topic posts top out at a vote of 0.457 and go to the judge or the
+pool, except two that follow a structural link to their own agent chat. Of six clear members, two
+pass `similar` (0.89 and 0.563), one arrives by a structural link and three land in the judge band
+(the judge placed all three in the re-run); without the sub-floor neighbours one of those three had
+no edge at all and pooled, though 7 of its 10 nearest units sat in its story at cosine 0.46 to
+0.54. Of the two stories' 35 and 16 `similar` sources, 5 and 2 still pass `similar`. With 10
+neighbours and a prior of 1, a vote of 0.55 already leads any runner-up that shares no units by
+0.19, so the margins only bind when a unit's neighbours sit in more than one story. In the member
+room holding most coding sessions, 9 of the 12 sessions that clear 0.7 are detection's own cluster
+members. Lift at 0.15 sent 134 workspace units to the judge in a cold start against 240 at 0.1, and
+admits 2 to 15 of the member room's 257 units per workspace story.
+
+Building the room costs the same O(n²) kNN pass as detection (about 780 units in the snapshot's
+workspace room), once per cascade run (`loadVoteRoom` in `assign/neighborhood.ts`). The pool
+re-score builds each room's graph once (`loadRoomEdges`) and the target rooms' vectors once
+(`loadCrossRooms`), and hands them to every 50-unit chunk (`voteRoom` on `runAssignCascade`);
+each chunk still reloads the candidate stories and recomputes the centroid medians, since earlier
+chunks move the stories' members and profiles. A cascade in a private room also loads the
+workspace room's vectors and measures its cosine baseline, one more O(n²) pass over about 780
+units per run; that's the cost to cache per room if private-room jobs get slow.
+
+The judge sees each unit through its source label (`assign/labels.ts`). A coding session's label is
+its repository and branch everywhere, except in the judge input deciding that session
+(`assign/unitLabels.ts`), whose line is the session's first real prompt, clipped at 140 characters
+(`CODING_SESSION_JUDGE_LINE_MAX_CHARS`). The prompt is gated to its member, so it never reaches a
+story's recent source titles, another unit's judge input or the theme judge, which all read the
+plain label, and the judge's answer keeps only a story id and a confidence.
+
+`assign/apply.ts` (`writeCascade`) has no wrapping transaction. Every write is safe to repeat, so an
+`assign-story-units` retry after a partial apply ends where one clean run would: refreshed sources
+take their unit's `lastActivityAt` in one batched update, gone and revived rows are guarded on their
+state, and new `StorySource` rows (the unit's gate columns, rule and score) insert with
+`skipDuplicates`. The one transaction holds a new row's insert together with its fold into the
+story's `StoryThemeProfile` centroid, a running mean over profile rows locked `FOR UPDATE`
+(`assign/profiles.ts`), so a retry never folds a unit twice or drops one. Row-scaled writes are
+single batched statements (`assign/sourceWrites.ts`). A held source's gate columns are never
+rewritten; when its unit's gate got narrower, `applyCascade` requests a
+[regate](/architecture/stories#regate-never-widens) for that place after the writes, and a retry asks
+again for every row it finds already placed. Assignment and detection (joins, absorbs and new stories) write
+sources through this one path, so both request regates the same way. A new story writes its sources
+right after its story row (`writeCascade`), so `createDetectedStory` requests their regates after
+that returns. A unit that turns ineligible marks its machine-assigned sources `gone`,
+while sources a person added stay; a unit placed again where its source went `gone` revives that
+row, and a row a person added keeps its rule and score.
+
+Every Decision of a conversation a story actively holds becomes a derived source (`decision:<id>`,
+rule `derived`, moment `decision`) with the conversation's gate, unless the Decision was removed. A
+derived source goes `gone` when its Decision is removed, when a person removes the conversation
+from the story, or when the conversation leaves the story. In the same apply
+`syncSourceMoments` (`assign/moments.ts`) keeps the moment of every active conversation and call
+source of the touched units current, whoever added the row: a conversation whose card holds an
+Agreed statement and `agreedAt` is an `agreed` moment titled by that statement (trimmed, at most 200
+characters) at `agreedAt`, retitled when the statement changes. Agreed is history: the circle chat
+clears the statement when the card moves on to Decided, Doing, Done or Quiet, and while the card is
+in any phase but Discussing the moment stays as it was. It goes back to no moment at the
+conversation's start only when the card is Discussing again (a dismissed Agreed or a reopened
+conversation), and a source that joins after the card moved on gets none. A call is a `call` moment at its start, titled by the call's
+title or else its summary headline. A new moment title, Agreed, call or Decision
+(`assign/decisions.ts`), is written only where the row's gate matches the unit's current gate (or
+the unit is ungated), so a row still held wider keeps its old title until its regate narrows it;
+clearing a moment always applies. Then
+`refreshStoryParticipants` rewrites `Story.participantMemberIds`: up to 8 active members from
+ungated sources (except on an external or connected circle's story, whose audience never covers
+ungated material) or sources gated exactly like the story's own audience, most recent first.
+
+Apart from those regates, the cascade enqueues nothing itself. `stories/jobs/assign.ts` turns its
+outcome into work: a write window per touched story (urgent for a new Decision, a phase move to
+Waiting, Doing or Done, a person's phase correction or a call summary), the re-judge keys, kept in a
+Redis set per room until that room's next detection reads and clears them, and pool growth counted
+in Redis per room, which requests detection once 3 units are pooled, at most once per 30 minutes per
+room; detection resets the count when it starts.
+
+## Model calls
+
+Every story model call goes through the Vercel AI SDK on OpenRouter (`OpenRouterModels` in
+`@reintersect/effect/ai`, with `AI_KEY` and `AI_BASE_URL`), never `@effect/ai`. Routes live in
+`stories/model/routes.ts`; `AI_STORIES_<TASK>_MODEL` and `AI_STORIES_<TASK>_REASONING` override one
+task's primary route, while the fallback stays as listed and is skipped when it names the same model
+as the primary.
+
+| Task | Model | Reasoning | Fallback |
+| --- | --- | --- | --- |
+| `theme` | `openai/gpt-6.1-sol` | low | `anthropic/claude-sonnet-5`, medium |
+| `assign` | `openai/gpt-6-luna` | low | `openai/gpt-6.1-sol`, low |
+| `write`, `segment`, `steer`, `distill`, `brief` | `openai/gpt-6.1-sol` | medium | `anthropic/claude-sonnet-5`, medium |
+| `label` | `openai/gpt-6.1-sol` | high | `anthropic/claude-sonnet-5`, medium (evals only) |
+
+Every caller resolves its route through `loadStoryTaskRoute`, which asks the `StoryModelRouter`
+reference. Its default is the OpenRouter config loader above, so production only ever runs these
+routes; the stories evals swap in Claude Code or Codex subscription routes, which record a cost of
+$0 (see the `ai-evals` skill).
+
+`runStoryTask` (`task/run.ts`) makes structured calls with `generateText` and `effectObjectOutput`:
+the primary route, one repair call when the output had problems or didn't decode (a task's
+`repairOnly` checks also ask for that repair on the first answer but never fail the repaired one),
+and the fallback route only when the primary was unavailable (a 404, or transport failures after
+`withModelRetry`'s 45 second budget). A 401 or 402 counts as rejected there, so the task fails
+without the fallback. Every attempt writes a `StoryTaskLog` row with the model, prompt version
+(a repair attempt appends `+repair.<version>`), input, output, outcome, problems, cost and latency.
+The row is private when the call works for a pair, an agent chat or one member, or when its material
+carries Discord content (distill, the brief, Steer and the `/agent` segment check this). A private
+row stores no input or output and keeps only problem codes of the form `kind: count`, folding any
+other problem text into one `withheld: <n>` entry (`task/log.ts`). Each model call also sends a
+PostHog generation through `makePostHogTelemetry` (`task/call.ts`: prompt name `story-<task>`, span `story_<task>`, properties
+`feature` `stories` and `task`). The call runs under `AiPrivacyMode` (`withAiPrivacyWhen`) whenever
+its row is private, so a private call's generation carries no input or output. The writer
+loop and the `/agent` segment stream use the same wiring through their own routes
+(`write/writerTelemetry.ts`) and run under `AiPrivacyMode` whenever their material is private or
+carries Discord content. Cost is OpenRouter's reported usage, summed over steps.
+
+A writer pass is private when any one of these holds (`write/loop.ts`, `evidenceNeedsPrivacy` in
+`write/writerAccess.ts`):
+
+- it writes for a pair, an agent chat or one member;
+- any evidence row it reads carries a gate, whether gathered, an anchor, a prefetched memory or a
+  read tool result (in practice every circle story pass with evidence, and every gate pass that
+  reads one);
+- any evidence it reads comes from Discord.
+
+A read tool that registers gated evidence, or shows Discord content, mid-loop switches the
+generation and the task log row to private from that event on. A private writer row also keeps
+the model's text out of `problems`: it stores each problem kind with a count (`uncited: 2`)
+instead of the messages, which quote the model's sentences. A failed call stores its status
+message (`Model unavailable (402)`) as its one problem; on a private row that text is withheld too,
+so the row shows `withheld: 1`.
+
+## The writer
+
+### Triggers and windows
+
+A story is written in quiet windows (`StoryScheduling.markStoryDirty`, `jobs/contract.ts`): a normal
+window waits for 20 quiet minutes, closes after at most 3 hours or 12 marks; an urgent one waits 2
+minutes, at most 10. An urgent mark stays in Redis for 10 minutes so later normal marks stay
+urgent. The assignment cascade, detection, the purge, regate, an audience move, sweep deletions, a
+merge into the story, a new story and a person adding, removing or restoring a source all dirty a
+story. "Update now" (`requestUpdate`) asks for a manual run. Distill, regate for a story that
+outgrew its audience, and a voice relabel (see [Relabeled voices](#relabeled-voices)) ask for a
+correction run with a `refreshCause`.
+
+`write-story` (concurrency 4, 3 attempts) checks, in order: the [kill switch](#kill-switch), that
+the story is live (not merged, archived or dismissed), that the window job is the current one, and
+the floor: a story written less than `STORIES_WRITE_MIN_INTERVAL` ago (default 30 minutes) waits,
+unless the run is manual. Then it takes the Redis mutex `story-writer:<id>`, which distill shares; a
+busy story is retried in 2 minutes. Holding it, the job refreshes the story's activity days and wakes
+it from Quiet before the first pass (see [Quiet and activity days](#quiet-and-activity-days)). A
+write that hits a conflict (a block changed under it), or a pass whose submitted update committed
+no revision, unless policy held back every op it dropped (`write/unapplied.ts`), requeues
+as a normal run in 2 minutes, at most 3 times in a row (the count expires 3 hours after the last
+requeue), and new activity resets that count. Such a pass keeps its evidence cursor, and the mirror
+leaves `lastWrittenAt` alone, so the floor doesn't swallow the retry. It also logs an error with its
+drop-reason counts and settles its writer `StoryTaskLog` row from `accepted` (or `problems`) to
+`unapplied`. A pass that landed nothing only because policy held back every op (`owned`,
+`uncovered`, `duplicate`, `retold`, `phaseHeld`, `budgetAfterDrops`) isn't retried, since the same evidence
+would drop again: it logs at info, settles its row to `dropped`, and advances its cursor and the
+floor like any finished pass.
+
+### Passes
+
+`write/passes.ts` plans an audience pass first, then one private pass per reader set: the source
+gates the audience doesn't cover are grouped by who can read them today (`readersOfGates`: circle
+members, the pair, an agent chat's owner and shares, the member), so all of someone's private
+agent chats and coding sessions (readers exactly that person) form one "only you" pass
+(`StoryPass.Readers`, sorted by its first gate). A set runs, with all its gates, when one of its
+gates' own sources moved since that gate's cursor: a source at a narrower gate the pass covers
+never plans it. A gate whose readers can't be resolved keys by itself and is never merged; gates
+with no readers at all share one set. Passes run one after another and each re-reads the core
+through the collab owner, scoped to the gates the pass may see (`write/context.ts`): the
+audience's gates, the set's gates, and every candidate gate they cover, so a member pass reads the
+sections of a pair it belongs to. A read that returns the owner's unseeded core (a lone empty title,
+before `initStory` lands) is retried for about a second and then fails the job with
+`StoryDocUnseededError` (`write/seededRead.ts`), so no pass plans ops against a document without
+its regions.
+
+- The audience pass may use and cite everything the story's audience covers.
+- A gate pass writes for one gate. It gathers only material narrower than the audience (that gate,
+  or gates it covers that the audience doesn't, `write/scope.ts`) and may cite anything covered by
+  the audience or the gate. It adds gated Now sentences, History entries, sections, charts and
+  message runs under that gate, and may revise, fold or delete blocks under that gate. It never
+  rewrites Now, sets the status or retitles.
+- A gate pass writes only about its own gates' material. Every sentence it writes cites at least
+  one entry whose gate is exactly one of the set's gates, and a message run quotes only that gate's
+  messages; evidence at other gates it covers, or that everyone sees, may back such a sentence and
+  never carry it alone (`otherGateOnly` below). Grouping never merges gates on content: a sentence
+  that cites two of the set's gates, or an op whose sentences, targets or quoted messages span two
+  of them, is `mixedGates`, so every block still carries exactly one gate and regate narrows it
+  alone. Its block list marks
+  every Now, body and History block outside its gate (the shared text and other gates' sections)
+  as `already told` (`alreadyTold` in `write/scope.ts`, `renderPassBlocks`), and the prompt asks it
+  not to restate them. Passes run in gate-key order, so a member pass runs before the pair pass it
+  covers; the rule keeps it from writing the pair's DM under its own gate on the first run, and on
+  later runs it reads the pair's section as already told. The audience pass is unchanged.
+- A reader set gets at most `STORY_PRIVATE_MAX_WRITER_WORDS` (150) writer words of private text in
+  the story, counted over its gates' writer blocks (`privateBudget` below); people's private blocks
+  don't count and are never rewritten. One private update adds at most one new section, chart or
+  message run, and code places it (`placePrivateInserts` in `write/readerSet.ts`): after the last
+  block of the same reader set at the end of the shared story, or, when there's none, after the
+  last visible block before the History region. A person's own placement is never moved.
+- The model runs once per set; apply splits the validated ops by their gate (`splitByGate`,
+  `write/applyReaders.ts`) and applies each gate's ops as its own single-gate write, revision and
+  origin, exactly as before, then advances every gate's cursor. Only the first gate's revision
+  carries the call's cost, latency, steps and tool calls. If a sibling gate's readers diverge mid-run
+  (a chat gets shared), its ops are dropped as `uncovered` by the apply recheck.
+
+`StoryPassCursor` (`storyId`, `gateKey`) records how far each gate has been read; a reader-set pass
+reads from its earliest gate's cursor (none when any gate has none). A pass with nothing
+new since then (no evidence, no moved sources, no visible steers or guidance changes; on a gate
+pass only evidence and sources at exactly its gate count, `freshEvidenceCount` in `write/idle.ts`)
+skips the model and records `NoChange` with reason `nothing_new`. Evidence is new when it's newer
+than the cursor, except for a source that joined the story (or was restored) after the cursor:
+`gatherEvidence` in `write/evidence/index.ts` reads all of that source's evidence, however old, so
+older work that nightly detection files into a story is written into it. A forced refresh bypasses that on the
+audience pass, and the prompt gets one `Why this run:` line for its cause (a
+`STORY_WRITE_REFRESH_CAUSES` entry: `citations`, `overBudget`, `staleNow` or `audienceOutgrown`,
+worded in `STORY_WRITER_REFRESH_REASONS` in `write/prompt.ts`). The one cause that carries data,
+`speakersRelabeled`, is described next.
+
+### Relabeled voices
+
+A voice someone relabels or confirms (`reattribute-voice-session`, for a call or a voice memo), and a
+call whose speakers are refined (`refine-call-speakers`), can change what the stories that cite it
+should say. `stories/voice/notify.ts` works out which speaker credits changed (the name before and
+after, and whether each is a guess; at most 12 changes, `STORY_RELABEL_MAX_CHANGES`) and finds the
+stories citing that call, or the reply or DM message holding the memo, through `StoryCitation` (at
+most 200 citations and 50 stories). Each live story gets an urgent correction run with the refresh
+cause `speakersRelabeled`, which carries the source and its changes; the job key adds a 16-character
+digest of the changes.
+
+Unlike the other causes, `speakersRelabeled` reaches gate passes too, but only a pass whose evidence
+holds a line from that source (`refreshCauseApplies` in `voice/relabelPrompt.ts`). Its prompt names
+those evidence keys and gives one line per change ("Ana (probably) is now confirmed as Ana, so drop
+probably", or "The voice credited as Voice 2 is now Ana"). It asks the writer to revise only the
+sentences that credit those voices, keep their citations, leave person blocks alone, and change a
+block a person edited only with the usual override fields. For the priority rule, an evidence line
+counts as changed when its newest speaker label is (`evidenceChangedAt`), so a relabel newer than a
+person's edit can justify overriding it.
+
+The cursor moves to the clock read before the pass gathered, minus 30 seconds
+(`passCursorAt`, `STORY_PASS_CURSOR_LAG` in `write/cursor.ts`, the sweep's lag), so a row that
+commits a little after its `createdAt` is gathered next time; the `StoryRevision.throughAt` of an
+applied pass uses the same value. It moves for every pass that neither conflicted nor failed: a
+submitted update (even one whose ops were all dropped at apply), `NoChange` or a skip
+(`settlePassCursor`). A pass that conflicted, failed as `rejected` or `noOutcome`, or failed the job
+keeps its window, so the next pass sees that evidence again.
+
+### Evidence
+
+The pass gathers evidence in code (`write/evidence/`) from active, covered sources since the last
+pass, and numbers it `e1`, `e2` and on, newest first:
+
+| Kind | What and how much |
+| --- | --- |
+| `message` | Messages by people (members, imported and external authors), at most 60 per conversation and 60 overall, ranked by recency, replies, reactions, nearness to a moment and authors someone waits on. A message's ready voice memos add their headline, gist and transcript lines (no pending marker or asset id), and the entry lists the memo's speakers. A message whose memo voice was relabeled since the last pass comes back with its new speakers |
+| `statusChange` | A conversation's phase moves with their why, at most 8 per conversation |
+| `cardLine` | One line per changed conversation card (title, phase, where it stands, waiting on), dated when its phase changed |
+| `decision` | The 5 newest Decisions of a source, removed ones skipped |
+| `callSegment` | A call's overview and up to 8 summary topics, each kept only with a cited transcript segment. Items and segments credit their speakers from the refined voice attribution, room meeting voices included (`voice/speakers.ts`). A call whose voices were relabeled since the last pass comes back |
+| `dmExcerpt` | The opening session of a DM window, tombstoned messages dropped, with the same memo text and speakers as `message`, and back again when a memo voice in it was relabeled |
+| `agentAnswer` | Up to 3 completed answers per agent chat |
+| `codingSession` | One entry per coding session that moved: a short repository and branch header, the first 3 prompts the person wrote after the same cleaning units use (`codingSessionPrompts`, 100 characters each) and the agent's last answer (160 characters), under the session's `member:<id>` gate and cited as provenance kind `coding_session`. A session with no cleaned prompt and no answer gives no entry |
+
+Excerpts stop at 400 characters, and messages still being uploaded are skipped. An entry that
+carries speakers shows them on its evidence line, a guessed voice as "Ana (probably)" and an
+unresolved one as `Voice N`, which is what the speaker credit check below holds sentences to.
+A reply or chat message (not a Conversation's opener) and a DM message also carry their message-run
+source (`run`: the circle of the Conversation, or the DM pair), and their evidence line says
+`quotable`; only those can be quoted in a message run. Card and status-change phases map onto story
+phases (`write/evidence/phase.ts`): agreed reads as Discussing, decided as Doing, and the rest as
+themselves.
+Provenance the document already cites becomes anchor evidence
+`a1`, `a2` and on. An anchor takes the cited source's current gate (`write/sourceGates.ts`, through
+`currentRefGates`) over the gate stamped on the mark, and is listed only when the pass covers both,
+so a block that cites a source which has since gone private never offers its quote as "Already
+cited". The block list (`write/blockList.ts`) shows the model every block with its id,
+region (`title`, `now`, `body`, `live`, `history`), owner (`writer`, `requested` or `person`),
+gate and last human edit. Each gated Now sentence is its own entry (`<blockId>#g<n>`), and the
+title is a synthetic block with id `title`. A History entry shows the date it covers from its
+`at` and `until` attrs (see History dates below), and a `messageRun` block is marked as quoted
+messages with no words of its own.
+
+### The model loop
+
+The loop (`write/loop.ts`, `loopRoute.ts`) streams with `streamText` from `@reintersect/effect/ai`,
+with `toolChoice: "required"`, at most 12 steps (`STORY_WRITER_MAX_STEPS`), and only the terminal
+tools from the tenth step on (`STORY_WRITER_TERMINAL_FROM_STEP` in `write/bounds.ts`). It ends on
+`SubmitStoryUpdate` or `NoChange`. A first submit with problems gets one repair message; a second
+submit applies with the invalid ops dropped, and when the model never resubmits, the filtered first
+update applies. Transient errors retry inside an attempt (1 second base, 8 second cap, 45 second
+budget, `write/loopFailure.ts`), and a 404 or a transport failure past that budget moves to the
+fallback model. A pass whose primary and fallback models are both unavailable fails the job, which
+retries (3 attempts). A 401 or 402 from OpenRouter (a rotated key, or credits that ran out) also
+counts as unavailable, without trying the fallback, which shares the account. Once a pass applied,
+a later pass that the collab owner rejects, can't find or answers unreadably is logged and skipped,
+so the applied passes still mirror and report (`writeStoryPasses`). When no pass applied yet, the
+same errors, or a story that is gone, end the job without a retry (`jobs/write.ts`).
+
+Read tools are only on the audience pass of a workspace story, or of a circle story whose circle
+isn't sealed (external, or with an active or paused Connect peer, `write/writerAccess.ts`). They run
+as the personless circle agent reader (`circleAgentReader`, with the circle granted for a circle
+story, and for a workspace story every public, internal, unconnected circle of another kind than
+chat, such as a posts circle, granted as `grantCircleIds` by `loadWorkspaceCircleGrants` through
+the stories rule `loadUngatedCircleIds`, so the tools reach every circle the story may draw from
+while the circle agent's own rule stays chat-only) under `Audience.Caller`: `SearchReintersect`, `GetConversations`, `ReadConversation`,
+`ReadCircleChat`, `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat`, `SearchMemories`,
+`ExploreRelations`, `GetStories` and `ReadStory` (`write/toolkit.ts`), each with a 20 second timeout.
+Every result is re-filtered to what the pass covers, and what can be cited becomes new `e#`
+evidence; `GetStories` and `ReadStory` never return the story being written. Those passes also
+prefetch up to 8 memories (title plus the first three excerpts as the query, 5 second limit) from
+the circle's and the workspace's scopes, plus other public circles' memories (for a workspace story,
+only public circles that are ungated); a memory counts as evidence only when its provenance resolves
+to a covered message or Decision. Gate passes
+and pair, agent chat and member stories get no tools and no memory.
+
+The prompt (`STORY_WRITER_PROMPT_VERSION` `2026-10-26.2`, `write/prompt.ts`) carries the story header
+with live length budgets (and, on a story's first audience pass, a line asking for `SetStatus`),
+`<blocks>`, `<evidence>`, `<fixed_text>` when some block holds text the
+pass can't change, `<story_guidance>` and `<recent_edits>` (see
+[Steering memory](/architecture/stories#steering-memory)). Its evidence rules include the speaker
+credit rule (`STORY_SPEAKER_CREDIT_RULE` in `voice/credits.ts`), which the `/agent` segment and
+Steer prompts carry too (`STORY_SEGMENT_PROMPT_VERSION` and `STORY_STEER_PROMPT_VERSION`
+`2026-10-26.1`). One paragraph of the instructions states the gate-pass rules (one place per
+sentence and per op, the reader set's 150 private words, one new private block per update that
+code places) and tells gate passes not to restate blocks marked `already told`; a gate pass's
+`<story>` lists the set's places and its private word count. Telemetry goes to PostHog as
+`story_writer_pass` with prompt name `story-writer`.
+
+The prompt casts the writer as narration only: one short, concrete sentence for what happened,
+then the people's own words prove it, through a message run for the turns that matter or a short
+exact quote inside a sentence. Statuses follow the evidence: a cited Decision supports Doing or
+Done, a cited status change the phase it moved to, a card the phase its Conversation is in, and a
+Quiet card never decides the phase. Where it stands carries only what the row can't show (the
+latest concrete development, who it waits on and for what, the open question, the number or date
+that matters), or is null.
+
+### Ops
+
+`SubmitStoryUpdate` carries at most 8 ops and a summary (`write/contract.ts`). Every sentence is
+`{ text, cite }` and must cite at least one evidence key.
+
+| Op | Does |
+| --- | --- |
+| `RewriteNow` | Rewrites the Now paragraphs (at most 2, 6 sentences each). Audience pass only. |
+| `AddGatedNowSentence` | Adds one gated sentence to the last writer Now paragraph. Gate pass only. |
+| `AddHistory` | Adds a History entry of 1 or 2 sentences, dated as data (see History dates). |
+| `FoldHistory` | Folds 2 or more History entries into one that stores the period it covers. |
+| `ReviseBlock` | Rewrites a paragraph, heading or private section; a History entry keeps its dates. |
+| `InsertSection` | Adds a section (optional heading, paragraphs) after a body block or the title. |
+| `InsertChart` | Adds a bar or line chart of a computed metric (activity by week, Decisions by month, conversations by phase) or of 2 to 12 numbers from cited evidence. |
+| `InsertMessageRun` | Adds an optional heading, one cited narration sentence and a `messageRun` of 1 to 3 quotable messages from one Conversation or DM (`STORY_RUN_MAX_MESSAGES`), after a body block or the title. |
+| `DeleteBlock` | Deletes a block. |
+| `SetStatus` | Sets the phase (never Quiet), the evidence keys that show it (at least 1, `evidence`), who it waits on, a cited where-it-stands sentence of at most 20 words or null, and the why. Audience pass only. |
+| `Retitle` | Changes the title and emoji. Audience pass only. |
+
+`FoldHistory`, `ReviseBlock`, `DeleteBlock`, `SetStatus` and `Retitle` carry `overridesHuman`,
+`contradictingEvidence` and a `why`. One update holds at most one of each of `RewriteNow`,
+`AddGatedNowSentence`, `SetStatus`, `Retitle`, `InsertChart` and `InsertMessageRun`, and one op per
+block. `NoChange` gives a reason: `nothing_new`, `already_covered` or `only_noise`.
+
+A message run (`write/messageRuns.ts`) lists its messages in time order. Its gate is the pass gate
+on a gate pass and, on the audience pass, the shared gate of its messages, so verbatim quotes stay
+bound to where they were said; a DM run is always private to its pair. Undo, purge and public
+links need nothing new: the run is an ordinary block, its messages are citations through
+`runEvidenceRefs`, and the public snapshot keeps circle runs and drops DM runs.
+
+When a cited sentence names a cited Conversation, call or Decision by its exact title (case
+ignored), or a cited author by name, compile renders that text as a Reintersect reference chip or a
+person mention (`write/inlineLinks.ts` loads titles, team slugs and names at apply;
+`write/linkText.ts` splits the text; each name and title links once per sentence, and never in a
+sentence that holds fixed-text markers). The block list reads a chip as its title and a mention as
+the name, so word counts and repeats see the same text next pass. Writer mentions never notify:
+story mention notifications come only from human edit sessions.
+
+### Validators and budgets
+
+`write/validate/` checks ops in this order: ownership first (violations drop without a repair turn),
+then shape, pass, region and gate, citations, own gate, priority, budgets, deletions, facts, fixed
+text, prose, quotes, message runs, speaker credits, where it stands and voice.
+An op with any problem other than voice or where it stands is invalid; budgets settle again after
+drops.
+
+- **Citations.** Every key must exist and be covered by the pass, a message run's messages included.
+- **Own gate** (`validate/ownGate.ts`). On a gate pass, a sentence whose resolvable cites all sit
+  outside the pass gate, and a message run quoting messages from outside it, are `otherGateOnly`:
+  one repair turn, then the op drops. Unknown and missing cites are left to the citation check,
+  and the audience pass is never checked. Distill shares `validateUpdate`, so a gate-pass fold or
+  citation cleanup that leaves a sentence resting only on other gates' evidence drops the same way.
+- **Mixed gates** (`validate/ownGate.ts`, `write/readerSet.ts`). On a gate pass, a sentence whose own
+  cites come from two of the set's gates, or an op whose sentences, target blocks or quoted
+  messages span two of them (a fold across places included), is `mixedGates`.
+- **Gate blocks.** A `wrongGate` problem on a gate pass tells the writer the other gate's block is
+  already told and not to restate it; on the audience pass it still suggests new material. A gate
+  pass may change blocks of any of its set's gates. A second new private section, chart or message
+  run in one gate-pass update is `conflictingOps`.
+- **Ownership.** Writer blocks are free, except one a Steer rewrote while its run's 15 minute Undo
+  window is open. A person's block is never touched. A `requested` block (an
+  `/agent` segment) is open only to `ReviseBlock`, `FoldHistory` and `DeleteBlock`, only once its
+  run's Undo window closed (the asker kept the run, or 15 minutes passed since it finished,
+  `write/unsettled.ts`), and only through the override rules below.
+  Changeable regions are Now, History and the body; a block's gate must equal the pass gate.
+- **Priority: human until newer evidence.** A block a person edited, a title a person set or a phase
+  a person set changes only with `overridesHuman`, contradicting evidence all newer than the edit,
+  a sentence citing it (`Retitle` and `DeleteBlock` have none) and a why. `RewriteNow` never touches an edited block; fold and delete can
+  override only requested blocks.
+- **Budgets** (`validate/budgets.ts`): Now at most 80 words and 3 gated sentences of 25 words;
+  History at most 10 entries of 30 words; a section at most 120 words; at most 450 writer words and
+  3 charts and 3 message runs (`STORY_MAX_WRITER_RUNS`) per story, one run per update. An update may
+  grow the writer's words by at most `min(60, remaining)`, or by everything remaining while the
+  story was created less than 7 days ago (`Story.createdAt`, not `startedAt`: a new story built
+  from months of history still gets its first full write). Only writer prose counts, so a run's
+  quoted messages count nothing and its narration sentence counts as prose. A gate pass counts every
+  block it reads, so a member pass's budgets include the sections of a pair it covers. A gate pass
+  may also grow its reader set's private writer words only up to 150
+  (`STORY_PRIVATE_MAX_WRITER_WORDS`, `privateBudget`); past that it revises, folds or deletes its
+  older private text, and a set already over the limit can shrink but not grow.
+- **Deletions.** A sentence more than 70% similar to one a person deleted in the last 30 days needs a
+  citation newer than the deletion.
+- **Facts.** Waiting-on people must be candidates from the sources; Done needs a cited status change
+  to done or a cited Decision; a phase must be one the sources, cited changes or a cited Decision
+  (Doing or Done) show, where a SetStatus cites through its `evidence` keys as well as its line, so
+  a null where-it-stands still backs the phase and an override can cite its contradicting evidence
+  there, where a source's phase is its card's phase mapped as above and a Quiet card
+  supports nothing (`sourcePhases`, `write/sourceFacts.ts`); chart numbers must appear in the cited
+  excerpts.
+- **Quotes** (`validate/quotes.ts`). Text of 2 or more words inside double quotation marks must be
+  word for word in an entry the sentence cites, a run's messages included (case, spacing and
+  typographic apostrophes ignored, an ellipsis may mark skipped words), or it is `inexactQuote`.
+  Quoted words are the person's, so the voice check and the dash scrub skip them.
+- **Message runs** (`validate/runs.ts`). Every message must be quotable, from one place, and not
+  already quoted in the document (`runMessages`); the story holds at most 3 runs counting a
+  `DeleteBlock` of one in the same update (`runBudget`); a run anchors after the title or a body
+  block, and only `DeleteBlock` may change one.
+- **Where it stands** (`validate/whereStands.ts`). A line that only restates the title or the
+  phase, or uses filler (under discussion, being discussed, ongoing, in progress, remains), is
+  `whereStands`. It feeds the repair turn but never drops the status: a line still failing after it
+  is set to null, so the phase lands and the row shows nothing.
+- **Speaker credits** (`validate/speakers.ts`, `voice/credits.ts`). Call segments and messages or DM
+  excerpts holding a ready voice memo carry their speakers (`voice/speakers.ts`,
+  `voice/memoSpeakers.ts`): a resolved voice is named, a guessed one (`auto`) is probable and an
+  unresolved one is `Voice N`. A sentence that names a guessed voice must say probably unless another
+  cited line names the same person, and a `Voice N` is never credited by name (`probableCredit` and
+  `unnamedVoiceCredit` problems, fixed in the repair turn). The `/agent` segment holds back a
+  sentence that breaks the rule for its end-of-run rewrite, and a Steer rewrite that breaks it gets
+  the task's one repair call.
+- **Prose and voice.** A sentence that just lists 4 or more source titles is refused.
+  `proseViolations` feeds the repair turn but never drops an op, and `scrubDashes` cleans every
+  string before apply.
+
+Gated Now sentences can be added but never revised or deleted by the writer.
+
+A paragraph or heading the pass may revise can still hold text it can't change: private text the
+pass can't see, or a gate it doesn't write (`write/fixedText.ts`). `<fixed_text>` shows each such
+block with numbered markers where that text sits, and a `ReviseBlock` on it must be one paragraph
+that keeps every marker once, in order (`validate/fixedText.ts`). It compiles to the story-doc op
+`replaceSegments`, which rewrites only the visible text between the fixed runs and keeps every run
+byte-identical in place. Steer uses the same op (see [Steer](/architecture/stories#steer)).
+
+`RewriteNow` and `FoldHistory` follow the same contract (`write/compileFixed.ts`). A `RewriteNow`
+over Now blocks that hold fixed text keeps each block's markers together in one paragraph and
+different blocks' markers in different paragraphs: each held block is rewritten in place, the
+paragraphs without markers become new blocks around them, and the other writer Now blocks go. It
+is refused when more than 2 Now blocks hold fixed text (the model is told to use `ReviseBlock`). A
+fold may include at most one entry that holds fixed text, which keeps its markers and is rewritten
+in place while the others go. A private section whose paragraphs hold fixed text can't be revised
+or folded, and every other op must write no markers.
+
+### Apply
+
+Right before it writes, under the writer mutex, `write/apply.ts` checks the update again
+(`write/applyGates.ts`), the same way for the writer and for distill:
+
+- **Gates.** It resolves the current gate of every source behind every evidence entry and every
+  block the pass read (`currentRefGates`, judged by who can read the source, as regate's coverage
+  audit does) and the pass's coverage afresh (the audience, its members and the pass gate). An op
+  citing an entry the pass no longer covers is dropped as `uncovered`, with its where-it-stands,
+  sources and phase why, and so is an op that would rewrite, fold or delete a block whose own
+  citations narrowed, which regate narrows instead. When anything the pass read has narrowed, a
+  `Retitle` is dropped too and the revision summary becomes the plain `STORY_RECHECKED_SUMMARY`,
+  since neither cites what it drew on.
+- **Repeats.** An `AddHistory`, `InsertSection` or `InsertChart` whose text the document already
+  holds (case, punctuation and the History date lead ignored, `write/applyDedupe.ts`) is dropped as
+  `duplicate`, so a requeue or a lost reply that gathers the same evidence again adds nothing twice.
+  On a gate pass, a new block (gated Now sentence, History entry, section, chart or message run)
+  whose cited sources, compared by provenance, equal those of an `already told` block is dropped as
+  `retold` (`retoldInserts`), with one info log carrying only the story id and the gate kind. Quoting
+  messages another gate's run already quotes is refused earlier by the message run check, which now
+  sees the runs of every gate the pass reads.
+- **Budgets.** After ownership, gate, repeat and compile drops, budgets settle again
+  (`budgetAfterDrops`, `write/applySettle.ts`).
+
+It then writes the ops to the collab owner as one agent write (write id `write:<revisionId>`,
+durability `persisted`), each block op carrying the hash it read, then a `:cleanup` write for
+deletions. Ops that fit the budgets only because a `FoldHistory` or `DeleteBlock` frees room wait
+for a second write (`:then`) after those land, and settle again against what actually landed, so a
+fold whose cleanup lost to a conflict can't leave an eleventh History entry. A changed or
+protected block is a conflict, which requeues the story. Regate doesn't take the writer mutex, so
+once the writes land the writer resolves the cited sources' gates again (`write/applyDrift.ts`);
+if any changed since the check, it requests a `story`-scope regate, which narrows the blocks it
+just wrote (their citations are flushed before a `persisted` write returns).
+
+Then a `SetStatus` is re-decided against the row locked `FOR UPDATE` in a short transaction that
+holds only the lock, the `Story` update and the `StoryPhaseChange` (the outside waits load before
+it): the status holds when a person's newer phase or the facts no longer allow it. An applied
+`SetStatus` updates the `Story` mirrors (phase, rank, where it stands with up to 8 citations,
+waiting on), and a real phase move also writes a `StoryPhaseChange`. A second two-statement
+transaction writes the `StoryRevision` (model, prompt version, cost, latency, steps, tool calls,
+whether it was repaired) with a server-only `StoryRevisionOp` per applied block (before and after
+JSON, why and evidence) and one for an applied status, so a revision never shows without its ops.
+
+The model only names members to wait on. Outside people come from code (`write/waitingPeople.ts`):
+when an applied status is Waiting, the writer reads the open outside waits
+(`ConversationExternalWait`, unresolved, on a Person of kind `external`) on the story's active
+conversation sources whose gate the pass covers, and records up to 20 of those people as
+`waitingOnPersonIds`, with `waitingOnProbablePersonIds` for the ones every wait marks as a guess.
+Any other phase clears both, and a change to them counts as a move, which also clears
+`waitingOnLabel`. The revision op records them before and after. The brief names them, a guess with
+"(probably)", and the dashboard shows them on story rows, reference chips and the status line.
+
+History dates are data, not text. An `AddHistory` entry is a paragraph whose `at` attr holds the
+ISO date of its newest cited evidence, and a fold stores the whole period it covers as `at` and
+`until` (the first and last day of a month, quarter, year or run of years). The attrs are additive
+global paragraph attrs in the story schema (`StoryHistoryDates`, `STORY_HISTORY_AT_ATTR` and
+`STORY_HISTORY_UNTIL_ATTR` in `@reintersect/tiptap/isomorphic/story`), in both the collab schema and
+the server markdown schema, and dropped when a person splits the entry. The server Markdown render
+leads a dated entry with its ISO dates (`2026-10-03: `, or `2026-09-01 to 2026-09-30: ` for a
+fold), so agents reading a story through `ReadStory` keep them; plain text and the editor show no
+lead, and the dashboard reads the attrs. An entry written before this, with a leading date in its
+text, still reads its period from that lead. Chart series are
+computed over covered gates at apply. A phase move requests the brief, and an override notifies the people whose
+text was replaced. After all passes, `write/mirror.ts` sets `Story.lastActivityAt` from the
+audience-covered sources, stamps `StoryState.lastWrittenAt` unless a pass will be retried, and
+refreshes the participants, as separate idempotent writes. The collab flush, not the writer,
+mirrors the title and emoji onto `Story`.
+
+The job captures `story_updated` (only when something applied, with `message_runs` counting the
+runs it added) and `story_phase_changed` with `analytics.forAgent`; no text goes into either.
+
+## Quiet and activity days
+
+Quiet is the one phase code sets and the writer never does: `SetStatus` excludes it, and the prompt
+tells the model so.
+
+- **Going quiet.** On every fan-out tick of `sweep-story-units` (every 5 minutes),
+  `sweepQuietStories` (`quiet/sweep.ts`) takes up to 100 live stories across workspaces that are
+  Discussing, Waiting or Doing, whose phase last moved at least 14 days ago (`STORY_QUIET_AFTER`)
+  and whose `lastActivityAt` is at least that old, oldest first. For each it reads the phase, then
+  the latest activity from the active sources the story's audience covers
+  (`coveredLastActivityAt`, the rule `mirror.ts` uses). When covered activity and the last phase
+  move are both at least 14 days old, the story goes Quiet; otherwise only `lastActivityAt` moves
+  forward, which takes it out of the next tick's candidates. The move is guarded on the phase and
+  `phaseChangedAt` it read, so a phase the writer or a person set in the meantime wins, and it
+  commits together with its `StoryPhaseChange` (`quiet/move.ts`). Done never goes
+  Quiet. A phase a person set goes Quiet too, but only 14 days after they set it. Activity the
+  audience can't see, such as a private circle under a workspace story, never keeps a story open,
+  so the phase gives nothing gated away. Each story is checked on its own: a failure is logged and
+  the sweep moves on, and once every candidate was tried, a tick with any failure fails with
+  `StoryQuietSweepFailedError` (naming the stories) so the job retries.
+- **Waking.** Covered activity reaches a story through `write-story`, because every unit or source
+  change marks it dirty. Before the first pass, `wakeQuietStory` (`quiet/wake.ts`) moves a Quiet
+  story back to Discussing when covered activity is newer than its move to Quiet, with the same
+  guard, and the passes that follow refine the phase through the writer's normal `SetStatus`. That
+  can leave two phase changes seconds apart (Quiet to Discussing, then Discussing to Waiting), which
+  is what happened.
+- Both moves set `phase`, `phaseRank`, `phaseSource` `machine` and `phaseChangedAt`, clear who the
+  story waits on (members, outside people and the label), write a `StoryPhaseChange` with source `machine` and no member, why or evidence,
+  capture `story_phase_changed` with `cause: "sweep"` (`$insert_id` `story_phase_changed:<change
+  id>`) and count toward the [brief](#the-stories-brief)'s phase-change trigger.
+
+`StoryActivityDay` is what the activity live block (`stories.activity`) and the computed
+`activityByWeek` chart read: one row per story, UTC day and gate. `refreshStoryActivityDays`
+(`activity/refresh.ts`) reads the person prompts of its coding sources, then rewrites a story's rows
+in one statement from its active sources over the
+last 90 days (`STORY_ACTIVITY_DAYS`), so its first run backfills them. Each row takes its source's
+gate columns, so a reader only counts activity from sources they pass. Activity is what the writer
+can cite:
+
+| Source | Counts |
+| --- | --- |
+| Conversation | The opening post, unless it started in chat, and every message that isn't internal or still being uploaded, by members, imported and external authors |
+| Call | One per call, on the day it started |
+| DM window | The pair's messages inside the window, tombstoned ones and ones still being uploaded left out |
+| Agent chat | Each completed answer, while the chat isn't deleted |
+| Coding session | Each prompt the person wrote, after the unit cleaner (`cleanCodingPrompt`) on its first 2,000 characters, never the tail of a split message |
+| Decision | Nothing, because it rides its conversation |
+
+Rows are upserted per story, day and `gateKey` with a deterministic id (the `md5` of the three) and
+only change when their count or gate does; rows the refresh didn't produce, including anything older
+than the window, are deleted. `write-story` runs the refresh before the wake, so a chart inserted in
+that run sees fresh rows, and `regate-story-sources` runs it for every story whose source it
+narrowed, so counts move under the narrower gate even while `STORIES_JOBS` is off.
+
+## Distill
+
+`distill-stories` runs nightly at 23:55 Los Angeles time and fans out `distill-story` for every live
+story whose own or any source's latest activity, a steer or a non-distill revision falls in the last
+7 days, or that had a length report over budget in the last 2 days. Each recorded edit also counts
+the story's undistilled steers, and at 5 or more `record-story-edit` asks for a run 10 minutes later,
+at most once per story per 30 minutes. A run takes the writer's mutex (a busy story is retried in 2
+minutes) and does three things:
+
+1. **Guidance** (`guidance*.ts`). Gates with undistilled steers are grouped by reader set, the same
+   way the writer plans its private passes (`readersOfGates`; the story's own ungated sheet is
+   always its own set, and a gate whose readers can't be resolved stays alone). For each set, the
+   40 oldest steers and the active lines of every gate in it go to one model task (one repair turn),
+   which keeps, updates, adds or retires agent lines and can emit memory facts. With more than one
+   gate, each gate is a place (`p1`, `p2`, ...): lines and steers are numbered across the set and
+   carry `place="pN"`, and `<story>` gives each place's room (`guidanceSets.ts`,
+   `guidancePlacesUser`). A line that cites steers from two places, a fact line included, or an
+   update citing another place's steer is refused; each place keeps its own sheet caps. The
+   answer is then split by place (`answerForPlace`), and each gate is planned, written, stamped and
+   turned into memories on its own, exactly as before; a memory fact cites one steer, so its scope
+   follows that steer's gate. A set's single-gate prompt is the same as before. A person's line is never changed. A fact line retires only when
+   a steer in the batch is newer than its `assertedAt`; instructions and preferences never retire as
+   contradicted. Every add cites steers, and the caps hold: 12 lines and 1,200 characters per story
+   and gate, 400 per line. The gate's steers are stamped `distilledAt` in the same transaction as
+   its line writes, and the gate rolls back when any of them was already stamped (that skips only
+   the gate, and the set's other gates still write). A failed answer backs the set off in Redis for
+   1 hour, doubling up to 1 day (`backoff.ts`, keyed by the set's lead gate, so a set that changes
+   members starts a fresh backoff); an unavailable model fails the job.
+2. **The document** (`doc.ts`, `eras.ts`, `deadCites.ts`, `hygiene.ts`). The document is distilled
+   in an audience pass and one pass per reader set of its private gates (`readerSets` in
+   `write/passes.ts`, every set each run). History entries the writer wrote, nobody edited and one
+   gate holds fold into eras by period, never across gates: older than 30 days by
+   month, older than 120 by quarter, then by year, coarsening at most twice to get down to 10
+   entries (an era such as Sep 2026, Q3 2026 or 2025, stored on the folded entry as its `at` and
+   `until` dates, never as a text lead). A model task writes each era entry (1 or 2
+   sentences of at most 30 words, citing at most 3 of the era's citations). In unedited writer
+   blocks, citations whose every source is no longer active are stripped and sentences left uncited
+   go, and a block left with no cited sentence goes whole. These ops are validated without a repair
+   turn and applied through the writer's apply with reason `distill` (a reader set's ops split by
+   gate, `applyReaderSetPass`), so its gate re-check, repeat drop, one place per op and budget
+   settle hold for them too. A reader set's 150 private writer words (`privateBudget`) bind
+   distill as well: it can shrink a set's private text, never grow it past the limit.
+3. **Now refresh** (`now.ts`). The audience pass decides. When a distill op touched Now, Now runs
+   over 80 words, or Now hasn't changed in 14 days while the story has newer activity, it
+   requests an urgent writer run with that cause (`citations`, else `overBudget`, else
+   `staleNow`). For `overBudget` and `staleNow` it keeps a Redis mark for 14 days with the cause,
+   the story's last activity and when Now last changed, and doesn't ask again while those hold.
+
+The guidance call runs with AI privacy on for any gated gate, for every gate of a story whose
+audience is a private place, or when the story holds Discord content anywhere. An era call runs
+private when its pass writes for a pair, an agent chat or one member, when any entry it cites
+carries a gate, or when its cited entries come from Discord. Fact
+lines follow memory: the model's memory facts and corrected fact lines become story memories, and a
+retired fact line retracts its memory. A length report (`StoryTaskLog` rows `citations` and
+`length`, model `none`) marks a story over budget above 450 writer words, 80 Now words or 10 History
+entries. `STORY_DISTILL_PROMPT_VERSION` is `2026-10-26.1`; the job captures `story_distilled`.
+
+## Human edits and steers
+
+The collab owner closes an edit session per block after 10 idle seconds and hands it to
+`record-story-edit` (`stories/edits/`). The job writes a `StorySteer` of kind `edit` with id
+`edit:<storyId>-<blockId>-<endedAt>` (so a retry writes nothing twice), the gate, region, anchor
+and before and after text, with the member id only when the attribution was exact. It is never
+kill-switched: a person's correction is always kept.
+
+It also notifies new mentions (at most 20, never the editors, re-checked against the story's
+audience and the steer's gate), as the silent `story-mention` notification, and counts the story's
+undistilled steers for the distill trigger. When the writer overrides a person's text with a why,
+`story-agent-updated-your-text` goes to the people who last edited that block and still read it,
+one episode per story per day, with no push. The job captures `story_edit_recorded`.
+
+## Story memories
+
+`record-story-memory` (`stories/memory/`) turns a correction into an agent memory with `storyEdit`
+provenance when its meaning changed. It runs only with `STORIES_JOBS` on and the `agent-memory` flag
+on for the author (for an edit with no exact author, the workspace's first active owner). The fact
+reads `<title>: <the edited sentences>`; edits to the title or live blocks
+make no memory. Its scope follows the steer's gate, else the story's audience: the workspace, a
+circle (never an external or connected one), a pair, a member, or an agent chat's owner while the
+chat is unshared, and every reader of that scope must also read the passage. There is one live edit
+memory per block: a newer edit supersedes it, an older one is a no-op, and emptying the block
+retires it. Retraction goes through the `retract-memories` job. See
+[Agent memory](/packages/agent-memory) for the provenance shape.
+
+## The stories brief
+
+`write-story-brief` writes the summary at the top of `/stories` for each viewer: where their stories
+are heading together and what that says about where the company is heading, inferred only from the
+stories that viewer can read. It has up to four sections, each at most once and always in this
+order: `direction` (where the work as a whole is heading), `converging` (stories coming together on
+one outcome), `waiting` (what's stuck and what it holds up) and `next` (what the stories themselves
+say comes next, never a prediction). Each section has 1 to 3 sentences of at most 30 words, every
+sentence lists the 1 to 3 stories it draws on and names each story it is about by its exact title
+(the dashboard turns that title into a chip), and the model returns no sections when nothing
+meaningful is happening. The headings are fixed product copy (`stories_brief_section`), so a
+heading never carries what the model read.
+
+Four triggers write it, each through `writeOrgBriefs` with a scope (`brief/scope.ts`):
+
+| Trigger | When | Scope |
+| --- | --- | --- |
+| `nightly` | 21:05 Los Angeles time for every workspace with a live story active in the last 7 days or a brief already | Everyone not briefed in this window |
+| `phaseChanges` | once 3 phase changes pile up in a workspace (a quiet window of 30 minutes, at most 2 hours, never within 2 hours of the last run); a person's `setPhase` counts too | Everyone not briefed in this window |
+| `created` | 30 minutes after detection creates stories (`requestCreatedBrief` from `detectStoryRoom`, one job per workspace per 2 hours), so the first writes land first | Every member with no brief at all |
+| `viewer` | when `/stories` reads no brief row: the dashboard calls `stories.requestBrief` once per mount, the server override checks the reader still has none and defers the job, one per member per 2-hour window (`STORY_BRIEF_VIEWER_BUCKET`, the BullMQ id dedupes) | The members on the requester's key with no brief at all |
+
+Each active member gets up to 12 readable stories (`STORY_BRIEF_MAX_STORIES`) active in the last 30
+days (`STORY_BRIEF_STORY_LOOKBACK`), with their phase changes from the last 7. Their key is an HMAC
+(keyed by `STORY_COLLAB_SERVICE_SECRET`, a plain SHA-256 when that secret isn't set) over the
+workspace, the sorted story ids and the gates they pass, so everyone who sees the same thing shares
+one model call and gets a copy (`copiedFromBriefId`). A nightly or phase-change run copies a brief
+already written for that key in the same window; a `created` or `viewer` run copies any brief
+written for that key in the last day (`STORY_BRIEF_FILL_FRESHNESS`), so a reader who joins a key
+costs no model call. Each sentence keeps up to 5 sources (its stories plus any evidence behind them)
+and is saved to `MemberStoryBrief` with its section and two gate lists that do different jobs.
+`accessGates` decides who may keep the sentence: every gate of the private material the model was
+shown for each story it lists (the story's own audience gate, its gated Now sentences and its gated
+evidence), plus every gate in `gates`. A member gets only the sentences whose stories and sources they
+can open and whose `accessGates` they all pass (`sentencesVisibleTo`), at write time and on every
+refilter, so a sentence that paraphrases a private detail without citing it still goes when its
+reader loses that access. `gates` only draws the lock and is precise: the audience gate of each story
+it lists whose audience is a circle, pair, agent chat or member, plus the gate of each piece of
+evidence and each private Now sentence it cites, plus the fail-safe below. A story's other private
+sections and sources never lock a sentence that doesn't use them, so a sentence about workspace
+stories shows no lock even when its `accessGates` are not empty.
+
+The material gives every gated Now sentence its own id (`n1`, `n2`, ...; `brief/handles.ts`) next
+to the evidence ids. Its gates are the Now block's gate plus every distinct gate mark on the runs it
+touches, so a sentence that mixes open and private runs carries all of them (`brief/now.ts` probes
+`storyNodeSentences` once per gate to find the sentences that touch it). The material shows such a
+sentence whole, because each key's Now is read through the gates its readers pass and the read
+already hides every run they don't. The fail-safe (`brief/wording.ts`) treats as reused a gated line
+that a sentence repeats without citing it, where a gated line is a private Now sentence, the title of
+a gated piece of evidence, or any line of a story whose audience is gated. Repeating means either a
+shared run of 4 content words (lowercased, stop words dropped) or one shared short detail: a number
+with 2 or more digits or a unit or currency (`15%`, `$40k`, `2026`), an id-like token with letters
+and digits (`KESTREL-7`), or a capitalised word that isn't the first word of its sentence in the
+summary or in the private line. Either way it counts only when no ungated line in the material, the
+story titles and waiting-on names among them, has the same run or word; the phase names and Decision,
+Decided and Agreed always count as open. A reused line gets one repair note asking for the citation
+(`storyBriefNotes` in `brief/notes.ts`, passed as the `repairOnly` option of `runStoryTask`, so it
+never fails the call). When the repaired answer still repeats it, `draftBriefSentences` adds the
+line's gate to the sentence anyway. A sentence that lists a story without naming it (its title in any
+case, as whole words) gets a note only inside a repair something else already asked for, since a
+repair can fail a brief that was otherwise fine. The span records `stories.brief.wording_notes_left`
+and `stories.brief.unnamed_titles`.
+
+When a key's brief says nothing, members who had no brief get an empty row, so the dashboard stops
+asking and the next nightly run replaces it; members with an older brief keep it. Each story in the
+material says who it waits on, members and outside people, a guess marked "(probably)"
+(`brief/stories.ts`). The call runs with AI privacy on when the reader's stories touch a pair, agent
+chat or member gate, or any Discord content. `story_brief_written` carries the trigger.
+
+The dashboard groups the sentences by section (`briefSectionsOf`). A sentence with gates shows the
+small muted lock before it, with who can see it on hover and focus; headings never carry a lock.
+Where a sentence names a story it cites by that story's title (any case, whole words, first time
+only, longer titles first when two overlap: `briefSentenceSegments`), the title becomes an inline
+story chip linking to the story. The sentence's sources popover lists its sources plus every story
+it cites (`briefSentenceSources`), so a cited story the text doesn't name stays one click away. The
+summary renders nothing until it is known, and a brief that arrives after the page painted waits for
+the next visit instead of pushing the view down.
+
+Each nightly or phase-change run also re-filters older briefs (by each sentence's `accessGates`, never
+its lock) to what each member can read now and
+deletes the ones it empties (a brief that said nothing stays; one that no longer decodes goes).
+`refilter-story-briefs` does the same for one member at once, when they leave or are removed from a
+non-public circle, lose a member share of an agent chat or leave a shared one. The evidence purge
+and regate drop brief sentences too (see [Privacy rules](/architecture/stories#privacy-rules)).
+`STORY_BRIEF_PROMPT_VERSION` is `2026-10-26.1`. `leaks run` scores three constructed framing
+fixtures (`evals/stories/leaks/framing.ts`) next to its leak scan.
+
+## Kill switch
+
+`STORIES_JOBS` (`storiesJobsEnabled` in `stories/config.ts`, default `true`) is the ops switch for
+the pipeline. It is checked inside these handlers, so their jobs still dequeue and log a skip:
+
+- `sweep-story-units`, including its deletion feeds, the embedding repair and the Quiet sweep
+- `assign-story-units` and `detect-story-themes`
+- `write-story`, including its activity refresh and the wake from Quiet; a skipped run also drops
+  the quiet window it owns
+- `distill-stories` and `distill-story`; `record-story-edit` also stops asking for a steer-triggered
+  distill
+- `write-story-brief`
+- `record-story-memory`, which also needs `AGENT_MEMORY_PROCESSING_ENABLED`: it sits in
+  `agentMemoryJobs`, so with that off the worker doesn't consume it (or `retract-memories`) at all
+
+It never stops these, because privacy and people's own work can't wait for an operator:
+`purge-story-evidence`, `sweep-story-citations`, `regate-story-sources`, `check-story-source-gates`,
+`narrow-story-blocks`, `refilter-story-briefs`, `merge-stories`, `run-story-agent-request` and
+`record-story-edit`. With the switch off, a deleted message still leaves every story through the
+delete paths' own purge requests and the citation sweep. The memory job `narrow-source-memories`
+ignores both `STORIES_JOBS` and `AGENT_MEMORY_PROCESSING_ENABLED`.
+
+## Not built yet
+
+- The `label` model task has no production caller; only the stories eval snapshot uses it, as its
+  teacher (`evals/stories/snapshot/teacher.ts`).

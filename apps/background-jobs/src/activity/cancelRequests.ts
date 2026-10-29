@@ -66,6 +66,45 @@ export const cancelSubjectRequests = Effect.fn("activity.cancelSubjectRequests")
   );
 });
 
+interface CancelMemberRequestsOptions {
+  readonly subject: ActivitySubjectRef;
+  readonly memberIds: ReadonlyArray<string>;
+  readonly requestIdentities: ReadonlyArray<string>;
+}
+
+export const cancelMemberRequests = Effect.fn("activity.cancelMemberRequests")(function* ({
+  subject,
+  memberIds,
+  requestIdentities,
+}: CancelMemberRequestsOptions) {
+  if (Array.isEmptyReadonlyArray(memberIds) || Array.isEmptyReadonlyArray(requestIdentities)) {
+    return;
+  }
+
+  const at = yield* Clock.currentTimeMillis;
+  const rows = yield* selectActivityRowsWhere({
+    memberIds,
+    subjectKeys: [activitySubjectKey(subject.kind, subject.id)],
+  });
+
+  yield* applyActivityActs(
+    Array.flatMap(rows, ({ row }) =>
+      Array.map(
+        Array.filter(row.openRequests, ({ identity }) =>
+          Array.contains(requestIdentities, identity),
+        ),
+        ({ identity }): ActivityDomainAct => ({
+          _tag: "requestCancelled",
+          memberId: row.memberId,
+          subject,
+          requestIdentity: identity,
+          at,
+        }),
+      ),
+    ),
+  );
+});
+
 export const endPromiseRequests = Effect.fn("activity.endPromiseRequests")(function* (
   memoryIds: ReadonlyArray<string>,
 ) {

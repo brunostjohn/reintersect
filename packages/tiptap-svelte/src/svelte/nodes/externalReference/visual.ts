@@ -10,6 +10,10 @@ export const REFERENCE_TAG_CLASS =
 export const REFERENCE_PILL_CLASS =
   "inline-block shrink-0 rounded-[0.25rem] bg-muted px-1 text-[0.75em] font-medium uppercase leading-[1.35] tracking-wide text-muted-foreground [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-[0.29em]";
 
+export const REFERENCE_BODY_LINE_CLASS = "text-[13px] leading-[1.4] text-muted-foreground";
+
+export const REFERENCE_BODY_META_CLASS = `flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${REFERENCE_BODY_LINE_CLASS}`;
+
 export const REFERENCE_BLOCK_FRAME_CLASS =
   "reference-block notiptap notiptap-subtree @container relative my-3 block w-full min-w-0 overflow-hidden rounded-xl border border-[color:var(--thread-edge,hsl(var(--border)/0.7))] bg-[var(--thread-surface,hsl(var(--background)))] transition-colors hover:bg-muted/40";
 

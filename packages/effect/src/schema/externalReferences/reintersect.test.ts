@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   parseReintersectReferenceLocation,
   parseReintersectReferenceUrl,
-  ReintersectReferenceDetails,
   ReintersectReferenceTarget,
 } from "./reintersect";
+import { ReintersectReferenceDetails } from "./reintersectDetails";
 
 const isTarget = Schema.is(ReintersectReferenceTarget);
 
@@ -18,6 +18,12 @@ const CALL = `${CONVERSATION}/call/call_1`;
 const MESSAGE = "https://app.reintersect.com/circles/eng#chat-message_1";
 
 const RECAP = `${CALL}/summary`;
+
+const STORY = "https://app.reintersect.com/stories/story_1";
+
+const PERSON = "https://app.reintersect.com/people/member_1";
+
+const CIRCLE = "https://app.reintersect.com/circles/eng";
 
 describe("parseReintersectReferenceUrl", () => {
   it("reads a circle chat permalink and preserves its message identity", () => {
@@ -148,6 +154,63 @@ describe("parseReintersectReferenceUrl", () => {
   });
 });
 
+describe("story, person and circle targets", () => {
+  it("reads a story and drops its query and hash", () => {
+    expect(parseReintersectReferenceUrl(`${STORY}/?from=inbox#passage`)).toStrictEqual({
+      provider: "reintersect",
+      kind: "story",
+      identifier: "story_1",
+      url: STORY,
+    });
+  });
+
+  it.each([
+    "https://app.reintersect.com/stories",
+    "https://app.reintersect.com/stories/",
+    `${STORY}/history`,
+    "https://example.com/stories/story_1",
+  ])("does not read %s as a story", (value) => {
+    expect(parseReintersectReferenceUrl(value)).toBeUndefined();
+  });
+
+  it("reads a person and a circle from their bare pages", () => {
+    expect(parseReintersectReferenceLocation(`${PERSON}/?tab=files`)).toStrictEqual({
+      provider: "reintersect",
+      kind: "person",
+      identifier: "member_1",
+      url: PERSON,
+    });
+    expect(parseReintersectReferenceLocation(`${CIRCLE}/`)).toStrictEqual({
+      provider: "reintersect",
+      kind: "circle",
+      identifier: "eng",
+      url: CIRCLE,
+    });
+  });
+
+  it("leaves person and circle links to mentions when they are pasted or posted", () => {
+    expect(parseReintersectReferenceUrl(PERSON)).toBeUndefined();
+    expect(parseReintersectReferenceUrl(CIRCLE)).toBeUndefined();
+    expect(parseReintersectReferenceLocation(PERSON)?.kind).toBe("person");
+    expect(parseReintersectReferenceLocation(CIRCLE)?.kind).toBe("circle");
+  });
+
+  it("keeps a circle chat permalink a message", () => {
+    expect(parseReintersectReferenceLocation(MESSAGE)?.kind).toBe("message");
+  });
+
+  it.each([
+    `${PERSON}#message-message_1`,
+    `${CIRCLE}#reply-reply_1`,
+    `${CIRCLE}#chat-`,
+    "https://app.reintersect.com/people/all",
+    "https://app.reintersect.com/circles/all",
+    "https://app.reintersect.com/people",
+  ])("does not read %s as a person or a circle", (value) => {
+    expect(parseReintersectReferenceLocation(value)).toBeUndefined();
+  });
+});
+
 describe("parseReintersectReferenceLocation", () => {
   it("reads the path on any host", () => {
     expect(parseReintersectReferenceLocation("https://rei.localhost/agents/conv_1")?.kind).toBe(
@@ -166,6 +229,25 @@ describe("ReintersectReferenceTarget", () => {
     RECAP,
   ])("accepts the parsed target of %s", (value) => {
     expect(isTarget(parseReintersectReferenceUrl(value))).toBe(true);
+  });
+
+  it.each([STORY, PERSON, CIRCLE])("accepts the located target of %s", (value) => {
+    expect(isTarget(parseReintersectReferenceLocation(value))).toBe(true);
+  });
+
+  it("rejects a story, person or circle target whose id disagrees with its url", () => {
+    expect(
+      isTarget({ provider: "reintersect", kind: "story", identifier: "story_2", url: STORY }),
+    ).toBe(false);
+    expect(
+      isTarget({ provider: "reintersect", kind: "person", identifier: "member_2", url: PERSON }),
+    ).toBe(false);
+    expect(
+      isTarget({ provider: "reintersect", kind: "circle", identifier: "design", url: CIRCLE }),
+    ).toBe(false);
+    expect(
+      isTarget({ provider: "reintersect", kind: "circle", identifier: "member_1", url: PERSON }),
+    ).toBe(false);
   });
 
   it("rejects a target whose ids disagree with its url", () => {
@@ -308,14 +390,62 @@ describe("ReintersectReferenceDetails", () => {
     ).toBe(true);
   });
 
+  it("accepts a story, a person and a circle with full access", () => {
+    expect(
+      isDetails({
+        ...base,
+        identifier: "story_1",
+        url: STORY,
+        kind: "story",
+        access: "full",
+        emoji: "🚀",
+        phase: "doing",
+        whereStands: "Pricing ships Friday.",
+        lastActivityAt: "2026-09-01T00:00:00.000Z",
+        dismissed: false,
+        archived: true,
+      }),
+    ).toBe(true);
+    expect(
+      isDetails({
+        ...base,
+        identifier: "member_1",
+        url: PERSON,
+        kind: "person",
+        access: "full",
+        memberId: "member_1",
+        subtitle: null,
+      }),
+    ).toBe(true);
+    expect(
+      isDetails({
+        ...base,
+        identifier: "eng",
+        url: CIRCLE,
+        kind: "circle",
+        access: "full",
+        circleId: "team_1",
+        circleSlug: "eng",
+        circleEmoji: null,
+        visibility: "private",
+        external: false,
+      }),
+    ).toBe(true);
+  });
+
   it("accepts a restricted record without its fields", () => {
     expect(isDetails({ ...base, kind: "message", access: "restricted" })).toBe(true);
     expect(isDetails({ ...base, kind: "decision", access: "restricted" })).toBe(true);
     expect(isDetails({ ...base, kind: "call", access: "restricted" })).toBe(true);
+    expect(isDetails({ ...base, kind: "story", access: "restricted" })).toBe(true);
+    expect(isDetails({ ...base, kind: "person", access: "restricted" })).toBe(true);
+    expect(isDetails({ ...base, kind: "circle", access: "restricted" })).toBe(true);
   });
 
   it("rejects a full record without its fields", () => {
     expect(isDetails({ ...base, kind: "post", access: "full" })).toBe(false);
     expect(isDetails({ ...base, kind: "call", access: "full", postId: "post_1" })).toBe(false);
+    expect(isDetails({ ...base, kind: "story", access: "full", phase: "doing" })).toBe(false);
+    expect(isDetails({ ...base, kind: "circle", access: "full", circleId: "team_1" })).toBe(false);
   });
 });

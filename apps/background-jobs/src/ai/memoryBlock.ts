@@ -188,6 +188,7 @@ export const maybeMemoryBlock = Effect.fn("ai.memoryBlock.maybe")(function* ({
     names,
     relations,
     sensitiveValues: context.sensitiveValues,
+    sources: context.privateConversation ? "include" : "omit",
   });
 
   if (Option.isNone(block)) return Option.none<string>();
@@ -283,6 +284,7 @@ export const maybeRepositoryTopUp = Effect.fn("ai.memoryBlock.repositoryTopUp")(
     circleLabels: NO_CIRCLE_LABELS,
     facts,
     sensitiveValues: context.sensitiveValues,
+    sources: context.privateConversation ? "include" : "omit",
   });
 
   if (Option.isNone(block)) return Option.none<ModelMessage>();

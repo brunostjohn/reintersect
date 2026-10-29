@@ -1,7 +1,5 @@
-import type {
-  ReintersectReferenceDetails,
-  ReintersectReferenceTarget,
-} from "#schema/externalReferences/reintersect";
+import type { ReintersectReferenceTarget } from "#schema/externalReferences/reintersect";
+import type { ReintersectReferenceDetails } from "#schema/externalReferences/reintersectDetails";
 import { Effect, Option, pipe } from "effect";
 import { REINTERSECT_REFERENCE_LABELS } from "#schema/connectorResources";
 import { ExternalReferenceNotFound } from "#schema/externalReferences/index";

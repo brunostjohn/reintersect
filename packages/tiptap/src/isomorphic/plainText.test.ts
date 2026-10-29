@@ -179,4 +179,41 @@ describe("plainTextFromContent", () => {
     ).toBe("Listen Voice memo (1:42)");
     expect(plainTextFromContent(doc([{ attrs: { id: "memo-1" }, type: "voiceMemo" }]))).toBe("");
   });
+
+  it("reads a story title first and skips anchors, prompts and live story blocks", () => {
+    expect(
+      plainTextFromContent(
+        doc([
+          {
+            attrs: { emoji: "📱" },
+            content: [{ text: "Mobile app", type: "text" }],
+            type: "storyTitle",
+          },
+          { attrs: { kind: "now" }, type: "storyRegion" },
+          {
+            content: [
+              { text: "bo", type: "text" },
+              { attrs: { id: "abcdefghijklmnopqrstuv" }, type: "hiddenInline" },
+              {
+                marks: [{ attrs: { gate: "circle:team1" }, type: "gate" }],
+                text: "ld",
+                type: "text",
+              },
+            ],
+            type: "paragraph",
+          },
+          { attrs: { id: "abcdefghijklmnopqrstuv" }, type: "hiddenBlock" },
+          { content: [{ text: "Summarize this", type: "text" }], type: "agentPrompt" },
+          { attrs: { kind: "decisions" }, type: "storyLive" },
+          { attrs: { messageIds: ["m1"] }, type: "messageRun" },
+          { attrs: { chart: null, sources: [] }, type: "storyChart" },
+          {
+            attrs: { gate: "circle:team1" },
+            content: [{ content: [{ text: "Gated", type: "text" }], type: "paragraph" }],
+            type: "privateSection",
+          },
+        ]),
+      ),
+    ).toBe("Mobile app bold Gated");
+  });
 });

@@ -8,19 +8,21 @@ import type {
 import { LIVE_APP_INSTALL_STATUSES } from "@reintersect/effect/services";
 import { untrustedContent } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe, String, Tuple } from "effect";
-import { Audience, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
+import { Audience, callerChatReaders, sharedRepliesOnly, ToolAudience } from "#ai/tools/audience";
 import { excerpt } from "#services/reintersectSearch/format";
 
 export const makeSearchAppInstallsLoader = (db: PrismaService) =>
   Effect.fn("ai.reintersectSearch.loadAppInstalls")(function* (subject: ReintersectSearchSubject) {
     const audience = yield* ToolAudience;
+    const readers = yield* callerChatReaders;
     const connectedCircle = yield* sharedRepliesOnly;
 
     if (connectedCircle) return Array.empty<ReintersectSearchAppInstall>();
 
-    const devInstalls = Audience.$is("Caller")(audience)
-      ? [{ kind: "DevMember" as const, memberId: subject.memberId }]
-      : [];
+    const devInstalls =
+      Audience.$is("Caller")(audience) && Option.isNone(readers)
+        ? [{ kind: "DevMember" as const, memberId: subject.memberId }]
+        : [];
     const installs = yield* db.appInstall.findMany({
       where: {
         organizationId: subject.orgId,

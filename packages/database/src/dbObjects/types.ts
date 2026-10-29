@@ -34,19 +34,26 @@ export interface DbPartialIndex {
   readonly where: string;
 }
 
+export interface DbPublication {
+  readonly name: string;
+  readonly tables: ReadonlyArray<string>;
+}
+
 export interface DbObjectGroup {
   readonly id: string;
   readonly functions: ReadonlyArray<DbFunction>;
   readonly triggers: ReadonlyArray<DbTrigger>;
   readonly checks: ReadonlyArray<DbCheck>;
   readonly partialIndexes: ReadonlyArray<DbPartialIndex>;
+  readonly publications?: ReadonlyArray<DbPublication>;
 }
 
 export type DbObject =
   | ({ kind: "function" } & DbFunction)
   | ({ kind: "trigger" } & DbTrigger)
   | ({ kind: "check" } & DbCheck)
-  | ({ kind: "partialIndex" } & DbPartialIndex);
+  | ({ kind: "partialIndex" } & DbPartialIndex)
+  | ({ kind: "publication" } & DbPublication);
 
 export type DbObjectKind = DbObject["kind"];
 
@@ -84,11 +91,19 @@ export const LivePartialIndex = Schema.Struct({
 
 export type LivePartialIndex = typeof LivePartialIndex.Type;
 
+export const LivePublication = Schema.Struct({
+  name: Schema.String,
+  definition: Schema.String,
+});
+
+export type LivePublication = typeof LivePublication.Type;
+
 export const DbIntrospection = Schema.Struct({
   triggers: Schema.Array(LiveTrigger),
   functions: Schema.Array(LiveFunction),
   checks: Schema.Array(LiveCheck),
   partialIndexes: Schema.Array(LivePartialIndex),
+  publications: Schema.Array(LivePublication),
 });
 
 export type DbIntrospection = typeof DbIntrospection.Type;
@@ -109,7 +124,7 @@ export interface MigrationMarker {
 export class DbObjectsIntrospectError extends Schema.TaggedError<DbObjectsIntrospectError>()(
   "DbObjectsIntrospectError",
   {
-    stage: Schema.Literal("triggers", "functions", "checks", "partialIndexes"),
+    stage: Schema.Literal("triggers", "functions", "checks", "partialIndexes", "publications"),
     message: Schema.String,
   },
 ) {}

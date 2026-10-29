@@ -1,5 +1,5 @@
 import type { Prisma } from "@reintersect/database";
-import type { ReintersectCallReferenceDetails } from "#schema/externalReferences/reintersect";
+import type { ReintersectCallReferenceDetails } from "#schema/externalReferences/reintersectDetails";
 import type { ReintersectCallTarget } from "./types";
 import { Option } from "effect";
 import { REINTERSECT_REFERENCE_LABELS } from "#schema/connectorResources";

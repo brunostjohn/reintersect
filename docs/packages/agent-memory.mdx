@@ -31,10 +31,14 @@ memories. Repository scope is keyed by the GitHub numeric id the coding tools al
 carries a denormalised `repositoryFullName` for the `owner/name` label.
 
 The confidentiality rule is what keeps the four scopes apart: `personal` and `profile` facts may
-only ever live in member scope, member scope is never injected into a shared conversation, and
-circle scope in a shared conversation is restricted to the circle it was shared with, or to the
-intersection of active circle memberships across every party when it was shared with members
-only. Circle, workspace, and repository memory is for
+only ever live in member scope, member scope is never read into a shared conversation, apart from
+the asker's `answer_style` rules, although the person asking can write their own member scope there
+through `Remember`, and
+circle scope in a shared conversation is the circles every reader is an active member of. The
+readers are the owner, every member grant, every active member of every circle grant, and the
+subject; when the conversation carries circle grants the result is further limited to those circles,
+so two circle grants yield the circles both audiences share, never the union of the two
+(`allowedScopesForConversation` in `access/scopes.ts`). Circle, workspace, and repository memory is for
 how the team and the code work. A circle or workspace row may name one person as its subject when
 the fact is that person's standing in the team, and a repository row is never about a person;
 everything else about a person stays in member scope. The rule is enforced three times,
@@ -133,6 +137,46 @@ definitions that agent chats, circle turns, the harness and MCP use offer `perso
 `workspace` and `repository` only, and the handlers still refuse a pair scope outside a pair
 audience (`pairOutsideDirect`).
 
+### Memories follow their sources
+
+A circle, workspace or repository memory reaches no further than the places it was learned in. When
+one of those places narrows, the worker's `narrow-source-memories` job
+(`apps/background-jobs/src/memory/sourceNarrowing/`) moves its memories to the widest circle that
+still fits, or retires them. The backend schedules it after commit
+(`scheduleSourceMemoryNarrowing` in `apps/backend/src/agentMemorySync.ts`) from
+`team.transitionToPrivate` (`source: "circle"`) and from `ai.removeMemberShare`,
+`ai.removeCircleShare` and `ai.leaveSharedConversation` (`source: "agentChat"`).
+
+A run reads the current `circle`, `workspace` and `repository` rows with a provenance row in that
+place: a post, reply or call in the circle or an agent chat shared with it, or the agent chat
+itself. `manual` and `storyEdit` provenance never ties a memory to a place. The readers a memory may
+reach are the members who can read every one of its sources (`readersOfGates` over each source's
+circle or agent chat gate), and `decideNarrowing` then:
+
+- keeps it when every reader of its scope is among them, which for a workspace or repository scope
+  means every active member;
+- otherwise narrows it to the widest circle its sources offer (their own circles and the circles
+  their agent chats are shared with) whose readers are all among them and all inside the current
+  scope, ties broken by circle id;
+- otherwise retires it through the `retract-memories` job.
+
+`AgentMemory.narrowScopes` moves one circle's batch in one transaction, taking only rows that are
+still current and still in the scope the run read. Their entity and relation rows move with them,
+their alias rows are dropped, and both scopes' revisions are bumped. A row whose target circle
+already holds the same `contentHash`, or that repeats another row of the batch, stays where it is
+and is retired as a duplicate. The job then schedules the search sync for every moved row and
+refreshes the touched profiles. It reads 100 rows a page and at most 20 pages a run, then schedules
+itself again from its cursor (3 attempts, exponential backoff from 2 seconds).
+
+Member and pair memories never move. A person who loses access to the chat or circle a fact came
+from keeps what is in their own member scope, and a pair keeps its pair facts.
+
+The `private-circle-memory-scopes` Backfill Central definition runs the same pages
+(`narrowSourceMemoryPages`) for every private circle, with the cursor as its checkpoint and
+`narrowed` and `retired` as its metrics, for memories recorded before a circle going private
+narrowed them and before private circles extracted circle-only (see
+[Private sources](#private-sources)).
+
 ## Postgres is the source of truth
 
 Five tables carry memory, plus two cursor tables, one coding-session pair and two worker-only
@@ -144,7 +188,7 @@ tables, of which five are excluded from Zero:
 | `AgentMemory.dueAt` | When a `commitment` or `work_state` fact comes due, null when nothing about the fact is dated. |
 | `AgentMemory.keptAt` | When a `commitment` was heard reported as done on a call, or a counterpart promise was marked sent by a member, null while it is open. Indexed on `(organizationId, keptAt)`. Set only by `markKept`. |
 | `AgentMemory.tag` | The one label a fact can carry, null on every other fact: `answer_style` (behavioural, written by extraction), `call_note` (a note left for someone in a live call, written only by the call listener), or one of the relationship tags the call mirror writes: `counterpart_promise` (a `commitment` a guest owns, no subject), `counterpart_fact` (a figure or claim a guest stated) and `told_counterpart` (a figure or claim a member stated to a counterpart). `MemoryTagSchema` holds all five; the extraction wire schema decodes `tag` with `ExtractedMemoryTagSchema` (`answer_style` only), so the model can never produce the others. |
-| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, connected tool, document, or call it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. A `fileUpload` row cites a document: it carries `fileUploadId` plus the post, reply, or agent conversation the file was shared in, its `sourceKey` reads `fileUpload:<fileUploadId>:r<revision>`, retrieval labels it "Document" with the `document` link kind, and its permalink is the carrying post, reply, or conversation. An `app` row is a `POST /v0/memories` write: it carries `appInstallId` and the app's optional `externalUrl` and `externalTitle`, retrieval labels it `<title> via <app name>` with the `app` link kind, and agent recall (`memoryFactText` in the worker) fences its text with `untrustedContent`. A `reply` row cites a message by `replyId`; its `postId` is null for an unfiled circle chat message (small talk), and its permalink then opens the message in the circle's chat (`#chat-<id>`). Moving a chat message into, between or out of conversations repoints the `postId` of every provenance row that cites it in the same transaction (`repointServerRows` in `packages/zero/src/mutations/circleChat/replyRows.ts`), so the permalink follows the message and a deleted conversation's cascade never takes its messages' provenance. A `call` row carries `callId`, the call's `postId`, `callTranscriptVersion`, and the cited turn's first segment as `callSegmentSeq` and `callSegmentStartMs` (both null for a source with no segment); `(callId, callTranscriptVersion)` is indexed so the call mirror can find its own rows. |
+| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, connected tool, document, or call it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. A `fileUpload` row cites a document: it carries `fileUploadId` plus the post, reply, or agent conversation the file was shared in, its `sourceKey` reads `fileUpload:<fileUploadId>:r<revision>`, retrieval labels it "Document" with the `document` link kind, and its permalink is the carrying post, reply, or conversation. An `app` row is a `POST /v0/memories` write: it carries `appInstallId` and the app's optional `externalUrl` and `externalTitle`, retrieval labels it `<title> via <app name>` with the `app` link kind, and agent recall (`memoryFactText` in the worker) fences its text with `untrustedContent`. A `reply` row cites a message by `replyId`; its `postId` is null for an unfiled circle chat message (small talk), and its permalink then opens the message in the circle's chat (`#chat-<id>`). Moving a chat message into, between or out of conversations repoints the `postId` of every provenance row that cites it in the same transaction (`repointServerRows` in `packages/zero/src/mutations/circleChat/replyRows.ts`), so the permalink follows the message and a deleted conversation's cascade never takes its messages' provenance. A `call` row carries `callId`, the call's `postId`, `callTranscriptVersion`, and the cited turn's first segment as `callSegmentSeq` and `callSegmentStartMs` (both null for a source with no segment); `(callId, callTranscriptVersion)` is indexed so the call mirror can find its own rows. A `storyEdit` row is a fact learned from a person's correction of a story, written by the worker's `record-story-memory` job (see [Story intelligence](/architecture/stories-intelligence#story-memories)): it carries `storyId` (set null if the story goes) and `storySteerId`, its `externalUrl` is the passage link (`/stories/<id>#block-<blockId>`, built by `storyPassagePermalink`), and its `sourceKey` reads `storyEdit:<steerId>`, plus `:<factKey>` for a fact line that distill wrote. Retrieval labels it "Story · <emoji> <title>" ("Untitled story" for a blank title) with the `story` link kind, and its permalink is the passage, or the story when no passage link was stored. The fact's scope follows the steer's gate, so an edit inside a private section never becomes wider memory. |
 | `AgentMemoryEntity` | One named thing a fact is about: `name` as the text spells it, `normalizedName`, `type`, and `memberId` when the name resolved to a member. |
 | `AgentMemoryRelation` | One triple between two of a fact's entities: `subjectName`, `relation`, `objectName` with their normalised forms, plus its own `supersededAt` and `forgottenAt`. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` for the refresh CAS and `summarizedAt` for when the summary was last written. |
@@ -719,6 +763,8 @@ caller decides retrieval mode.
 | `markKept` | `{ keptAt, memoryId, organizationId, provenance }` | `{ memoryId }`. One transaction, retried on a conflict: sets `keptAt` on a current, open `commitment` of that organization and adds a `call` provenance row (`provenance.source` is the call, transcript version and segment; the quote is what was said, or null for a member marking a counterpart promise sent with no segment). Fails with `MemoryNotFoundError` when the row is not a current open commitment. The caller schedules the memory search sync. |
 | `markUsed` | `{ memoryIds, organizationId, reason, usedAt }` | The ids whose usage counters moved. Forgotten rows and rows outside the organization are skipped. |
 | `retractSourceEvents` | `{ conversationId, missingEventIds }` | `{ retracted, touchedScopes }`. |
+| `retractMemories` | `{ organizationId, memoryIds }` | `{ retracted, touchedScopes }`: tombstones the current rows among the ids with `retractedReason: "source_removed"`. |
+| `narrowScopes` | `{ organizationId, memories, scope }` | `{ narrowed, duplicates, touchedScopes }`. Moves each `{ memoryId, scopeKey }` that is still current and still in that `scopeKey` into the circle `scope`, in one transaction (see [Memories follow their sources](#memories-follow-their-sources)); `duplicates` are the ones the circle already holds, or an earlier row of the batch carries, by content hash. |
 | `profile.get` | `{ scopes }` | The `ScopeProfile` for each scope that has one. |
 | `profile.put` | `{ scope, summary, summaryKind, model, factsRevision, promptVersion }` | CAS write, applied only while `summarizedRevision < factsRevision`, stamping `summarizedAt`. |
 | `profile.listForSummary` | `{ scope, limit }` | Current rows most salient first, then most recently used, then newest, the input to a profile refresh. |
@@ -776,14 +822,25 @@ endpoint and the worker's Echo gate all select through it, so a new source kind 
 place.
 
 `allowedScopesForConversation` is the only place the circle intersection is computed. It reads the
-conversation once (owner, participants, member grants, circle grants, sandbox repositories) plus one
-`teamMember.findMany`, drops deactivated members from the party set, and grants the shared circles
-alone when the conversation carries any circle grant (their members can read the conversation and
-need not share the parties' other circles); without a circle grant it intersects circles across
-every party. Repository scope is deliberately not intersected: GitHub
+conversation once (owner, member grants, circle grants, sandbox repositories) and the active members
+of its granted circles. The readers are the owner, every member grant, those circle members and the
+subject, without deactivated members; someone who once replied but holds no share is not a reader.
+One `teamMember.groupBy` then keeps the circles every reader is an active member of, looking only at
+the granted circles when the conversation carries any circle grant, so two circle grants yield the
+circles both audiences share. Repository scope is deliberately not intersected: GitHub
 installation access is workspace-level and every party is an active workspace member, so
 intersecting would hide a repository from people who can already open it. Member scope is returned
-only for a private conversation.
+only for a private conversation: the subject's own, with no other participant and no grant.
+
+The worker holds the rest of a shared chat to the same readers. `ChatReaders` (`loadChatReaders` in
+`ai/tools/chatReaders.ts`) narrows the read tools; `requireWithinChatReaders` refuses a `Remember`
+or `PromoteMemory` whose scope reaches someone who can't read the chat (`widerThanSharedChat`);
+`resolveScope` takes a `purpose`, so `personal` fails on a read with `personalInShared` and, on a
+write, resolves to the asker's own member scope only while the message being answered is theirs
+(`personalForAnotherPerson` otherwise). Extraction from a shared chat writes only the offered scopes
+every reader can read (`sharedChatWriteScopes` in `memory/conversationSource.ts`, never member or
+pair scope) and skips the window when none is left. See
+[What a shared conversation gets](/architecture/ai#what-a-shared-conversation-gets).
 
 `allowedScopesForMember` is the resolver for callers that have no conversation, which today means
 the MCP server and the coding-agent plugins behind it. A single member talking to Reintersect from
@@ -1178,7 +1235,7 @@ source under the call's team access predicate like a post.
 
 ### Invariants
 
-`extraction/invariants.ts` declares 55 validation codes across three severities. `repairable` issues
+`extraction/invariants.ts` declares 58 validation codes across three severities. `repairable` issues
 are the ones the repair prompt can fix (unknown handles, a scope the conversation is not allowed,
 a retired supersede target, a third-party attribution on the wrong kind). `normalisable` issues are
 fixed or dropped in place (a quote that is not verbatim, a `validUntil` in the past, a `dueOn` on a
@@ -1212,21 +1269,35 @@ than a memory on its own.
 
 #### Private sources
 
-`mode.privateSource` marks a source whose readers are narrower than the workspace: a chat archive
-window from a private Slack or Discord channel (or one of unknown visibility, such as a Discord
-export), or a post promoted or folded from one. The worker sets it from `ChatImportChannel.isPrivate`,
-and a window or post whose channel has no import record counts as private. `extraction/privateSource.ts`
-holds the rule the resolvers share: a private source may only write member scope or the source's
-primary circle.
+`mode.privateSource` marks a source whose readers are narrower than the workspace: a post, call or
+chat archive window in a private circle, a chat archive window from a private Slack or Discord
+channel (or one of unknown visibility, such as a Discord export), or a post promoted or folded from
+one. The worker sets it from the circle's `visibility` (`privatePostSource` in
+`memory/archivePrivacy.ts`, `callSource.ts`, `chatArchiveSource.ts`) and from
+`ChatImportChannel.isPrivate`, and a window or post whose channel has no import record counts as
+private. A private source's post runs and a private circle's calls are not offered the workspace
+scope, and a private circle's archive windows are offered its circle scope alone
+(`circleScopeOnly`). `extraction/privateSource.ts` holds the rule the resolvers share: a private
+source may only write member scope or the source's primary circle.
+
+`remapPrivateSourceMemory` runs on each item before it is decoded, so a fact the model wrote too
+wide is kept without a repair call:
 
 | Code | What happens |
 | --- | --- |
-| `private_source_scope` | `resolveMemoryScope` refuses `workspace`, any circle other than the primary one, and any repository; `resolveSupersedeTarget` refuses to replace a memory outside those scopes. The code is `repairable`, so the model gets one repair pass to move the fact to member scope or the source's circle, and the memory is dropped when the repair does not. |
+| `private_source_rescoped` | A `workspace` or `repository` memory moves to the source's primary circle. Repaired in place. |
+| `private_source_dropped` | The same memory is dropped when the source offers no circle (a post's local firewall run). |
+| `private_source_supersede_outside` | A `supersede` whose target sits outside member scope and the primary circle is recorded as an `add`, so the wider row stays as it is. Repaired in place. |
+| `private_source_scope` | What the remap leaves: `resolveMemoryScope` refuses any circle other than the primary one, and `resolveSupersedeTarget` refuses a target outside the allowed scopes. The code is `repairable`, so the model gets one repair pass to move the fact to member scope or the source's circle, and the memory is dropped when the repair does not. |
 | `clarification_private_source` | A clarification naming anyone who does not appear in the source is dropped. |
 
-The prompt's confidentiality guard still runs, but the decoder no longer trusts it alone for
-private sources. When the source's circle is not offered (a post's local firewall run), only member
-scope is left.
+The three remap codes are `normalisable`. The prompt tells the model to write circle facts for a
+private source, but the decoder doesn't trust it alone. Two extraction fixtures in
+`apps/background-jobs/src/evals/memory/fixtures/extraction/` cover the routing:
+`35-private-circle-stays-in-circle` (an organisation-wide fact from a private circle stays in that
+circle) and `36-private-circle-personal-fact` (a person's own preference stated there stays in their
+member scope). Memories recorded before these rules are moved by the `private-circle-memory-scopes`
+backfill (see [Memories follow their sources](#memories-follow-their-sources)).
 
 ### Salience, entities and relations on the way in
 
@@ -1414,15 +1485,19 @@ said anything, and the fact that somebody reacted is never written into a memory
 
 `versions.ts` exports `EXTRACTION_PROMPT_VERSION`, `PROFILE_PROMPT_VERSION`, and the composed
 `MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. The
-extraction prompt is at `2026-10-12.1`, which splits the prompt into the cached instructions and the
-input with no change to the text the model reads (the version moves the prompt cache key with it).
+extraction prompt is at `2026-10-24.1`, whose `# INPUTS` section tells the model that a source with
+`mode.privateSource` writes circle facts, not workspace or repository facts (see
+[Private sources](#private-sources)). Before it, `2026-10-12.4` added the pasted credential rule
+above, and `2026-10-12.1` split the prompt into the cached instructions and the input with no
+change to the text the model reads (the version moves the prompt cache key with it).
 `2026-09-29.1` told the call block never to repeat or supersede a
 guest's promise or a figure or claim stated by or to a guest, on top of the call block that tells
 the model the summary's commitments and decisions are already recorded (`2026-09-25.2`) and the
 `summary:` and
 `document summary:` lines a document reaches the model through (`2026-09-27.1`; before them
 `2026-09-25.1` added `## Emoji and reactions`, `2026-09-24.4` added `## Attachments a person shared`
-and `.5` let the call block return clarifications), and the profile prompt at `2026-09-16.1`. Bump the stage version whenever its persisted contract changes:
+and `.5` let the call block return clarifications). The profile prompt is at `2026-10-12.1`, the
+gpt-6-luna rewrite that edits the previous profile instead of rewriting it. Bump the stage version whenever its persisted contract changes:
 `extractionVersion` is stored on every row and on the cursor, so the version is what tells you which
 prompt produced a fact.
 

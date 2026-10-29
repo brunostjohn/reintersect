@@ -128,6 +128,7 @@ const CONTEXT: CircleAgentLoadedContext = {
   brief: "The team is planning the billing migration.",
   thread: Option.none(),
   memories: [],
+  stories: [],
   audience: Audience.Circle({
     circleId: CIRCLE_ID,
     allowedCircleIds: [CIRCLE_ID],

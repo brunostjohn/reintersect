@@ -95,6 +95,8 @@ describe("memoryProvenanceColumns", () => {
       fileUploadId: "upl_7",
       memberChatMessageId: null,
       appInstallId: null,
+      storyId: null,
+      storySteerId: null,
       callId: null,
       callTranscriptVersion: null,
       callSegmentSeq: null,
@@ -192,6 +194,47 @@ describe("memoryProvenanceColumns", () => {
     });
 
     expect(columns).toMatchObject({ appInstallId: null, externalTitle: null });
+  });
+
+  it("writes a story edit with its story, steer and passage link and no message columns", () => {
+    expect(
+      memoryProvenanceColumns({
+        source: {
+          sourceKind: "storyEdit",
+          storyId: "story_2",
+          storySteerId: "edit:story_2-b1-1",
+          passageUrl: "https://app.example.com/stories/story_2#block-b1",
+        },
+        authorMemberId: "mem_41",
+        observedAt: OBSERVED_AT,
+        quote: null,
+      }),
+    ).toMatchObject({
+      sourceKind: "storyEdit",
+      sourceKey: "storyEdit:edit:story_2-b1-1",
+      storyId: "story_2",
+      storySteerId: "edit:story_2-b1-1",
+      externalUrl: "https://app.example.com/stories/story_2#block-b1",
+      authorMemberId: "mem_41",
+      conversationId: null,
+      postId: null,
+      replyId: null,
+      memberChatMessageId: null,
+      callId: null,
+      decisionId: null,
+      appInstallId: null,
+    });
+  });
+
+  it("leaves the story columns empty for other sources", () => {
+    const columns = memoryProvenanceColumns({
+      source: { sourceKind: "post", postId: "post_5m1" },
+      authorMemberId: null,
+      observedAt: OBSERVED_AT,
+      quote: null,
+    });
+
+    expect(columns).toMatchObject({ storyId: null, storySteerId: null });
   });
 });
 

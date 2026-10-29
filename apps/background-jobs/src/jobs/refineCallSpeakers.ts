@@ -4,11 +4,12 @@ import { finishCallSpeakers } from "#calls/refine/finish";
 import { refineCallSpeakers } from "#calls/refine/refine";
 import { RefineCallSpeakersDefinition } from "#jobDefinitions/refineCallSpeakers";
 import { implementJob } from "#lib/jobs/index";
+import { withCallSpeakerRelabels } from "#stories/voice/notify";
 
 export const RefineCallSpeakers = implementJob(RefineCallSpeakersDefinition, {
   run: Effect.fn("jobs.refineCallSpeakers.run")(function* ({ callId }) {
     yield* Effect.annotateCurrentSpan({ "call.id": callId });
-    yield* refineCallSpeakers(callId);
+    yield* refineCallSpeakers(callId).pipe(withCallSpeakerRelabels(callId));
     yield* finishCallSpeakers(callId);
   }),
   onFinalFailure: Effect.fn("jobs.refineCallSpeakers.onFinalFailure")(function* ({ callId }) {

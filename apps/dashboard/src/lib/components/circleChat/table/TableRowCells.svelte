@@ -6,10 +6,10 @@
   import type { TableItem } from "./tableRows";
   import { m } from "@reintersect/copy/messages";
   import { cn, Timestamp } from "@reintersect/ui";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import ConversationPeople from "$lib/components/circleChat/board/ConversationPeople.svelte";
   import { useChatInteraction } from "$lib/components/circleChat/chat/chatInteraction.svelte";
   import MachineText from "$lib/components/circleChat/primitives/MachineText.svelte";
-  import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
   import StatusChip from "$lib/components/circleChat/primitives/StatusChip.svelte";
   import { phaseLabel, showsStatus } from "$lib/components/circleChat/primitives/statusLabel";
   import { MACHINE_TITLE_TONE } from "$lib/components/circleChat/primitives/viewControls";

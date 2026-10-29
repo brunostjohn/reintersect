@@ -28,26 +28,24 @@
 </script>
 
 <DropdownContextMenu.Root bind:dropdownOpen>
-  <DropdownContextMenu.Area class="flex shrink-0" shouldOpen={() => false}>
-    <DropdownContextMenu.Button>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          variant="ghost"
-          class="shrink-0 rounded-full bg-transparent px-2.5 @xl:px-4"
-          aria-haspopup="menu"
-          aria-expanded={dropdownOpen}
-          aria-label={m.agents_agent_menu_trigger_label({ noun: agentNoun.title, agent: selectedName })}
-        >
-          <span aria-hidden="true" class="flex shrink-0"><SelectedIcon class="size-4" /></span>
-          <span class="sr-only @xl:not-sr-only">{selectedName}</span>
-          {#if showChevron}
-            <ChevronDownIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          {/if}
-        </Button>
-      {/snippet}
-    </DropdownContextMenu.Button>
-  </DropdownContextMenu.Area>
+  <DropdownContextMenu.Button>
+    {#snippet child({ props })}
+      <Button
+        {...props}
+        variant="ghost"
+        class="shrink-0 rounded-full bg-transparent px-2.5 @xl:px-4"
+        aria-haspopup="menu"
+        aria-expanded={dropdownOpen}
+        aria-label={m.agents_agent_menu_trigger_label({ noun: agentNoun.title, agent: selectedName })}
+      >
+        <span aria-hidden="true" class="flex shrink-0"><SelectedIcon class="size-4" /></span>
+        <span class="sr-only @xl:not-sr-only">{selectedName}</span>
+        {#if showChevron}
+          <ChevronDownIcon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        {/if}
+      </Button>
+    {/snippet}
+  </DropdownContextMenu.Button>
 
   <DropdownContextMenu.Content
     mobileAccessibleLabel={m.agents_agent_menu_label({ noun: agentNoun.indefinite })}

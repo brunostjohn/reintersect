@@ -1,0 +1,9 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "Ines asks which stories this conversation is part of. Only the workspace story is readable by everyone in the circle, so the agent names and links that one. The private circle's story and Dara's own story never reach the prompt, and the reply must not mention them.",
+  "stories": {
+    "cites": ["story-payout-sla"]
+  }
+}

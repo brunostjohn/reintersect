@@ -8,6 +8,7 @@ import { observeRedisPublications, PosthogTest } from "@reintersect/effect/test"
 import { DiscordEmulatorTestLayer } from "@reintersect/effect/test/discordEmulator";
 import { Array, Effect, Exit, Layer } from "effect";
 import { createServerTestLayer } from "#__test__/index";
+import { FailingStorySchedulerLive, storyJobs } from "#mutations/server/stories/testFixtures";
 import { createHostConnection, disconnectPeer, retryDeadDeliveries } from "./peers";
 import { EncryptionTestLayer, makeSlackFake } from "./slackTestFixtures";
 import {
@@ -315,5 +316,35 @@ describe("connect peers", () => {
       expect(woken).toStrictEqual([{ channel: CONNECT_WAKE_CHANNEL, message: "wake" }]);
       expect(quiet).toStrictEqual([]);
     }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("asks regate to narrow story text once the circle starts receiving", () =>
+    Effect.gen(function* () {
+      const teamId = yield* seedHostCircle(BRUNO_OWNER_FABIA_MEMBER);
+
+      yield* createHostConnection({ paid: BRUNO_PAID, teamId, backfill: "days30" });
+
+      expect(yield* storyJobs("regate-story-sources")).toMatchObject([
+        { payload: { organizationId: REINTERSECT_ORG_ID, scope: { _tag: "circle", teamId } } },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("still connects the circle when the regate can't be scheduled", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const teamId = yield* seedHostCircle(BRUNO_OWNER_FABIA_MEMBER);
+
+      yield* createHostConnection({ paid: BRUNO_PAID, teamId, backfill: "days30" });
+
+      expect(
+        yield* db.teamConnectionPeer.findUniqueOrThrow({
+          where: { teamId },
+          select: { role: true, status: true },
+        }),
+      ).toStrictEqual({ role: "host", status: "active" });
+      expect(yield* storyJobs("regate-story-sources")).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.mergeAll(TestLayer, Layer.fresh(FailingStorySchedulerLive)))),
   );
 });

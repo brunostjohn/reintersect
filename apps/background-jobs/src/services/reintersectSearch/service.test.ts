@@ -1,12 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { getMessagePermalink } from "@reintersect/effect/schema";
+import { circleAgentReader } from "@reintersect/database/circleAgent";
+import { agentChatStoryGate, getMessagePermalink, StoryAudience } from "@reintersect/effect/schema";
 import { appObjectsAccessFilter, MeilisearchService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Exit, Layer, Option } from "effect";
-import { vi } from "vitest";
-import { Audience, ToolAudience } from "#ai/tools/audience";
+import { Effect, Exit, HashSet, Layer, Option } from "effect";
+import { beforeEach, vi } from "vitest";
+import { Audience, ChatReaders, ToolAudience } from "#ai/tools/audience";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { storyPermalink } from "#ai/tools/stories/links";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
 import {
   type DirectMessagePair,
@@ -14,6 +16,35 @@ import {
   DirectMessageReadUnrecordedError,
 } from "#services/reintersectSearch/types";
 import { memberActorRow } from "#testFixtures/actors";
+
+const storyAccess = vi.hoisted(() => ({
+  readable: vi.fn(),
+  sealed: vi.fn(),
+  everyReader: vi.fn(),
+  gatesFor: vi.fn(),
+}));
+
+vi.mock("#ai/tools/stories/access", async (importOriginal) => {
+  const effect = await import("effect");
+
+  return {
+    ...(await importOriginal<object>()),
+    agentChatSealed: (options: unknown) => effect.Effect.suspend(() => storyAccess.sealed(options)),
+    readableStoriesWhere: effect.Effect.suspend(() => storyAccess.readable()),
+    storiesEveryReaderCanRead: (options: unknown) =>
+      effect.Effect.suspend(() => storyAccess.everyReader(options)),
+    storyGatesFor: (storyId: string) => effect.Effect.suspend(() => storyAccess.gatesFor(storyId)),
+  };
+});
+
+const READABLE_STORIES = { id: { in: ["story-readable-marker"] } };
+
+beforeEach(() => {
+  storyAccess.readable.mockClear().mockReturnValue(Effect.succeed(READABLE_STORIES));
+  storyAccess.sealed.mockClear().mockReturnValue(Effect.succeed(false));
+  storyAccess.everyReader.mockClear().mockReturnValue(Effect.succeed(HashSet.empty()));
+  storyAccess.gatesFor.mockClear().mockReturnValue(Effect.succeed([]));
+});
 
 const SUBJECT = {
   memberId: "member-1",
@@ -35,6 +66,7 @@ interface LayerOptions {
   readonly directMessages?: ReadonlyArray<unknown>;
   readonly federatedSearch: ReturnType<typeof vi.fn>;
   readonly replies?: ReadonlyArray<unknown>;
+  readonly storyFindMany?: ReturnType<typeof vi.fn>;
 }
 
 const noAppInstalls = () => vi.fn((_args: unknown) => Effect.succeed([]));
@@ -46,6 +78,7 @@ const makeLayer = ({
   directMessages = [],
   federatedSearch,
   replies = [],
+  storyFindMany = vi.fn((_args: unknown) => Effect.succeed([])),
 }: LayerOptions) =>
   ReintersectSearch.DefaultWithoutDependencies.pipe(
     Layer.provide(
@@ -62,6 +95,7 @@ const makeLayer = ({
             findMany: () => Effect.succeed([]),
           },
           memberChatMessage: { findMany: () => Effect.succeed(directMessages) },
+          story: { findMany: storyFindMany },
         } as never),
       ),
     ),
@@ -82,6 +116,50 @@ const circleAudience = Audience.Circle({
   sourcePostId: "post-1",
   sourceReplyId: Option.none(),
 });
+
+const storiesFilter = (federatedSearch: ReturnType<typeof vi.fn>) =>
+  (federatedSearch.mock.lastCall?.[0] as FederatedRequest | undefined)?.queries.find(
+    ({ indexUid }) => indexUid === "stories",
+  )?.filter;
+
+const storyHit = (id: string, storyId: string, gate: string | null) => ({
+  id,
+  storyId,
+  gate,
+  _formatted: { text: `Matched in ${storyId}` },
+  _federation: { indexUid: "stories", queriesPosition: 0, weightedRankingScore: 0.8 },
+});
+
+const storyRow = (id: string) => ({
+  id,
+  audienceKind: "workspace",
+  audienceTeamId: null,
+  audiencePairAId: null,
+  audiencePairBId: null,
+  audienceAgentConversationId: null,
+  audienceMemberId: null,
+  emoji: "🧭",
+  title: `Current title of ${id}`,
+  phase: "doing",
+  whereStands: `Where ${id} stands`,
+});
+
+const storyResult = (storyId: string) => ({
+  kind: "story",
+  storyId,
+  emoji: "🧭",
+  excerpt: `Matched in ${storyId}`,
+  phase: "doing",
+  title: `Current title of ${storyId}`,
+  url: storyPermalink(storyId),
+  whereStands: `Where ${storyId} stands`,
+});
+
+const sharedAgentChat = (conversationId: string) =>
+  Effect.provideService(AgentConversationContext, {
+    conversationId,
+    memory: { privateConversation: false, connectedCircle: false },
+  } as never);
 
 const recordedPairs = () => vi.fn((_pairs: ReadonlyArray<DirectMessagePair>) => Effect.void);
 
@@ -617,5 +695,210 @@ describe("ReintersectSearch", () => {
         cause: { _tag: "Fail", error: { _tag: "ParseError" } },
       });
     }).pipe(Effect.provide(makeLayer({ federatedSearch })));
+  });
+
+  it.effect(
+    "searches stories by the member's own reach and only ungated text for anyone else",
+    () => {
+      const federatedSearch = vi.fn((_request: FederatedRequest) => Effect.succeed({ hits: [] }));
+      const input = { kinds: ["story"] as const, query: "pricing" };
+      const pair = Audience.Pair({
+        memberIds: ["member-1", "member-2"],
+        allowedCircleIds: ["circle-1"],
+        sourceMessageId: "message-1",
+      });
+      const chatReaders = Option.some({
+        conversationId: "chat-1",
+        organizationId: SUBJECT.orgId,
+        memberIds: ["member-1", "member-2"],
+        circleIds: ["circle-1"],
+      });
+
+      return Effect.gen(function* () {
+        const search = yield* ReintersectSearch;
+
+        yield* search.search({ input, subject: SUBJECT });
+        const asMember = storiesFilter(federatedSearch);
+        yield* search
+          .search({ input, subject: SUBJECT })
+          .pipe(Effect.provideService(ToolAudience, circleAudience));
+        const inCircle = storiesFilter(federatedSearch);
+        yield* search
+          .search({ input, subject: SUBJECT })
+          .pipe(Effect.provideService(ToolAudience, pair));
+        const inPair = storiesFilter(federatedSearch);
+        yield* search
+          .search({ input, subject: SUBJECT })
+          .pipe(Effect.provideService(ChatReaders, chatReaders));
+        const inSharedChat = storiesFilter(federatedSearch);
+        yield* search.search({ input, subject: circleAgentReader({ orgId: SUBJECT.orgId }) });
+        const personless = storiesFilter(federatedSearch);
+
+        expect(asMember).toBe(
+          'orgId = "org-1" AND (workspace = true OR readerMemberIds = "member-1")',
+        );
+        expect([inCircle, inPair, inSharedChat, personless]).toStrictEqual([
+          'orgId = "org-1" AND gate IS NULL',
+          'orgId = "org-1" AND gate IS NULL',
+          'orgId = "org-1" AND gate IS NULL',
+          'orgId = "org-1" AND gate IS NULL',
+        ]);
+      }).pipe(Effect.provide(makeLayer({ federatedSearch })));
+    },
+  );
+
+  it.effect("does not search stories inside a sealed agent chat", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) => Effect.succeed({ hits: [] }));
+
+    storyAccess.sealed.mockReturnValue(Effect.succeed(true));
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search
+        .search({ input: { kinds: ["story"], query: "pricing" }, subject: SUBJECT })
+        .pipe(
+          Effect.provideService(AgentConversationContext, {
+            conversationId: "chat-sealed",
+            memory: { privateConversation: true, connectedCircle: false },
+          } as never),
+        );
+
+      expect(page).toEqual({ hasMore: false, results: [] });
+      expect(federatedSearch).not.toHaveBeenCalled();
+      expect(storyAccess.sealed).toHaveBeenCalledWith({
+        organizationId: SUBJECT.orgId,
+        conversationId: "chat-sealed",
+      });
+    }).pipe(Effect.provide(makeLayer({ federatedSearch })));
+  });
+
+  it.effect("re-reads story hits from Postgres and drops a story the reader lost", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) =>
+      Effect.succeed({
+        hits: [storyHit("doc-1", "story-1", null), storyHit("doc-gone", "story-gone", null)],
+      }),
+    );
+    const storyFindMany = vi.fn((_args: unknown) => Effect.succeed([storyRow("story-1")]));
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search.search({
+        input: { kinds: ["story"], query: "pricing" },
+        subject: SUBJECT,
+      });
+
+      expect(page.results).toStrictEqual([storyResult("story-1")]);
+      expect(storyFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { AND: [READABLE_STORIES, { id: { in: ["story-1", "story-gone"] } }] },
+        }),
+      );
+      expect(storyAccess.gatesFor).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(makeLayer({ federatedSearch, storyFindMany })));
+  });
+
+  it.effect("drops a gated story hit a circle audience can't read", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) =>
+      Effect.succeed({
+        hits: [
+          storyHit("doc-gated", "story-1", "circle:circle-2"),
+          storyHit("doc-open", "story-2", null),
+        ],
+      }),
+    );
+    const storyFindMany = vi.fn((_args: unknown) =>
+      Effect.succeed([storyRow("story-1"), storyRow("story-2")]),
+    );
+
+    storyAccess.gatesFor.mockReturnValue(Effect.succeed(["circle:circle-1"]));
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search
+        .search({ input: { kinds: ["story"], query: "pricing" }, subject: SUBJECT })
+        .pipe(Effect.provideService(ToolAudience, circleAudience));
+
+      expect(page.results).toStrictEqual([storyResult("story-2")]);
+      expect(storyAccess.gatesFor).toHaveBeenCalledOnce();
+      expect(storyAccess.gatesFor).toHaveBeenCalledWith("story-1");
+    }).pipe(Effect.provide(makeLayer({ federatedSearch, storyFindMany })));
+  });
+
+  it.effect("keeps a gated story hit when the member can read its gate", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) =>
+      Effect.succeed({ hits: [storyHit("doc-gated", "story-1", "member:member-1")] }),
+    );
+    const storyFindMany = vi.fn((_args: unknown) => Effect.succeed([storyRow("story-1")]));
+
+    storyAccess.gatesFor.mockReturnValue(Effect.succeed(["member:member-1"]));
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search.search({
+        input: { kinds: ["story"], query: "pricing" },
+        subject: SUBJECT,
+      });
+
+      expect(page.results).toStrictEqual([storyResult("story-1")]);
+    }).pipe(Effect.provide(makeLayer({ federatedSearch, storyFindMany })));
+  });
+
+  it.effect("shows a shared agent chat only the stories everyone in it can read", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) =>
+      Effect.succeed({
+        hits: [storyHit("doc-1", "story-1", null), storyHit("doc-2", "story-2", null)],
+      }),
+    );
+    const storyFindMany = vi.fn((_args: unknown) =>
+      Effect.succeed([storyRow("story-1"), storyRow("story-2")]),
+    );
+
+    storyAccess.everyReader.mockReturnValue(Effect.succeed(HashSet.make("story-2")));
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search
+        .search({ input: { kinds: ["story"], query: "pricing" }, subject: SUBJECT })
+        .pipe(sharedAgentChat("chat-1"));
+
+      expect(storiesFilter(federatedSearch)).toBe('orgId = "org-1" AND gate IS NULL');
+      expect(page.results).toStrictEqual([storyResult("story-2")]);
+      expect(storyAccess.everyReader).toHaveBeenCalledWith(
+        expect.objectContaining({ organizationId: SUBJECT.orgId }),
+      );
+    }).pipe(Effect.provide(makeLayer({ federatedSearch, storyFindMany })));
+  });
+
+  it.effect("checks every chat reader when only the chat's readers are known", () => {
+    const federatedSearch = vi.fn((_request: FederatedRequest) =>
+      Effect.succeed({ hits: [storyHit("doc-1", "story-1", null)] }),
+    );
+    const storyFindMany = vi.fn((_args: unknown) => Effect.succeed([storyRow("story-1")]));
+    const chatReaders = Option.some({
+      conversationId: "chat-1",
+      organizationId: SUBJECT.orgId,
+      memberIds: ["member-1", "member-2"],
+      circleIds: ["circle-1"],
+    });
+
+    return Effect.gen(function* () {
+      const search = yield* ReintersectSearch;
+
+      const page = yield* search
+        .search({ input: { kinds: ["story"], query: "pricing" }, subject: SUBJECT })
+        .pipe(Effect.provideService(ChatReaders, chatReaders));
+
+      expect(page.results).toStrictEqual([]);
+      expect(storyAccess.everyReader).toHaveBeenCalledWith(
+        expect.objectContaining({
+          readers: StoryAudience.Gated({ gate: agentChatStoryGate("chat-1") }),
+        }),
+      );
+    }).pipe(Effect.provide(makeLayer({ federatedSearch, storyFindMany })));
   });
 });

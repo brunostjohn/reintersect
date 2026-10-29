@@ -44,6 +44,7 @@ const snapshotFor = (includePeople: boolean) =>
         agentConversationId: null,
         passportMemberId: PASSPORT_BEARER.memberId,
         messageId: null,
+        storyId: null,
         includeReplies: false,
         includePeople,
         shape: "whole",

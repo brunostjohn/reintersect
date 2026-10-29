@@ -9,7 +9,7 @@ import type { ContextInjectableTool } from "#mcp/services/types";
 import { HttpLayerRouter } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { MCP_SESSION_HEADER, PostHogMCP } from "@posthog/mcp";
-import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
+import { ReintersectSearch, StoryCollabClient } from "@reintersect/background-jobs/ai/tools";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
@@ -85,6 +85,13 @@ const McpServerRoutes = Layer.provide(McpToolRegistration, McpTransport).pipe(
       Layer.succeed(
         ReintersectSearch,
         ReintersectSearch.make({ search: () => Effect.die("unused") }),
+      ),
+      Layer.succeed(
+        StoryCollabClient,
+        StoryCollabClient.make({
+          read: () => Effect.die("unused"),
+          write: () => Effect.die("unused"),
+        }),
       ),
       MemoryToolStubs,
     ),
@@ -192,6 +199,8 @@ describe("MCP HTTP transport", () => {
       "ReadConversation",
       "ReadCircleChat",
       "ReadAppLog",
+      "GetStories",
+      "ReadStory",
       "SearchMemories",
       "ExploreRelations",
       "Remember",

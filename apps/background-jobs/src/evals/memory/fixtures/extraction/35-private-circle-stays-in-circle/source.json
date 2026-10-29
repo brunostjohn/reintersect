@@ -1,0 +1,97 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "circle_conversation",
+    "privateSource": true
+  },
+  "currentDate": "2026-10-20",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": null
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": false
+    },
+    {
+      "handle": "m2",
+      "name": "Fabia Moreno",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Leadership",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-10-19T09:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Decided this morning: from 1 November the whole company moves to a four-day week, with Fridays off for everyone.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s2",
+      "from": "m2",
+      "role": "person",
+      "observedOn": "2026-10-19T09:06:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "And payroll for every employee moves to Remote on the same date, so all the contracts get reissued through Remote.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "post",
+        "postId": "post"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m2",
+        "kind": "reply",
+        "postId": "post",
+        "replyId": "reply-s2"
+      }
+    ]
+  }
+}

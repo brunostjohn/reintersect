@@ -1,0 +1,37 @@
+{
+  "description": "A story whose reason was cleared when its evidence became private still gets a line, with no reason invented. A second story keeps its reason.",
+  "events": [],
+  "stories": [
+    {
+      "id": "story-email-provider",
+      "title": "Email provider switch",
+      "whereStands": "The team now sends email through the new provider.",
+      "changes": [
+        {
+          "id": "change-email-done",
+          "phase": "done",
+          "fromPhase": "doing",
+          "at": "2031-01-11T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "story-search-ranking",
+      "title": "Search ranking fix",
+      "whereStands": "The ranking fix is live for a tenth of workspaces.",
+      "changes": [
+        {
+          "id": "change-ranking-doing",
+          "phase": "doing",
+          "fromPhase": "discussing",
+          "at": "2031-01-11T04:00:00.000Z",
+          "why": "The ranking fix shipped behind a flag."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "cited": ["story-email-provider", "story-search-ranking"],
+    "absent": []
+  }
+}

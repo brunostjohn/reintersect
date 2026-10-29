@@ -34,6 +34,7 @@ export interface SlashCommandOptions {
   items: SlashMenuItem[];
   menuLabel: string;
   dismissWhenEmpty: boolean;
+  excludedNodes: ReadonlyArray<string>;
 }
 
 export interface ReferenceSearchProps {

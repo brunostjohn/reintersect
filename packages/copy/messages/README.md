@@ -34,6 +34,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `mobile.json` | Native navigation and mobile-specific states |
 | `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `text-reactions`, `agents`, `agents-activity`, `agents-review`, `agents-errors`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `settings-imports`, `settings-calls`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
 | `editor`, `editor-references`, `mentions` | `packages/tiptap-svelte` |
+| `editor-stories` | Story documents in `packages/tiptap-svelte`: the title placeholder and emoji button, the Now and History labels, the lock chip and tooltip naming who can see a private part, its audience popover and Show to everyone |
 | `ui` | `packages/ui` |
 | `notification-mute` | Muting a circle or a person: the duration choices, the typed time field, Mute and Unmute, and the muted-until line |
 | `video` | Video upload, player, transcript and moment copy across the dashboard, `tiptap-svelte` and `ui` |
@@ -76,6 +77,10 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `circle-agent-notepad` | Reintersect's notepad and circle level: the circle settings General group (the Mentions, Low, Medium, High level control and its needs-a-subscription hint, and the circle's notes with See all and Show fewer), the workspace notes in Workspace settings, Agents, note editing and deleting, the About panel's routines and watches with Stop, and the Start a run action on a triage note. Mobile reuses these keys |
 | `circle-agent-blocks` | Default titles for the blocks Reintersect builds into a visual reply (chart, key numbers, details, note, steps, links) when its reply doesn't name one (worker only) |
 | `activity` | Activity and Home: the notification kinds behind Activity items (worker), the away brief's template sentences (worker), and the Activity and Home surfaces (dashboard) |
+| `stories` | The `/stories` screen in the dashboard: the sidebar row and page title, the Timeline and List toggle, the Live and Dismissed filter, search, New story, the brief (its label and the sources popover), list rows and their menu, waiting faces, and the empty, no results and load failure states |
+| `stories-timeline` | The `/stories` timeline in the dashboard: its label, the zoom control and Today, untitled rows, the row summary read to screen readers, the "+3" on clustered moments and their summary, the hover card's count of sources you can see, and the loading, empty, no results and load failure states |
+| `stories-page` | The `/stories/[id]` screen in the dashboard: header actions (React, Share, the story menu), presence, the loop strip, the status line, story reactions, history lines, the unavailable and offline states, and the collab session lines |
+| `stories-document` | Surfaces inside a story document in the dashboard: live blocks, message runs, the run bar (Undo, Try again), the typing context line and passage reactions |
 | `notifications-lab` | The notifications lab stories (`notificationsLab/`): stacked notifications, reasons, tiers and the Home options under review |
 | `dm-context` | The context panel beside a direct message: its toggle, section headings, promise due lines and actions, the pair memory note, and its empty and failed states |
 | `dm-extras` | What sits in a direct message thread beyond the messages: Move to a circle (selection bar, dialog, request card, link row and the moved-message time tooltip), the Agreed card, promise chips and their due wording, and follow-up reminders. The promise chips and reminders also show in circle chat |

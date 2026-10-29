@@ -1,19 +1,21 @@
 import type {
   ReintersectSearchKind,
   SearchReintersectOptions,
+  StorySearchReach,
 } from "#services/reintersectSearch/types";
 import { PrismaService } from "@reintersect/database";
 import { isCircleAgentReader } from "@reintersect/database/circleAgent";
 import { dev } from "@reintersect/effect";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
-import { Audience, readableCircleWhere, ToolAudience } from "#ai/tools/audience";
+import { Audience, ChatReaders, readableCircleWhere, ToolAudience } from "#ai/tools/audience";
 import { makeSearchAppInstallsLoader } from "#services/reintersectSearch/appObjectResults";
 import { buildSearchQueries } from "#services/reintersectSearch/queries";
 import {
   decodeIndexedSearchHits,
   makeSearchResultHydrator,
 } from "#services/reintersectSearch/results";
+import { storySearchReach } from "#services/reintersectSearch/storyResults";
 import {
   DirectMessageReach,
   InvalidReintersectSearchCursorError,
@@ -30,6 +32,7 @@ const DEFAULT_SEARCH_KINDS: ReadonlyArray<ReintersectSearchKind> = [
   "call",
   "directMessage",
   "appObject",
+  "story",
 ];
 const DEFAULT_SEARCH_LIMIT = 20;
 
@@ -63,6 +66,7 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
           subject,
         }: SearchReintersectOptions) {
           const audience = yield* ToolAudience;
+          const readers = yield* ChatReaders;
           const reach = yield* Effect.serviceOption(DirectMessageReach);
 
           const offset = yield* decodeCursor(input.cursor);
@@ -143,6 +147,10 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
             onTrue: () => loadAppInstalls(subject),
             onFalse: () => Effect.succeed([]),
           });
+          const storyReach = yield* Effect.if(Array.contains(kinds, "story"), {
+            onTrue: () => storySearchReach(subject).pipe(Effect.provideService(PrismaService, db)),
+            onFalse: () => Effect.succeed(Option.none<StorySearchReach>()),
+          });
           const queries = buildSearchQueries({
             appInstallIds: Array.map(appInstalls, ({ installId }) => installId),
             circleIds,
@@ -158,10 +166,11 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
             }),
             keywordOnly: dev,
             kinds,
-            memberFiles: Audience.$is("Caller")(audience),
+            memberFiles: Audience.$is("Caller")(audience) && Option.isNone(readers),
             memberId: subject.memberId,
             orgId: subject.orgId,
             query: input.query,
+            storyReach: Option.getOrUndefined(storyReach),
           });
 
           if (queries.length === 0) return { hasMore: false, results: [] };

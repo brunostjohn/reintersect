@@ -235,6 +235,15 @@ catalogs:
     '@hexclave/js':
       specifier: 1.0.130
       version: 1.0.130
+    '@hocuspocus/extension-redis':
+      specifier: 4.7.1
+      version: 4.7.1
+    '@hocuspocus/provider':
+      specifier: 4.7.1
+      version: 4.7.1
+    '@hocuspocus/server':
+      specifier: 4.7.1
+      version: 4.7.1
     '@humanspeak/svelte-render':
       specifier: 5.1.1
       version: 5.1.1
@@ -565,6 +574,9 @@ catalogs:
     '@tiptap/extension-collaboration':
       specifier: 3.23.1
       version: 3.23.1
+    '@tiptap/extension-collaboration-caret':
+      specifier: 3.23.1
+      version: 3.23.1
     '@tiptap/extension-details':
       specifier: 3.23.1
       version: 3.23.1
@@ -578,6 +590,9 @@ catalogs:
       specifier: 3.23.1
       version: 3.23.1
     '@tiptap/extension-typography':
+      specifier: 3.23.1
+      version: 3.23.1
+    '@tiptap/extension-unique-id':
       specifier: 3.23.1
       version: 3.23.1
     '@tiptap/html':
@@ -595,6 +610,9 @@ catalogs:
     '@tiptap/suggestion':
       specifier: 3.23.1
       version: 3.23.1
+    '@tiptap/y-tiptap':
+      specifier: 3.0.7
+      version: 3.0.7
     '@turbo/gen':
       specifier: 2.10.5
       version: 2.10.5
@@ -814,6 +832,9 @@ catalogs:
     layerchart:
       specifier: ^2.0.0
       version: 2.2.0
+    lib0:
+      specifier: ^0.2.119
+      version: 0.2.119
     linkedom:
       specifier: 0.18.13
       version: 0.18.13
@@ -1587,6 +1608,7 @@ overrides:
   effect: 3.22.1
   elysia: 1.3.1
   sveltekit-superforms>typebox: 1.1.38
+  '@hocuspocus/extension-redis>ioredis': 5.8.2
   ws@^8.21.0: 8.21.1
   jose@^6: 6.2.12
   unplugin: 3.0.0-beta.3
@@ -1825,6 +1847,12 @@ importers:
       '@better-fetch/fetch':
         specifier: 'catalog:'
         version: 1.1.21
+      '@hocuspocus/extension-redis':
+        specifier: 'catalog:'
+        version: 4.7.1(supports-color@10.2.2)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
+      '@hocuspocus/server':
+        specifier: 'catalog:'
+        version: 4.7.1(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
       '@octokit/webhooks-methods':
         specifier: 'catalog:'
         version: 6.0.0
@@ -1840,6 +1868,9 @@ importers:
       '@reintersect/facehash':
         specifier: workspace:*
         version: link:../../packages/facehash
+      '@reintersect/story-doc':
+        specifier: workspace:*
+        version: link:../../packages/story-doc
       '@reintersect/voice':
         specifier: workspace:*
         version: link:../../packages/voice
@@ -1849,6 +1880,9 @@ importers:
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
+      '@tiptap/y-tiptap':
+        specifier: 'catalog:'
+        version: 3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
       better-auth:
         specifier: 1.6.11
         version: 1.6.11(patch_hash=1e88d8992dca485f5eb880272443015dfa0bd5c5e35c80a53745f7b28fa8584d)(0e5e68f4ad389885fbcda19730226a8e)
@@ -1861,6 +1895,9 @@ importers:
       ioredis:
         specifier: 'catalog:'
         version: 5.8.2(supports-color@10.2.2)
+      lib0:
+        specifier: 'catalog:'
+        version: 0.2.119
       meilisearch:
         specifier: 'catalog:'
         version: 0.59.0
@@ -1876,6 +1913,12 @@ importers:
       stable-hash:
         specifier: ^0.0.6
         version: 0.0.6
+      y-protocols:
+        specifier: 'catalog:'
+        version: 1.0.6(yjs@13.6.27)
+      yjs:
+        specifier: 'catalog:'
+        version: 13.6.27
     devDependencies:
       '@abcx3/prisma-bun-adapter':
         specifier: 'catalog:'
@@ -2273,6 +2316,9 @@ importers:
       '@reintersect/slack-export':
         specifier: workspace:*
         version: link:../../packages/slack-export
+      '@reintersect/story-doc':
+        specifier: workspace:*
+        version: link:../../packages/story-doc
       '@reintersect/tiptap':
         specifier: workspace:*
         version: link:../../packages/tiptap
@@ -2294,6 +2340,12 @@ importers:
       mammoth:
         specifier: 'catalog:'
         version: 1.12.3
+      ngraph.graph:
+        specifier: 'catalog:'
+        version: 20.1.2
+      ngraph.leiden:
+        specifier: 'catalog:'
+        version: 0.3.0
       sharp:
         specifier: 0.35.4
         version: 0.35.4(@types/node@25.7.0)
@@ -2469,6 +2521,9 @@ importers:
       '@tiptap/core':
         specifier: 3.23.1
         version: 3.23.1(@tiptap/pm@3.23.1)
+      '@tiptap/pm':
+        specifier: 3.23.1
+        version: 3.23.1
       '@types/react':
         specifier: 'catalog:'
         version: 19.2.0
@@ -2668,6 +2723,9 @@ importers:
       '@fontsource-variable/geist-mono':
         specifier: 'catalog:'
         version: 5.3.0
+      '@hocuspocus/provider':
+        specifier: 'catalog:'
+        version: 4.7.1(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
       '@intercom/messenger-js-sdk':
         specifier: ^0.0.14
         version: 0.0.14
@@ -2743,6 +2801,9 @@ importers:
       '@reintersect/frecency':
         specifier: workspace:*
         version: link:../../packages/frecency
+      '@reintersect/hocuspocus-svelte':
+        specifier: workspace:*
+        version: link:../../packages/hocuspocus-svelte
       '@reintersect/passport-svelte':
         specifier: workspace:*
         version: link:../../packages/passport-svelte
@@ -2755,6 +2816,9 @@ importers:
       '@reintersect/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@reintersect/story-doc':
+        specifier: workspace:*
+        version: link:../../packages/story-doc
       '@reintersect/tailwind-config':
         specifier: workspace:*
         version: link:../../config/tailwind-config
@@ -2848,6 +2912,12 @@ importers:
       '@tiptap/extension-code-block-lowlight':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/extension-code-block@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(highlight.js@11.11.1)(lowlight@3.3.0)
+      '@tiptap/extension-collaboration':
+        specifier: 'catalog:'
+        version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/y-tiptap@3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27))(yjs@13.6.27)
+      '@tiptap/extension-collaboration-caret':
+        specifier: 'catalog:'
+        version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/y-tiptap@3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27))
       '@tiptap/extension-emoji':
         specifier: 'catalog:'
         version: 3.23.1(patch_hash=dfedc3f07c45cd774fb2afa388700f84e621cb136e718118a27b11017fe415cf)(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/suggestion@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1))(emojibase@17.0.0)
@@ -2857,6 +2927,9 @@ importers:
       '@tiptap/starter-kit':
         specifier: 'catalog:'
         version: 3.23.1
+      '@tiptap/y-tiptap':
+        specifier: 'catalog:'
+        version: 3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
       '@todesktop/client-active-win':
         specifier: ^0.20.0
         version: 0.20.0
@@ -5579,6 +5652,45 @@ importers:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
 
+  packages/hocuspocus-svelte:
+    devDependencies:
+      '@hocuspocus/provider':
+        specifier: 'catalog:'
+        version: 4.7.1(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
+      '@reintersect/typescript-config':
+        specifier: workspace:*
+        version: link:../../config/typescript-config
+      '@sveltejs/package':
+        specifier: 'catalog:'
+        version: 2.5.8(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))
+      '@sveltejs/vite-plugin-svelte':
+        specifier: 'catalog:'
+        version: 7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      '@types/node':
+        specifier: ^20.19.43
+        version: 20.19.43
+      jsdom:
+        specifier: 'catalog:'
+        version: 27.3.0(supports-color@10.2.2)
+      svelte:
+        specifier: 'catalog:'
+        version: 5.56.8(@typescript-eslint/types@8.64.0)
+      svelte-check:
+        specifier: 'catalog:'
+        version: '@reintersect/svelte-check@4.8.1(patch_hash=f4471b7c3c53f437e577359bf66889990dbd57332376ea256cfca780e12605d2)(@typescript/typescript6@6.0.2)(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.64.0))'
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: 'catalog:'
+        version: 8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.4(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(@vitest/browser-playwright@5.0.4)(@vitest/coverage-v8@5.0.4)(@vitest/ui@5.0.4)(happy-dom@20.10.6)(jsdom@27.3.0(supports-color@10.2.2))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@20.19.43)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      yjs:
+        specifier: 'catalog:'
+        version: 13.6.27
+
   packages/jsx:
     dependencies:
       emoji-regex:
@@ -6039,6 +6151,43 @@ importers:
         specifier: 'catalog:'
         version: 5.0.4(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@5.0.4)(@vitest/coverage-v8@5.0.4)(@vitest/ui@5.0.4)(happy-dom@20.10.6)(jsdom@28.1.0(@noble/hashes@2.2.0)(supports-color@10.2.2))(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
 
+  packages/story-doc:
+    dependencies:
+      '@reintersect/effect':
+        specifier: workspace:*
+        version: link:../effect
+      '@reintersect/tiptap':
+        specifier: workspace:*
+        version: link:../tiptap
+      '@tiptap/core':
+        specifier: 3.23.1
+        version: 3.23.1(@tiptap/pm@3.23.1)
+      '@tiptap/pm':
+        specifier: 3.23.1
+        version: 3.23.1
+      fast-diff:
+        specifier: 'catalog:'
+        version: 1.3.0
+      fast-json-stable-hash:
+        specifier: ^1.0.3
+        version: 1.0.3
+    devDependencies:
+      '@effect/vitest':
+        specifier: catalog:effect
+        version: 0.30.0(effect@3.22.1)(vitest@5.0.4)
+      '@reintersect/typescript-config':
+        specifier: workspace:*
+        version: link:../../config/typescript-config
+      effect:
+        specifier: 3.22.1
+        version: 3.22.1
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.4(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@5.0.4)(@vitest/coverage-v8@5.0.4)(@vitest/ui@5.0.4)(happy-dom@20.10.6)(jsdom@28.1.0(@noble/hashes@2.2.0)(supports-color@10.2.2))(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+
   packages/tiptap:
     dependencies:
       '@reintersect/api':
@@ -6054,6 +6203,9 @@ importers:
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/extension-text-style@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1)))(@tiptap/pm@3.23.1)
       '@tiptap/extension-table':
+        specifier: 'catalog:'
+        version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)
+      '@tiptap/extension-unique-id':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)
       '@tiptap/html':
@@ -6561,6 +6713,12 @@ importers:
       '@tiptap/extension-code-block-lowlight':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/extension-code-block@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(highlight.js@11.11.1)(lowlight@3.3.0)
+      '@tiptap/extension-collaboration':
+        specifier: 'catalog:'
+        version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/y-tiptap@3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27))(yjs@13.6.27)
+      '@tiptap/extension-collaboration-caret':
+        specifier: 'catalog:'
+        version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/y-tiptap@3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27))
       '@tiptap/extension-placeholder':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/extensions@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1))
@@ -6576,6 +6734,9 @@ importers:
       '@tiptap/static-renderer':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(react-dom@19.2.3(react@19.2.7))(react@19.2.7)
+      '@tiptap/y-tiptap':
+        specifier: 'catalog:'
+        version: 3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
       bits-ui:
         specifier: 'catalog:'
         version: 2.20.2(patch_hash=63b53f34a165cc3cd097751ebe5a0fd28411f7c45481cd8ae7d07bc864c337f0)(@internationalized/date@3.10.0)(@sveltejs/kit@2.59.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.2.0(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(@typescript/typescript6@6.0.2)(svelte@5.56.8(@typescript-eslint/types@8.64.0))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0)))(svelte@5.56.8(@typescript-eslint/types@8.64.0))
@@ -6718,6 +6879,12 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.4(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@5.0.4)(@vitest/coverage-v8@5.0.4)(@vitest/ui@5.0.4)(happy-dom@20.10.6)(jsdom@27.3.0(supports-color@10.2.2))(vite@8.0.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      y-protocols:
+        specifier: 'catalog:'
+        version: 1.0.6(yjs@13.6.27)
+      yjs:
+        specifier: 'catalog:'
+        version: 13.6.27
 
   packages/ui:
     dependencies:
@@ -11879,6 +12046,28 @@ packages:
       yup:
         optional: true
 
+  '@hocuspocus/common@4.7.1':
+    resolution: {integrity: sha512-+N4t8AdBIWBUK+yHsuBvCcBm96eV2E3quIewma9+TYomqVMXhrovAf3dA6XFbYHRM7ggtXklHt2mFqTcpiMdAQ==}
+
+  '@hocuspocus/extension-redis@4.7.1':
+    resolution: {integrity: sha512-4FMBHxUlnX925cqJhH/f3BIyaROoAiZrjJ0SLuhGCdqZCYmrhTdf9kmjY46M+3jCNiHnCa4JD8eSr3MXYxIVMQ==}
+    peerDependencies:
+      y-protocols: ^1.0.6
+      yjs: ^13.6.8
+
+  '@hocuspocus/provider@4.7.1':
+    resolution: {integrity: sha512-znulqyCwwuhq86aFmTF6izOomwRWlZGReCAf+SZpLgpvdfvBQJzjoj9HdtuXXfL9wkBM2Ydt86kaMs2rjaicRA==}
+    peerDependencies:
+      y-protocols: ^1.0.6
+      yjs: ^13.6.8
+
+  '@hocuspocus/server@4.7.1':
+    resolution: {integrity: sha512-f2TWNi5rFnju1ttOesxkR1kPIukFmMClHY4pAx0RlIBMzjAoUVlEgilETIAQlrwmw1UMxsy31fse0tmBzYEpwQ==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      y-protocols: ^1.0.6
+      yjs: ^13.6.8
+
   '@hono/node-server@1.19.17':
     resolution: {integrity: sha512-dSneS5qhiauZWGDCeK4o695Xd9nUNjviSZCMQrj10eetr8Uln1ucn6bbphOM6UynAMMtNIzZNSpL9vnASJwrPQ==}
     engines: {node: '>=18.14.1'}
@@ -12835,6 +13024,9 @@ packages:
 
   '@levischuck/tiny-cbor@0.2.11':
     resolution: {integrity: sha512-llBRm4dT4Z89aRsm6u2oEZ8tfwL/2l6BwpZ7JcyieouniDECM5AqNgr/y08zalEIvW3RSK4upYyybDcmjXqAow==}
+
+  '@lifeomic/attempt@3.1.0':
+    resolution: {integrity: sha512-QZqem4QuAnAyzfz+Gj5/+SLxqwCAw2qmt7732ZXodr6VDWGeYLG6w1i/vYLa55JQM9wRuBKLmXmiZ2P0LtE5rw==}
 
   '@linear/sdk@89.0.0':
     resolution: {integrity: sha512-LiV2wsIg1Wym4GgaAUMrALo953WEgIAAceyK8qL91q75Ws8+lqwAkPW252MHtwktZCR7exMBd5wCAdct3yLU7w==}
@@ -18828,6 +19020,12 @@ packages:
     resolution: {integrity: sha512-i6NWUDi2SDikfSUeMJvJTRdwEKYSfTd+mvBO2Ja51S1YK+hnickBuDfD+RvPerIXLuyRu3GamgNPbNqgCGUg/Q==}
     engines: {node: '>= 18'}
 
+  '@sesamecare-oss/redlock@1.4.0':
+    resolution: {integrity: sha512-2z589R+yxKLN4CgKxP1oN4dsg6Y548SE4bVYam/R0kHk7Q9VrQ9l66q+k1ehhSLLY4or9hcchuF9/MhuuZdjJg==}
+    engines: {node: '>=16'}
+    peerDependencies:
+      ioredis: '>=5'
+
   '@shadcn/helpers@0.2.0':
     resolution: {integrity: sha512-wpcZNuRgdW16jLwjvh4mbREKpVFrGY+nBM3Okgic8b04sijN5CHW1Nl/AEMajsP3INaCTNnqMCouOalZ7OHvEQ==}
     peerDependencies:
@@ -20006,6 +20204,13 @@ packages:
     peerDependencies:
       '@tiptap/core': 3.23.1
 
+  '@tiptap/extension-collaboration-caret@3.23.1':
+    resolution: {integrity: sha512-z3oucxvKl/snp2GQBtaOGqRrMqFiSlsLgH04rO9oJlxEc2eG6fTE90c1UV8NlenejMSx15P83JdN9FKV5Yw34w==}
+    peerDependencies:
+      '@tiptap/core': 3.23.1
+      '@tiptap/pm': 3.23.1
+      '@tiptap/y-tiptap': ^3.0.2
+
   '@tiptap/extension-collaboration@3.23.1':
     resolution: {integrity: sha512-NPryjbjq7GBUJSv2c67N3adGIUy7dHJbg6dqirOXcMb26TT4WkyqWy4FpH4XN4LosZemABzTKUYajuy5Lvxwaw==}
     peerDependencies:
@@ -20153,6 +20358,12 @@ packages:
     resolution: {integrity: sha512-+PvHyVozHyxJ9oWCIQx5JHBZ7LAa/sFJUOFaKyfmel4gL9AbP52MmvrciXARlZHd1WCULJtdbLan0+x5/D/9hQ==}
     peerDependencies:
       '@tiptap/core': 3.23.1
+
+  '@tiptap/extension-unique-id@3.23.1':
+    resolution: {integrity: sha512-N6GLQz78GWOz1nAq4l3Cd5qi8Lr1m9om41gHuXecyHAFweuoWn8Y2tKSuXpbB7Zn0lPRkCLfTBL1dp/i2MnBLg==}
+    peerDependencies:
+      '@tiptap/core': 3.23.1
+      '@tiptap/pm': 3.23.1
 
   '@tiptap/extensions@3.23.1':
     resolution: {integrity: sha512-7UIn+idaVTVhdlP0KmgzBh8Csmwck357Dq4te5DuAxhSkN1gsXHlq39mpx907UYKJdSOgd+GMFeyOziPwSmbOQ==}
@@ -23247,6 +23458,14 @@ packages:
   cross-zip@4.0.1:
     resolution: {integrity: sha512-n63i0lZ0rvQ6FXiGQ+/JFCKAUyPFhLQYJIqKaa+tSJtfKeULF/IDNDAbdnSIxgS4NTuw2b0+lj8LzfITuq+ZxQ==}
     engines: {node: '>=12.10'}
+
+  crossws@0.4.15:
+    resolution: {integrity: sha512-NsUOpDZosz7nyI+qEIl05yaiXOWaXH2oTeM+XBWtiSWZtb5rzcIsl1AST/HzM2jzUn76eFuyrkn83E6iSBRUvw==}
+    peerDependencies:
+      srvx: '>=0.11.5'
+    peerDependenciesMeta:
+      srvx:
+        optional: true
 
   crypt@0.0.2:
     resolution: {integrity: sha512-mCxBlsHFYh9C+HVpiEacem8FEBnMXgU9gy4zmNC+SXAZNB/1idgp/aulFJ4FgCi7GPEVbfyng092GqL2k2rmow==}
@@ -27212,6 +27431,11 @@ packages:
 
   lib0@0.2.117:
     resolution: {integrity: sha512-DeXj9X5xDCjgKLU/7RR+/HQEVzuuEUiwldwOGsHK/sfAfELGWEyTcf0x+uOvCvK3O2zPmZePXWL85vtia6GyZw==}
+    engines: {node: '>=16'}
+    hasBin: true
+
+  lib0@0.2.119:
+    resolution: {integrity: sha512-vh+TiejVy8Xm+hCdnRfn9BthGNvNUZdEXltNjVZL3TzRIKP3s1lnQh8pWd/Q0wCgY0FPAGVVjFF4ZiHUV3LFgA==}
     engines: {node: '>=16'}
     hasBin: true
 
@@ -40496,6 +40720,43 @@ snapshots:
       - buffer
       - supports-color
 
+  '@hocuspocus/common@4.7.1':
+    dependencies:
+      lib0: 0.2.119
+
+  '@hocuspocus/extension-redis@4.7.1(supports-color@10.2.2)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)':
+    dependencies:
+      '@hocuspocus/common': 4.7.1
+      '@hocuspocus/server': 4.7.1(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
+      '@sesamecare-oss/redlock': 1.4.0(ioredis@5.8.2(supports-color@10.2.2))
+      ioredis: 5.8.2(supports-color@10.2.2)
+      kleur: 4.1.5
+      y-protocols: 1.0.6(yjs@13.6.27)
+      yjs: 13.6.27
+    transitivePeerDependencies:
+      - srvx
+      - supports-color
+
+  '@hocuspocus/provider@4.7.1(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)':
+    dependencies:
+      '@hocuspocus/common': 4.7.1
+      '@lifeomic/attempt': 3.1.0
+      lib0: 0.2.119
+      y-protocols: 1.0.6(yjs@13.6.27)
+      yjs: 13.6.27
+
+  '@hocuspocus/server@4.7.1(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)':
+    dependencies:
+      '@hocuspocus/common': 4.7.1
+      async-mutex: 0.5.0
+      crossws: 0.4.15
+      kleur: 4.1.5
+      lib0: 0.2.119
+      y-protocols: 1.0.6(yjs@13.6.27)
+      yjs: 13.6.27
+    transitivePeerDependencies:
+      - srvx
+
   '@hono/node-server@1.19.17(hono@4.12.9)':
     dependencies:
       hono: 4.12.9
@@ -41553,6 +41814,8 @@ snapshots:
       lemonadejs: 5.3.6
 
   '@levischuck/tiny-cbor@0.2.11': {}
+
+  '@lifeomic/attempt@3.1.0': {}
 
   '@linear/sdk@89.0.0(graphql@16.8.1)':
     dependencies:
@@ -49142,6 +49405,10 @@ snapshots:
       - rollup
       - supports-color
 
+  '@sesamecare-oss/redlock@1.4.0(ioredis@5.8.2(supports-color@10.2.2))':
+    dependencies:
+      ioredis: 5.8.2(supports-color@10.2.2)
+
   '@shadcn/helpers@0.2.0(ai@7.0.123(patch_hash=657434696e8eccba76136678a58cc88dffec4ff558e4fc5b7cfb24cd7ea3fd4b)(zod@4.4.3))':
     optionalDependencies:
       ai: 7.0.123(patch_hash=657434696e8eccba76136678a58cc88dffec4ff558e4fc5b7cfb24cd7ea3fd4b)(zod@4.4.3)
@@ -50969,6 +51236,12 @@ snapshots:
     dependencies:
       '@tiptap/core': 3.23.1(@tiptap/pm@3.23.1)
 
+  '@tiptap/extension-collaboration-caret@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/y-tiptap@3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27))':
+    dependencies:
+      '@tiptap/core': 3.23.1(@tiptap/pm@3.23.1)
+      '@tiptap/pm': 3.23.1
+      '@tiptap/y-tiptap': 3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
+
   '@tiptap/extension-collaboration@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)(@tiptap/y-tiptap@3.0.7(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27))(yjs@13.6.27)':
     dependencies:
       '@tiptap/core': 3.23.1(@tiptap/pm@3.23.1)
@@ -51096,6 +51369,12 @@ snapshots:
   '@tiptap/extension-underline@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))':
     dependencies:
       '@tiptap/core': 3.23.1(@tiptap/pm@3.23.1)
+
+  '@tiptap/extension-unique-id@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)':
+    dependencies:
+      '@tiptap/core': 3.23.1(@tiptap/pm@3.23.1)
+      '@tiptap/pm': 3.23.1
+      uuid: 14.0.2
 
   '@tiptap/extensions@3.23.1(@tiptap/core@3.23.1(@tiptap/pm@3.23.1))(@tiptap/pm@3.23.1)':
     dependencies:
@@ -53350,7 +53629,6 @@ snapshots:
   async-mutex@0.5.0:
     dependencies:
       tslib: 2.8.1
-    optional: true
 
   async-retry@1.3.3:
     dependencies:
@@ -55151,6 +55429,8 @@ snapshots:
       which: 2.0.2
 
   cross-zip@4.0.1: {}
+
+  crossws@0.4.15: {}
 
   crypt@0.0.2: {}
 
@@ -60791,6 +61071,10 @@ snapshots:
     dependencies:
       isomorphic.js: 0.2.5
 
+  lib0@0.2.119:
+    dependencies:
+      isomorphic.js: 0.2.5
+
   libbase64@1.3.0: {}
 
   libmime@5.3.7:
@@ -61561,7 +61845,7 @@ snapshots:
       roughjs: 4.6.6
       stylis: 4.4.0
       ts-dedent: 2.2.0
-      uuid: 13.0.0
+      uuid: 14.0.2
 
   meshoptimizer@0.22.0: {}
 

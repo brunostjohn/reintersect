@@ -1,6 +1,5 @@
 import type { OpenRouterClient } from "@effect/ai-openrouter";
-import type { HomeBriefEvent } from "@reintersect/effect/schema";
-import type { HomeBriefConversationContext } from "./types";
+import type { BriefEvent, HomeBriefConversationContext } from "./types";
 import { type AiObservability, withAiTrace } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { generateObject } from "#ai";
@@ -28,7 +27,7 @@ export interface HomeBriefModelRequest {
   readonly memberId: string;
   readonly organizationId: string;
   readonly briefId: string;
-  readonly events: ReadonlyArray<HomeBriefEvent>;
+  readonly events: ReadonlyArray<BriefEvent>;
   readonly context: ReadonlyArray<HomeBriefConversationContext>;
 }
 

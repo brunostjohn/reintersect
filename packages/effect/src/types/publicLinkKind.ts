@@ -7,6 +7,7 @@ export const PublicLinkKindSchema = Schema.Literal(
   "passport",
   "chatMessage",
   "chatConversation",
+  "story",
 );
 
 export type PublicLinkKind = typeof PublicLinkKindSchema.Type;

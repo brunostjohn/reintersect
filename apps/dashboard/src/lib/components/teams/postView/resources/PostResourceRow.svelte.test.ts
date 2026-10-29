@@ -90,6 +90,22 @@ const CALL = {
   },
 } satisfies ResourceRow;
 
+const PERSON = {
+  ...DECISION,
+  externalRef: "reintersect:person:member-grace",
+  url: "https://app.reintersect.com/people/member-grace",
+  title: "Grace Hopper",
+  details: {
+    provider: "reintersect",
+    kind: "person",
+    access: "restricted",
+    identifier: "member-grace",
+    url: "https://app.reintersect.com/people/member-grace",
+    title: "Person",
+    description: null,
+  },
+} satisfies ResourceRow;
+
 const CALL_RECORD = {
   status: "ended",
   title: CALL.title,
@@ -392,6 +408,20 @@ describe("PostResourceRow web and Reintersect rows", () => {
     await openMenu(DECISION);
 
     expect(screen.getAllByRole("menuitem")[0]?.textContent?.trim()).toBe("Open decision");
+  });
+
+  it("names a person the reader can't see without calling them private", async () => {
+    await renderRow({ row: PERSON });
+
+    const link = screen.getByRole("link");
+
+    expect(link.textContent).toContain("Person unavailable");
+    expect(link.textContent).not.toContain("Private person");
+    expect(link.textContent).not.toContain("Grace Hopper");
+
+    await openMenu({ ...PERSON, title: "Person unavailable" });
+
+    expect(screen.getAllByRole("menuitem")[0]?.textContent?.trim()).toBe("Message");
   });
 
   it("draws the provider glyph instead of an integration logo", async () => {

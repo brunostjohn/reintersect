@@ -20,6 +20,7 @@ values after Infisical so shared secrets cannot replace local infrastructure.
 | `STACK_DATABASE_URL`, `STACK_REDIS_URL`, `STACK_MEILISEARCH_URL`, `STACK_ZERO_URL` | Stack-local stateful endpoints. |
 | `STACK_DASHBOARD_URL`, `STACK_BACKEND_URL`, `STACK_WORKER_URL` | Stack-local public or host-process endpoints. |
 | `STACK_SHARED_URL` | Stack-local share app origin, `https://shared.<slug>.reintersect.local:1355`. The share app runs in every stack, so the origin always resolves while the watcher is up. The backend's and worker's `shareUrl` and the share app's own canonical and Open Graph URLs read it in development; the dashboard derives the same host from its Portless origin. |
+| `STORY_COLLAB_INTERNAL_URL` | The stack's own backend (`http://127.0.0.1:<backend port>`, the E2E backend for Playwright), which the worker calls for story writes and reads. The two story secrets get fixed local values unless the shell already holds them. See [Stories](#stories). |
 
 `DATABASE_URL`, `REDIS_URL`, `MEILISEARCH_URL`, `ZERO_CACHE_URL`, `DASHBOARD_URL`, `BACKEND_URL`,
 and `WORKER_URL` are also set to the current namespace for ordinary application code. No variable
@@ -200,6 +201,29 @@ from `Development`.
 signing secret, so each backend holds the secret of the webhook that points at it. The deployed
 values live in both Infisical and the Railway shared variables, because Infisical does not sync to
 Railway. See [Mux secrets](/operations/deployment#mux-secrets) and [Video](/architecture/video#local-development).
+
+### Stories
+
+The backend hosts the story collab engine and the worker runs the story jobs; see
+[Stories](/architecture/stories), [Story collaboration](/architecture/stories-collab) and
+[Story intelligence](/architecture/stories-intelligence). Every collab value is read lazily, so
+neither service fails to boot without them: the part that needs one turns itself off and logs why.
+
+| Variable | Use |
+| --- | --- |
+| `STORY_COLLAB_TICKET_SECRET` | Backend only, redacted. Signs and verifies the 120 second story collab tickets (`collab/auth/ticketing.ts`). Without it `GET /collab` answers 503 and minting a ticket fails with `StoryOwnerUnavailableError`, so story pages stay read only. |
+| `STORY_COLLAB_SERVICE_SECRET` | Backend and worker, redacted, the same value on both. The Bearer token on the backend's internal `POST /internal/stories/:id/write` and `/read` routes, which answer 503 without it and 401 for a wrong token. The worker sends it from `StoryCollabClient` and also keys the per-viewer brief hash with it (`stories/brief/viewers.ts`, plain SHA-256 when it is unset). |
+| `STORY_COLLAB_INTERNAL_URL` | Worker. The backend origin `StoryCollabClient` calls for story writes and reads, with no default: without it every story job that writes or reads the document fails with `StoryCollabNotConfiguredError`. The backend doesn't read it: its own MCP story tools use the in-process client. Never set it in Infisical `dev`: the backend and worker dev scripts don't re-apply it after `infisical run`, so a shared value would replace each stack's own backend URL. Production and staging set it to the backend's internal origin. |
+| `STORIES_JOBS` | Worker boolean, defaults to `true`. The ops kill switch for the story pipeline (`storiesJobsEnabled` in `stories/config.ts`). It stops sweeping, assignment, theme detection, background writing, distill, briefs and story memories; it never stops the evidence purge, the citation sweep, regate and its nightly check, the narrowing after Make private, brief refilters, merges, `/agent` and Steer requests or recording human edits. The E2E stack pins it to `false`. See [Kill switch](/architecture/stories-intelligence#kill-switch). |
+| `STORIES_WRITE_MIN_INTERVAL` | Worker duration, defaults to 30 minutes. The floor between two background writer runs on one story (`stories/jobs/write.ts`). |
+| `AI_STORIES_EMBEDDING_MODEL` | Worker, defaults to `openai/text-embedding-3-small`. The embedding model for story units; a unit whose stored embedding came from another model is embedded again by the sweep's repair pass. |
+| `AI_STORIES_<TASK>_MODEL`, `AI_STORIES_<TASK>_REASONING` | Worker, optional. Override the OpenRouter model or the reasoning effort (`low`, `medium`, `high`) of one story model task: `THEME`, `ASSIGN`, `WRITE`, `SEGMENT`, `STEER`, `DISTILL`, `BRIEF` or `LABEL` (`stories/model/routes.ts`). Unset, the defaults in [Model calls](/architecture/stories-intelligence#model-calls) apply. The fallback route stays the default one, and is skipped when the override names the fallback model. |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | Railway service setting on the backend, at least `15`. No code reads it: it gives a replica time after `SIGTERM` to hand its stories over cleanly (final pass, sealed flush, lease release) before Railway kills it. Shorter, and every deploy is an unclean takeover that makes open story editors reload once. Changing it needs Bruno's go. See [Stories](/operations/deployment#stories). |
+
+The stack controller sets `STORY_COLLAB_INTERNAL_URL` to the stack's own backend and gives
+`STORY_COLLAB_TICKET_SECRET` and `STORY_COLLAB_SERVICE_SECRET` fixed local values unless the shell
+already holds them (`packages/dev-stack/src/environment.ts`). Turbo passes `STORY_COLLAB_*` through
+to the `dev` task.
 
 ## Dashboard
 

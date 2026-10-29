@@ -27,6 +27,7 @@ import { loadUnpromptedAnchor } from "./unpromptedAnchor";
 import { loadUnpromptedHint } from "./unpromptedHint";
 import { loadUnpromptedOrigin } from "./unpromptedOrigin";
 import { anchorMessageIdOf, anchorPostIds } from "./unpromptedState";
+import { unpromptedStoryLines } from "./unpromptedStories";
 
 const UNPROMPTED_CIRCLE_SELECT = {
   id: true,
@@ -162,7 +163,7 @@ export const loadUnpromptedContext = Effect.fn("circleAgent.unprompted.loadConte
     },
   );
   const threadTexts = threadMaterial(thread);
-  const [circleRoster, emoji, requestImages, notepad, hint] = yield* Effect.all(
+  const [circleRoster, emoji, requestImages, notepad, hint, stories] = yield* Effect.all(
     [
       loadCircleAgentRoster({ circleId, priorityMemberIds: mentionableIds }),
       loadCircleAgentEmoji({
@@ -197,6 +198,7 @@ export const loadUnpromptedContext = Effect.fn("circleAgent.unprompted.loadConte
         anchors: { postId: anchorPostId, memberIds: mentionableIds },
       }),
       loadUnpromptedHint({ payload, asOf }),
+      unpromptedStoryLines({ reader, audience, anchor }),
     ],
     { concurrency: "unbounded" },
   );
@@ -245,6 +247,7 @@ export const loadUnpromptedContext = Effect.fn("circleAgent.unprompted.loadConte
     brief,
     thread,
     memories,
+    stories,
     audience,
     toolConversation,
     capabilities: { ...capabilities, pin: false },

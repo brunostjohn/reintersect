@@ -18,9 +18,32 @@ import {
   defer,
   deferredJobStore,
   drainDeferredFibers,
+  withDeferredStore,
 } from "./defer";
 
 describe("defer", () => {
+  test("queues effects after the fiber resumes from a callback outside the store", async () => {
+    const deferred: Effect.Effect<unknown, unknown, never>[] = [];
+    const ran: string[] = [];
+    const resumeOutsideStore = Effect.async<void>((resume) => {
+      deferredJobStore.exit(() => setTimeout(() => resume(Effect.void), 0));
+    });
+
+    await deferredJobStore.run(deferred, () =>
+      Effect.runPromise(
+        withDeferredStore(
+          Effect.gen(function* () {
+            yield* resumeOutsideStore;
+            yield* defer(Effect.sync(() => ran.push("deferred")));
+          }),
+        ),
+      ),
+    );
+
+    expect(ran).toEqual([]);
+    expect(deferred).toHaveLength(1);
+  });
+
   test("retains the registering mutation product after its fiber ends", async () => {
     const deferred: Effect.Effect<unknown, unknown, never>[] = [];
     const captured: string[] = [];

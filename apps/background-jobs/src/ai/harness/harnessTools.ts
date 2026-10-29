@@ -27,6 +27,7 @@ import { clientTools } from "#ai/clientTools/index";
 import { CONNECTED_TOOL_NAMES, makeConnectedTools } from "#ai/connectedTools/index";
 import { lookupEmojiModelOutput } from "#ai/lookupEmojiModelOutput";
 import { renderAssetPageModelOutput } from "#ai/renderAssetPageModelOutput";
+import { ChatReaders } from "#ai/tools/audience";
 import { browserScreenshotModelOutput } from "#ai/tools/coding/browserScreenshotHandler";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import {
@@ -78,6 +79,8 @@ export const HARNESS_KNOWLEDGE_TOOL_NAMES = [
   "ReadConversation",
   "ReadCircleChat",
   "ReadAppLog",
+  "GetStories",
+  "ReadStory",
   "CheckConnections",
   "ReportProgress",
   "ViewAsset",
@@ -167,7 +170,7 @@ export interface BuildHarnessToolsetOptions {
   readonly user: TurnUser;
   readonly turnContext: Pick<
     AgentTurnContext,
-    "memoryAvailable" | "memoryExtrasAvailable" | "privateConversation"
+    "chatReaders" | "memoryAvailable" | "memoryExtrasAvailable" | "privateConversation"
   >;
   readonly memory: AgentMemoryToolContextValue;
   readonly coding: CodingConversationContextValue;
@@ -204,6 +207,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
   ) =>
     codingToolSemaphore.withPermits(1)(
       effect.pipe(
+        Effect.provideService(ChatReaders, turnContext.chatReaders),
         Effect.provideService(CurrentUser, user),
         Effect.provideService(CodingConversationContext, coding),
         Effect.provideService(Scope.Scope, scope),
@@ -212,6 +216,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     );
   const withImageContext = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
+      Effect.provideService(ChatReaders, turnContext.chatReaders),
       Effect.provideService(CurrentUser, user),
       Effect.provideService(CodingConversationContext, coding),
       Effect.provideService(Scope.Scope, scope),
@@ -223,6 +228,7 @@ export const buildHarnessToolset = Effect.fn("ai.harness.buildToolset")(function
     toolkit: FullReintersectToolkit,
     transformToolEffect: (effect, { toolCallId }) =>
       effect.pipe(
+        Effect.provideService(ChatReaders, turnContext.chatReaders),
         Effect.provideService(CurrentUser, user),
         Effect.provideService(AgentConversationContext, { conversationId, todoSemaphore, memory }),
         Effect.provideService(AssetViewContext, HARNESS_ASSET_VIEW),

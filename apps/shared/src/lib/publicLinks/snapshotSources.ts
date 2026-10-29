@@ -15,6 +15,7 @@ const snapshotResources = (link: PublicLinkWire) =>
       passport: () => [],
       chatMessage: ({ payload }) => [payload.resources],
       chatConversation: ({ payload }) => [payload.resources],
+      story: ({ payload }) => [payload.resources],
     }),
   );
 

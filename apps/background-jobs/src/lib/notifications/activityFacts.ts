@@ -251,6 +251,24 @@ const promiseFacts = Effect.fn("activity.facts.promise")(function* (
   });
 });
 
+const storyFacts = Effect.fn("activity.facts.story")(function* (storyId: string) {
+  const db = yield* PrismaService;
+
+  const story = yield* db.story.findUnique({
+    where: { id: storyId },
+    select: { title: true, titleSource: true },
+  });
+
+  return Option.map(
+    Option.fromNullable(story),
+    ({ title, titleSource }): ActivityFacts => ({
+      ...EMPTY_ACTIVITY_FACTS,
+      title: Option.liftPredicate(title, (named) => named.trim() !== ""),
+      titleByMachine: titleSource === "machine",
+    }),
+  );
+});
+
 const subjectFacts = (source: ActivityFactSource, fields: ActivityDataFields) =>
   Match.value(source).pipe(
     Match.when("conversation", () => conversationFacts({ fields, withParticipants: false })),
@@ -279,6 +297,12 @@ const subjectFacts = (source: ActivityFactSource, fields: ActivityDataFields) =>
       }),
     ),
     Match.when("promise", () => promiseFacts(fieldOf(fields.promiseId))),
+    Match.when("story", () =>
+      Option.match(fieldOf(fields.storyId), {
+        onNone: () => Effect.succeedNone,
+        onSome: storyFacts,
+      }),
+    ),
     Match.when("none", () => Effect.succeedNone),
     Match.exhaustive,
   );

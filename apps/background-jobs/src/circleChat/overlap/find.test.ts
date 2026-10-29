@@ -1,3 +1,4 @@
+import type { Prisma } from "@reintersect/database";
 import type { CircleAgentLevel } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import {
@@ -7,9 +8,11 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { circleStoryGate, conversationSourceKey } from "@reintersect/effect/schema";
 import { MeilisearchTest } from "@reintersect/effect/test";
 import { sharedConversationIds } from "@reintersect/zero/mutations";
 import { Array, Duration, Effect, Option, Order, Ref, Schema, TestClock } from "effect";
+import { storyPermalink } from "#ai/tools/stories/links";
 import { UnpromptedAnchor, UnpromptedDetectionSchema } from "#circleAgent/unpromptedTypes";
 import { utcDay } from "#circleChat/periodicJobs";
 import {
@@ -88,6 +91,69 @@ const seedPair = Effect.fn("test.overlap.pair")(function* ({
 });
 
 const inputOf = (input: unknown) => Schema.decodeUnknownSync(OverlapLogInputSchema)(input);
+
+interface StorySourceSeed {
+  readonly postId: string;
+  readonly gateTeamId?: string;
+}
+
+interface SharedStorySeed {
+  readonly id: string;
+  readonly sources: ReadonlyArray<StorySourceSeed>;
+  readonly data?: Partial<Prisma.StoryUncheckedCreateInput>;
+}
+
+const seedStoryOver = Effect.fn("test.overlap.story")(function* ({
+  id,
+  sources,
+  data = {},
+}: SharedStorySeed) {
+  const db = yield* PrismaService;
+
+  yield* db.story.create({
+    data: {
+      id,
+      organizationId: REINTERSECT_ORG_ID,
+      audienceKind: "workspace",
+      createdByKind: "agent",
+      title: "Metering",
+      phase: "doing",
+      whereStands: "Metering lands next week.",
+      lastActivityAt: new Date(OVERLAP_NOW),
+      ...data,
+    },
+  });
+  yield* db.storySource.createMany({
+    data: Array.map(sources, ({ postId, gateTeamId }) => ({
+      storyId: id,
+      organizationId: REINTERSECT_ORG_ID,
+      kind: "conversation" as const,
+      sourceKey: conversationSourceKey(postId),
+      postId,
+      assignedBy: "person" as const,
+      assignedRule: "person" as const,
+      occurredAt: new Date(OVERLAP_NOW),
+      lastActivityAt: new Date(OVERLAP_NOW),
+      ...(gateTeamId === undefined
+        ? {}
+        : { gateKind: "circle" as const, gateKey: circleStoryGate(gateTeamId), gateTeamId }),
+    })),
+  });
+});
+
+const scheduledDetection = Effect.fn("test.overlap.scheduledDetection")(function* (
+  pair: Effect.Effect.Success<ReturnType<typeof seedPair>>,
+) {
+  const result = yield* findConversationOverlap({
+    teamId: pair.sourceTeamId,
+    postId: pair.sourcePostId,
+  });
+  const rows = yield* overlapRows([pair.sourceTeamId, pair.otherTeamId]);
+
+  expect(result).toMatchObject({ _tag: "Scheduled" });
+
+  return yield* Schema.decodeUnknown(UnpromptedDetectionSchema)(rows[0]?.output).pipe(Effect.orDie);
+});
 
 describe("findConversationOverlap", () => {
   it.effect(
@@ -535,6 +601,66 @@ describe("findConversationOverlap", () => {
 
         expect(result).toMatchObject({ _tag: "Ineligible", reason: "disabled" });
         expect(yield* overlapRows([pair.sourceTeamId, pair.otherTeamId])).toEqual([]);
+      }).pipe(Effect.provide(overlapTestLayer({ judgeAnswer: SAME }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "names the workspace story both conversations already belong to and cites it",
+    () =>
+      Effect.gen(function* () {
+        const pair = yield* seedPair();
+
+        yield* seedStoryOver({
+          id: "overlap-shared-story",
+          data: { emoji: "📏" },
+          sources: [{ postId: pair.sourcePostId }, { postId: pair.otherPostId }],
+        });
+
+        const detection = yield* scheduledDetection(pair);
+
+        expect(detection.brief).toContain(
+          `Both conversations already belong to one story: 📏 Metering: Doing. Metering lands next week. (${storyPermalink("overlap-shared-story")})`,
+        );
+        expect(detection.citations).toHaveLength(3);
+        expect(detection.citations[2]).toBe(storyPermalink("overlap-shared-story"));
+      }).pipe(Effect.provide(overlapTestLayer({ judgeAnswer: SAME }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "names no story unless both conversations are ungated sources of one workspace story",
+    () =>
+      Effect.gen(function* () {
+        const pair = yield* seedPair();
+        const both = [{ postId: pair.sourcePostId }, { postId: pair.otherPostId }];
+
+        yield* seedStoryOver({
+          id: "overlap-one-side",
+          sources: [{ postId: pair.sourcePostId }],
+        });
+        yield* seedStoryOver({
+          id: "overlap-circle-story",
+          data: { audienceKind: "circle", audienceTeamId: pair.otherTeamId },
+          sources: both,
+        });
+        yield* seedStoryOver({
+          id: "overlap-gated-source",
+          sources: [
+            { postId: pair.sourcePostId },
+            { postId: pair.otherPostId, gateTeamId: pair.otherTeamId },
+          ],
+        });
+        yield* seedStoryOver({
+          id: "overlap-dismissed",
+          data: { dismissedAt: new Date(OVERLAP_NOW) },
+          sources: both,
+        });
+
+        const detection = yield* scheduledDetection(pair);
+
+        expect(detection.brief).not.toContain("belong to one story");
+        expect(detection.citations).toHaveLength(2);
       }).pipe(Effect.provide(overlapTestLayer({ judgeAnswer: SAME }))),
     { timeout: 60_000 },
   );

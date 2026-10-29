@@ -2,7 +2,8 @@
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { Input, Tooltip } from "#lib/components/ui/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
 
   interface Props {
     value?: string;

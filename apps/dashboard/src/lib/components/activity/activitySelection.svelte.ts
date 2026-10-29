@@ -7,12 +7,13 @@ import type { ActivityEntry, ActivityFilter, ActivityMode } from "./types";
 import { queries } from "@reintersect/zero";
 import { watch } from "runed";
 import { untrack } from "svelte";
+import { goto } from "$app/navigation";
 import { page } from "$app/state";
 import { analytics } from "$lib/analytics";
 import { useZeroQuery } from "$lib/components/zero";
 import { activationModality } from "$lib/composerAutofocus";
 import { activityEntryOf } from "./activityEntry";
-import { showsLiveSource } from "./activityHref";
+import { activityPageHref, showsLiveSource } from "./activityHref";
 import { readActivityLocation, useActivityLocation } from "./activityLocation.svelte";
 import { useActivityPromise } from "./activityPromise.svelte";
 
@@ -292,6 +293,13 @@ class ActivitySelection {
   }
 
   pick(entry: ActivityEntry, event: MouseEvent) {
+    const pageHref = activityPageHref(entry);
+
+    if (pageHref !== null) {
+      void goto(pageHref);
+      return;
+    }
+
     const modality = activationModality(event);
     const again = entry.id === this.#selectedId && this.#mode === "live" && this.#showDetail;
 
@@ -327,6 +335,14 @@ class ActivitySelection {
 
   commit() {
     if (this.#selectedId === null) return;
+
+    const target = this.#entryOf(this.#selectedId);
+    const pageHref = target === undefined ? null : activityPageHref(target);
+
+    if (pageHref !== null) {
+      void goto(pageHref);
+      return;
+    }
 
     this.#chosenId = this.#selectedId;
     this.#autoChosenId = null;

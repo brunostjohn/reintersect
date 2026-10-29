@@ -53,7 +53,14 @@
     "ngraph.graph": "catalog:",
     "ngraph.leiden": "catalog:",
     "postgres": "^3.4.7",
-    "stable-hash": "^0.0.6"
+    "stable-hash": "^0.0.6",
+    "@hocuspocus/server": "catalog:",
+    "@hocuspocus/extension-redis": "catalog:",
+    "@tiptap/y-tiptap": "catalog:",
+    "yjs": "catalog:",
+    "y-protocols": "catalog:",
+    "lib0": "catalog:",
+    "@reintersect/story-doc": "workspace:*"
   },
   "peerDependencies": {
     "@better-auth/api-key": "catalog:",

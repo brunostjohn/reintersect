@@ -33,6 +33,27 @@ export class ToolAudience extends Context.Reference<ToolAudience>()(
   },
 ) {}
 
+export interface ChatReaderSet {
+  readonly conversationId: string;
+  readonly organizationId: string;
+  readonly memberIds: ReadonlyArray<string>;
+  readonly circleIds: ReadonlyArray<string>;
+}
+
+export class ChatReaders extends Context.Reference<ChatReaders>()(
+  "@reintersect/background-jobs/ai/tools/ChatReaders",
+  {
+    defaultValue: () => Option.none<ChatReaderSet>(),
+  },
+) {}
+
+export const chatReadersFor = (audience: Audience) =>
+  Effect.map(ChatReaders, (readers) =>
+    Option.filter(readers, () => Audience.$is("Caller")(audience)),
+  );
+
+export const callerChatReaders = Effect.flatMap(ToolAudience, chatReadersFor);
+
 export const sharedRepliesOnly = Effect.map(
   Effect.all([ToolAudience, Effect.serviceOption(AgentConversationContext)]),
   ([audience, conversation]) =>
@@ -61,10 +82,16 @@ export const pairMessageWhere = ({ memberIds: [left, right] }: Pick<PairAudience
   }) satisfies Prisma.MemberChatMessageWhereInput;
 
 export const readableCircleWhere = (subject: ReintersectSearchSubject) =>
-  Effect.map(
-    ToolAudience,
-    Audience.$match({
-      Caller: () => activeCircleWhere(subject),
+  Effect.map(Effect.all([ToolAudience, ChatReaders]), ([audience, readers]) =>
+    Audience.$match(audience, {
+      Caller: () =>
+        Option.match(readers, {
+          onNone: () => activeCircleWhere(subject),
+          onSome: ({ circleIds }) => ({
+            ...activeCircleWhere(subject),
+            AND: [{ id: { in: [...circleIds] } }],
+          }),
+        }),
       Circle: ({ allowedCircleIds }) => ({
         ...activeCircleWhere(subject),
         AND: [{ id: { in: [...allowedCircleIds] } }],

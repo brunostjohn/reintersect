@@ -5,6 +5,7 @@ import {
   buildPaletteQueries,
   PALETTE_RANKING_SCORE_THRESHOLD,
 } from "./meiliQueries";
+import { STORY_HIGHLIGHT_POST_TAG, STORY_HIGHLIGHT_PRE_TAG } from "./storiesHits";
 
 const DIRECT_MESSAGE_FIELDS = [
   "id",
@@ -124,6 +125,17 @@ const IMPORTED_MESSAGE_FIELDS = [
   "createdAt",
 ];
 
+const STORY_FIELDS = [
+  "id",
+  "storyId",
+  "gate",
+  "emoji",
+  "title",
+  "phase",
+  "whereStands",
+  "lastActivityAt",
+];
+
 const keywordPayloads = {
   posts: { ...base, indexUid: "posts", showMatchesPosition: true },
   comments: {
@@ -200,6 +212,17 @@ const keywordPayloads = {
     showMatchesPosition: true,
     federationOptions: { weight: 0.9 },
   },
+  stories: {
+    ...base,
+    indexUid: "stories",
+    attributesToSearchOn: ["title", "whereStands", "text"],
+    attributesToRetrieve: STORY_FIELDS,
+    attributesToCrop: ["text"],
+    cropLength: 24,
+    attributesToHighlight: ["text", "whereStands"],
+    highlightPreTag: STORY_HIGHLIGHT_PRE_TAG,
+    highlightPostTag: STORY_HIGHLIGHT_POST_TAG,
+  },
 };
 
 const generalWeights = {
@@ -215,6 +238,7 @@ const generalWeights = {
   importedMessages: 0.7,
   calls: 0.4,
   directMessages: 0.9,
+  stories: 1,
 } as const;
 
 const withGeneralWeight = <Index extends keyof typeof keywordPayloads>(index: Index) => ({
@@ -240,6 +264,7 @@ describe("buildPaletteQueries", () => {
       withGeneralWeight("members"),
       withGeneralWeight("circles"),
       withGeneralWeight("decisions"),
+      withGeneralWeight("stories"),
       withGeneralWeight("assets"),
       withGeneralWeight("assetParts"),
       withGeneralWeight("agentConversations"),
@@ -284,6 +309,7 @@ describe("buildPaletteQueries", () => {
       { embedder: "members-text", semanticRatio: 0.5 },
       { embedder: "circles-text", semanticRatio: 0.5 },
       { embedder: "decisions-text", semanticRatio: 0.5 },
+      { embedder: EMBEDDER_NAME_BY_INDEX.stories, semanticRatio: 0.5 },
       { embedder: "assets-multimodal", semanticRatio: 0.5 },
       { embedder: "assetParts-text", semanticRatio: 0.5 },
       { embedder: "agentConversations-text", semanticRatio: 0.5 },
@@ -311,6 +337,7 @@ describe("buildPaletteQueries", () => {
     ["people", [keywordPayloads.members]],
     ["circles", [keywordPayloads.circles]],
     ["decisions", [keywordPayloads.decisions]],
+    ["stories", [keywordPayloads.stories]],
     ["files", [keywordPayloads.assets, keywordPayloads.assetParts]],
     ["links", [keywordPayloads.links]],
     ["calls", [keywordPayloads.calls]],
@@ -447,6 +474,7 @@ describe("buildPaletteQueries", () => {
     "people",
     "circles",
     "decisions",
+    "stories",
     "files",
     "calls",
     "links",
@@ -516,6 +544,29 @@ describe("buildPaletteQueries", () => {
       filter: 'installId IN ["install-1","install-2"]',
       hybrid: { embedder: EMBEDDER_NAME_BY_INDEX.appObjects, semanticRatio: 0.5 },
     });
+  });
+
+  it("searches stories by their text without fetching it or who can read them", () => {
+    const [stories] = buildPaletteQueries({
+      query: "pricing",
+      category: "stories",
+      mode: "hybrid",
+      localRuntime: false,
+      memoryExtras: false,
+      callsEnabled: false,
+      directMessagesEnabled: false,
+    });
+
+    expect(stories).toEqual({
+      ...keywordPayloads.stories,
+      q: "pricing",
+      hybrid: { embedder: EMBEDDER_NAME_BY_INDEX.stories, semanticRatio: 0.5 },
+    });
+    expect(stories?.attributesToRetrieve).not.toContain("text");
+    expect(stories?.attributesToRetrieve).not.toContain("readerMemberIds");
+    expect(stories?.attributesToRetrieve).not.toContain("workspace");
+    expect(stories?.attributesToRetrieve).not.toContain("orgId");
+    expect(stories).not.toHaveProperty("filter");
   });
 
   it("leaves app objects out without a live install or outside everything", () => {
@@ -599,6 +650,7 @@ describe("blank category queries", () => {
     ["people", ["createdAt:desc"]],
     ["circles", ["name:asc"]],
     ["decisions", ["decidedAt:desc"]],
+    ["stories", ["lastActivityAt:desc"]],
     ["files", ["createdAt:desc"]],
     ["calls", ["createdAt:desc"]],
     ["links", ["lastSharedAt:desc"]],

@@ -15,6 +15,7 @@ import {
   activitySubjectKey,
   NotificationKeys,
 } from "@reintersect/effect/schema";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { Effect, Exit } from "effect";
 import {
   createServerTestLayer,
@@ -22,6 +23,7 @@ import {
   migratedActivityFields,
   runMutator,
 } from "#__test__/index";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
 import { aiShareServerMutators } from "#mutations/server/ai/share";
 
 const brunoContext = {
@@ -402,6 +404,57 @@ describe("[zero.server] ai share mutators", () => {
             }),
           );
         }
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "publishes a story access change for every share change once it commits",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation();
+
+        const { publications } = yield* observeRedisPublications({
+          operation: Effect.gen(function* () {
+            yield* runMutator(aiShareServerMutators.addMemberShare, {
+              args: { id: createId(), conversationId, memberId: FABIA_MEMBER_ID },
+              ctx: brunoContext,
+            });
+            yield* runMutator(aiShareServerMutators.removeMemberShare, {
+              args: { conversationId, memberId: FABIA_MEMBER_ID },
+              ctx: brunoContext,
+            });
+            yield* runMutator(aiShareServerMutators.addCircleShare, {
+              args: { id: createId(), conversationId, teamId: FRENS_TEAM_ID },
+              ctx: brunoContext,
+            });
+            yield* runMutator(aiShareServerMutators.removeCircleShare, {
+              args: { conversationId, teamId: FRENS_TEAM_ID },
+              ctx: brunoContext,
+            });
+            yield* runMutator(aiShareServerMutators.addMemberShare, {
+              args: { id: createId(), conversationId, memberId: FABIA_MEMBER_ID },
+              ctx: brunoContext,
+            });
+            yield* runMutator(aiShareServerMutators.leaveSharedConversation, {
+              args: { conversationId },
+              ctx: fabiaContext,
+            });
+          }),
+        });
+
+        expect(
+          publications
+            .filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)
+            .map(({ message }) => JSON.parse(message)),
+        ).toStrictEqual(
+          Array.from({ length: 6 }, () => ({
+            _tag: "agentChat",
+            agentConversationId: conversationId,
+          })),
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

@@ -9,6 +9,7 @@ import {
   ChatMessageNotificationKeySchema,
   NotificationKeySchema,
   NotificationKeys,
+  StoryNotificationKeySchema,
   TeamNotificationKeySchema,
 } from "./notificationKeys";
 
@@ -87,5 +88,14 @@ describe("notification keys", () => {
         "appPublishRequest::request-id::member::member-id",
       ),
     ).toThrow();
+  });
+
+  it("round-trips story keys through the notification key union", () => {
+    const key = NotificationKeys.story("story-id");
+
+    expect(key).toBe("story::story-id");
+    expect(Schema.decodeUnknownSync(StoryNotificationKeySchema)(key)).toBe(key);
+    expect(Schema.decodeUnknownSync(NotificationKeySchema)(key)).toBe(key);
+    expect(() => Schema.decodeUnknownSync(StoryNotificationKeySchema)("post::story-id")).toThrow();
   });
 });

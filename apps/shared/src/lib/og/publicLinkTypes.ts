@@ -128,6 +128,17 @@ export interface PublicLinkOgOutcomeCard {
   readonly people: PublicLinkOgPeople;
 }
 
+export interface PublicLinkOgStoryCard {
+  readonly kind: "story";
+  readonly header: PublicLinkOgHeader;
+  readonly stamp: string;
+  readonly emoji: string | null;
+  readonly title: PublicLinkOgTitle;
+  readonly stands: string | null;
+  readonly status: PublicLinkOgStatus;
+  readonly people: PublicLinkOgPeople;
+}
+
 export type PublicLinkOgCard =
   | PublicLinkOgPostCard
   | PublicLinkOgDecisionCard
@@ -135,7 +146,8 @@ export type PublicLinkOgCard =
   | PublicLinkOgPassportCard
   | PublicLinkOgMessageCard
   | PublicLinkOgConversationCard
-  | PublicLinkOgOutcomeCard;
+  | PublicLinkOgOutcomeCard
+  | PublicLinkOgStoryCard;
 
 export interface PublicLinkOgPerson {
   readonly id: string;

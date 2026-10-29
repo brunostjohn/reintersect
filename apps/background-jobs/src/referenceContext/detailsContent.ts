@@ -229,6 +229,19 @@ const reintersectContent = (details: ReintersectReferenceDetails) => {
         ),
       agent: (agent) => content([], excerpt(agent.summary ?? agent.description)),
       call: () => NO_CONTENT,
+      story: (story) =>
+        content(
+          [
+            fact("phase", story.phase),
+            fact("dismissed", story.dismissed ? "yes" : null),
+            fact("archived", story.archived ? "yes" : null),
+            fact("last activity", day(story.lastActivityAt)),
+          ],
+          excerpt(story.whereStands),
+        ),
+      person: (person) => content([fact("role", person.subtitle)]),
+      circle: (circle) =>
+        content([fact("visibility", circle.visibility)], excerpt(circle.description)),
     }),
   );
 };

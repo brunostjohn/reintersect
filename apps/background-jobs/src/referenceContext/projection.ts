@@ -30,6 +30,9 @@ const KIND_LABELS = {
   decision: "decision",
   agent_chat: "agent chat",
   call: "call",
+  story: "story",
+  person: "person",
+  circle: "circle",
   integration_item: "integration item",
 } as const satisfies Record<ReferenceKind, string>;
 
@@ -55,6 +58,9 @@ const REINTERSECT_KINDS = {
   decision: "decision",
   agent: "agent_chat",
   call: "call",
+  story: "story",
+  person: "person",
+  circle: "circle",
 } as const satisfies Record<ReintersectReferenceDetails["kind"], ReferenceKind>;
 
 const RECORD_REF_KINDS: Readonly<Record<string, ReferenceKind>> = {
@@ -73,6 +79,9 @@ const RECORD_REF_KINDS: Readonly<Record<string, ReferenceKind>> = {
   "reintersect:decision": "decision",
   "reintersect:agent": "agent_chat",
   "reintersect:call": "call",
+  "reintersect:story": "story",
+  "reintersect:person": "person",
+  "reintersect:circle": "circle",
 };
 
 const RECORD_PROVIDER_KINDS = {
@@ -99,6 +108,9 @@ const PRIVATE_KINDS: ReadonlyArray<ReferenceKind> = [
   "decision",
   "agent_chat",
   "call",
+  "story",
+  "person",
+  "circle",
 ];
 
 const SYNCED_PROVIDERS: ReadonlyArray<ConnectorResourceProviderValue> = [

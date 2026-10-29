@@ -1,6 +1,7 @@
 interface ScanRoot {
   readonly root: string;
   readonly exclude: ReadonlyArray<RegExp>;
+  readonly storybookHelpers: ReadonlyArray<RegExp>;
 }
 
 const TESTS = [
@@ -14,15 +15,23 @@ const TESTS = [
   "**/*.d.ts",
 ];
 
-const STORIES = [
-  "**/*.stories.svelte",
-  "**/*.stories.ts",
-  "**/*.stories.tsx",
-  "**/*Story*.svelte",
-  "**/*Story*.tsx",
-  "**/story*.ts",
-  "**/story*.tsx",
+const STORIES = ["**/*.stories.svelte", "**/*.stories.ts", "**/*.stories.tsx"];
+
+const STORYBOOK_HELPERS = ["**/*Story*.svelte", "**/*Story*.tsx", "**/story*.ts", "**/story*.tsx"];
+
+const STORIES_FEATURE = [
+  "svelte/nodes/story/**",
+  "svelte/editor/editorExtensions/story/**",
+  "svelte/editor/ui/storyBubbleMenu/**",
+  "svelte/nodes/referenceBlock/bodies/ReintersectStoryBody.svelte",
+  "svelte/nodes/externalReference/ReintersectStoryCard.svelte",
+  "lib/components/stories/**",
+  "routes/(app)/stories/**",
+  "lib/publicLinks/story/**",
+  "lib/og/PublicLinkOgStory.svelte",
 ];
+
+const STORIES_FEATURE_STORYBOOK = ["**/*Harness.svelte", "**/*Fixtures.ts"];
 
 export const globToRegExp = (glob: string) =>
   new RegExp(
@@ -39,10 +48,23 @@ export const globToRegExp = (glob: string) =>
       .join("")}$`,
   );
 
+const STORIES_FEATURE_PATTERNS = STORIES_FEATURE.map(globToRegExp);
+
+const STORIES_FEATURE_STORYBOOK_PATTERNS = STORIES_FEATURE_STORYBOOK.map(globToRegExp);
+
 const scanRoot = (root: string, globs: ReadonlyArray<string>): ScanRoot => ({
   root,
   exclude: [...globs, ...TESTS, ...STORIES].map(globToRegExp),
+  storybookHelpers: STORYBOOK_HELPERS.map(globToRegExp),
 });
+
+const isStoriesFeatureSource = (relative: string) =>
+  STORIES_FEATURE_PATTERNS.some((pattern) => pattern.test(relative)) &&
+  !STORIES_FEATURE_STORYBOOK_PATTERNS.some((pattern) => pattern.test(relative));
+
+const isStorybookHelper = (root: ScanRoot, relative: string) =>
+  root.storybookHelpers.some((pattern) => pattern.test(relative)) &&
+  !isStoriesFeatureSource(relative);
 
 export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
   scanRoot("apps/mobile/app", []),
@@ -142,6 +164,8 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/notifications/integrationBlockNotifyContent.ts",
   "apps/background-jobs/src/notifications/appPublishRequested.ts",
   "apps/background-jobs/src/notifications/workspaceModelAccountLapsed.ts",
+  "apps/background-jobs/src/notifications/storyContent.ts",
+  "apps/background-jobs/src/notifications/storyThread.ts",
   "apps/background-jobs/src/circleAgent/visualReply/blockTrees.ts",
   "apps/background-jobs/src/circleAgent/copy.ts",
   "apps/background-jobs/src/circleAgent/unpromptedOverlap.ts",
@@ -149,7 +173,8 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
 
 export const isScanned = (root: ScanRoot, relative: string) =>
   (relative.endsWith(".svelte") || relative.endsWith(".ts") || relative.endsWith(".tsx")) &&
-  !root.exclude.some((pattern) => pattern.test(relative));
+  !root.exclude.some((pattern) => pattern.test(relative)) &&
+  !isStorybookHelper(root, relative);
 
 export const isWithin = (file: string, prefixes: ReadonlyArray<string>) =>
   prefixes.length === 0 ||

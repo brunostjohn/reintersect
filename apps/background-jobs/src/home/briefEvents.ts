@@ -1,13 +1,14 @@
 import type { HomeBriefEvent } from "@reintersect/effect/schema";
 import type { ConversationPhase } from "@reintersect/effect/schema/circleChat";
 import type { BriefSources } from "#home/briefSources";
+import type { HomeBriefReader } from "#home/types";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import {
   conversationTurnState,
   conversationTurnStateSelect,
 } from "@reintersect/database/turnState";
-import { activitySubjectKey, homeBriefCitationOf } from "@reintersect/effect/schema";
+import { activitySubjectKey } from "@reintersect/effect/schema";
 import { Array, Effect, HashMap, HashSet, Match, Option, pipe } from "effect";
 import { briefRunFailed, briefRunOutcomeLine } from "#home/briefOutcome";
 import {
@@ -15,6 +16,7 @@ import {
   loadCallParticipants,
   loadConversationSources,
 } from "#home/briefSources";
+import { briefCitationOf, loadStoryPhaseEvents } from "#home/briefStories";
 
 export const BRIEF_STATUS_CHANGES_LIMIT = 80;
 
@@ -271,21 +273,31 @@ const needsYouSubjectKeys = Effect.fn("home.brief.needsYouSubjects")(function* (
   return HashSet.fromIterable(Array.map(items, ({ subjectKey }) => subjectKey));
 });
 
-export const loadHomeBriefEvents = Effect.fn("home.brief.loadEvents")(function* (
-  window: BriefWindowOptions,
-) {
-  const { changes, runs, recaps, needsYou } = yield* Effect.all(
+export interface HomeBriefEventsOptions {
+  readonly reader: HomeBriefReader;
+  readonly startedAt: Date;
+  readonly endedAt: Date;
+}
+
+export const loadHomeBriefEvents = Effect.fn("home.brief.loadEvents")(function* ({
+  reader,
+  startedAt,
+  endedAt,
+}: HomeBriefEventsOptions) {
+  const window = { memberId: reader.memberId, startedAt, endedAt };
+  const { changes, runs, stories, recaps, needsYou } = yield* Effect.all(
     {
       changes: statusChangeEvents(window),
       runs: agentRunEvents(window),
+      stories: loadStoryPhaseEvents({ reader, startedAt, endedAt }),
       recaps: recapEvents(window),
-      needsYou: needsYouSubjectKeys(window.memberId),
+      needsYou: needsYouSubjectKeys(reader.memberId),
     },
-    { concurrency: 4 },
+    { concurrency: 5 },
   );
 
-  return Array.filter([...runs, ...changes, ...recaps], (event) => {
-    const citation = homeBriefCitationOf(event);
+  return Array.filter([...runs, ...changes, ...stories, ...recaps], (event) => {
+    const citation = briefCitationOf(event);
 
     return !HashSet.has(needsYou, activitySubjectKey(citation.kind, citation.id));
   });

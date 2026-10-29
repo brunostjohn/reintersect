@@ -9,6 +9,7 @@ import { getCommentsPreset, getResolutionNotePreset } from "./comments";
 import { getDecisionsPreset } from "./decisions";
 import { getMessagesPreset } from "./messages";
 import { getPostsPreset } from "./posts";
+import { getStoryPreset } from "./story";
 import { getTitlePreset } from "./title";
 
 export interface PresetConfig {
@@ -51,6 +52,7 @@ const presetCallbacks = {
   resolutionNote: getResolutionNotePreset,
   title: getTitlePreset,
   agentPrompt: getAgentPromptPreset,
+  story: getStoryPreset,
 } as const;
 
 export const getPresetExtensions = (

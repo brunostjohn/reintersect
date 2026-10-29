@@ -10,6 +10,7 @@
   import ConnectViewerFrame from "$lib/connectViewer/ConnectViewerFrame.svelte";
   import PublicChatView from "$lib/publicLinks/chat/PublicChatView.svelte";
   import PublicConversationView from "$lib/publicLinks/conversation/PublicConversationView.svelte";
+  import PublicStoryView from "$lib/publicLinks/story/PublicStoryView.svelte";
   import { postBeacon } from "$lib/recapOpen";
   import { viewerCallQueryOptions } from "$lib/workspaceBanner/viewerCallQuery";
   import WorkspaceBanner from "$lib/workspaceBanner/WorkspaceBanner.svelte";
@@ -72,6 +73,8 @@
           <PublicMessageView {link} />
         {:else if link.kind === "chatConversation"}
           <PublicConversationView {link} />
+        {:else if link.kind === "story"}
+          <PublicStoryView {link} />
         {:else}
           <PublicChatView {link} />
         {/if}

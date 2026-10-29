@@ -1,10 +1,12 @@
-import type { DbFunction, DbObject, DbObjectGroup, DbTrigger } from "./types.ts";
+import type { DbFunction, DbObject, DbObjectGroup, DbPublication, DbTrigger } from "./types.ts";
 import { Array, Match, Option, pipe } from "effect";
 import { allObjects, fingerprintObject, inDependencyOrder, objectsOf } from "./fingerprint.ts";
 
 const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
 
 const quoteList = (identifiers: ReadonlyArray<string>) => identifiers.map(quote).join(", ");
+
+const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
 const dollarTag = (body: string) =>
   pipe(
@@ -37,6 +39,16 @@ const triggerStatements = (trigger: DbTrigger) => {
   ];
 };
 
+const publicationStatements = (publication: DbPublication) => {
+  const create = `BEGIN IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = ${literal(publication.name)}) THEN CREATE PUBLICATION ${quote(publication.name)}; END IF; END`;
+  const tag = dollarTag(create);
+
+  return [
+    `DO ${tag} ${create} ${tag};`,
+    `ALTER PUBLICATION ${quote(publication.name)} SET TABLE ${quoteList(publication.tables)};`,
+  ];
+};
+
 export const renderStatements = (object: DbObject) =>
   Match.value(object).pipe(
     Match.discriminatorsExhaustive("kind")({
@@ -50,6 +62,7 @@ export const renderStatements = (object: DbObject) =>
         `DROP INDEX IF EXISTS ${quote(index.name)};`,
         `CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${quote(index.name)} ON ${quote(index.table)} (${quoteList(index.columns)}) WHERE ${index.where.trim()};`,
       ],
+      publication: publicationStatements,
     }),
   );
 

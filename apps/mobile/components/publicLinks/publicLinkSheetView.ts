@@ -63,6 +63,10 @@ const kindCopy = ({ source, includeReplies, includePeople }: AccessCopyOptions) 
         title: m.public_links_dialog_title_post(),
         onHint: m.public_links_dialog_on_hint_conversation(),
       }),
+      story: () => ({
+        title: m.public_links_dialog_title_story(),
+        onHint: m.public_links_dialog_on_hint_story(),
+      }),
     }),
   );
 

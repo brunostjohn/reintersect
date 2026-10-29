@@ -11,6 +11,7 @@ import {
 import { Effect, FiberRef } from "effect";
 import {
   conversationsHaveDiscordContent,
+  messagesHaveDiscordContent,
   withDiscordContentPrivacy,
   withUploadDiscordPrivacy,
 } from "#ai/discordPrivacy";
@@ -103,6 +104,29 @@ describe("Discord content AI privacy", () => {
       expect(yield* conversationsHaveDiscordContent([REPLIED_POST_ID])).toBe(true);
       expect(yield* conversationsHaveDiscordContent([IMPORTED_POST_ID])).toBe(true);
       expect(yield* conversationsHaveDiscordContent([PLAIN_POST_ID, MIRRORED_POST_ID])).toBe(true);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("finds Discord content in single mirrored messages, filed or not", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedPosts;
+      yield* db.teamMessageBoardPostComment.create({
+        data: {
+          id: "privacy-plain-message",
+          authorId: BRUNO_MEMBER_ID,
+          content: emptyContent,
+          teamId: BRUNO_TEAM_ID,
+        },
+      });
+
+      expect(yield* messagesHaveDiscordContent([])).toBe(false);
+      expect(yield* messagesHaveDiscordContent(["privacy-plain-message"])).toBe(false);
+      expect(yield* messagesHaveDiscordContent([DISCORD_REPLY_ID])).toBe(true);
+      expect(yield* messagesHaveDiscordContent(["privacy-plain-message", DISCORD_REPLY_ID])).toBe(
+        true,
+      );
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 

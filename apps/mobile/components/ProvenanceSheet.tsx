@@ -18,6 +18,7 @@ import { useCitedSource } from "@/hooks/useCitedSource";
 const fallbackLabel = (kind: ProvenanceMessageSource["kind"]) => {
   if (kind === "post") return m.editor_provenance_open_post();
   if (kind === "reply") return m.editor_provenance_open_reply();
+  if (kind === "coding_session") return m.editor_provenance_coding_session();
   return m.editor_provenance_resolution_note();
 };
 

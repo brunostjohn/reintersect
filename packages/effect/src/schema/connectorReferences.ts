@@ -19,9 +19,12 @@ import {
   parseGranolaNoteRef,
   reintersectAgentRef,
   reintersectCallRef,
+  reintersectCircleRef,
   reintersectDecisionRef,
   reintersectMessageRef,
+  reintersectPersonRef,
   reintersectPostRef,
+  reintersectStoryRef,
   webRef,
 } from "./connectorEvents";
 import {
@@ -82,6 +85,9 @@ const reintersectRefOfTarget = Match.type<
     decision: ({ identifier }) => reintersectDecisionRef(identifier),
     agent: ({ identifier }) => reintersectAgentRef(identifier),
     call: ({ identifier }) => reintersectCallRef(identifier),
+    story: ({ identifier }) => reintersectStoryRef(identifier),
+    person: ({ identifier }) => reintersectPersonRef(identifier),
+    circle: ({ identifier }) => reintersectCircleRef(identifier),
   }),
 );
 

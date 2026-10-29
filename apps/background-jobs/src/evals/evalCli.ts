@@ -52,6 +52,11 @@ import {
   documentsCommandWithoutModel,
 } from "#evals/documents/commands/cli";
 import {
+  HOME_BRIEF_EVAL_USAGE,
+  homeBriefCommandWithoutModel,
+  homeBriefCommandWithSubscription,
+} from "#evals/homeBrief/commands";
+import {
   LINKS_EVAL_USAGE,
   linksCommandWithModel,
   linksCommandWithoutModel,
@@ -67,6 +72,8 @@ import {
   slackCommandWithModel,
   slackCommandWithoutModel,
 } from "#evals/slack/commands/cli";
+import { STORIES_EVAL_USAGE, storiesCommandWithoutModel } from "#evals/stories/commands/cli";
+import { storySubscriptionCommand } from "#evals/stories/suites";
 import {
   STRUCTURING_EVAL_USAGE,
   structuringCommandWithModel,
@@ -228,6 +235,22 @@ const domains: readonly EvalDomain[] = [
     withoutModel: voiceCommandWithoutModel,
     withModel: voiceCommandWithModel,
     withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "stories",
+    usage: STORIES_EVAL_USAGE,
+    withoutModel: storiesCommandWithoutModel,
+    withModel: () => Option.none(),
+    withSubscription: storySubscriptionCommand,
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "home-brief",
+    usage: HOME_BRIEF_EVAL_USAGE,
+    withoutModel: homeBriefCommandWithoutModel,
+    withModel: () => Option.none(),
+    withSubscription: homeBriefCommandWithSubscription,
     withBenchmark: () => Option.none(),
   },
 ];

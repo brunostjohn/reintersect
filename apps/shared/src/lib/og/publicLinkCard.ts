@@ -22,6 +22,7 @@ import {
   type TitleScale,
   workspaceWithCircle,
 } from "./publicLinkOgText";
+import { storyOgCard } from "./publicStoryCard";
 
 const POST_TITLE_SCALE: TitleScale = {
   width: OG_TEXT_WIDTH,
@@ -173,6 +174,7 @@ export const publicLinkOgCard = (
         chatMessageOgCard({ link: message, tile, faces, measure }),
       chatConversation: (conversation): PublicLinkOgCard =>
         chatConversationOgCard({ link: conversation, tile, faces, measure }),
+      story: (story): PublicLinkOgCard => storyOgCard({ link: story, tile, faces, measure }),
     }),
   );
 };

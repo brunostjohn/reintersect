@@ -23,6 +23,21 @@ import type { AgentReferenceScheduler } from "#services/agentReferenceScheduling
 import type { CallDoItScheduling } from "#services/callDoItScheduling";
 import type { PageRender } from "#services/pageRender";
 import type { SearchSyncScheduler } from "#services/searchSync";
+import { Data } from "effect";
+
+export interface StoryContextLine {
+  readonly storyId: string;
+  readonly url: string;
+  readonly text: string;
+}
+
+export type StoryContextSource = Data.TaggedEnum<{
+  Conversation: { readonly conversationId: string };
+  DirectMessages: { readonly memberIds: readonly [string, string] };
+  SharedConversations: { readonly conversationIds: readonly [string, string] };
+}>;
+
+export const StoryContextSource = Data.taggedEnum<StoryContextSource>();
 
 export interface MemberNameCandidate {
   readonly memberId: string;

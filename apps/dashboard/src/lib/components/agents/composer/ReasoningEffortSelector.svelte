@@ -21,8 +21,8 @@
 
 {#if efforts?.length}
   <Separator orientation="vertical" class="hidden h-4 shrink-0 @xl:block" />
-  <DropdownContextMenu.Root bind:dropdownOpen>
-    <DropdownContextMenu.Area class="flex shrink-0" {disabled} shouldOpen={() => false}>
+  <div class="flex shrink-0">
+    <DropdownContextMenu.Root bind:dropdownOpen>
       <DropdownContextMenu.Button>
         {#snippet child({ props })}
           <Button
@@ -42,12 +42,12 @@
           </Button>
         {/snippet}
       </DropdownContextMenu.Button>
-    </DropdownContextMenu.Area>
-    <DropdownContextMenu.Content
-      mobileAccessibleLabel={m.agents_reasoning_effort_label()}
-      dropdownSideOffset={4}
-    >
-      <ReasoningEffortItems {efforts} {selectedEffort} {onChange} />
-    </DropdownContextMenu.Content>
-  </DropdownContextMenu.Root>
+      <DropdownContextMenu.Content
+        mobileAccessibleLabel={m.agents_reasoning_effort_label()}
+        dropdownSideOffset={4}
+      >
+        <ReasoningEffortItems {efforts} {selectedEffort} {onChange} />
+      </DropdownContextMenu.Content>
+    </DropdownContextMenu.Root>
+  </div>
 {/if}

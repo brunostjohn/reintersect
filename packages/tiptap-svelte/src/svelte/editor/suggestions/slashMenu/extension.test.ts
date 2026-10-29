@@ -4,10 +4,11 @@ import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { SlashMenuItem } from "./types";
 import Code from "@lucide/svelte/icons/code";
 import { m } from "@reintersect/copy/messages";
-import { EditorIdExtension } from "@reintersect/tiptap/isomorphic";
+import { EditorIdExtension, getBaseExtensions, STORY_NODE } from "@reintersect/tiptap/isomorphic";
 import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { Editor } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
+import { SuggestionPluginKey } from "@tiptap/suggestion";
 import { afterEach, expect, it, vi } from "vitest";
 import { cellPosition, tableJson } from "#svelte/nodes/table/__test__/tableFixtures.ts";
 import { getSvelteTableExtensions } from "#svelte/nodes/table/extension.ts";
@@ -199,6 +200,60 @@ it("offers a table where the schema has tables and the caret is outside one", as
   editor.commands.setTextSelection(cellPosition(editor, 0, 0) + 2);
 
   expect(await titles(menuItems(""))).toEqual([]);
+});
+
+it("keeps the slash menu out of nodes the host excludes", () => {
+  const editor = new Editor({
+    element: document.createElement("div"),
+    content: {
+      type: "doc",
+      content: [
+        { type: STORY_NODE.title, attrs: { emoji: null }, content: [{ type: "text", text: "T" }] },
+        { type: "paragraph" },
+      ],
+    },
+    extensions: [
+      EditorIdExtension,
+      ...getBaseExtensions({ type: "story" }),
+      SlashCommandExtension.configure({
+        contexts: new Map(),
+        items: [],
+        excludedNodes: [STORY_NODE.title],
+      }),
+    ],
+  });
+  editors.push(editor);
+
+  const allow = capturedOptions.filter(({ char }) => char === "/").at(-1)?.allow;
+  const allowedAt = (pos: number) => {
+    editor.commands.setTextSelection(pos);
+
+    return allow?.({ editor, state: editor.state, range: { from: pos, to: pos }, isActive: false });
+  };
+
+  expect(allowedAt(2)).toBe(false);
+  expect(allowedAt(4)).toBe(true);
+});
+
+it("reads navigation keys before the gap cursor so ArrowDown works above a block", () => {
+  const editor = new Editor({
+    element: document.createElement("div"),
+    content: "<p></p>",
+    extensions: [
+      EditorIdExtension,
+      SlashCommandExtension.configure({ contexts: new Map(), items: [] }),
+      StarterKit,
+    ],
+  });
+  editors.push(editor);
+
+  const { plugins } = editor.state;
+  const slash = plugins.findIndex((plugin) => plugin.spec.key === SuggestionPluginKey);
+  const gapCursor = plugins.findIndex((plugin) => plugin.props.createSelectionBetween);
+
+  expect(slash).toBeGreaterThanOrEqual(0);
+  expect(gapCursor).toBeGreaterThanOrEqual(0);
+  expect(slash).toBeLessThan(gapCursor);
 });
 
 it("replaces the typed command with a table", () => {

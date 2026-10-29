@@ -14,6 +14,7 @@ export const ACTIVITY_SUBJECT_KINDS = [
   "circle",
   "appPublishRequest",
   "modelAccount",
+  "story",
 ] as const;
 
 export const ActivitySubjectKindSchema = Schema.Literal(...ACTIVITY_SUBJECT_KINDS);
@@ -73,6 +74,10 @@ export const ACTIVITY_REASONS = [
   "addedToCircle",
   "appPublishRequested",
   "modelAccountLapsed",
+  "storyUpdated",
+  "storyWritten",
+  "storyNotFound",
+  "storyWriteFailed",
 ] as const;
 
 export const ActivityReasonSchema = Schema.Literal(...ACTIVITY_REASONS);
@@ -248,6 +253,10 @@ export const ACTIVITY_ACT_CLEARS: Readonly<Record<ActivityAct, ReadonlyArray<Act
     "agentDone",
     "agentFailed",
     "agentChanges",
+    "storyUpdated",
+    "storyWritten",
+    "storyNotFound",
+    "storyWriteFailed",
   ],
 };
 

@@ -1,5 +1,5 @@
 import type { PlannedVariant } from "@reintersect/effect/imageVariants";
-import type { FilePreviewKind } from "@reintersect/effect/types";
+import type { FilePreviewKind } from "@reintersect/effect/types/filePreviewKind";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { FilePreviewError } from "#lib/components/ui/file-preview/errors.js";
 import type { FilePreviewUrls } from "#lib/components/ui/file-preview/types.js";

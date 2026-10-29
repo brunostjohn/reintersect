@@ -1,4 +1,4 @@
-import type { FilePreviewKind } from "@reintersect/effect/types";
+import type { FilePreviewKind } from "@reintersect/effect/types/filePreviewKind";
 import type { FilePreviewError } from "./errors.ts";
 import type { FilePreviewSource, FilePreviewTrigger, PreviewState } from "./types.ts";
 import { Effect } from "effect";

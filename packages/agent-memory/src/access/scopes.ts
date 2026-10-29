@@ -15,7 +15,6 @@ const CONVERSATION_SCOPE_SELECT = {
   memberId: true,
   organizationId: true,
   hasMultipleParticipants: true,
-  participants: { select: { memberId: true } },
   sharedWithMembers: { select: { memberId: true } },
   sharedWithCircles: { select: { teamId: true } },
   codingSandbox: {
@@ -37,17 +36,6 @@ const workspaceScope = (organizationId: string) =>
 const memberScope = (organizationId: string, memberId: string) =>
   ({ kind: "member", organizationId, memberId }) satisfies MemoryScope;
 
-const intersectCircleIds = (circleSets: ReadonlyArray<HashSet.HashSet<string>>) =>
-  pipe(
-    EffectArray.head(circleSets),
-    Option.map((head) =>
-      EffectArray.reduce(EffectArray.drop(circleSets, 1), head, (accumulated, circles) =>
-        HashSet.intersection(accumulated, circles),
-      ),
-    ),
-    Option.getOrElse(() => HashSet.empty<string>()),
-  );
-
 export const allowedScopesForConversation = Effect.fn("agentMemory.allowedScopesForConversation")(
   function* ({
     conversationId,
@@ -67,40 +55,59 @@ export const allowedScopesForConversation = Effect.fn("agentMemory.allowedScopes
 
     if (conversation.organizationId !== subject.orgId) return EffectArray.empty<MemoryScope>();
 
-    const partyIds = pipe(
-      [
-        conversation.memberId,
-        ...conversation.participants.map(({ memberId }) => memberId),
-        ...conversation.sharedWithMembers.map(({ memberId }) => memberId),
-      ],
-      EffectArray.dedupe,
-    );
-    const activeMembers = yield* db.member.findMany({
-      where: {
-        id: { in: EffectArray.dedupe([...partyIds, subject.memberId]) },
-        organizationId: conversation.organizationId,
-        deactivated: false,
-      },
-      select: { id: true, teamMember: { where: { disabled: false }, select: { teamId: true } } },
-    });
-
-    if (!activeMembers.some(({ id }) => id === subject.memberId))
-      return EffectArray.empty<MemoryScope>();
-
-    const partySet = HashSet.fromIterable(partyIds);
-    const circleSets = pipe(
-      activeMembers,
-      EffectArray.filter(({ id }) => HashSet.has(partySet, id)),
-      EffectArray.map(({ teamMember }) =>
-        HashSet.fromIterable(teamMember.map(({ teamId }) => teamId)),
-      ),
-    );
     const sharedCircleIds = EffectArray.dedupe(
       conversation.sharedWithCircles.map(({ teamId }) => teamId),
     );
-    const circleIds = EffectArray.isNonEmptyReadonlyArray(sharedCircleIds)
-      ? sharedCircleIds
-      : HashSet.toValues(intersectCircleIds(circleSets));
+    const sharedWithCircles = EffectArray.isNonEmptyReadonlyArray(sharedCircleIds);
+    const activeTeamMember = {
+      disabled: false,
+      member: { deactivated: false, organizationId: conversation.organizationId },
+      team: { orgId: conversation.organizationId },
+    } satisfies Prisma.TeamMemberWhereInput;
+    const circleReaders = yield* Effect.if(sharedWithCircles, {
+      onTrue: () =>
+        db.teamMember.findMany({
+          where: { ...activeTeamMember, teamId: { in: sharedCircleIds } },
+          select: { memberId: true },
+        }),
+      onFalse: () => Effect.succeed([]),
+    });
+    const readerIds = pipe(
+      [
+        conversation.memberId,
+        ...conversation.sharedWithMembers.map(({ memberId }) => memberId),
+        ...EffectArray.map(circleReaders, ({ memberId }) => memberId),
+        subject.memberId,
+      ],
+      EffectArray.dedupe,
+    );
+    const activeReaders = yield* db.member.findMany({
+      where: {
+        id: { in: readerIds },
+        organizationId: conversation.organizationId,
+        deactivated: false,
+      },
+      select: { id: true },
+    });
+
+    if (!activeReaders.some(({ id }) => id === subject.memberId))
+      return EffectArray.empty<MemoryScope>();
+
+    const coverage = yield* db.teamMember.groupBy({
+      by: ["teamId"],
+      where: {
+        ...activeTeamMember,
+        memberId: { in: activeReaders.map(({ id }) => id) },
+        ...(sharedWithCircles && { teamId: { in: sharedCircleIds } }),
+      },
+      _count: { _all: true },
+      orderBy: { teamId: "asc" },
+    });
+    const circleIds = pipe(
+      coverage,
+      EffectArray.filter(({ _count }) => _count._all === activeReaders.length),
+      EffectArray.map(({ teamId }) => teamId),
+    );
 
     const sandboxRepositories = conversation.codingSandbox?.repositories ?? [];
     const sandboxIds = HashSet.fromIterable(

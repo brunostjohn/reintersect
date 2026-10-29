@@ -362,6 +362,46 @@ describe("runMemoryExtraction", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("keeps only the scopes a shared chat may write", () =>
+    Effect.gen(function* () {
+      yield* resetAttempts;
+
+      const member = addition({ text: "Bruno St John is in Lisbon next week" });
+      const inCircle = (teamId: string, text: string): MemoryRecordOperation => ({
+        ...member,
+        memory: {
+          ...member.memory,
+          scope: { kind: "circle", organizationId: ORGANIZATION_ID, teamId },
+          text,
+        },
+      });
+
+      attempts.operations.push(
+        member,
+        {
+          ...member,
+          memory: {
+            ...member.memory,
+            scope: { kind: "workspace", organizationId: ORGANIZATION_ID },
+            text: "We ship Fridays",
+          },
+        },
+        inCircle("team-shared", "The shared team plans a Lisbon offsite"),
+        inCircle("team-other", "The other team plans a Porto offsite"),
+      );
+
+      const counters = yield* runExtraction({ scopeKeys: ["circle:team-shared"] });
+      const extracted = yield* capturedExtraction;
+
+      expect(counters.added).toBe(1);
+      expect(extracted?.properties).toMatchObject({
+        circle_scope_count: 1,
+        member_scope_count: 0,
+        workspace_scope_count: 0,
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("keeps a caller that names no route on OpenRouter", () =>
     Effect.gen(function* () {
       yield* resetAttempts;

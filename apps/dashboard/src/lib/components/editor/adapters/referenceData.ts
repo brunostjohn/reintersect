@@ -5,6 +5,8 @@ import {
   conversationPath,
   formatChatMessagePermalinkHash,
   formatDecisionPermalinkHash,
+  personPath,
+  storyPath,
 } from "@reintersect/effect/schema";
 import {
   fromZeroQuery,
@@ -17,7 +19,9 @@ import { faviconSrc, linkImageUrl } from "@reintersect/tiptap-svelte/webImages";
 import { queries } from "@reintersect/zero";
 import { conversationTurnState, postCounts } from "@reintersect/zero/helpers";
 import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
-import { Array, Option } from "effect";
+import { Array, Option, pipe, String } from "effect";
+import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+import { storyReferenceHref } from "$lib/components/stories/storyOpenedFrom";
 import { wrapApollo } from "$lib/utils";
 import { actorData } from "./actorData";
 
@@ -80,12 +84,23 @@ const participantMemberData = (member: MemberRow) => ({
   imageUrl: wrapApollo(member.user?.image),
 });
 
+const personShortName = (name: string, firstName: string | null | undefined) =>
+  pipe(
+    Option.fromNullable(firstName),
+    Option.map(String.trim),
+    Option.filter(String.isNonEmpty),
+    Option.getOrElse(() => Array.headNonEmpty(String.split(String.trim(name), " "))),
+  );
+
 export const provideZeroReferenceData = () => {
   const z = useZero();
 
   setReferenceDataAdapter({
     get scope() {
       return z.context?.orgId;
+    },
+    get selfMemberId() {
+      return z.context?.memberId;
     },
     useConnectorResource: (args) =>
       fromZeroQuery(
@@ -269,6 +284,87 @@ export const provideZeroReferenceData = () => {
             : undefined;
         }),
         { transformData: (segment) => ({ startMs: segment.startMs }) },
+      ),
+    useReintersectStory: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target ? queries.stories.reference({ storyId: target.storyId }) : undefined;
+        }),
+        {
+          transformData: (story) => ({
+            id: story.id,
+            emoji: story.emoji,
+            title: story.title,
+            phase: story.phase,
+            phaseSetByPerson: story.phaseSource === "person",
+            whereStands: story.whereStands,
+            lastActivityAt: story.lastActivityAt,
+            waitingOnMemberIds: story.waitingOnMemberIds,
+            waitingOnPersonIds: story.waitingOnPersonIds,
+            waitingOnProbablePersonIds: story.waitingOnProbablePersonIds,
+            waitingOnLabel: story.waitingOnLabel,
+            dismissed: story.dismissedAt !== null,
+            archived: story.archivedAt !== null,
+            mergedIntoStoryId: story.mergedIntoStoryId,
+            href: storyReferenceHref(storyPath({ storyId: story.id })),
+          }),
+        },
+      ),
+    useReintersectPerson: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target ? queries.people.person({ memberId: target.memberId }) : undefined;
+        }),
+        {
+          transformData: (person) => {
+            const name = userDisplayName(person.user);
+
+            return {
+              id: person.id,
+              name,
+              shortName: personShortName(name, person.user?.firstName),
+              subtitle: person.subtitle,
+              imageUrl: wrapApollo(person.user?.image),
+              imageSrcset: person.user ? buildAvatarSrcset(person.user) : undefined,
+              href: personPath({ personId: person.id }),
+            };
+          },
+        },
+      ),
+    useReintersectStoryWaitingPeople: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target
+            ? queries.stories.waitingPeople({ personIds: [...target.personIds] })
+            : undefined;
+        }),
+        { transformData: (people) => Array.map(people, ({ id, name }) => ({ id, name })) },
+      ),
+    useReintersectCircle: (args) =>
+      fromZeroQuery(
+        useZeroQuery(() => {
+          const target = args();
+
+          return target ? queries.circles.findBySlug({ teamSlug: target.circleSlug }) : undefined;
+        }),
+        {
+          transformData: (circle) => ({
+            id: circle.id,
+            slug: circle.slug,
+            name: circle.name,
+            emoji: circle.emoji,
+            description: circle.description,
+            visibility: circle.visibility,
+            external: circle.external,
+            href: circlePath({ teamSlug: circle.slug }),
+          }),
+        },
       ),
     useGranolaMembers: (args) =>
       fromZeroQuery(

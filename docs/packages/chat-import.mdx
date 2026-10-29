@@ -641,10 +641,13 @@ each window's `privateSource` from its channel row (a window whose channel has n
 private), and `promotedFromPrivateSource` (`memory/archivePrivacy.ts`) does the same for a post
 promoted or folded from an import. Both set `mode.privateSource`, so a fact from a private,
 unknown-visibility, or brought-over private thread source can only land in member scope or the
-circle the archive lives in: anything wider gets one repair pass and is then dropped. The plan is
-read again on every batch, so retries and reimports use the current channel privacy (see
-[Private sources](/packages/agent-memory#private-sources)). The rules apply going forward only;
-imports and memories from before them are left as they are.
+circle the archive lives in. A workspace or repository fact from such a source is moved into that
+circle without a repair call (`remapPrivateSourceMemory`); a fact aimed at any other circle gets one
+repair pass and is dropped when the repair doesn't fix it. The plan is read again on every batch,
+so retries and reimports use the current channel privacy (see
+[Private sources](/packages/agent-memory#private-sources)). Memories written before these rules
+stay where they are, except in a circle that is private now: the `private-circle-memory-scopes`
+backfill narrows those (see [Backfill Central](/reference/backfill-central#private-circle-memory-scopes)).
 
 ## Channel type
 

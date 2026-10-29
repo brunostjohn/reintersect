@@ -1360,5 +1360,58 @@
         }
       }
     }
+  },
+  {
+    "name": "stories",
+    "settings": {
+      "filterableAttributes": ["id", "orgId", "storyId", "gate", "workspace", "readerMemberIds"],
+      "searchableAttributes": ["title", "whereStands", "text"],
+      "sortableAttributes": ["lastActivityAt"],
+      "distinctAttribute": "storyId",
+      "displayedAttributes": [
+        "emoji",
+        "gate",
+        "id",
+        "lastActivityAt",
+        "orgId",
+        "phase",
+        "storyId",
+        "text",
+        "title",
+        "whereStands",
+        "workspace"
+      ]
+    },
+    "embedder": {
+      "name": "stories-text",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A story titled {{doc.title}}.{% if doc.whereStands %} Where it stands: {{doc.whereStands}}{% endif %} Content: {{doc.text | truncatewords: 200}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
+      }
+    }
   }
 ]

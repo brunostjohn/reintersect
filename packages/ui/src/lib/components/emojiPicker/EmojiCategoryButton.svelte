@@ -6,7 +6,8 @@
     getEmojiCategoryIcon,
     getEmojiCategoryPrettyName,
   } from "#lib/components/emojiPicker/utils.js";
-  import { cn, Tooltip } from "#lib/components/ui/index.js";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
+  import { cn } from "#lib/utils.js";
 
   interface Props {
     id: PickerCategoryId;

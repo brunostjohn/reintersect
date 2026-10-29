@@ -18,6 +18,7 @@ import {
 } from "./constants";
 import {
   MEMORY_APP_SOURCE_SELECT,
+  MEMORY_STORY_SOURCE_SELECT,
   memorySourceLabel,
   memorySourceLinkKind,
   memorySourcePermalink,
@@ -42,6 +43,7 @@ const MEMORY_PROVENANCE_PREVIEW_SELECT = {
   externalRef: true,
   externalUrl: true,
   ...MEMORY_APP_SOURCE_SELECT,
+  ...MEMORY_STORY_SOURCE_SELECT,
   connectorResource: { select: { state: true, syncedAt: true, title: true, url: true } },
   conversation: { select: { id: true, title: true } },
   post: { select: { id: true, teamId: true, team: { select: { slug: true } } } },

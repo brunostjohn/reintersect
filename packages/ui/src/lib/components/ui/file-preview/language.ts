@@ -1,6 +1,6 @@
 // i18n-ignore-file: highlight.js language extension table
 import type { FileNameAndMimeType } from "./types.ts";
-import { filePreviewExtension } from "@reintersect/effect/types";
+import { filePreviewExtension } from "@reintersect/effect/types/filePreviewKind";
 import { Array, HashMap, Option, pipe, Record, String } from "effect";
 
 const EXTENSIONS_BY_LANGUAGE: Record.ReadonlyRecord<string, string> = {

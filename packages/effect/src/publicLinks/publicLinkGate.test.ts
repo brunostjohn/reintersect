@@ -136,4 +136,53 @@ describe("canSharePublicly", () => {
       }),
     ).toBe(false);
   });
+
+  describe("stories", () => {
+    const story = {
+      kind: "story",
+      audience: "workspace",
+      circle: null,
+      ownerMemberId: null,
+      viewerMemberId: "member-1",
+      closed: false,
+    } as const;
+
+    const allowed = (target: Parameters<typeof canSharePublicly>[0]["target"]) =>
+      canSharePublicly({ flagOn: true, workspaceEnabled: true, target });
+
+    it("lets any reader share a workspace story or a story in their own circle", () => {
+      expect(allowed(story)).toBe(true);
+      expect(allowed({ ...story, audience: "circle", circle: OWN_CIRCLE })).toBe(true);
+    });
+
+    it("never shares a story between two people", () => {
+      expect(allowed({ ...story, audience: "pair" })).toBe(false);
+    });
+
+    it("lets only the chat's owner share a story about one agent chat", () => {
+      const chatStory = { ...story, audience: "agentChat", ownerMemberId: "member-1" } as const;
+
+      expect(allowed(chatStory)).toBe(true);
+      expect(allowed({ ...chatStory, viewerMemberId: "member-2" })).toBe(false);
+    });
+
+    it("refuses merged or dismissed stories and stories in external or connected circles", () => {
+      expect(allowed({ ...story, closed: true })).toBe(false);
+      expect(
+        allowed({ ...story, audience: "circle", circle: { external: true, connected: false } }),
+      ).toBe(false);
+      expect(
+        allowed({ ...story, audience: "circle", circle: { external: false, connected: true } }),
+      ).toBe(false);
+    });
+
+    it("follows the flag and the workspace switch", () => {
+      expect(canSharePublicly({ flagOn: false, workspaceEnabled: true, target: story })).toBe(
+        false,
+      );
+      expect(canSharePublicly({ flagOn: true, workspaceEnabled: false, target: story })).toBe(
+        false,
+      );
+    });
+  });
 });

@@ -1,0 +1,46 @@
+{
+  "description": "Only story phase changes while the person was away: a machine move to Done with a reason, and a person setting a circle story to Waiting.",
+  "people": {
+    "member-maya": "Maya"
+  },
+  "events": [],
+  "stories": [
+    {
+      "id": "story-billing-migration",
+      "title": "Billing migration",
+      "whereStands": "Every workspace now bills on the new system.",
+      "participants": ["member-ada", "member-kai"],
+      "changes": [
+        {
+          "id": "change-billing-done",
+          "phase": "done",
+          "fromPhase": "doing",
+          "at": "2031-01-11T03:00:00.000Z",
+          "why": "The last invoices moved to the new system."
+        }
+      ]
+    },
+    {
+      "id": "story-pricing-page",
+      "title": "Pricing page launch",
+      "whereStands": "The page is ready and waits on the partner brief.",
+      "circle": {
+        "id": "circle-product",
+        "name": "Product"
+      },
+      "changes": [
+        {
+          "id": "change-pricing-waiting",
+          "phase": "waiting",
+          "fromPhase": "doing",
+          "at": "2031-01-11T05:00:00.000Z",
+          "setBy": "member-maya"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "cited": ["story-billing-migration", "story-pricing-page"],
+    "absent": []
+  }
+}

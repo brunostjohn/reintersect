@@ -10,6 +10,11 @@ import {
 } from "@reintersect/database";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { Effect } from "effect";
+import {
+  evidenceKeys,
+  FailingStorySchedulerLive,
+  purgedEvidence,
+} from "#mutations/server/stories/testFixtures";
 import { CallRoutesTestLayer, CallsConfigProvider, FABIA_AUTH, seedCall } from "./callTestFixtures";
 import { deleteCallRecap } from "./recapDelete";
 
@@ -181,5 +186,42 @@ describe("deleteCallRecap", () => {
       expect(yield* db.callChatMessage.count({ where: { callId: call.id } })).toBe(1);
       expect(yield* db.callLiveItem.count({ where: { callId: call.id } })).toBe(1);
     }).pipe(provideCalls),
+  );
+});
+
+describe("deleteCallRecap story evidence purge", () => {
+  it.effect("queues a purge of every story citation of the call once the erase commits", () =>
+    Effect.gen(function* () {
+      const call = yield* seedRecordedCall();
+
+      yield* deleteCallRecap({ auth: BRUNO_AUTH, callId: call.id });
+
+      expect(yield* purgedEvidence).toStrictEqual(evidenceKeys([["call", call.id]]));
+    }).pipe(provideCalls),
+  );
+
+  it.effect("queues nothing when the recap can't be deleted", () =>
+    Effect.gen(function* () {
+      const refused = yield* seedRecordedCall();
+      const live = yield* seedRecordedCall("live");
+
+      yield* deleteCallRecap({ auth: FABIA_AUTH, callId: refused.id }).pipe(Effect.flip);
+      yield* deleteCallRecap({ auth: BRUNO_AUTH, callId: live.id }).pipe(Effect.flip);
+
+      expect(yield* purgedEvidence).toStrictEqual([]);
+    }).pipe(provideCalls),
+  );
+
+  it.effect("still erases the recap when the story purge can't be scheduled", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const call = yield* seedRecordedCall();
+      const erased = yield* deleteCallRecap({ auth: BRUNO_AUTH, callId: call.id });
+
+      expect(erased.recapDeletedAt).toBeTypeOf("number");
+      expect(yield* db.callTranscriptSegment.count({ where: { callId: call.id } })).toBe(0);
+      expect(yield* purgedEvidence).toStrictEqual([]);
+    }).pipe(Effect.provide(FailingStorySchedulerLive), provideCalls),
   );
 });

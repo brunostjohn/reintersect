@@ -40,3 +40,4 @@ export * from "../seed/testFixtures";
 export * from "./accessPolicies";
 export * from "./actors";
 export * from "./browser";
+export * from "./storyAccess";

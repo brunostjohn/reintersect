@@ -1,0 +1,19 @@
+{
+  "minMemories": 2,
+  "maxMemories": 12,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": [],
+  "requiredProperNouns": ["Remote"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["knowledge", "work_state"],
+  "toolEvidenceAdmissible": false,
+  "critical": false
+}

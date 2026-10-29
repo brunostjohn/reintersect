@@ -126,6 +126,10 @@
       "types": "./src/agentFixtures/index.ts",
       "default": "./src/agentFixtures/index.ts"
     },
+    "./storyAccessParity": {
+      "types": "./src/storyAccess/parity/index.ts",
+      "default": "./src/storyAccess/parity/index.ts"
+    },
     "./agentTranscript": {
       "types": "./src/agentTranscript/index.ts",
       "default": "./src/agentTranscript/index.ts"

@@ -13,6 +13,14 @@ describe("public link parameters", () => {
     ).toEqual([true, true, true, true, false, false, false, false, false]);
   });
 
+  it("serves a story under its URL segment only", () => {
+    expect(["story", "stories", "Story"].map((param) => matchKind(param))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
   it("serves a chat message and a chat conversation under their URL segments only", () => {
     expect(
       ["message", "conversation", "chatMessage", "chatConversation", "outcome", "messages"].map(

@@ -11,7 +11,7 @@ export const Provenance = createMarkBase({
 
   addAttributes() {
     return {
-      sources: { default: [] },
+      sources: { default: [], rendered: false },
     };
   },
 

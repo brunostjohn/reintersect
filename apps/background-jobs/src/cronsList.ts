@@ -306,6 +306,20 @@ const frequentCrons = [
     schedulerId: "sweep-chat-structuring-frequent",
   },
   {
+    jobId: "sweep-story-units",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-story-units-frequent",
+  },
+  {
+    jobId: "sweep-story-citations",
+    opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
+    payload: {},
+    schedule: everyMinutes({ minutes: 15, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "sweep-story-citations-frequent",
+  },
+  {
     jobId: "sweep-dm-extras",
     opts: { attempts: 3, backoff: { delay: 5000, jitter: 0.2, type: "exponential" } },
     payload: {},
@@ -435,6 +449,13 @@ export const nightlyCrons = [
     schedulerId: "reindex-posts-in-meilisearch-nightly",
   },
   {
+    jobId: "write-story-brief",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { trigger: "nightly" },
+    schedule: dailyAt({ hour: 21, minute: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "write-story-brief-nightly",
+  },
+  {
     jobId: "reindex-comments-in-meilisearch",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
@@ -454,6 +475,13 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 21, minute: 45, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reindex-members-in-meilisearch-nightly",
+  },
+  {
+    jobId: "reindex-stories-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 21, minute: 50, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-stories-in-meilisearch-nightly",
   },
   {
     jobId: "reindex-decisions-in-meilisearch",
@@ -575,11 +603,25 @@ export const nightlyCrons = [
     schedulerId: "prune-app-delivery-payloads-nightly",
   },
   {
+    jobId: "detect-story-themes",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: { trigger: "nightly" },
+    schedule: dailyAt({ hour: 23, minute: 25, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "detect-story-themes-nightly",
+  },
+  {
     jobId: "extract-circle-chat-smalltalk-memory",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: { trigger: "sweep" },
     schedule: dailyAt({ hour: 23, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "extract-circle-chat-smalltalk-memory-nightly",
+  },
+  {
+    jobId: "check-story-source-gates",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 23, minute: 35, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "check-story-source-gates-nightly",
   },
   {
     jobId: "propose-circle-statuses",
@@ -594,6 +636,13 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 23, minute: 50, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "export-structuring-training-data-nightly",
+  },
+  {
+    jobId: "distill-stories",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 23, minute: 55, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "distill-stories-nightly",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

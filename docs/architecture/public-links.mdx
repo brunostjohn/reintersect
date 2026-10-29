@@ -16,7 +16,7 @@ also need `circle-chat`, which the server checks when it freezes one.
 | Contracts | `@reintersect/effect/types/publicLink` (`types/publicLink.ts`, with the chat shapes in `types/publicChat.ts`), `@reintersect/effect/types/passport`, `scrubPassport` and `hidePassportPeople` in `@reintersect/effect/publicLinks`, `errors/publicLinks.ts`, `schema/publicLinkUrls.ts` (re-exported from `schema/permalinkUrls`) |
 | Zero | `packages/zero/src/queries/publicLinks.ts`, `src/mutations/publicLinks.ts`, `org.setPublicLinksEnabled` in `src/mutations/org.ts` |
 | Backend | `apps/backend/src/mutations/server/publicLinks.ts`, `apps/backend/src/publicLinks/` (snapshots, read, files, open beacon, conversion start, claim, signed-in viewer, admin recaps), `resolvePublicLinkShare` in `routes/integrationsShareLinks.ts` |
-| Worker | `apps/background-jobs/src/publicLinks/` (invalidation, revoke, revoke scope, revalidation URLs), `jobs/revalidatePublicLinks.ts`, `jobs/revokeWorkspacePublicLinks.ts`, `lib/shareAppRevalidation.ts` |
+| Worker | `apps/background-jobs/src/publicLinks/` (invalidation, revoke, revoke scope, revalidation URLs, the stored story payload, story link narrowing and stopping), `jobs/revalidatePublicLinks.ts`, `jobs/revokeWorkspacePublicLinks.ts`, `lib/shareAppRevalidation.ts` |
 | Share app | `apps/shared/src/routes/[kind=publicLinkKind]/[token=publicLinkToken]/`, `routes/embed/`, `routes/oembed/`, `src/lib/publicLinks/` (chat pages in `conversation/`, `chatMessages/` and `PublicMessageView.svelte`), `src/lib/og/publicLink*`, `src/lib/og/publicChatCard.ts`, `src/lib/og/passportOgMap.ts`, `src/lib/server/publicLink*.ts` |
 | Dashboard | `apps/dashboard/src/lib/components/publicLinks/`, `settings/parts/publicLinks/`, `components/passport/PassportScreen.svelte`, `routes/(app)/settings/public-links`, `routes/(app)/settings/workspace/public-links` |
 | Copy | `packages/copy/messages/en/public-links.json` (dashboard), `public-links-viewer.json` (share app), `public-links-steps.json` (chat step titles written by the backend) |
@@ -51,10 +51,12 @@ also need `circle-chat`, which the server checks when it freezes one.
 | `chatConversation` | `/conversation/` | `postId`; `shape` is `outcome` (no messages, the default) or `whole` (every message) | Any member who can read the conversation shares, stops or switches to the outcome; only the sharer or a circle owner or admin widens a link to the whole conversation or updates a whole one |
 | `agentChat` | `/chat/` | `agentConversationId` | The chat's owner only |
 | `passport` | `/passport/` | `passportMemberId`, the bearer; `includePeople` says whether people keep their names | The bearer creates and updates; the bearer or an admin stops |
+| `story` | `/story/` | `storyId`; `teamId` is the audience circle for a circle story | Any member who can read the story; only the chat's owner for a story about one agent chat; never a story between two people |
 
 A post has at most one link per kind (`@@unique([postId, kind])`), a message at most one
 (`messageId @unique`), a chat at most one
-(`agentConversationId @unique`) and a member one passport link (`passportMemberId @unique`), so
+(`agentConversationId @unique`), a member one passport link (`passportMemberId @unique`) and a
+story one link (`storyId @unique`), so
 every member sees and copies the same link. A conversation therefore has one conversation link,
 and its shape changes by updating the link, which rotates it like any other update.
 
@@ -107,6 +109,12 @@ These are never shareable, and the server refuses them with `PublicLinkNotSharea
 | `chat_circle` | A `post` link in a chat circle while `circle-chat` is on for the workspace |
 | `not_owner` | An agent chat the caller does not own, a passport that is not the caller's (`sourceId` other than `ctx.memberId`, a deactivated caller, or a rotate by anyone but the bearer), or a conversation link updated to, or as, the whole conversation by someone other than its sharer or a circle owner or admin |
 | `no_passport` | The bearer's passport is off (the `passport` flag) or they are not eligible yet, so there is nothing to snapshot |
+| `no_story` | A story the caller can't read, or one the collab owner can't find |
+| `story_closed` | A story merged into another, dismissed or archived |
+| `pair_story` | A story whose audience is two people |
+
+A story in an external or connected circle is refused with `external_circle`, and a story about an
+agent chat shared by anyone but the chat's owner with `not_owner`.
 
 Any stop is also allowed for a workspace owner or admin, so the admin list can stop every link.
 
@@ -323,6 +331,60 @@ itself, since the Zero server runtime has none. The 2 MB cap applies as for ever
 `snapshot/passportSize.test.ts` holds a passport at the node and edge caps, with 1,000 shown people,
 under 80% of it.
 
+**Stories** (`snapshot/story.ts`) read the story through the collab owner with no gates
+(`StoryPassages.ungatedStory`, the owner RPC the story mutators already use, since the Zero server
+runtime has no in-process collab client), so the projection holds anchors where gated content
+sits and never a gated byte. `storyFreeze.ts` splits the projection into units (prose, circle
+runs, agent chat runs, live lists) and `storyClean.ts` cleans each prose block:
+
+- The title moves into the masthead. Hidden anchors, prompts, region markers, private sections,
+  gate-marked text, video moments and the people, activity and settled blocks are dropped, as are
+  DM runs.
+- Quote nodes become `storyQuote` nodes: the quoted words, who wrote or said them and where, and
+  the evidence keys the read path checks. Call, call chat, recap and video quotes keep only the
+  quoted line and the speaker: no clip, time, link or playback.
+- Citation marks become `storyCite` marks carrying their evidence keys, whether the block is
+  machine-written and whether it is deletable (machine-written and never edited by a person, the
+  purge's `deletableBlockIds`), both from `StoryBlockOrigin`, so the read path can trim the way
+  the evidence purge does.
+- Images, files and videos stay as nodes; their files are frozen into `resources` like a public
+  agent chat's (`publicFileResources`), limited to unattached uploads in the workspace.
+- Chart sources are emptied, keeping only their evidence keys and whether a machine drew the
+  chart, for the read-time check; post mentions and Reintersect references lose their titles.
+- A video quote is dropped unless its upload belongs to a circle message, a post or an agent chat
+  (`storyQuoteFacts.ts`): the story editor doesn't gate a pasted quote, so a DM or loose upload
+  never reaches a public copy.
+
+Circle runs are frozen from visible messages still in the run's circle (`storyRuns.ts`), with
+their files; messages still being uploaded are left out. A message's ready voice memos are frozen as
+their transcript lines (`memos`: speaker, `probable` for a guessed voice, text) through
+`freezeStoryMemos` (`publicLinks/storyMemos.ts` in the worker), and their nodes leave the body. Any
+other memo node (still transcribing, or with no transcript) becomes the stand-in "A voice memo that
+isn't shared here" (`publicChatBody`), so the page never plays audio. Agent chat runs reuse the agent chat link's freeze (`freezeChatTurns`) for the run's
+events (`storyAgentRuns.ts`). Live conversations and decisions are frozen as lists of the story
+sources the story's audience covers (`filterCovered`, `storyLists.ts`). Faces are the story's
+covered participants who are still active. Every prose block then goes through
+`sanitizeSharedDocument`, and the whole payload is pruned once at freeze with the same read-time
+rules. The stored payload adds `mastheadCites` (the where-it-stands citations) to
+`PublicStoryPayloadSchema` (`StoredStoryPayloadSchema` in the worker's
+`publicLinks/storyPayload.ts`, shared with the backend); the read path never returns it, nor the
+evidence keys on quote nodes, chart nodes and cite marks. `sourceCountAtSnapshot` is the document
+revision.
+
+A story link only ever loses content after the share. When story text is made private
+(`StoryGateCommand` narrow), when a regate rewrites a story's gates, or when evidence the story
+cites is purged, `refreshStoryPublicLinks` reads the story again with no gates and prunes the
+stored payload in place under the same token (`storyNarrow.ts`): a block no longer at the top of
+the ungated story drops, a nested block missing from it drops, a run keeps only the messages the
+doc still runs, and a paragraph whose ungated copy now hides a run loses exactly that run when its
+frozen text still lines up with the ungated text, or drops whole when it can't (it was edited
+since, holds a mention or another inline node, or the run's neighbours repeat). Nothing is ever
+added back, an edit alone changes nothing, and the write is a compare-and-swap on the stored
+JSON. When the story can't be read or the copy can't be narrowed, the link stops
+(`stopStoryPublicLinks`, `stopped_by` `refresh_failed`). When a regate moves the story's audience,
+its link stops first (`stopped_by` `audience_moved`). Either way the share app caches are
+refreshed.
+
 ## Reading a link
 
 Every route below is on the backend, in the `PublicLinks` group of `api.ts`
@@ -367,6 +429,23 @@ logged and reads as unavailable), honours deletes, and adds the live identity:
   and quotes of it inside kept messages, the opening and the Decision document, which become "A
   quote from a message that isn't shared here" (`withoutDeadQuotes`). `messageCount` is recounted,
   and the Decision (card, timeline event and resource) drops once the post has no current decision.
+- Stories (`readStory.ts`, `storyLiveRefs.ts`, `storyPlaces.ts`) recheck every message,
+  conversation, decision, call, agent message and file they quote, run, cite or show: it must still
+  exist (a call's recap not deleted, a decision not removed, a file `Uploaded`, no structuring
+  tombstone), be public and sit in a circle, or an agent chat shared to a circle, that the story's
+  audience covers now (`filterCovered`). A gone item's `storyQuote` node, run message or agent
+  turn, list item or file node drops, and its file resource goes with it; machine-written
+  sentences citing only gone messages drop sentence by sentence, and a deletable paragraph
+  emptied of live citations drops whole (`emptiedOfCitations`, as in the purge); a person's own
+  words stay. A block left empty drops. Where it stands drops once a message it cites is gone, and faces of
+  members who left go. A chart keeps its frozen source keys: a machine-drawn chart drops once any
+  source is gone or narrowed past the audience, a person's chart stays, as in the purge. A video
+  quote was frozen only when its upload belongs to a circle message, a post or an agent chat, and
+  that owner is checked like any other evidence. A ref in a circle that is external or has a
+  Connect peer in any status never counts as public for a story link, as for chat links. An agent
+  run's mention and reference resources go with its dropped turns (`turnResources.ts`, which the
+  agent chat link uses too). A merged, dismissed or archived story, a pair story, or a sharer who
+  can no longer open it (`StoryAccess.canOpen`, the collab audience rule) reads as unavailable.
 - Passports shown with people pass through `hideInactivePassportPeople` again, so a member
   deactivated or removed since the share loses their name and avatar, and their member id becomes
   the token-salted face seed, on the node and the chapter row alike. The live `sharer` and
@@ -382,7 +461,10 @@ names the message the file belongs to: the upload must still be attached to that
 link's circle, public, still referenced by its content and, for a conversation link, still filed in
 that conversation (an opening's upload is checked against the post the same way). An outcome link serves no files. For an agent chat link, the file must still be attached
 (`MemberAgentConversationAttachment`) to a user or assistant message of the conversation. A
-passport link serves no files. A `videoPoster` entry serves variants only, never the original or a
+passport link serves no files, and a story link serves a file only while the read-time payload
+still shows it; that file set is worked out once per link and token and kept in Redis for 60
+seconds (`storyFilesCache.ts`), so a story narrowed or purged can still serve a just-dropped file
+for up to a minute. A `videoPoster` entry serves variants only, never the original or a
 download.
 Redirects are presigned for one hour and cached `private` for 50 minutes; a variant still being
 generated is `no-store`.
@@ -580,7 +662,10 @@ should reach a cached page queues the worker's `revalidate-public-links` job thr
 | Decision removed (`decision.remove`) | Server override; the client effect deletes the decision link |
 | Agent chat deleted (`ai.deleteConversation`) | Server override; the client effect deletes the chat link |
 | Circle deleted (`team.delete`, or the last member leaving in `teamMember.leave`) | `teamDeleteSideEffects`, with the circle's links read before the delete |
-| Circle made private (`team.transitionToPrivate`) | Every link in the circle |
+| Circle made private (`team.transitionToPrivate`) | Every link in the circle, plus the workspace's story links not bound to a circle (`teamId` null), since a workspace story can cite the circle |
+| Story dismissed, restored or merged (`stories.dismiss`, `stories.restore`, `stories.merge`) | `invalidateStoryPublicLinks`: the story's link, and for a merge the links of stories merged into it earlier |
+| Story text made private (`StoryGateCommand` narrow), a story regated, or evidence a story cites purged | `refreshStoryPublicLinks` (`publicLinks/storyRefresh.ts`): narrows the stored copy, then refreshes the story's link |
+| Story audience moved by a regate (`settleOutgrownStories`) | `stopStoryPublicLinks`: the link stops before the audience moves |
 | Sharer removed from or leaving a circle (`teamMember.remove`, `teamMember.leave`) | That sharer's links in the circle |
 | Member removed from the workspace (`org.removeMember`) | Every link they shared |
 | Workspace renamed or given a new logo | `invalidateWorkspacePublicPages`, which now covers the workspace's links |
@@ -669,7 +754,7 @@ workspace, stays a plain link. See [External references](/architecture/external-
 | Event | Captured by |
 | --- | --- |
 | `public_link_created`, `public_link_rotated` | The server overrides after commit: `link_kind`, `link_shape` (`whole` or `outcome`; always `whole` outside conversation links), `target_link_id`, `target_source_id` (the passport's member id for a passport, the message id for a message), `include_replies`, `include_people` |
-| `public_link_stopped` | The stop override: the same ids, `link_shape` and `stopped_by` |
+| `public_link_stopped` | The stop override: the same ids, `link_shape` and `stopped_by` (`sharer` or `admin`); the worker for a story link it stops: `audience_moved` when a regate moves the story's audience, `refresh_failed` when the stored copy couldn't be narrowed |
 | `public_link_opened` | `POST /public-links/:token/open`, through the sharer, with `link_kind` and `link_shape` |
 | `public_link_conversion_started` | `GET /public-links/:token/start`, under an anonymous id |
 | `public_link_workspace_created` | `createWorkspace` when it consumes a claim, with `target_workspace_id` |

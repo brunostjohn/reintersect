@@ -10,6 +10,7 @@ import {
   isTeamMember,
   PaginationDir,
   paginate,
+  readableNarrowedStory,
 } from "#helpers/index";
 
 const PUBLIC_LINK_TOKEN_LENGTH = 43;
@@ -47,6 +48,7 @@ const myLinks = (ctx: SessionCtx) =>
         cmp("kind", "=", "agentChat"),
         cmp("kind", "=", "passport"),
         exists("team", hasAccess(ctx)),
+        exists("story", readableNarrowedStory(ctx)),
       ),
     );
 
@@ -72,7 +74,14 @@ const myRecaps = (ctx: SessionCtx) =>
 export const publicLinkQueries = {
   forSource: defineQuery(
     Schema.Struct({
-      kind: Schema.Literal("post", "decision", "passport", "chatMessage", "chatConversation"),
+      kind: Schema.Literal(
+        "post",
+        "decision",
+        "passport",
+        "chatMessage",
+        "chatConversation",
+        "story",
+      ),
       sourceId: Schema.String,
     }),
     ({ args: { kind, sourceId }, ctx }) => {
@@ -94,6 +103,12 @@ export const publicLinkQueries = {
         ),
         Match.when("chatMessage", () =>
           links.where("messageId", "=", sourceId).whereExists("team", hasAccess(ctx)).one(),
+        ),
+        Match.when("story", () =>
+          links
+            .where("storyId", "=", sourceId)
+            .whereExists("story", readableNarrowedStory(ctx))
+            .one(),
         ),
         Match.exhaustive,
       );

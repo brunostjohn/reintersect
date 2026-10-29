@@ -4,6 +4,8 @@ import { ServerZero } from "@reintersect/zero/server";
 import { Effect, Predicate } from "effect";
 import { circleChatServerMutators } from "#mutations/server/circleChat";
 import { messageServerMutators } from "#mutations/server/message";
+import { evidenceRefsOf } from "#mutations/server/stories/evidencePurge";
+import { StoryScheduler } from "#mutations/server/stories/scheduler";
 import { stagedMessageFailure } from "./failure";
 
 export interface DropStagedMessageOptions {
@@ -17,6 +19,7 @@ export const dropStagedMessage = Effect.fn("stagedMessages.drop")(function* ({
 }: DropStagedMessageOptions) {
   const db = yield* PrismaService;
   const zero = yield* ServerZero;
+  const stories = yield* StoryScheduler;
 
   yield* Effect.annotateCurrentSpan({ "staged.message_id": messageId });
 
@@ -46,6 +49,15 @@ export const dropStagedMessage = Effect.fn("stagedMessages.drop")(function* ({
     Effect.mapError(stagedMessageFailure),
     Effect.when(() => stagedDirectMessage),
   );
+  yield* stories
+    .requestEvidencePurge({
+      organizationId: ctx.orgId,
+      refs: [
+        ...evidenceRefsOf("chatMessage", stagedComment ? [messageId] : []),
+        ...evidenceRefsOf("dmMessage", stagedDirectMessage ? [messageId] : []),
+      ],
+    })
+    .pipe(Effect.when(() => stagedComment || stagedDirectMessage));
 
   return { dropped: stagedComment || stagedDirectMessage };
 });

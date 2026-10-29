@@ -7,6 +7,7 @@
   import PublicLinkOgOutcome from "./PublicLinkOgOutcome.svelte";
   import PublicLinkOgPassport from "./PublicLinkOgPassport.svelte";
   import PublicLinkOgPost from "./PublicLinkOgPost.svelte";
+  import PublicLinkOgStory from "./PublicLinkOgStory.svelte";
 
   interface Props {
     card: PublicLinkOgCard;
@@ -27,6 +28,8 @@
   <PublicLinkOgConversation {card} />
 {:else if card.kind === "chatOutcome"}
   <PublicLinkOgOutcome {card} />
+{:else if card.kind === "story"}
+  <PublicLinkOgStory {card} />
 {:else}
   <PublicLinkOgChat {card} />
 {/if}

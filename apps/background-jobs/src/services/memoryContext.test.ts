@@ -82,6 +82,7 @@ interface StubOptions {
     readonly due: ReadonlyArray<unknown>;
     readonly expiring: ReadonlyArray<unknown>;
   };
+  readonly styleRules?: ReadonlyArray<{ readonly id: string; readonly text: string }>;
 }
 
 const makeStubs = ({
@@ -95,6 +96,7 @@ const makeStubs = ({
   timeZone = null,
   connectedTeamIds = [],
   upcoming = EMPTY_UPCOMING,
+  styleRules = [],
 }: StubOptions) => {
   const allowedScopesForConversation = vi.fn(() => {
     if (scopesHang) return Effect.never;
@@ -104,7 +106,8 @@ const makeStubs = ({
   const get = vi.fn(() => Effect.succeed(profiles));
   const findUnique = vi.fn(() => Effect.succeed(conversation));
   const findMany = vi.fn(() => Effect.succeed(circles));
-  const memberFindUnique = vi.fn(() => Effect.succeed({ timeZone }));
+  const memberFindUnique = vi.fn(() => Effect.succeed({ timeZone, user: { firstName: "Bruno" } }));
+  const listAnswerStyle = vi.fn(() => Effect.succeed(styleRules));
   const upcomingMemories = vi.fn(() => Effect.succeed(upcoming));
   const peerFindMany = vi.fn(() =>
     peersFail
@@ -120,7 +123,7 @@ const makeStubs = ({
   const layer = Layer.mergeAll(
     Layer.succeed(AgentMemory, {
       access: { allowedScopesForConversation },
-      answerStyle: { list: () => Effect.succeed([]) },
+      answerStyle: { list: listAnswerStyle },
       profile: { get },
       timeline: { upcoming: upcomingMemories },
     } as never),
@@ -134,7 +137,15 @@ const makeStubs = ({
     PosthogTestLayer,
   );
 
-  return { allowedScopesForConversation, findMany, get, layer, peerFindMany, upcomingMemories };
+  return {
+    allowedScopesForConversation,
+    findMany,
+    get,
+    layer,
+    listAnswerStyle,
+    peerFindMany,
+    upcomingMemories,
+  };
 };
 
 describe("loadMemoryContext", () => {
@@ -161,6 +172,34 @@ describe("loadMemoryContext", () => {
       expect(sharedContext.allowedScopes).toStrictEqual([WORKSPACE_SCOPE]);
       expect(privateContext.allowedScopes).toContainEqual(MEMBER_SCOPE);
     }),
+  );
+
+  it.effect(
+    "drops personal facts in a shared conversation but keeps the asker's answer style",
+    () =>
+      Effect.gen(function* () {
+        const rules = [{ id: "memory-style", text: "Bruno wants answers under five lines." }];
+        const stubs = makeStubs({
+          scopes: [MEMBER_SCOPE, WORKSPACE_SCOPE],
+          styleRules: rules,
+        });
+
+        const context = yield* loadMemoryContext({
+          conversationId: CONVERSATION_ID,
+          privateConversation: false,
+          codingEnabled: false,
+          continuationRepositoryIds: [],
+          user: USER,
+        }).pipe(Effect.provide(stubs.layer));
+
+        expect(context.allowedScopes).toStrictEqual([WORKSPACE_SCOPE]);
+        expect(stubs.get).toHaveBeenCalledWith({ scopes: [WORKSPACE_SCOPE] });
+        expect(stubs.listAnswerStyle).toHaveBeenCalledWith({ subject: USER });
+        expect(context.answerStyle).toStrictEqual({
+          firstName: "Bruno",
+          rules: ["Bruno wants answers under five lines."],
+        });
+      }),
   );
 
   it.effect(

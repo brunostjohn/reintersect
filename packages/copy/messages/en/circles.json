@@ -308,7 +308,7 @@
   "circles_resource_chip_related_detail": "No one linked it. Reintersect matched it to this conversation.",
   "circles_resource_chip_related": "Related",
   "circles_resource_open_link": "Open link",
-  "circles_resource_open_reintersect": "{kind, select, decision {Open decision} agent {Open agent chat} other {Open conversation}}",
+  "circles_resource_open_reintersect": "{kind, select, decision {Open decision} agent {Open agent chat} story {Open story} person {Message} circle {Open circle} other {Open conversation}}",
   "circles_resource_meeting": "Meeting",
   "circles_page_title": "{emoji}{name} | Reintersect",
   "circles_feed_show_new_activity": "Show new activity",

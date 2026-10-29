@@ -20,7 +20,7 @@ The evaluator is split by responsibility:
   (see [Production corpus](#production-corpus)).
 - `runs` owns the model-call budget, the usage and latency reductions, the leg halt, and multi-run
   aggregation.
-- `fixtures/extraction` holds the thirty-four hand-authored fixtures. A new message may carry
+- `fixtures/extraction` holds the thirty-six hand-authored fixtures. A new message may carry
   `reactions` (`emoji`, `count`, and `by` as people or members handles) and the workspace may carry
   a `customEmoji` legend of `:name:` shortcodes and their meaning; the fixture checks reject a
   reactor outside the roster and a legend entry no message or reaction uses.

@@ -132,6 +132,23 @@ describe("getAuthGuardDecision", () => {
     });
   });
 
+  it("sends someone removed from the active workspace to pick another one they still belong to", () => {
+    expect(
+      getAuthGuardDecision(
+        {
+          hasOrganizations: true,
+          session: { activeOrganizationId: "org_1" },
+          user: fullAuthData.user,
+        },
+        false,
+      ),
+    ).toEqual({
+      status: "redirect",
+      reason: "no_member",
+      targetPath: "/auth/pick-org",
+    });
+  });
+
   it("redirects users without an active organization to pick an organization", () => {
     expect(
       getAuthGuardDecision(
@@ -291,6 +308,20 @@ describe("getAuthRouteDecision", () => {
         "/auth/pick-org",
       ),
     ).toEqual({ status: "ready" });
+  });
+
+  it("keeps someone removed from the active workspace on pick-org", () => {
+    const removed = {
+      hasOrganizations: true,
+      session: { activeOrganizationId: "org_1" },
+      user: fullAuthData.user,
+    };
+
+    expect(getAuthRouteDecision(removed, "/auth/pick-org")).toEqual({ status: "ready" });
+    expect(getOnboardingRouteDecision(removed, "/onboarding/workspace")).toEqual({
+      status: "redirect",
+      targetPath: "/auth/pick-org",
+    });
   });
 
   it("redirects partial auth users without organizations away from pick-org", () => {

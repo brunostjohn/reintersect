@@ -71,6 +71,13 @@ const codeCases: ReadonlyArray<CodeCase> = [
   { code: "third_party_kind", severity: "repairable", path: [...PATH, "kind"] },
   { code: "unsupported_memory", severity: "repairable", path: [...PATH, "sources"] },
   { code: "page_only_support", severity: "normalisable", path: [...PATH, "sources"] },
+  { code: "private_source_rescoped", severity: "normalisable", path: [...PATH, "scope"] },
+  { code: "private_source_dropped", severity: "normalisable", path: [...PATH, "scope"] },
+  {
+    code: "private_source_supersede_outside",
+    severity: "normalisable",
+    path: [...PATH, "supersedes"],
+  },
   { code: "quote_not_verbatim", severity: "normalisable", path: [...PATH, "sources", 0, "quote"] },
   {
     code: "quote_contains_secret",
@@ -187,6 +194,8 @@ describe("memoryValidationIssue", () => {
 describe("dropsMemory", () => {
   it.each(codeCases)("decides whether $code survives normalisation", (validationCase) => {
     const repairedInPlace = [
+      "private_source_rescoped",
+      "private_source_supersede_outside",
       "quote_not_verbatim",
       "quote_contains_secret",
       "valid_until_unsupported",

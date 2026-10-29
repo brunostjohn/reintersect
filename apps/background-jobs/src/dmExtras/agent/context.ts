@@ -13,7 +13,9 @@ import { personLabel } from "#ai/execute/text";
 import { withMessageAttachments } from "#ai/messageAttachments";
 import { promptContextValue } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
+import { storyContextLines } from "#ai/storiesContext";
 import { Audience } from "#ai/tools/audience";
+import { StoryContextSource } from "#ai/types";
 import { loadCircleAgentCapabilities } from "#circleAgent/capabilities";
 import { loadRequestImages } from "#circleAgent/requestImages";
 import { pairWhere } from "#dmExtras/load";
@@ -182,31 +184,43 @@ export const loadDmAgentContext = Effect.fn("dmExtras.agent.context")(function* 
   });
   const noMemories = Effect.succeed(Array.empty<DmAgentMemoryEntry>());
 
-  const [sharedCircles, pairMemories, sharedMemories, requestImages, memoryPermissions, emoji] =
-    yield* Effect.all(
-      [
-        loadSharedCircles(circleIds),
-        capabilities.memory ? loadPairMemories(pair) : noMemories,
-        capabilities.memory && String.isNonEmpty(String.trim(request))
-          ? loadSharedMemories({
-              pair,
-              sharedCircleIds: circleIds,
-              subject,
-              query: request,
-              sensitiveValues,
-            })
-          : noMemories,
-        loadRequestImages({ content: requestContent, audience, member: subject, acceptsImages }),
-        makeDmAgentMemoryPermissions({
-          pair,
-          sharedCircleIds: circleIds,
-          agentMessageId,
-          sensitiveValues,
-        }),
-        loadDmAgentEmoji({ conversation, circleIds, transcript }),
-      ],
-      { concurrency: "unbounded" },
-    );
+  const [
+    sharedCircles,
+    pairMemories,
+    sharedMemories,
+    requestImages,
+    memoryPermissions,
+    emoji,
+    stories,
+  ] = yield* Effect.all(
+    [
+      loadSharedCircles(circleIds),
+      capabilities.memory ? loadPairMemories(pair) : noMemories,
+      capabilities.memory && String.isNonEmpty(String.trim(request))
+        ? loadSharedMemories({
+            pair,
+            sharedCircleIds: circleIds,
+            subject,
+            query: request,
+            sensitiveValues,
+          })
+        : noMemories,
+      loadRequestImages({ content: requestContent, audience, member: subject, acceptsImages }),
+      makeDmAgentMemoryPermissions({
+        pair,
+        sharedCircleIds: circleIds,
+        agentMessageId,
+        sensitiveValues,
+      }),
+      loadDmAgentEmoji({ conversation, circleIds, transcript }),
+      storyContextLines({
+        reader: subject,
+        audience,
+        source: StoryContextSource.DirectMessages({ memberIds }),
+      }),
+    ],
+    { concurrency: "unbounded" },
+  );
 
   yield* Effect.annotateCurrentSpan({
     "dm_agent.shared_circles": circleIds.length,
@@ -232,6 +246,7 @@ export const loadDmAgentContext = Effect.fn("dmExtras.agent.context")(function* 
     sharedMemories,
     calls,
     emoji,
+    stories,
     requestImages,
     audience,
     capabilities,

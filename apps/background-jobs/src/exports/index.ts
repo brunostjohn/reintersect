@@ -8,6 +8,7 @@ export * from "./mentionNotifications";
 export * from "./referenceContexts";
 export * from "./searchSync";
 export * from "./services";
+export * from "./storyThread";
 export * from "./transformImage";
 export * from "./videoIngest";
 export * from "./voiceMemos";

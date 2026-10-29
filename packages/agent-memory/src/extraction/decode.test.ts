@@ -445,13 +445,15 @@ describe("decodeMemoryExtraction", () => {
         aboutMember: null,
       });
 
-    it("refuses a workspace memory and asks for a repair", () => {
+    it("keeps a workspace memory in the source's own circle without a repair", () => {
       const result = decode([sharedFact({ kind: "workspace" })], { source: privateSource });
 
-      expect(codes(result.issues)).toStrictEqual(["private_source_scope"]);
+      expect(codes(result.issues)).toStrictEqual(["private_source_rescoped"]);
       expect(result.issues[0]?.path).toStrictEqual(["memories", 0, "scope"]);
-      expect(result.operations).toStrictEqual([]);
-      expect(result.repairable).toBe(true);
+      expect(Array.map(result.operations, (operation) => operation.memory.scope)).toStrictEqual([
+        { kind: "circle", organizationId: "org_1", teamId: "team_1" },
+      ]);
+      expect(result.repairable).toBe(false);
     });
 
     it("refuses a circle wider than the one the source belongs to", () => {
@@ -476,7 +478,7 @@ describe("decodeMemoryExtraction", () => {
       ]);
     });
 
-    it("refuses to rewrite a workspace memory", () => {
+    it("adds a circle memory instead of rewriting a workspace memory", () => {
       const result = decode(
         [
           memory({
@@ -491,8 +493,19 @@ describe("decodeMemoryExtraction", () => {
         { source: privateSource },
       );
 
-      expect(codes(result.issues)).toStrictEqual(["private_source_scope"]);
-      expect(result.operations).toStrictEqual([]);
+      expect(codes(result.issues)).toStrictEqual([
+        "private_source_rescoped",
+        "private_source_supersede_outside",
+      ]);
+      expect(result.operations).toStrictEqual([
+        expect.objectContaining({
+          operation: "add",
+          memory: expect.objectContaining({
+            scope: { kind: "circle", organizationId: "org_1", teamId: "team_1" },
+          }),
+        }),
+      ]);
+      expect(result.repairable).toBe(false);
     });
   });
 

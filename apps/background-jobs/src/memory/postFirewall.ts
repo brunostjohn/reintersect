@@ -1,4 +1,4 @@
-import type { MemoryScope } from "@reintersect/agent-memory";
+import type { MemoryScope, MemoryScopeCircle } from "@reintersect/agent-memory";
 import type { ActorKind } from "@reintersect/database/generatedClient";
 import type { PostReplyEvent } from "#memory/postEntries";
 import type { MemoryLinkedRecord } from "#memory/sourceLinks";
@@ -122,19 +122,21 @@ export const postRunEnd = <Event extends { readonly id: string }>(
   });
 
 export interface PostRunReadScopesOptions {
-  readonly organizationId: string;
+  readonly circle: MemoryScopeCircle;
+  readonly privateSource: boolean;
   readonly run: PostMemoryRun;
-  readonly teamId: string;
 }
 
-export const postRunReadScopes = ({ organizationId, run, teamId }: PostRunReadScopesOptions) => {
-  const circle: MemoryScope = { kind: "circle", organizationId, teamId };
-  const workspace: MemoryScope = { kind: "workspace", organizationId };
+export const postRunReadScopes = ({ circle, privateSource, run }: PostRunReadScopesOptions) => {
+  const workspace: ReadonlyArray<MemoryScope> = privateSource
+    ? []
+    : [{ kind: "workspace", organizationId: circle.organizationId }];
 
   return Match.value(run).pipe(
-    Match.when("open", () => [circle, workspace]),
+    Match.withReturnType<ReadonlyArray<MemoryScope>>(),
+    Match.when("open", () => [circle, ...workspace]),
     Match.when("shared", () => [circle]),
-    Match.when("local", () => [workspace]),
+    Match.when("local", () => workspace),
     Match.exhaustive,
   );
 };

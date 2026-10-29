@@ -26,6 +26,7 @@ import { makeFileResultHydrator } from "#services/reintersectSearch/fileResults"
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
 import { makeImportedMessageResultHydrator } from "#services/reintersectSearch/importedMessageResults";
 import { makeMessageResultHydrator } from "#services/reintersectSearch/messageResults";
+import { makeStoryResultHydrator } from "#services/reintersectSearch/storyResults";
 
 const FormattedHit = Schema.Struct({
   body: Schema.optional(Schema.String),
@@ -55,6 +56,7 @@ const IndexedSearchHit = Schema.Struct({
   emoji: Schema.optional(Schema.String),
   externalId: Schema.optional(Schema.String),
   fileUploadId: Schema.optional(Schema.String),
+  gate: Schema.optional(Schema.NullOr(Schema.String)),
   installId: Schema.optional(Schema.String),
   kind: Schema.optional(Schema.String),
   label: Schema.optional(Schema.String),
@@ -66,6 +68,7 @@ const IndexedSearchHit = Schema.Struct({
   speakerName: Schema.optional(Schema.NullOr(Schema.String)),
   speakerProbable: Schema.optional(Schema.Boolean),
   startMs: Schema.optional(Schema.Number),
+  storyId: Schema.optional(Schema.String),
   subtitle: Schema.optional(Schema.NullOr(Schema.String)),
   summary: Schema.optional(Schema.String),
   summaryKind: Schema.optional(Schema.NullOr(CallSummaryDocumentKindSchema)),
@@ -111,6 +114,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
   const hydrateCalls = makeCallResultHydrator(db);
   const hydrateDirectMessages = makeDirectMessageResultHydrator(db);
   const hydrateMessages = makeMessageResultHydrator(db);
+  const hydrateStories = makeStoryResultHydrator(db);
 
   return Effect.fn("ai.reintersectSearch.hydrate")(function* ({
     appInstalls,
@@ -127,6 +131,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
       importedMessagesById,
       callsById,
       directMessagesById,
+      storiesById,
     ] = yield* Effect.all([
       db.teamMessageBoardPost.findMany({
         where: {
@@ -172,6 +177,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
       hydrateImportedMessages({ circles, hits, subject }),
       hydrateCalls({ circles, hits, subject }),
       hydrateDirectMessages({ hits, subject }),
+      hydrateStories({ hits, subject }),
     ]);
 
     const appObjectsById = appObjectResultsById({ appInstalls, hits });
@@ -279,6 +285,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
             ),
             Match.when("importedMessages", () => HashMap.get(importedMessagesById, hit.id)),
             Match.when("directMessages", () => HashMap.get(directMessagesById, hit.id)),
+            Match.when("stories", () => HashMap.get(storiesById, hit.id)),
             Match.when("appObjects", () => HashMap.get(appObjectsById, hit.id)),
             Match.when("calls", () =>
               Option.flatMap(callIdOfHit(hit), (id) => HashMap.get(callsById, id)),

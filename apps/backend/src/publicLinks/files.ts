@@ -3,20 +3,24 @@ import type { ContentDispositionType } from "@reintersect/effect/services";
 import type { VariantSelector } from "#utils/assetVariants";
 import type { LiveLink } from "./liveness";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
+import { StoredStoryPayloadSchema } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError, PublicLinkUnavailableError } from "@reintersect/effect/errors";
 import { inlineResponseContentType, S3Service } from "@reintersect/effect/services";
 import { type PublicLinkMedia, PublicLinkMediaSchema } from "@reintersect/effect/types";
-import { Array, Duration, Effect, HashMap, Match, Option, Schema } from "effect";
+import { Array, Duration, Effect, HashMap, Match, Option, Record, Schema } from "effect";
 import { viewAssetQuery } from "#connect/viewAsset";
 import { loadVisibleFiles } from "#connect/viewFiles";
 import { DbError } from "#errors/index";
 import { uploadIds } from "#publicLinks/snapshot/chatBody";
 import { VISIBLE_MESSAGE_WHERE } from "#publicLinks/snapshot/chatRows";
 import { publicViewVisibility } from "#publicLinks/snapshot/viewContext";
+import { honourStoryDeletes } from "#publicLinks/storyLiveRefs";
 import { imageRouteSource, missingRenderedImage } from "#routes/assetFile";
 import { requestedVariantSelector, resolveAttachmentVariant } from "#utils/assetVariants";
 import { requireCurrentSnapshot, resolveLiveLink } from "./liveness";
+import { fileOwnerWhere, storyFileOwners } from "./storyFileOwners";
+import { cachedStoryFileOwners } from "./storyFilesCache";
 
 const PUBLIC_LINK_FILE_URL_EXPIRY = Duration.hours(1);
 
@@ -225,6 +229,50 @@ const loadOpeningFile = Effect.fn("publicLinks.openingFile")(function* ({
   );
 });
 
+const storyFileOwnersOf = Effect.fn("publicLinks.storyFileOwners")(function* (link: LiveLink) {
+  const db = yield* PrismaService;
+
+  const snapshot = yield* db.publicLinkSnapshot
+    .findUnique({ where: { publicLinkId: link.id }, select: { payload: true } })
+    .pipe(Effect.mapError(fileFailure));
+  const stored = yield* Schema.decodeUnknown(StoredStoryPayloadSchema)(snapshot?.payload).pipe(
+    Effect.catchTag("ParseError", () => Effect.fail(fileNotFound())),
+  );
+  const shown = yield* honourStoryDeletes({
+    payload: stored,
+    organizationId: link.organizationId,
+    story: link.story,
+  });
+
+  return storyFileOwners(shown);
+});
+
+const loadStoryFile = Effect.fn("publicLinks.storyFile")(function* ({
+  link,
+  fileId,
+}: LiveFileOptions) {
+  const db = yield* PrismaService;
+
+  const owners = yield* cachedStoryFileOwners({
+    publicLinkId: link.id,
+    token: link.token,
+    compute: storyFileOwnersOf(link),
+  });
+  const fileOwners = yield* Record.get(owners, fileId);
+  const file = yield* db.fileUpload
+    .findFirst({
+      where: {
+        id: fileId,
+        status: "Uploaded",
+        member: { organizationId: link.organizationId },
+        OR: Array.map(fileOwners, fileOwnerWhere),
+      },
+    })
+    .pipe(Effect.mapError(fileFailure));
+
+  return yield* Option.fromNullable(file);
+});
+
 const loadConversationFile = (options: LiveFileOptions) =>
   options.entry.messageId === undefined ? loadOpeningFile(options) : loadMessageFile(options);
 
@@ -234,6 +282,7 @@ const loadLiveFile = Effect.fn("publicLinks.liveFile")(
       Match.when("agentChat", () => loadChatFile(options)),
       Match.whenOr("post", "decision", () => loadPostFile(options)),
       Match.when("passport", () => Effect.fail(fileNotFound())),
+      Match.when("story", () => loadStoryFile(options)),
       Match.when("chatMessage", () => loadMessageFile(options)),
       Match.when("chatConversation", () => loadConversationFile(options)),
       Match.exhaustive,

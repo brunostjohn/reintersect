@@ -24,5 +24,16 @@
   "notifications_model_pool_lapsed_workspace_subject": "Workspace {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription needs reconnecting",
   "notifications_model_pool_lapsed_workspace_body": "Reintersect lost access to one of the workspace's {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscriptions. Reconnect it in workspace settings so Reintersect can keep using it.",
   "notifications_model_pool_lapsed_shared_subject": "Your shared {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription needs reconnecting",
-  "notifications_model_pool_lapsed_shared_body": "Reintersect lost access to the {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription you shared with {workspace}. Reconnect it in your settings so {workspace} can keep using it."
+  "notifications_model_pool_lapsed_shared_body": "Reintersect lost access to the {provider, select, AnthropicClaudeCode {Claude} other {ChatGPT}} subscription you shared with {workspace}. Reconnect it in your settings so {workspace} can keep using it.",
+  "notifications_story_label": "{emoji} {title}",
+  "notifications_story_mention_subject": "{name} mentioned you in {story}",
+  "notifications_story_mention_subject_unattributed": "You were mentioned in {story}",
+  "notifications_story_updated_your_text_subject": "{agent} updated what you wrote",
+  "notifications_story_updated_your_text_body": "In {story}: {why}",
+  "notifications_story_thread_ready_subject": "{story} is ready",
+  "notifications_story_thread_ready_body": "{count, plural, one {Built from {count} source.} other {Built from {count} sources.}}",
+  "notifications_story_thread_empty_subject": "Couldn't find a thread for {story}",
+  "notifications_story_thread_empty_body": "Try describing it another way.",
+  "notifications_story_thread_failed_subject": "Couldn't write {story}",
+  "notifications_story_thread_failed_body": "Try again."
 }

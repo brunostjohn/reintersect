@@ -41,7 +41,13 @@ const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
 const EDITED_AT = new Date("2026-09-14T10:00:00.000Z");
 
-const modelMocks = vi.hoisted(() => ({ calls: [] as string[], privacyModes: [] as boolean[] }));
+const CIRCLE_WIRE_SCOPE = { kind: "circle", circleHandle: "c1" };
+
+const modelMocks = vi.hoisted(() => ({
+  calls: [] as string[],
+  privacyModes: [] as boolean[],
+  scope: { kind: "circle", circleHandle: "c1" } as Record<string, string>,
+}));
 
 vi.mock("#memory/model", async () => {
   const { Effect: EffectRuntime, FiberRef: FiberRefRuntime } = await import("effect");
@@ -80,7 +86,7 @@ vi.mock("#memory/model", async () => {
               {
                 text: "The search rewrite ships on the last Thursday of September 2026.",
                 kind: "decision",
-                scope: { kind: "circle", circleHandle: "c1" },
+                scope: modelMocks.scope,
                 aboutMember: null,
                 validUntil: null,
                 operation: "add",
@@ -284,6 +290,37 @@ const seedBusyPost = Effect.fn("test.seedBusyPost")(function* (count: number) {
 
 describe("ExtractPostMemories", () => {
   it.effect(
+    "keeps a workspace fact from a private circle in that circle without a second model call",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        modelMocks.calls.length = 0;
+        modelMocks.scope = { kind: "workspace" };
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedPost();
+
+        yield* ExtractPostMemories.run({ postId: POST_ID }, Option.none());
+
+        const memories = yield* db.agentMemory.findMany({
+          where: { text: MEMORY_TEXT },
+          select: { scopeKey: true },
+        });
+
+        expect(modelMocks.calls).toEqual(["initial"]);
+        expect(memories).toEqual([{ scopeKey: `circle:${ALL_HANDS_TEAM_ID}` }]);
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            modelMocks.scope = CIRCLE_WIRE_SCOPE;
+          }),
+        ),
+        Effect.provide(testLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "records circle memories from the post, advances the cursor and queues the search sync",
     () =>
       Effect.gen(function* () {
@@ -291,6 +328,7 @@ describe("ExtractPostMemories", () => {
         const posthog = yield* PosthogTest;
 
         modelMocks.calls.length = 0;
+        modelMocks.privacyModes.length = 0;
         synced.length = 0;
         refreshedScopes.length = 0;
         rescheduledPosts.length = 0;

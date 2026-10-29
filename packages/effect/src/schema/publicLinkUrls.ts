@@ -9,6 +9,7 @@ export const PUBLIC_LINK_SEGMENTS = {
   passport: "passport",
   chatMessage: "message",
   chatConversation: "conversation",
+  story: "story",
 } as const satisfies { readonly [Kind in PublicLinkKind]: string };
 
 export const PUBLIC_LINK_EMBED_WIDTH = 560;

@@ -43,6 +43,7 @@ import {
   READ_TOOL_NAMES,
   SharedAgentToolkit,
   SharedAgentToolkitLive,
+  STORY_TOOL_NAMES,
   TIMED_TOOL_NAMES,
 } from "./toolkitTools";
 import { CircleAgentToolPlace } from "./toolkitTypes";
@@ -108,6 +109,10 @@ const circleOffers = ({
     dmReach:
       traits.dmReach &&
       dmReachOffered({ trigger: mode, external: notepad.external, connected: notepad.connected }),
+    reads:
+      notepad.external || notepad.connected
+        ? Array.difference(READ_TOOL_NAMES, STORY_TOOL_NAMES)
+        : READ_TOOL_NAMES,
   };
 };
 
@@ -151,6 +156,7 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
       steer: false,
       status: false,
       dmReach: false,
+      reads: READ_TOOL_NAMES,
     }),
   });
   const videoWaitTurn = CircleAgentToolPlace.$match(place, {
@@ -277,7 +283,7 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
   };
 
   const allowed = Array.flatten([
-    READ_TOOL_NAMES,
+    offers.reads,
     capabilities.memory ? MEMORY_READ_TOOL_NAMES : [],
     capabilities.memory && capabilities.memoryExtras ? MEMORY_EXTRAS_TOOL_NAMES : [],
     offers.memoryWrites ? MEMORY_WRITE_TOOL_NAMES : [],

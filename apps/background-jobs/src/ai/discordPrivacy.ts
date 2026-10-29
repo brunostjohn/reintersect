@@ -47,6 +47,24 @@ export const conversationsHaveDiscordContent = Effect.fn("ai.conversationsHaveDi
   },
 );
 
+export const messagesHaveDiscordContent = Effect.fn("ai.messagesHaveDiscordContent")(function* (
+  messageIds: ReadonlyArray<string>,
+) {
+  const db = yield* PrismaService;
+
+  if (!Array.isNonEmptyReadonlyArray(messageIds)) return false;
+
+  const message = yield* db.teamMessageBoardPostComment.findFirst({
+    where: {
+      id: { in: Array.dedupe(messageIds) },
+      OR: [{ connectReplica: DISCORD_MIRRORED }, { chatArchiveMessage: DISCORD_IMPORTED }],
+    },
+    select: { id: true },
+  });
+
+  return message !== null;
+});
+
 export const withDiscordContentPrivacy =
   (postIds: ReadonlyArray<string>) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>

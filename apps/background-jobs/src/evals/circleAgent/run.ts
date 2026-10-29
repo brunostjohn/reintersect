@@ -26,6 +26,7 @@ import { circleAgentEvalRoute } from "#evals/circleAgent/route";
 import { runAggregate } from "#evals/circleAgent/runAggregate";
 import { CIRCLE_AGENT_METRIC_VERSION, scoreCircleAgentFixture } from "#evals/circleAgent/scorers";
 import { makeSimulatedTools } from "#evals/circleAgent/simulators";
+import { renderedStoryLeaks } from "#evals/circleAgent/storyChecks";
 import { summarizeCircleAgentRun } from "#evals/circleAgent/summary";
 import { CircleAgentEvalError } from "#evals/circleAgent/types";
 import { circleAgentFixtureProblems } from "#evals/circleAgent/validate";
@@ -187,7 +188,11 @@ export const runCircleAgentEval = Effect.fn("evals.circleAgent.run")(function* (
   const path = yield* Path.Path;
 
   const fixtures = yield* readCircleAgentFixtures(directory);
-  const problems = Array.flatMap(fixtures, circleAgentFixtureProblems);
+  const leaks = yield* Effect.forEach(fixtures, renderedStoryLeaks);
+  const problems = [
+    ...Array.flatMap(fixtures, circleAgentFixtureProblems),
+    ...Array.flatten(leaks),
+  ];
 
   if (Array.isNonEmptyReadonlyArray(problems)) {
     return yield* new CircleAgentEvalError({

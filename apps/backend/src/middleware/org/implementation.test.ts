@@ -41,6 +41,7 @@ const member = {
   organizationId: org.id,
   subtitle: null,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  deactivated: false,
 };
 
 const secondSession = {
@@ -63,6 +64,7 @@ const secondMember = {
   organizationId: org.id,
   subtitle: null,
   createdAt: new Date("2026-01-02T00:00:00.000Z"),
+  deactivated: false,
 };
 
 const TestLayer = Layer.mergeAll(
@@ -182,6 +184,76 @@ describe("OrgMiddlewareImpl", () => {
       expect(found.member.id).toBe(member.id);
       expect(found.user.id).toBe(user.id);
       expect(execute).toHaveBeenCalledTimes(1);
+    }, Effect.provide(TestLayer)),
+  );
+
+  it.effect(
+    "rejects a deactivated member exactly like a non-member and caches neither",
+    Effect.fn(function* () {
+      const execute = vi
+        .fn(() => Effect.succeed({ ...org, members: [{ ...member, deactivated: true }] }))
+        .mockReturnValueOnce(Effect.succeed({ ...org, members: [] }));
+      const redis = yield* RedisClientService;
+
+      const cache = yield* makeOrgAndMemberCache.pipe(
+        Effect.provideService(Drizzle, createDb(execute)),
+      );
+      const middleware = OrgMiddlewareImpl(authMiddlewareOf({ session, user }), (key) =>
+        cache.get(key),
+      );
+
+      const nonMember = yield* middleware().pipe(Effect.flip);
+
+      yield* TestClock.adjust("1 second");
+
+      const deactivated = yield* middleware().pipe(Effect.flip);
+
+      expect(nonMember._tag).toBe("UnauthorizedError");
+      expect(deactivated).toMatchObject({ _tag: nonMember._tag, message: nonMember.message });
+      expect(
+        yield* redis.has(makeRedisKeyValueStoreKey(orgAndMemberCacheKey(org.id, user.id))),
+      ).toBe(false);
+      expect(execute).toHaveBeenCalledTimes(2);
+    }, Effect.provide(TestLayer)),
+  );
+
+  it.effect(
+    "rejects a removed member once removal evicts their cached membership",
+    Effect.fn(function* () {
+      const execute = vi
+        .fn(() => Effect.succeed({ ...org, members: [{ ...member, deactivated: true }] }))
+        .mockReturnValueOnce(Effect.succeed({ ...org, members: [member] }));
+      const redis = yield* RedisClientService;
+
+      const cacheKey = makeRedisKeyValueStoreKey(orgAndMemberCacheKey(org.id, user.id));
+      const cache = yield* makeOrgAndMemberCache.pipe(
+        Effect.provideService(Drizzle, createDb(execute)),
+      );
+      const otherCache = yield* makeOrgAndMemberCache.pipe(
+        Effect.provideService(Drizzle, createDb(execute)),
+      );
+      const middleware = OrgMiddlewareImpl(authMiddlewareOf({ session, user }), (key) =>
+        cache.get(key),
+      );
+      const otherMiddleware = OrgMiddlewareImpl(authMiddlewareOf({ session, user }), (key) =>
+        otherCache.get(key),
+      );
+
+      const active = yield* middleware();
+
+      yield* redis.delete(cacheKey);
+
+      const otherReplica = yield* otherMiddleware().pipe(Effect.flip);
+
+      yield* TestClock.adjust("31 seconds");
+
+      const sameReplica = yield* middleware().pipe(Effect.flip);
+
+      expect(active.member.id).toBe(member.id);
+      expect(otherReplica._tag).toBe("UnauthorizedError");
+      expect(sameReplica._tag).toBe("UnauthorizedError");
+      expect(yield* redis.has(cacheKey)).toBe(false);
+      expect(execute).toHaveBeenCalledTimes(3);
     }, Effect.provide(TestLayer)),
   );
 });

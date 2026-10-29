@@ -135,8 +135,10 @@ New enums: `TeamKind`, `CircleStreamEntryKind`, `MessageFiling`, `ConversationPh
 | `CommentReactionRemoval` | server-only | One row each time a person removes a reaction from a message: the reaction as it was, who reacted, who removed it and when. The live reaction row is still deleted. |
 | `StructuringTombstone` | server-only | The deletion manifest for exports. |
 
-Server-only tables are in `excludeTables`, so they never reach the Zero schema or a zero-cache
-replica. The worker writes them through Prisma, and server overrides write them through the server
+Server-only tables are in `excludeTables`, so they never reach the Zero schema. The
+`reintersect_zero` publication zero-cache replicates lists only the schema's tables, so they stay
+out of the zero-cache replica too (see [Zero publication](/packages/database#zero-publication)).
+The worker writes them through Prisma, and server overrides write them through the server
 transaction's database handle.
 
 ### The stream is a projection

@@ -7,6 +7,7 @@ import { AnalyticsTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import { backendUrl } from "@reintersect/effect/utils";
 import { Effect, Exit, Layer } from "effect";
 import { PostgresTestLayer } from "#__test__/postgres";
+import { FailingStorySchedulerLive } from "#mutations/server/stories/testFixtures";
 import { seedReintersectPeer } from "./testFixtures";
 import {
   mirrorPerson,
@@ -22,6 +23,7 @@ const TestLayer = Layer.mergeAll(
   AnalyticsTestLayer,
   S3TestLayer,
   RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
+  FailingStorySchedulerLive,
 );
 
 const DANA_AVATAR_PATH = "/connect/avatar/actor_dana/key_dana";

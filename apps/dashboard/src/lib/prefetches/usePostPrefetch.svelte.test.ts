@@ -213,6 +213,7 @@ test("warms a chat circle's post as the pane over the circle stream, never the l
       identity(queries.circleChat.card({ teamId: "team-1", postId: "post-1" })),
       identity(queries.posts.thisPost({ postId: "post-1" })),
       identity(queries.ai.conversationsForPost({ postId: "post-1", teamId: "team-1" })),
+      identity(queries.stories.forConversation({ postId: "post-1" })),
       identity(
         getCircleChatPaneEventsPageQuery({
           teamId: "team-1",

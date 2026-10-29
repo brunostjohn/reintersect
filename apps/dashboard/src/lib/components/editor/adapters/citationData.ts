@@ -1,13 +1,19 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { ProvenanceMessageSourceKind, QuoteCallSource } from "@reintersect/tiptap/isomorphic";
+import { m } from "@reintersect/copy/messages";
 import {
   chatMessagePath,
   conversationPath,
   dmCallRecapPath,
   replyPath,
 } from "@reintersect/effect/schema";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { quoteSourceHash } from "@reintersect/tiptap/isomorphic/quote/attrs";
-import { fromZeroQuery, setCitationDataAdapter } from "@reintersect/tiptap-svelte/adapters";
+import {
+  type CitationSourceArgs,
+  fromZeroQuery,
+  setCitationDataAdapter,
+} from "@reintersect/tiptap-svelte/adapters";
 import { callQuoteRecapHref } from "@reintersect/tiptap-svelte/callQuoteLink";
 import { queries } from "@reintersect/zero";
 import { usePrefetch, useZero, useZeroQuery } from "@reintersect/zero-svelte";
@@ -19,10 +25,13 @@ import {
   mirrorSummaryHref,
   useCallOrMirrorReference,
 } from "./callReference";
+import { agentMessageCitation, dmMessageCitation } from "./privateChatCitations";
 
 type ActorRow = Parameters<typeof actorData>[0];
 
 type PairCallRow = NonNullable<QueryResultType<typeof queries.calls.dmReference>>;
+
+type CodingSessionRow = NonNullable<QueryResultType<typeof queries.citations.citedCodingSession>>;
 
 type CallQuoteReference =
   | CallOrMirrorReference
@@ -31,6 +40,8 @@ type CallQuoteReference =
 const CITATION_PREFETCH_TTL = "30s";
 
 const PAIR_CALL_QUOTE_SOURCE = "citation";
+
+const CODING_SESSIONS_PATH = "/settings/agents/memory";
 
 interface CitedRow {
   readonly authorId: string | null;
@@ -68,7 +79,7 @@ interface CitedChatMessageRow extends CitedRow {
   readonly streamEntry?: { readonly id: string } | null;
 }
 
-type PostSourceKind = Exclude<ProvenanceMessageSourceKind, "reply">;
+type CitedPostKind = "post" | "resolution_note";
 
 const citedMessage = (row: CitedRow) => ({
   authorId: row.authorId,
@@ -92,7 +103,7 @@ const resolutionMessage = (run: ResolutionRunRow) => ({
   editedAt: null,
 });
 
-const postCitation = (post: CitedPostRow, kind: PostSourceKind) => ({
+const postCitation = (post: CitedPostRow, kind: CitedPostKind) => ({
   message: Match.value(kind).pipe(
     Match.when("post", () => citedMessage(post)),
     Match.when("resolution_note", () =>
@@ -129,7 +140,87 @@ const messageCitation = (message: CitedChatMessageRow) => ({
   teamId: message.teamId ?? message.post?.teamId,
 });
 
-const isReply = (kind: ProvenanceMessageSourceKind): kind is "reply" => kind === "reply";
+const citationReader = Match.type<ProvenanceMessageSourceKind>().pipe(
+  Match.whenOr("reply", "chat_message", () => "message" as const),
+  Match.when("coding_session", () => "codingSession" as const),
+  Match.when("dm_message", () => "dmMessage" as const),
+  Match.when("agent_message", () => "agentMessage" as const),
+  Match.orElse(() => "post" as const),
+);
+
+const citedMessageQuery = ({ kind, ref }: CitationSourceArgs) =>
+  citationReader(kind) === "message" ? queries.citations.citedMessage({ ref }) : undefined;
+
+const citedDmMessageQuery = ({ kind, ref }: CitationSourceArgs) =>
+  citationReader(kind) === "dmMessage" ? queries.people.messageWithPeople({ id: ref }) : undefined;
+
+const citedAgentMessageQuery = ({ kind, ref }: CitationSourceArgs) =>
+  citationReader(kind) === "agentMessage"
+    ? queries.citations.citedAgentMessage({ ref })
+    : undefined;
+
+const codingSessionLine = ({ repositoryFullName, branch }: CodingSessionRow) =>
+  Option.match(Option.fromNullable(repositoryFullName), {
+    onNone: () =>
+      Option.match(Option.fromNullable(branch), {
+        onNone: () => m.editor_provenance_coding_session_no_repository(),
+        onSome: (name) => m.editor_provenance_coding_session_branch({ branch: name }),
+      }),
+    onSome: (repository) =>
+      Option.match(Option.fromNullable(branch), {
+        onNone: () => m.editor_provenance_coding_session_repository({ repository }),
+        onSome: (name) =>
+          m.editor_provenance_coding_session_repository_branch({ repository, branch: name }),
+      }),
+  });
+
+const codingSessionCitation = (session: CodingSessionRow) => ({
+  message: {
+    authorId: session.memberId,
+    author: session.member
+      ? actorData({ id: session.memberId, kind: "member", member: session.member })
+      : undefined,
+    content: textDocument(codingSessionLine(session)),
+    createdAt: session.lastEventAt,
+    editedAt: null,
+  },
+  href: CODING_SESSIONS_PATH,
+});
+
+const citedCodingSessionQuery = ({ kind, ref }: CitationSourceArgs) =>
+  citationReader(kind) === "codingSession"
+    ? queries.citations.citedCodingSession({ ref })
+    : undefined;
+
+const citedPostKind = Match.type<ProvenanceMessageSourceKind>().pipe(
+  Match.when("post", () => Option.some<CitedPostKind>("post")),
+  Match.whenOr("resolution_note", "decision", () => Option.some<CitedPostKind>("resolution_note")),
+  Match.orElse(() => Option.none<CitedPostKind>()),
+);
+
+const citedSourceQuery = ({ kind, ref }: CitationSourceArgs) =>
+  Option.getOrUndefined(
+    Option.map(citedPostKind(kind), (postKind) =>
+      queries.citations.citedSource({ kind: postKind, ref }),
+    ),
+  );
+
+const postCitationOf = (kind: ProvenanceMessageSourceKind, post: CitedPostRow | undefined) =>
+  Option.getOrUndefined(
+    Option.flatMap(citedPostKind(kind), (postKind) =>
+      Option.map(Option.fromNullable(post), (row) => postCitation(row, postKind)),
+    ),
+  );
+
+const settledDetails = <Details>(query: { readonly stale: boolean; readonly details: Details }) =>
+  query.stale ? undefined : query.details;
+
+const settledCitation = <Row, Citation>(
+  query: { readonly stale: boolean; readonly current: Row | undefined },
+  citationOf: (row: Row) => Citation,
+) => (query.stale || !query.current ? undefined : citationOf(query.current));
+
+const UNCITABLE_DETAILS = { type: "complete" } as const;
 
 interface PairCallQuoteHrefOptions {
   readonly call: PairCallRow;
@@ -155,55 +246,64 @@ const pairCallQuoteHref = ({ call, source, readerMemberId }: PairCallQuoteHrefOp
 export const provideZeroCitationData = () =>
   setCitationDataAdapter({
     useCitationSource: (args) => {
-      const postQuery = useZeroQuery(() => {
-        const { kind, ref } = args();
-
-        return isReply(kind) ? undefined : queries.citations.citedSource({ kind, ref });
-      });
-      const messageQuery = useZeroQuery(() => {
-        const { kind, ref } = args();
-
-        return isReply(kind) ? queries.citations.citedMessage({ ref }) : undefined;
-      });
+      const z = useZero();
+      const postQuery = useZeroQuery(() => citedSourceQuery(args()));
+      const messageQuery = useZeroQuery(() => citedMessageQuery(args()));
+      const codingSessionQuery = useZeroQuery(() => citedCodingSessionQuery(args()));
+      const dmMessageQuery = useZeroQuery(() => citedDmMessageQuery(args()));
+      const agentMessageQuery = useZeroQuery(() => citedAgentMessageQuery(args()));
 
       return fromZeroQuery({
         get current() {
           const { kind } = args();
 
-          if (isReply(kind)) {
-            return messageQuery.stale || !messageQuery.current
-              ? undefined
-              : messageCitation(messageQuery.current);
-          }
-
-          return postQuery.stale || !postQuery.current
-            ? undefined
-            : postCitation(postQuery.current, kind);
+          return Match.value(citationReader(kind)).pipe(
+            Match.when("message", () => settledCitation(messageQuery, messageCitation)),
+            Match.when("codingSession", () =>
+              settledCitation(codingSessionQuery, codingSessionCitation),
+            ),
+            Match.when("dmMessage", () =>
+              settledCitation(dmMessageQuery, (message) =>
+                dmMessageCitation({ message, readerMemberId: z.context?.memberId }),
+              ),
+            ),
+            Match.when("agentMessage", () =>
+              settledCitation(agentMessageQuery, agentMessageCitation),
+            ),
+            Match.when("post", () =>
+              postQuery.stale ? undefined : postCitationOf(kind, postQuery.current),
+            ),
+            Match.exhaustive,
+          );
         },
         get details() {
-          const query = isReply(args().kind) ? messageQuery : postQuery;
+          const { kind } = args();
 
-          return query.stale ? undefined : query.details;
+          return Match.value(citationReader(kind)).pipe(
+            Match.when("message", () => settledDetails(messageQuery)),
+            Match.when("codingSession", () => settledDetails(codingSessionQuery)),
+            Match.when("dmMessage", () => settledDetails(dmMessageQuery)),
+            Match.when("agentMessage", () => settledDetails(agentMessageQuery)),
+            Match.when("post", () =>
+              Option.isNone(citedPostKind(kind)) ? UNCITABLE_DETAILS : settledDetails(postQuery),
+            ),
+            Match.exhaustive,
+          );
         },
       });
     },
     useCitationSourcePrefetch: (args) => {
-      usePrefetch(() => {
-        const { kind, ref } = args();
-
-        return {
-          queries: isReply(kind) ? undefined : queries.citations.citedSource({ kind, ref }),
-          ttl: CITATION_PREFETCH_TTL,
-        };
-      });
-      usePrefetch(() => {
-        const { kind, ref } = args();
-
-        return {
-          queries: isReply(kind) ? queries.citations.citedMessage({ ref }) : undefined,
-          ttl: CITATION_PREFETCH_TTL,
-        };
-      });
+      usePrefetch(() => ({ queries: citedSourceQuery(args()), ttl: CITATION_PREFETCH_TTL }));
+      usePrefetch(() => ({ queries: citedMessageQuery(args()), ttl: CITATION_PREFETCH_TTL }));
+      usePrefetch(() => ({
+        queries: citedCodingSessionQuery(args()),
+        ttl: CITATION_PREFETCH_TTL,
+      }));
+      usePrefetch(() => ({ queries: citedDmMessageQuery(args()), ttl: CITATION_PREFETCH_TTL }));
+      usePrefetch(() => ({
+        queries: citedAgentMessageQuery(args()),
+        ttl: CITATION_PREFETCH_TTL,
+      }));
     },
     useCallQuoteSource: (args) => {
       const z = useZero();

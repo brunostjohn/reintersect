@@ -11,12 +11,14 @@
   import { tick, untrack } from "svelte";
   import { analytics } from "$lib/analytics";
   import CallSpinner from "$lib/components/calls/stage/CallSpinner.svelte";
+  import { useAgentNoun } from "$lib/preferences";
   import LabeledCopyButton from "./LabeledCopyButton.svelte";
   import PublicLinkShapeChoice from "./PublicLinkShapeChoice.svelte";
   import {
     dialogKindCopy,
     freshnessCopy,
     shapeConfirmCopy,
+    storyRefusalCopy,
     updateConfirmCopy,
   } from "./publicLinkDialogCopy";
   import ShareLinkDialog from "./ShareLinkDialog.svelte";
@@ -42,6 +44,7 @@
 
   const uid = $props.id();
   const store = usePublicLink(() => source);
+  const agentNoun = useAgentNoun();
   const isPhone = new IsPhone();
   const snapshotTime = useTimestamp(() => ({
     time: new Date(store.link?.snapshotAt ?? 0),
@@ -92,6 +95,7 @@
         agentChat: () => null,
         chatMessage: () => null,
         chatConversation: () => null,
+        story: () => null,
       }),
     ),
   );
@@ -110,9 +114,15 @@
   const sharedInclude = $derived(inclusion?.shared ?? false);
   const draftIncluded = $derived(draftInclude ?? inclusion?.initial ?? false);
   const includeChecked = $derived(confirmInclude ?? inclusion?.shared ?? draftIncluded);
+  const offHint = $derived.by(() => {
+    if (disabled) return m.public_links_dialog_disabled_hint();
+    if (store.refusal !== null) return storyRefusalCopy(store.refusal, agentNoun.lower);
+
+    return m.public_links_dialog_off_hint();
+  });
   const copy = $derived({
     ...kindCopy,
-    offHint: disabled ? m.public_links_dialog_disabled_hint() : m.public_links_dialog_off_hint(),
+    offHint,
     description: m.public_links_dialog_description(),
     offTitle: disabled ? m.public_links_dialog_disabled_title() : m.public_links_dialog_off_title(),
     onTitle: m.public_links_dialog_on_title(),
@@ -132,7 +142,13 @@
       : undefined,
   );
 
-  const freshnessLine = $derived(freshnessCopy(store.freshness, snapshotTime.time ?? ""));
+  const freshnessLine = $derived(
+    freshnessCopy({
+      freshness: store.freshness,
+      kind: source.kind,
+      time: snapshotTime.time ?? "",
+    }),
+  );
   const confirmMessage = $derived.by(() => {
     if (shared !== undefined && confirmShape !== null) {
       return shapeConfirmCopy({ shape: confirmShape, messageCount });

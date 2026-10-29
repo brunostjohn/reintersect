@@ -103,6 +103,14 @@ describe("publicLinkItem", () => {
     });
   });
 
+  it("links a story publicly under its circle without a screen to open it on", () => {
+    expect(route(publicLinkItem(link({ id: "link-story", kind: "story", postId: null })))).toEqual({
+      url: `${ORIGIN}/story/${TOKEN}`,
+      sourceRoute: null,
+      circle: { name: "Product", emoji: "🦊" },
+    });
+  });
+
   it("keeps a link in a circle you are not in, without a way to open it in the app", () => {
     expect(route(publicLinkItem(link({ id: "hidden-post", kind: "post", team: null })))).toEqual({
       url: `${ORIGIN}/post/${TOKEN}`,

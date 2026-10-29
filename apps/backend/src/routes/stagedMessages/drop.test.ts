@@ -4,6 +4,7 @@ import { PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
 import { vi } from "vitest";
 import { BRUNO_CTX, createServerTestLayer, FABIA_CTX, MockConfigProvider } from "#__test__/index";
+import { evidenceKeys, purgedEvidence } from "#mutations/server/stories/testFixtures";
 import { dropStagedMessage } from "./drop";
 import { publishStagedMessage } from "./publish";
 import {
@@ -53,6 +54,32 @@ describe("dropStagedMessage", () => {
 
         expect(dropped).toStrictEqual({ dropped: true });
         expect(yield* db.memberChatMessage.findUnique({ where: { id: messageId } })).toBeNull();
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "asks Stories to purge the evidence of each dropped message, and nothing for a refused drop",
+    Effect.fn(
+      function* () {
+        const chatId = yield* sendStagedChatMessage();
+        const directId = yield* sendStagedDirectMessage();
+
+        yield* dropStagedMessage({ ctx: FABIA_CTX, messageId: chatId });
+
+        expect(yield* purgedEvidence).toStrictEqual([]);
+
+        yield* dropStagedMessage({ ctx: BRUNO_CTX, messageId: chatId });
+        yield* dropStagedMessage({ ctx: BRUNO_CTX, messageId: directId });
+
+        expect(yield* purgedEvidence).toStrictEqual(
+          evidenceKeys([
+            ["chatMessage", chatId],
+            ["dmMessage", directId],
+          ]),
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

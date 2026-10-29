@@ -166,6 +166,8 @@ model Organization {
   voiceSpeakerClips         VoiceSpeakerClip[]
   voiceMemos                VoiceMemo[]
 
+  stories Story[]
+
   @@unique([slug])
   @@map("organization")
 }
@@ -361,6 +363,12 @@ model Member {
   person                    Person?
   sentVoiceMemos            VoiceMemo[]                @relation("VoiceMemoSender")
   personPromisesOwedTo      PersonPromise[]            @relation("PersonPromiseOwedTo")
+
+  createdStories Story[]            @relation("StoryCreatedBy")
+  storyReactions StoryReaction[]    @relation("StoryReactionMember")
+  storyAgentRuns StoryAgentRun[]    @relation("StoryAgentRunMember")
+  storyBriefs    MemberStoryBrief[]
+  storyReads     MemberStoryRead[]
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

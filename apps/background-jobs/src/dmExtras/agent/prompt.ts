@@ -11,7 +11,12 @@ import {
   materialGrammarSection,
   videoSection,
 } from "#circleAgent/promptGrammar";
-import { emojiMaterialSection, fence, SECTION_SEPARATOR } from "#circleAgent/promptMaterial";
+import {
+  emojiMaterialSection,
+  fence,
+  SECTION_SEPARATOR,
+  storiesMaterialSection,
+} from "#circleAgent/promptMaterial";
 import {
   actionLimitRule,
   answerSection,
@@ -31,7 +36,7 @@ import {
 import { transcriptEntryBody, transcriptEntryHeading } from "./transcript.ts";
 import { dmComeBackSection } from "./videoWaitTypes.ts";
 
-export const DM_AGENT_PROMPT_VERSION = "dm-11";
+export const DM_AGENT_PROMPT_VERSION = "dm-12";
 
 const ISO_DATE_LENGTH = 10;
 
@@ -203,7 +208,7 @@ export const dmAgentInstructions = (options: DmAgentInstructionsOptions) =>
       actionSection(options),
       untrustedSection({
         memberName: options.mentionerName,
-        materialTags: [TAGS.conversation, TAGS.memory, TAGS.people, TAGS.emoji],
+        materialTags: [TAGS.conversation, TAGS.memory, TAGS.stories, TAGS.people, TAGS.emoji],
         requestTag: TAGS.request,
       }),
       endingSection(options),
@@ -227,6 +232,7 @@ export interface DmAgentPromptMaterial
     | "sharedMemories"
     | "calls"
     | "emoji"
+    | "stories"
   > {
   readonly comeBack: Option.Option<string>;
 }
@@ -316,6 +322,7 @@ export const dmAgentMessage = (material: DmAgentPromptMaterial) =>
         "Background from the workspace and from circles both of them are in. It may be out of date.",
         material.sharedMemories,
       ),
+      ...storiesMaterialSection(material.stories, "this direct conversation"),
       ...emojiMaterialSection(material.emoji, "this conversation"),
       ...Option.toArray(Option.map(material.comeBack, dmComeBackSection)),
       `## Request from ${material.mentioner.name}\n\n${fence(TAGS.request, material.request)}`,

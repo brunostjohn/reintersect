@@ -9,7 +9,7 @@
     type PickerRow,
     type PickerSectionId,
   } from "#lib/components/emojiPicker/emojiPickerRows.js";
-  import { Tooltip } from "#lib/components/ui/index.js";
+  import * as Tooltip from "#lib/components/ui/tooltip/index.js";
   import { WorkspaceAvatar } from "#lib/components/workspaceAvatar/index.js";
   import { cn } from "#lib/utils.js";
 

@@ -52,7 +52,7 @@ export const unpromptedModeSection = (mode: CircleAgentTrigger) =>
     Match.when("proactive", () => Option.some(PROACTIVE_SECTION)),
     Match.when("overlap", () =>
       Option.some(
-        `Two conversations in different circles look like the same work, and both are in <${TAGS.overlap}>. If they truly overlap, call OpenSharedConversation with a short title and an opener: two short sentences on why both sides are here, one <Card> for each side's conversation, then mentions of only the people driving the work. Otherwise call StayQuiet.`,
+        `Two conversations in different circles look like the same work, and both are in <${TAGS.overlap}>. If they truly overlap, call OpenSharedConversation with a short title and an opener: two short sentences on why both sides are here, one <Card> for each side's conversation, then mentions of only the people driving the work. When <${TAGS.overlap}> says both conversations already belong to one story, link that story in the opener too. Otherwise call StayQuiet.`,
       ),
     ),
     Match.when("routine", () =>

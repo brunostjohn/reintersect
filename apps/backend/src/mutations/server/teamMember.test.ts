@@ -15,6 +15,7 @@ import {
 import { updateTeamHead } from "@reintersect/database/turnState";
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { Effect, Exit } from "effect";
 import {
   createServerTestLayer,
@@ -22,6 +23,7 @@ import {
   MockConfigProvider,
   runMutator,
 } from "#__test__/index";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
 import { seedHostCircle, seedHostConnection, seedSlackPeer } from "#connect/testFixtures";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
 
@@ -390,6 +392,34 @@ describe("[zero.server] teamMember notification cleanup", () => {
             },
           }),
         );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] teamMember story access", () => {
+  it.effect(
+    "publishes a story access change for the removed member once the removal commits",
+    Effect.fn(
+      function* () {
+        const { publications } = yield* observeRedisPublications({
+          operation: runMutator(teamMemberServerMutators.remove, {
+            args: { teamSlug: "all-hands", memberId: FABIA_MEMBER_ID },
+            ctx: {
+              memberId: BRUNO_MEMBER_ID,
+              orgId: REINTERSECT_ORG_ID,
+              userId: BRUNO_USER_ID,
+            },
+          }),
+        });
+
+        expect(
+          publications
+            .filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)
+            .map(({ message }) => JSON.parse(message)),
+        ).toStrictEqual([{ _tag: "member", memberId: FABIA_MEMBER_ID }]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

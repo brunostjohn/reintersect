@@ -11,6 +11,7 @@ import type {
   PostSearchResult,
   ReplySearchResult,
   SearchResult,
+  StorySearchResult,
 } from "$lib/search/types";
 import FileText from "@lucide/svelte/icons/file-text";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +35,13 @@ vi.mock("svelte-sonner", () => ({ toast: { error: mocks.toastError } }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 
 vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
-vi.mock("$app/paths", () => ({ resolve: (path: string) => `/base${path}` }));
+vi.mock("$app/paths", () => ({
+  resolve: (path: string, params: Readonly<Record<string, string>> = {}) =>
+    `/base${Object.entries(params).reduce(
+      (route, [name, value]) => route.replace(`[${name}]`, value),
+      path.replace(/\/\([^)]+\)/gu, ""),
+    )}`,
+}));
 vi.mock("@reintersect/zero", () => ({ mutators: { searches: { create: "searches.create" } } }));
 vi.mock("$lib/components/zero", () => ({
   useZeroMutation: () => ({ mutate: mocks.mutate }),
@@ -197,6 +204,18 @@ const directMessage: DirectMessageSearchResult = {
   createdAt: Date.UTC(2026, 9, 9),
 };
 
+const story: StorySearchResult = {
+  key: resultKey("story", "story-1"),
+  kind: "story",
+  id: "story-1",
+  title: "Pricing page refresh",
+  context: "Waiting",
+  emoji: "💸",
+  phase: "waiting",
+  whereStands: "Waiting on legal to sign off the copy.",
+  lockLabel: null,
+};
+
 const action = (run: () => void): ActionSearchResult => ({
   key: resultKey("action", "drafts"),
   kind: "action",
@@ -231,6 +250,7 @@ describe("destinationOf", () => {
     ["unfiled chat message", chatMessage, "/circles/product#chat-message-1"],
     ["filed chat message", { ...chatMessage, postId: "post-1" }, "/circles/product#chat-message-1"],
     ["decision", decision, "/base/circles/product/conversation/post-2"],
+    ["story", story, "/base/stories/story-1"],
     [
       "file on a conversation",
       { ...file, postId: "post-3", circleSlug: "design" },
@@ -503,6 +523,10 @@ describe("selectionRecordOf", () => {
     expect(selectionRecordOf(directMessage)).toBeNull();
   });
 
+  it("never records a story", () => {
+    expect(selectionRecordOf(story)).toBeNull();
+  });
+
   it("records a chat message only once it is filed into a conversation", () => {
     expect(selectionRecordOf(chatMessage)).toBeNull();
     expect(selectionRecordOf({ ...chatMessage, postId: "post-1" })).toEqual({
@@ -615,6 +639,21 @@ describe("useSelectResult", () => {
     expect(mocks.capture).not.toHaveBeenCalled();
     expect(mocks.close).toHaveBeenCalledOnce();
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/base/people/member-alex#message-dm-1");
+    dispose();
+  });
+
+  it("opens a story at its page and tracks the open from search", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(story, { query: "pricing", phase: "hybrid" });
+
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("story_opened", {
+      story_id: "story-1",
+      from: "search",
+    });
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/base/stories/story-1");
     dispose();
   });
 

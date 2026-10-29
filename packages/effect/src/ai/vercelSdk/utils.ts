@@ -28,14 +28,15 @@ const withoutBlankOptionals = (optionalKeys: ReadonlySet<string>, value: unknown
     ? Record.filter(value, (entry, key) => !(optionalKeys.has(key) && isBlankInput(entry)))
     : value;
 
+export const toJsonSchema7 = <A, I>(schema: Schema.Schema<A, I, never>) =>
+  isEmptyStruct(schema.ast) ? EMPTY_OBJECT_JSON_SCHEMA : (JSONSchema.make(schema) as JSONSchema7);
+
 export const toAiSchema = <A, I>(
   schema: Schema.Schema<A, I, never>,
   dropBlankOptionals = false,
 ) => {
   const standard = Schema.standardSchemaV1(schema);
-  const resolved = isEmptyStruct(schema.ast)
-    ? EMPTY_OBJECT_JSON_SCHEMA
-    : (JSONSchema.make(schema) as JSONSchema7);
+  const resolved = toJsonSchema7(schema);
 
   return jsonSchema<A>(resolved, {
     validate: async (value) => {

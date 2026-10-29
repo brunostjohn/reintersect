@@ -76,6 +76,14 @@
       "types": "./src/dmExtras/schedulingLive.ts",
       "default": "./src/dmExtras/schedulingLive.ts"
     },
+    "./services/storyScheduling": {
+      "types": "./src/stories/scheduling.ts",
+      "default": "./src/stories/scheduling.ts"
+    },
+    "./stories/access": {
+      "types": "./src/stories/access/index.ts",
+      "default": "./src/stories/access/index.ts"
+    },
     "./services/integrationBlockUi": {
       "types": "./src/apps/integrationBlockUi.ts",
       "default": "./src/apps/integrationBlockUi.ts"
@@ -134,6 +142,7 @@
     "@effect/sql": "catalog:effect",
     "@effect/sql-pg": "catalog:effect",
     "@tiptap/core": "catalog:",
+    "@tiptap/pm": "catalog:",
     "@effect/workflow": "catalog:effect",
     "@effect/ai": "catalog:effect",
     "@effect/ai-openai": "catalog:effect",
@@ -207,6 +216,7 @@
     "@sentry/node": "catalog:",
     "@sentry/opentelemetry": "catalog:",
     "@tiptap/core": "catalog:",
+    "@tiptap/pm": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitest/coverage-v8": "catalog:",
@@ -255,6 +265,9 @@
     "sharp": "0.35.4",
     "smol-toml": "catalog:",
     "unpdf": "1.8.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "ngraph.graph": "catalog:",
+    "ngraph.leiden": "catalog:",
+    "@reintersect/story-doc": "workspace:*"
   }
 }

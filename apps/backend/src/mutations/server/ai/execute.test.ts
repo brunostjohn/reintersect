@@ -17,6 +17,7 @@ import { createUlid } from "@reintersect/database/ulid";
 import { callLiveDoItKey, readDoIts } from "@reintersect/effect/calls";
 import { LiveKit, RedisClientService } from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { InvalidArgumentException, NotAllowedException } from "@reintersect/zero/effect/errors";
 import { ExecutePostNotFoundError } from "@reintersect/zero/mutations";
@@ -29,6 +30,7 @@ import {
   runMutator,
 } from "#__test__/index";
 import { runInServerTransaction } from "#__test__/serverTransaction";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
 import { aiServerMutators } from "#mutations/server/ai/index";
 import { seedCall, seedGuest } from "#routes/calls/callTestFixtures";
 
@@ -682,6 +684,31 @@ describe("[zero.server] ai.executePost from a call", () => {
             yield* redis.get(callLiveDoItKey({ callId: call.id, echoId: item.id })),
           ).toBeNull();
         }
+      },
+      Effect.provide(ExecuteTestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] ai.executePost story access", () => {
+  it.effect(
+    "publishes a story access change for the conversation it shares with the circle",
+    Effect.fn(
+      function* () {
+        const args = executeArgs();
+
+        const { publications } = yield* observeRedisPublications({
+          operation: runMutator(aiServerMutators.executePost, { args, ctx: brunoContext }),
+        });
+
+        expect(
+          publications
+            .filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)
+            .map(({ message }) => JSON.parse(message)),
+        ).toStrictEqual([{ _tag: "agentChat", agentConversationId: args.conversationId }]);
+
+        yield* unlockGeneration(args.conversationId);
       },
       Effect.provide(ExecuteTestLayer),
       Effect.withConfigProvider(MockConfigProvider),

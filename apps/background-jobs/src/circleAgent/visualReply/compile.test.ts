@@ -94,6 +94,19 @@ describe("compileVisualReply cards", () => {
   );
 
   it.effect(
+    "never cards a story, which a circle audience can't be shown to read",
+    () =>
+      Effect.gen(function* () {
+        const storyUrl = "https://app.reintersect.com/stories/story-visual-reply";
+        const { document } = yield* compile(`See the story.\n\n<Card href="${storyUrl}" />`);
+
+        expect(nodesOfType(document, "referenceBlock")).toEqual([]);
+        expect(JSON.stringify(document)).toContain(storyUrl);
+      }).pipe(Effect.provide(DbLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "keeps at most three cards and links the rest",
     () =>
       Effect.gen(function* () {

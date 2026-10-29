@@ -2,7 +2,8 @@
   import type { ContextDecision } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { relativeAge } from "@reintersect/ui";
-  import { KindGlyph, PHASE_TONES } from "$lib/components/circleChat/primitives";
+  import { PHASE_TONES } from "@reintersect/ui/phaseGlyph";
+  import { KindGlyph } from "$lib/components/circleChat/primitives";
   import ContextRow from "./ContextRow.svelte";
   import ContextSection from "./ContextSection.svelte";
 

@@ -46,53 +46,45 @@
 </script>
 
 <DropdownContextMenu.Root bind:dropdownOpen>
-  <DropdownContextMenu.Area
-    class="flex min-w-0"
-    disabled={selection.status === "loading"}
-    shouldOpen={() => false}
-  >
-    <DropdownContextMenu.Button>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          disabled={selection.status === "loading"}
-          variant="ghost"
-          class="min-w-0 gap-1.5 rounded-full bg-transparent px-3"
-          aria-haspopup="menu"
-          aria-expanded={dropdownOpen}
-          {...testIdProps("runSettingsTrigger")}
-        >
-          {#if selection.status === "loading"}
-            <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
-            {m.agents_model_menu_loading()}
-          {:else if selection.status === "error"}
-            {m.agents_model_menu_unavailable()}
-          {:else if selection.status === "empty"}
-            {m.agents_model_menu_empty()}
-          {:else}
-            {#if ProviderIcon}
-              <ProviderIcon class="size-4 shrink-0" aria-hidden="true" />
-            {/if}
-            <span class="sr-only">{agentName}</span>
-            <span class="min-w-0 truncate">{modelLabel}</span>
-            {#if effortLabel}
-              <span
-                aria-hidden="true"
-                class="hidden size-1 shrink-0 rounded-full bg-muted-foreground/60 @[20rem]:block"
-              ></span>
-              <span class="hidden shrink-0 text-muted-foreground @[20rem]:inline"
-                >{effortLabel}</span
-              >
-            {/if}
+  <DropdownContextMenu.Button>
+    {#snippet child({ props })}
+      <Button
+        {...props}
+        disabled={selection.status === "loading"}
+        variant="ghost"
+        class="min-w-0 gap-1.5 rounded-full bg-transparent px-3"
+        aria-haspopup="menu"
+        aria-expanded={dropdownOpen}
+        {...testIdProps("runSettingsTrigger")}
+      >
+        {#if selection.status === "loading"}
+          <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
+          {m.agents_model_menu_loading()}
+        {:else if selection.status === "error"}
+          {m.agents_model_menu_unavailable()}
+        {:else if selection.status === "empty"}
+          {m.agents_model_menu_empty()}
+        {:else}
+          {#if ProviderIcon}
+            <ProviderIcon class="size-4 shrink-0" aria-hidden="true" />
           {/if}
-          <ChevronDownIcon
-            class="hidden size-3.5 shrink-0 text-muted-foreground @[20rem]:block"
-            aria-hidden="true"
-          />
-        </Button>
-      {/snippet}
-    </DropdownContextMenu.Button>
-  </DropdownContextMenu.Area>
+          <span class="sr-only">{agentName}</span>
+          <span class="min-w-0 truncate">{modelLabel}</span>
+          {#if effortLabel}
+            <span
+              aria-hidden="true"
+              class="hidden size-1 shrink-0 rounded-full bg-muted-foreground/60 @[20rem]:block"
+            ></span>
+            <span class="hidden shrink-0 text-muted-foreground @[20rem]:inline">{effortLabel}</span>
+          {/if}
+        {/if}
+        <ChevronDownIcon
+          class="hidden size-3.5 shrink-0 text-muted-foreground @[20rem]:block"
+          aria-hidden="true"
+        />
+      </Button>
+    {/snippet}
+  </DropdownContextMenu.Button>
 
   <DropdownContextMenu.Content
     mobileAccessibleLabel={m.agents_run_settings_label({ noun: agentNoun.title })}

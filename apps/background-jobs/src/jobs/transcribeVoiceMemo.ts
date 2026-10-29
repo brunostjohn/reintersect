@@ -2,6 +2,7 @@ import type { BatchTranscriptionError } from "@reintersect/effect/services";
 import { Cause, Effect, Option, Predicate } from "effect";
 import { TranscribeVoiceMemoDefinition } from "#jobDefinitions/transcribeVoiceMemo";
 import { implementJob } from "#lib/jobs/index";
+import { refreshMemoStoryUnits } from "#stories/sweep/memo";
 import { failVoiceMemo, transcribeVoiceMemo } from "#voiceMemos/transcribe";
 
 export const TranscribeVoiceMemo = implementJob(TranscribeVoiceMemoDefinition, {
@@ -20,6 +21,7 @@ export const TranscribeVoiceMemo = implementJob(TranscribeVoiceMemoDefinition, {
         S3Error: () => failVoiceMemo({ memoId, reason: "storage" }),
       }),
     );
+    yield* refreshMemoStoryUnits(memoId);
   }),
   onFinalFailure: Effect.fn("jobs.transcribeVoiceMemo.onFinalFailure")(function* (
     { memoId },

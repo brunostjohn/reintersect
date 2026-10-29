@@ -10,6 +10,7 @@ import {
   inAccessibleTeamBySession,
   ownedAgentConversationById,
   postCounts,
+  readableStory,
   type SessionCtx,
 } from "#helpers/index";
 import { chatConversationTitle } from "#mutations/ai/executeTitle";
@@ -53,6 +54,7 @@ const chatSource = Effect.fn("publicLinks.chatSource.client")(function* ({
     agentConversationId: conversation.id,
     passportMemberId: null,
     messageId: null,
+    storyId: null,
     title: conversation.title ?? "",
     sourceCountAtSnapshot: conversationTurnState(conversation).eventCount,
   };
@@ -91,6 +93,7 @@ const passportSource = Effect.fn("publicLinks.passportSource.client")(function* 
     agentConversationId: null,
     passportMemberId: member.id,
     messageId: null,
+    storyId: null,
     title: userDisplayName(member.user),
     sourceCountAtSnapshot: 0,
   };
@@ -138,6 +141,7 @@ const postSource = Effect.fn("publicLinks.postSource.client")(function* ({
       agentConversationId: null,
       passportMemberId: null,
       messageId: null,
+      storyId: null,
       title: chatConversationTitle(post.title as JSONContent, post.aiGeneratedTitle),
       sourceCountAtSnapshot: postCounts(post).commentCount,
     };
@@ -152,8 +156,60 @@ const postSource = Effect.fn("publicLinks.postSource.client")(function* ({
     agentConversationId: null,
     passportMemberId: null,
     messageId: null,
+    storyId: null,
     title: post.currentDecision.titleText,
     sourceCountAtSnapshot: 0,
+  };
+});
+
+const storySource = Effect.fn("publicLinks.storySource.client")(function* ({
+  sourceId,
+  ctx,
+}: ShareableSourceOptions) {
+  const tx = yield* TransactionService;
+
+  const story = yield* tx
+    .run(
+      readableStory(ctx)(builder.story.where("id", "=", sourceId))
+        .related("state")
+        .related("audienceTeam", (circle) => circle.related("connectPeer"))
+        .related("audienceAgentConversation")
+        .one(),
+    )
+    .pipe(
+      Effect.andThen(Option.fromNullable),
+      Effect.catchTag(
+        "NoSuchElementException",
+        () => new PublicLinkNotShareableError({ reason: "no_story" }),
+      ),
+    );
+  const audienceCircle = story.audienceTeam;
+
+  if (story.dismissedAt !== null || story.mergedIntoStoryId !== null || story.archivedAt !== null)
+    return yield* new PublicLinkNotShareableError({ reason: "story_closed" });
+
+  if (story.audienceKind === "pair")
+    return yield* new PublicLinkNotShareableError({ reason: "pair_story" });
+
+  if (
+    story.audienceKind === "agentChat" &&
+    story.audienceAgentConversation?.memberId !== ctx.memberId
+  )
+    return yield* new PublicLinkNotShareableError({ reason: "not_owner" });
+
+  if (audienceCircle != null && (audienceCircle.external || audienceCircle.connectPeer != null))
+    return yield* new PublicLinkNotShareableError({ reason: "external_circle" });
+
+  return {
+    teamId: story.audienceTeamId,
+    postId: null,
+    decisionId: null,
+    agentConversationId: null,
+    passportMemberId: null,
+    messageId: null,
+    storyId: story.id,
+    title: story.title,
+    sourceCountAtSnapshot: story.state?.docRevision ?? 0,
   };
 });
 
@@ -166,6 +222,7 @@ export const shareableSource = Effect.fn("publicLinks.shareableSource.client")(f
     Match.whenOr("post", "decision", () => postSource(options)),
     Match.when("chatMessage", () => chatMessageSource(options)),
     Match.when("chatConversation", () => chatConversationSource(options)),
+    Match.when("story", () => storySource(options)),
     Match.exhaustive,
   );
 });

@@ -8,12 +8,22 @@ import {
   textNode,
   textParagraphNode,
 } from "#isomorphic/contentBuilders.ts";
-import { TiptapContentTypeSchema } from "#isomorphic/contentTypes.ts";
+import { type TiptapContentType, TiptapContentTypeSchema } from "#isomorphic/contentTypes.ts";
 import { quoteNode } from "#isomorphic/quote/index.ts";
+import { STORY_NODE } from "#isomorphic/story/attrs.ts";
 import { TiptapContentSchema, validateTiptapDocument } from "#isomorphic/validators.ts";
 
 const documentWith = (nodes: JSONContent[]): JSONContent =>
   documentNode([paragraphNode([textNode("Intro"), ...nodes])]);
+
+const storyTitleNode: JSONContent = {
+  type: STORY_NODE.title,
+  attrs: { emoji: null },
+  content: [textNode("Story")],
+};
+
+const canonicalDocument = (type: TiptapContentType) =>
+  type === "story" ? documentNode([storyTitleNode, textParagraphNode("Intro")]) : documentWith([]);
 
 const VIDEO_ATTRS = {
   id: "video_asset_1",
@@ -68,7 +78,7 @@ describe("Tiptap document validation", () => {
 
   it.effect("accepts a canonical document for every content type", () =>
     Effect.forEach(TiptapContentTypeSchema.literals, (type) =>
-      validateTiptapDocument({ type, document: documentWith([]) }),
+      validateTiptapDocument({ type, document: canonicalDocument(type) }),
     ).pipe(
       Effect.tap((documents) =>
         Effect.sync(() => expect(documents).toHaveLength(TiptapContentTypeSchema.literals.length)),
@@ -253,7 +263,7 @@ describe("Tiptap document validation", () => {
     }),
   );
 
-  it.effect("accepts tables in posts and comments only", () =>
+  it.effect("accepts tables in posts, comments and stories only", () =>
     Effect.gen(function* () {
       const document = tableDocument(
         [
@@ -265,12 +275,17 @@ describe("Tiptap document validation", () => {
       const accepted = yield* Effect.forEach(["posts", "comments"] as const, (type) =>
         validateTiptapDocument({ type, document }).pipe(Effect.either),
       );
+      const story = yield* validateTiptapDocument({
+        type: "story",
+        document: { ...document, content: [storyTitleNode, ...(document.content ?? [])] },
+      }).pipe(Effect.either);
       const rejected = yield* Effect.forEach(
         ["messages", "title", "decisions", "agentPrompt", "resolutionNote"] as const,
         (type) => validateTiptapDocument({ type, document }).pipe(Effect.either),
       );
 
       expect(accepted.every(Either.isRight)).toBe(true);
+      expect(Either.isRight(story)).toBe(true);
       expect(rejected.every(Either.isLeft)).toBe(true);
     }),
   );

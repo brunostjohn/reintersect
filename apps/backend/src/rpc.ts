@@ -81,6 +81,7 @@ import {
   DiscordJoinNotOnListError,
 } from "#chatImport/discord/errors";
 import { CliDeviceRPC } from "#cli/rpc";
+import { StoriesCollabRPC } from "#collab/auth/rpc";
 import { ConnectRPC } from "#connect/rpc";
 import {
   BetterAuthError,
@@ -129,6 +130,8 @@ export * from "#apps/references/rpc";
 export * from "#apps/registry/rpc";
 export * from "#chatImport/discord/errors";
 export * from "#cli/rpc";
+export * from "#collab/auth/rpc";
+export * from "#collab/clientContract";
 export * from "#connect/rpc";
 export * from "#mcpConnectors/rpc";
 
@@ -238,6 +241,7 @@ export class MemberRPC extends RpcGroup.make(
       S3Error,
       DbError,
       MeilisearchError,
+      UnauthorizedError,
     ),
   }).middleware(OrgRpcMiddleware),
   Rpc.make("GetIntercomJWT", {
@@ -258,7 +262,7 @@ export class MemberRPC extends RpcGroup.make(
     success: Schema.Struct({
       token: Schema.String,
     }),
-    error: Schema.Union(DbError, GenericError, MeilisearchError),
+    error: Schema.Union(DbError, GenericError, MeilisearchError, UnauthorizedError),
   }).middleware(OrgRpcMiddleware),
   Rpc.make("InviteMember", {
     payload: {
@@ -1477,6 +1481,12 @@ const McpConnectorsHttpProtocol = RpcServer.layerHttpRouter({
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const StoriesCollabHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/stories-collab",
+  group: StoriesCollabRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 const CliDeviceHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/cli",
   group: CliDeviceRPC,
@@ -1510,5 +1520,6 @@ export const AllRPCs = Layer.mergeAll(
   IntegrationBlocksHttpProtocol,
   AppInvocationsHttpProtocol,
   McpConnectorsHttpProtocol,
+  StoriesCollabHttpProtocol,
   CliDeviceHttpProtocol,
 );

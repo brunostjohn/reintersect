@@ -43,6 +43,15 @@ import type {
   ReferenceKind,
   ReferenceProviderSlug,
 } from "#schema/referenceContexts";
+import type {
+  StoryAgentRunKind,
+  StoryAudienceKind,
+  StoryCorrectionKind,
+  StoryGateKind,
+  StoryPhase,
+  StoryRevisionReason,
+  StorySourceKind,
+} from "#schema/stories";
 import type { TimeInputSource } from "#schema/timeInput";
 import type { AppDeliveryFailureCode } from "#services/apps/delivery/errors";
 import type { AppAccessCategory } from "#services/apps/registry/types";
@@ -1852,7 +1861,7 @@ export interface BackendAnalyticsEventProperties {
     include_people: boolean;
   };
   public_link_stopped: PublicLinkSourceEventProperties & {
-    stopped_by: "sharer" | "admin";
+    stopped_by: "sharer" | "admin" | "audience_moved" | "refresh_failed";
   };
   public_link_opened: PublicLinkEventProperties & {
     link_shape: PublicLinkShape;
@@ -2668,6 +2677,136 @@ export interface BackendAnalyticsEventProperties {
     choice: "reintersect" | "stay";
     by: "admin" | "deadline";
   };
+  story_created: {
+    story_id: string;
+    audience_kind: StoryAudienceKind;
+    created_by: "machine" | "person";
+    source_count: number;
+    unit_kinds: readonly StorySourceKind[];
+  };
+  story_detection_ran: {
+    room_kind: StoryAudienceKind;
+    units: number;
+    clusters: number;
+    created: number;
+    joined: number;
+    one_off: number;
+    merged: number;
+    judge_calls: number;
+    cost_usd: number;
+  };
+  story_updated: {
+    story_id: string;
+    reason: StoryRevisionReason;
+    passes: number;
+    gate_passes: number;
+    ops_applied: number;
+    ops_dropped: number;
+    sentences: number;
+    citations: number;
+    message_runs: number;
+    voice_rewritten: boolean;
+    repaired: boolean;
+    overrode_human: boolean;
+    words_before: number;
+    words_after: number;
+    model: string;
+    cost_usd: number;
+    steps: number;
+    latency_ms: number;
+  };
+  story_phase_changed: {
+    story_id: string;
+    from_phase: StoryPhase;
+    to_phase: StoryPhase;
+    cause: "machine" | "person" | "sweep";
+  };
+  story_agent_segment_written: StoryAgentSegmentProperties;
+  story_steer_applied: StoryAgentSegmentProperties;
+  story_edit_recorded: {
+    story_id: string;
+    region: "title" | "now" | "history" | "body";
+    block_created: boolean;
+    edited_agent_text: boolean;
+  };
+  story_brief_written: {
+    trigger: "nightly" | "phaseChanges" | "created" | "viewer";
+    members: number;
+    distinct_keys: number;
+    sentences: number;
+    cost_usd: number;
+  };
+  story_audience_narrowed: {
+    story_id: string;
+    from_audience_kind: StoryAudienceKind;
+    to_audience_kind: StoryAudienceKind;
+  };
+  story_distilled: {
+    story_id: string;
+    words_before: number;
+    words_after: number;
+    guidance_added: number;
+    guidance_updated: number;
+    guidance_retired: number;
+    eras_folded: number;
+    citations_removed: number;
+    cost_usd: number;
+  };
+  story_corrected: {
+    story_id: string;
+    kind: StoryCorrectionKind;
+    source_kind?: StorySourceKind;
+  };
+  story_reaction_added: {
+    story_id: string;
+    anchored: boolean;
+    gated: boolean;
+    emoji_kind: ReactionEmojiKind;
+  };
+  story_phase_set: {
+    story_id: string;
+    phase: StoryPhase;
+    from_phase: StoryPhase;
+  };
+  story_agent_asked: {
+    story_id: string;
+    run_id: string;
+    gated: boolean;
+  };
+  story_steered: {
+    story_id: string;
+    run_id: string;
+    gated: boolean;
+  };
+  story_run_undone: {
+    story_id: string;
+    run_id: string;
+    kind: StoryAgentRunKind;
+    outcome: "undone" | "conflict" | "narrowed";
+  };
+  story_run_retried: {
+    story_id: string;
+    run_id: string;
+    attempt: number;
+  };
+  story_update_requested: {
+    story_id: string;
+  };
+  story_thread_requested: {
+    story_id: string;
+    retry: boolean;
+    prompt_length?: number;
+  };
+  story_thread_created: {
+    story_id: string;
+    source_count: number;
+  };
+  story_guidance_edited: {
+    story_id: string;
+    action: "add" | "edit" | "retire";
+  };
+  story_content_narrowed: StoryContentGateProperties;
+  story_content_widened: StoryContentGateProperties;
 }
 
 export type ConnectInternalDefaultOutcome = "kept" | "switched_off";
@@ -3325,4 +3464,24 @@ interface PublicLinkEventProperties {
 interface PublicLinkSourceEventProperties extends PublicLinkEventProperties {
   link_shape: PublicLinkShape;
   target_source_id: string;
+}
+
+interface StoryAgentSegmentProperties {
+  story_id: string;
+  run_id: string;
+  attempt: number;
+  outcome: "written" | "empty" | "failed" | "superseded";
+  sentences: number;
+  citations: number;
+  ttft_ms: number;
+  latency_ms: number;
+  gate_kind: "story" | StoryGateKind;
+  voice_rewritten: boolean;
+}
+
+interface StoryContentGateProperties {
+  story_id: string;
+  gate_kind: StoryGateKind;
+  block_count: number;
+  range_count: number;
 }

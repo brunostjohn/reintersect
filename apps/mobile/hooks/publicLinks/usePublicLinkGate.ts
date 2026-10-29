@@ -19,10 +19,13 @@ interface GateTargetOptions {
   readonly chatSurface: boolean;
 }
 
-const circleIdOf = (source: PublicLinkSource | undefined) =>
-  source === undefined || source.kind === "agentChat" || source.kind === "passport"
-    ? undefined
-    : source.teamId;
+const circleIdOf = (source: PublicLinkSource | undefined) => {
+  if (source === undefined || source.kind === "agentChat" || source.kind === "passport") {
+    return undefined;
+  }
+
+  return source.teamId ?? undefined;
+};
 
 const isChatSource = (source: PublicLinkSource | undefined) =>
   source?.kind === "chatMessage" || source?.kind === "chatConversation";
@@ -49,6 +52,14 @@ const gateTargetOf = ({
       }),
       chatMessage: ({ kind, unsupported }) => ({ kind, circle, unsupported, chatSurface }),
       chatConversation: ({ kind, unsupported }) => ({ kind, circle, unsupported, chatSurface }),
+      story: ({ teamId, audience, ownerMemberId, closed }) => ({
+        kind: "story" as const,
+        audience,
+        circle: teamId === null ? null : circle,
+        ownerMemberId,
+        viewerMemberId,
+        closed,
+      }),
     }),
   );
 

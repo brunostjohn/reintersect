@@ -4,12 +4,17 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
 import { aiConversationServerMutators } from "#mutations/server/ai/conversation";
+import { evidenceKeys, purgedEvidence } from "#mutations/server/stories/testFixtures";
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
@@ -101,5 +106,93 @@ describe("[zero.server] ai conversation mutators", () => {
       Effect.withConfigProvider(MockConfigProvider),
     ),
     { timeout: 60_000 },
+  );
+
+  it.effect(
+    "publishes a story access change for the deleted conversation once the delete commits",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation();
+
+        const { publications } = yield* observeRedisPublications({
+          operation: runMutator(aiConversationServerMutators.deleteConversation, {
+            args: { id: conversationId },
+            ctx: brunoContext,
+          }),
+        });
+
+        expect(
+          publications
+            .filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)
+            .map(({ message }) => JSON.parse(message)),
+        ).toStrictEqual([{ _tag: "agentChat", agentConversationId: conversationId }]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const seedAnswer = Effect.fn("test.seedAnswer")(function* (conversationId: string) {
+  const db = yield* PrismaService;
+  const id = createId();
+
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: { id, conversationId, message: { id, role: "assistant", parts: [] } },
+  });
+
+  return id;
+});
+
+describe("[zero.server] ai.deleteConversation story evidence purge", () => {
+  it.effect(
+    "queues the chat and each of its answers, and nothing from other chats",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation();
+        const otherConversationId = yield* seedConversation();
+        const firstAnswerId = yield* seedAnswer(conversationId);
+        const secondAnswerId = yield* seedAnswer(conversationId);
+
+        yield* seedAnswer(otherConversationId);
+
+        const result = yield* runMutator(aiConversationServerMutators.deleteConversation, {
+          args: { id: conversationId },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* purgedEvidence).toStrictEqual(
+          evidenceKeys([
+            ["agentChat", conversationId],
+            ["agentMessage", firstAnswerId],
+            ["agentMessage", secondAnswerId],
+          ]),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "queues nothing when someone else's chat can't be deleted",
+    Effect.fn(
+      function* () {
+        const conversationId = yield* seedConversation();
+
+        yield* seedAnswer(conversationId);
+
+        const result = yield* runMutator(aiConversationServerMutators.deleteConversation, {
+          args: { id: conversationId },
+          ctx: { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(result)).toBe(true);
+        expect(yield* purgedEvidence).toStrictEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
   );
 });

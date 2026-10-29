@@ -90,6 +90,24 @@ const sources: ReadonlyArray<{ readonly source: MemorySource; readonly key: stri
     source: { sourceKind: "directMessage", memberChatMessageId: "dm_31" },
     key: "directMessage:dm_31",
   },
+  {
+    source: {
+      sourceKind: "storyEdit",
+      storyId: "story_2",
+      storySteerId: "edit:story_2-b1-1761296410000",
+      passageUrl: "https://app.example.com/stories/story_2#block-b1",
+    },
+    key: "storyEdit:edit:story_2-b1-1761296410000",
+  },
+  {
+    source: {
+      sourceKind: "storyEdit",
+      storyId: "story_2",
+      storySteerId: "steer_7",
+      factKey: "4f1c9a2b7d3e8f60",
+    },
+    key: "storyEdit:steer_7:4f1c9a2b7d3e8f60",
+  },
 ];
 
 describe("sourceKey", () => {

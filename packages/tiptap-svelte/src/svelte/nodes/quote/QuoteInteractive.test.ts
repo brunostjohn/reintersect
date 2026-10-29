@@ -11,6 +11,7 @@ import { quoteSourceHash } from "@reintersect/tiptap/isomorphic";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settledQuery } from "#svelte/adapters/reactiveQuery.ts";
+import { mentionDataContext, mentionDataStub } from "#svelte/nodes/mention/mentionDataFixtures.ts";
 import QuoteInteractive from "./QuoteInteractive.svelte";
 import QuoteNode from "./QuoteNode.svelte";
 
@@ -24,6 +25,7 @@ const uiStubs = vi.hoisted(() => {
     ).default,
     Skeleton: (await import("#svelte/nodes/quote/SkeletonStub.test.svelte")).default,
     Timestamp: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
+    useIsPhone: () => ({ current: false }),
   });
   const cache: { stubs?: Promise<Awaited<ReturnType<typeof create>>> } = {};
 
@@ -34,6 +36,11 @@ vi.mock("@reintersect/ui/utils", async (importOriginal) => {
   const { cn } = await uiStubs();
 
   return { ...(await importOriginal<Record<string, unknown>>()), cn };
+});
+vi.mock("@reintersect/ui/isMobile", async (importOriginal) => {
+  const { useIsPhone } = await uiStubs();
+
+  return { ...(await importOriginal<Record<string, unknown>>()), useIsPhone };
 });
 vi.mock("@reintersect/ui/components/FacehashAvatar", async () => ({
   default: (await uiStubs()).FacehashAvatar,
@@ -207,6 +214,62 @@ it("shows a load error when a partial cached quote fails to finish", () => {
   expect(target.querySelector(".rei-quote-note")?.textContent).toBe(
     m.editor_quote_source_load_failed(),
   );
+});
+
+describe("QuoteInteractive author card", () => {
+  const renderWithMentions = (message: CitedMessageData, interactive = true) => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    mounted.push(
+      mount(QuoteInteractive, {
+        target,
+        props: {
+          data: citationData(settledQuery({ href: REPLY_HREF, message })),
+          source: SOURCE,
+          anchor: ANCHOR,
+          interactive,
+        },
+        context: mentionDataContext(mentionDataStub()),
+      }),
+    );
+    flushSync();
+
+    return target;
+  };
+
+  it("wraps a member author's face and name in their person card trigger", () => {
+    const trigger = renderWithMentions(memberReply).querySelector<HTMLElement>(
+      '[data-quote-author-card="member-1"]',
+    );
+
+    expect(trigger?.querySelector(".rei-quote-avatar")).not.toBeNull();
+    expect(trigger?.querySelector(".rei-quote-author")?.textContent).toBe("Ada Lovelace");
+    expect(trigger?.getAttribute("role")).toBeNull();
+    expect(trigger?.closest("a.rei-quote-source")?.getAttribute("href")).toBe(REPLY_HREF);
+  });
+
+  it("keeps an agent author plain", () => {
+    const target = renderWithMentions(agentReply);
+
+    expect(target.querySelector("[data-quote-author-card]")).toBeNull();
+    expect(target.querySelector(".rei-quote-author")?.textContent).toBe(
+      m.common_labels_reintersect(),
+    );
+  });
+
+  it("keeps the author plain when the quote isn't interactive", () => {
+    const target = renderWithMentions(memberReply, false);
+
+    expect(target.querySelector("[data-quote-author-card]")).toBeNull();
+    expect(target.querySelector(".rei-quote-author")?.textContent).toBe("Ada Lovelace");
+  });
+
+  it("keeps the author plain without person data", () => {
+    const target = render(settledQuery({ href: REPLY_HREF, message: memberReply }));
+
+    expect(target.querySelector("[data-quote-author-card]")).toBeNull();
+    expect(target.querySelector(".rei-quote-author")?.textContent).toBe("Ada Lovelace");
+  });
 });
 
 it("shows a load error instead of source unavailable when the lookup fails", () => {

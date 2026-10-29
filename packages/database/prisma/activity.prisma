@@ -12,6 +12,7 @@ enum ActivitySubjectKind {
   circle
   appPublishRequest
   modelAccount
+  story
 }
 
 enum ActivityTier {
@@ -65,6 +66,10 @@ enum ActivityReason {
   addedToCircle
   appPublishRequested
   modelAccountLapsed
+  storyUpdated
+  storyWritten
+  storyNotFound
+  storyWriteFailed
 }
 
 enum ActivityVerb {

@@ -9,6 +9,7 @@ import {
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
 import { Effect } from "effect";
 import {
   createServerTestLayer,
@@ -16,6 +17,7 @@ import {
   runMutator,
   validParagraphContent,
 } from "#__test__/index";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
 import { aiServerMutators } from "#mutations/server/ai/index";
 
 const brunoContext = {
@@ -155,6 +157,33 @@ describe("[zero.server] ai.startGeneration workspace auto-share", () => {
             where: { conversationId: unaskedId },
           }),
         ).toBe(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "publishes a story access change only when the new chat is shared",
+    Effect.fn(
+      function* () {
+        yield* seedAutoShareCircle();
+
+        const shared = yield* observeRedisPublications({
+          operation: startNewChat({ _tag: "share", shareId: createId() }),
+        });
+        const kept = yield* observeRedisPublications({
+          operation: startNewChat({ _tag: "keepPrivate" }),
+        });
+
+        expect(
+          shared.publications
+            .filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)
+            .map(({ message }) => JSON.parse(message)),
+        ).toStrictEqual([{ _tag: "agentChat", agentConversationId: shared.result }]);
+        expect(kept.publications.filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)).toEqual(
+          [],
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

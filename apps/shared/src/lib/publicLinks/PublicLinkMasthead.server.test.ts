@@ -5,6 +5,7 @@ import { render } from "svelte/server";
 import { describe, expect, it } from "vitest";
 import PublicLinkMasthead from "./PublicLinkMasthead.svelte";
 import { PUBLIC_LINK_STORY_FIXTURES } from "./publicLinkStoryFixture";
+import { PUBLIC_STORY_STORY_FIXTURES } from "./publicStoryStoryFixture";
 
 const { chat, post, decision } = PUBLIC_LINK_STORY_FIXTURES;
 
@@ -92,6 +93,22 @@ describe("PublicLinkMasthead on the server", () => {
 
     expect(metaText).toBe(m.public_links_viewer_shared_on({ date: SNAPSHOT_DATE }));
     expect(metaText).not.toContain(author.name);
+  });
+
+  it("names who shared a story, with its circle beside the workspace and no title of its own", () => {
+    const { story } = PUBLIC_STORY_STORY_FIXTURES;
+    const body = renderBody(story);
+
+    expect(textOf(body)).toContain(
+      `${story.workspace.name} · ${story.circle.emoji} ${story.circle.name} `,
+    );
+    expect(body).not.toContain("<h1");
+    expect(metaTextOf(body)).toMatch(
+      new RegExp(
+        `^${prefix(m.public_links_viewer_shared_by({ name: MARA.name }))} .*${MARA.name} · Oct 24, 2026$`,
+        "u",
+      ),
+    );
   });
 
   it("names who shared a decision", () => {

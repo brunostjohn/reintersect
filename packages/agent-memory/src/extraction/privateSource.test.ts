@@ -188,12 +188,14 @@ const workspaceRoleFact = {
 } satisfies MemoryExtractionSource["existingMemories"][number];
 
 describe("decodeMemoryExtraction from a private source", () => {
-  it("refuses a repository memory and asks for a repair", () => {
+  it("keeps a repository memory in the source's circle without asking for a repair", () => {
     const result = decode([memory({ scope: { kind: "repository", repositoryHandle: "r1" } })]);
 
-    expect(codes(result.issues)).toStrictEqual(["private_source_scope"]);
-    expect(result.operations).toStrictEqual([]);
-    expect(result.repairable).toBe(true);
+    expect(codes(result.issues)).toStrictEqual(["private_source_rescoped"]);
+    expect(Array.map(result.operations, ({ memory: { scope } }) => scope)).toStrictEqual([
+      PRIVATE_CIRCLE_SCOPE,
+    ]);
+    expect(result.repairable).toBe(false);
   });
 
   it("keeps only member scope when the source's circle is not offered", () => {
@@ -211,10 +213,12 @@ describe("decodeMemoryExtraction from a private source", () => {
       { source: withoutCircles },
     );
 
-    expect(codes(result.issues)).toStrictEqual(["private_source_scope"]);
+    expect(codes(result.issues)).toStrictEqual(["private_source_dropped"]);
     expect(Array.map(result.operations, ({ memory: { scope } }) => scope.kind)).toStrictEqual([
       "member",
     ]);
+    expect(result.repairable).toBe(false);
+    expect(result.dropped).toStrictEqual({ ...NO_DROPS, invalid: 1 });
   });
 
   it("supersedes a memory inside the source's own circle", () => {
@@ -236,7 +240,7 @@ describe("decodeMemoryExtraction from a private source", () => {
     });
   });
 
-  it("never retires a workspace role fact from a private source", () => {
+  it("adds instead of retiring a workspace role fact from a private source", () => {
     const withRoleFact: MemoryExtractionSource = {
       ...source,
       existingMemories: [...source.existingMemories, workspaceRoleFact],
@@ -259,9 +263,15 @@ describe("decodeMemoryExtraction from a private source", () => {
       { source: withRoleFact },
     );
 
-    expect(codes(result.issues)).toStrictEqual(["private_source_scope"]);
+    expect(codes(result.issues)).toStrictEqual(["private_source_supersede_outside"]);
     expect(result.issues[0]?.path).toStrictEqual(["memories", 0, "supersedes"]);
-    expect(result.operations).toStrictEqual([]);
+    expect(result.operations).toStrictEqual([
+      expect.objectContaining({
+        operation: "add",
+        memory: expect.objectContaining({ scope: PRIVATE_CIRCLE_SCOPE }),
+      }),
+    ]);
+    expect(result.repairable).toBe(false);
   });
 
   it("drops a clarification that involves someone outside the source", () => {
@@ -303,31 +313,25 @@ describe("decodeMemoryExtraction from a private source", () => {
     ]);
   });
 
-  it("keeps the repaired memory once the model moves it into the source's circle", () => {
-    const { registry, identities } = projectMemorySource(source);
-    const decodeWire = (memories: ReadonlyArray<unknown>) =>
-      decodeMemoryExtraction({
-        wire: Schema.decodeUnknownSync(MemoryExtractionWireSchema)({
-          memories,
-          clarifications: [],
-        }),
-        source,
-        registry,
-        identities,
-        mode: source.mode,
-        now: NOW,
-      });
+  it("moves a workspace memory into the source's circle without a repair", () => {
+    const result = decode([memory()]);
 
-    const first = decodeWire([memory()]);
-    const repaired = decodeWire([memory({ scope: { kind: "circle", circleHandle: "c1" } })]);
-    const stillWide = decodeWire([memory()]);
+    expect(codes(result.issues)).toStrictEqual(["private_source_rescoped"]);
+    expect(result.repairable).toBe(false);
+    expect(result.operations[0]?.memory.scope).toStrictEqual(PRIVATE_CIRCLE_SCOPE);
+    expect(result.dropped).toStrictEqual(NO_DROPS);
+  });
 
-    expect(first.repairable).toBe(true);
-    expect(first.operations).toStrictEqual([]);
-    expect(repaired.issues).toStrictEqual([]);
-    expect(repaired.operations[0]?.memory.scope).toStrictEqual(PRIVATE_CIRCLE_SCOPE);
-    expect(stillWide.operations).toStrictEqual([]);
-    expect(stillWide.dropped).toStrictEqual({ ...NO_DROPS, invalid: 1 });
+  it("still asks for a repair when a rescoped memory breaks another rule", () => {
+    const result = decode([
+      memory({
+        text: "Bruno is moving flat at the end of September 2026.",
+        kind: "personal",
+      }),
+    ]);
+
+    expect(codes(result.issues)).toContain("private_source_rescoped");
+    expect(result.repairable).toBe(true);
   });
 });
 

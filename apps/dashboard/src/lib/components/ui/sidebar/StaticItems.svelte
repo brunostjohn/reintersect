@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
   import Bell from "@lucide/svelte/icons/bell";
+  import BookOpenText from "@lucide/svelte/icons/book-open-text";
   import FileText from "@lucide/svelte/icons/file-text";
   import House from "@lucide/svelte/icons/house";
   import Settings from "@lucide/svelte/icons/settings";
@@ -11,6 +12,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { useStoryUnreadCount } from "$lib/components/stories/storyUnread.svelte";
   import SidebarLinkMenu from "$lib/components/ui/sidebar/SidebarLinkMenu.svelte";
   import { useSettingsSidebarArm } from "$lib/components/ui/sidebar/sidebarSwapContext.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -18,6 +20,7 @@
   import ActivityPrefetch from "$lib/prefetches/ActivityPrefetch.svelte";
   import HomePrefetch from "$lib/prefetches/HomePrefetch.svelte";
   import SettingsPrefetch from "$lib/prefetches/SettingsPrefetch.svelte";
+  import StoriesPrefetch from "$lib/prefetches/StoriesPrefetch.svelte";
   import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
   interface NavItem {
@@ -30,6 +33,8 @@
     readonly intent?: Attachment<HTMLElement>;
   }
 
+  const countBadge = (count: number) => (count >= 100 ? "99+" : String(count));
+
   const startupIdle = useStartupIdle();
   const unreadQuery = useZeroQuery(() =>
     startupIdle.current ? queries.activity.unreadCount() : undefined,
@@ -38,8 +43,10 @@
   const unreadLabel = $derived(
     unreadCount > NEEDS_YOU_BADGE_CAP ? m.activity_badge_cap() : String(unreadCount),
   );
+  const unreadStories = useStoryUnreadCount(() => startupIdle.current);
   const homeIntent = usePrefetchIntent();
   const activityIntent = usePrefetchIntent();
+  const storiesIntent = usePrefetchIntent();
   const settingsIntent = usePrefetchIntent();
   const draftsQuery = useZeroQuery(() => queries.postDrafts.mine());
   const draftCount = $derived(draftsQuery.current?.length ?? 0);
@@ -78,6 +85,14 @@
       badge: unreadCount > 0 ? unreadLabel : undefined,
       intent: activityIntent.attach,
     },
+    {
+      title: m.stories_title(),
+      url: "/stories",
+      href: "/stories",
+      icon: BookOpenText,
+      badge: unreadStories.current > 0 ? countBadge(unreadStories.current) : undefined,
+      intent: storiesIntent.attach,
+    },
     ...(draftCount > 0
       ? [
           {
@@ -85,7 +100,7 @@
             url: "/drafts",
             href: "/drafts",
             icon: FileText,
-            badge: draftCount >= 100 ? "99+" : String(draftCount),
+            badge: countBadge(draftCount),
           },
         ]
       : []),
@@ -106,6 +121,10 @@
 
 {#if activityIntent.active}
   <ActivityPrefetch />
+{/if}
+
+{#if storiesIntent.active}
+  <StoriesPrefetch />
 {/if}
 
 {#if settingsIntent.active}

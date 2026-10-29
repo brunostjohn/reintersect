@@ -8,7 +8,11 @@ import {
   WRITE_BACK_POST_LINK_DELAY_MS,
   writeBackPostLinkDeduplication,
 } from "@reintersect/background-jobs";
-import { memoryConsolidationKey, replyHintKey } from "@reintersect/background-jobs/memory";
+import {
+  memoryConsolidationKey,
+  replyHintKey,
+  SOURCE_MEMORY_NARROWING_JOB_OPTIONS,
+} from "@reintersect/background-jobs/memory";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
@@ -194,6 +198,29 @@ export const scheduleAnswerReplyQuestion = Effect.fn("agentMemory.scheduleAnswer
       idempotencyKey: replyHintKey(replyId, updatedAt),
       ...SCHEDULE_RETRY,
     }).pipe(ignoreScheduleFailure("Failed to schedule the reply question hint", { replyId }));
+  },
+);
+
+export interface ScheduleSourceMemoryNarrowingOptions {
+  readonly organizationId: string;
+  readonly source: "circle" | "agentChat";
+  readonly id: string;
+}
+
+export const scheduleSourceMemoryNarrowing = Effect.fn("agentMemory.scheduleSourceMemoryNarrowing")(
+  function* ({ organizationId, source, id }: ScheduleSourceMemoryNarrowingOptions) {
+    const schedule = yield* BackgroundJobs;
+
+    yield* schedule("narrow-source-memories", {
+      payload: { organizationId, source, id },
+      ...SOURCE_MEMORY_NARROWING_JOB_OPTIONS,
+    }).pipe(
+      ignoreScheduleFailure("Failed to schedule memory narrowing for a source that narrowed", {
+        organizationId,
+        source,
+        id,
+      }),
+    );
   },
 );
 

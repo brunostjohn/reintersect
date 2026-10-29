@@ -1,7 +1,7 @@
 import type { PublicLinkPathOptions } from "@reintersect/effect/schema/permalinkUrls";
 import { PrismaService } from "@reintersect/database";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Effect } from "effect";
+import { Array, Effect, Option } from "effect";
 import {
   CALL_WITH_PUBLIC_PAGE,
   invalidatePublicRecaps,
@@ -52,14 +52,39 @@ export const invalidateTeamPublicLinks = Effect.fn("publicLinks.invalidateTeam")
   function* ({ teamId, createdById }: InvalidateTeamPublicLinksOptions) {
     const db = yield* PrismaService;
 
+    const team = yield* db.team.findUnique({ where: { id: teamId }, select: { orgId: true } });
+    const unboundStories = Option.match(Option.fromNullable(team), {
+      onNone: () => [],
+      onSome: ({ orgId }) => [{ kind: "story" as const, teamId: null, organizationId: orgId }],
+    });
     const links = yield* db.publicLink.findMany({
-      where: { teamId, createdById },
+      where: { OR: [{ teamId }, ...unboundStories], createdById },
       select: PUBLIC_LINK_REF_SELECT,
     });
 
     yield* invalidatePublicLinks({ links });
   },
   logAndIgnoreFailure({ label: "Invalidating a circle's public links failed" }),
+);
+
+export interface InvalidateStoryPublicLinksOptions {
+  readonly storyIds: ReadonlyArray<string>;
+}
+
+export const invalidateStoryPublicLinks = Effect.fn("publicLinks.invalidateStories")(
+  function* ({ storyIds }: InvalidateStoryPublicLinksOptions) {
+    const db = yield* PrismaService;
+
+    if (!Array.isNonEmptyReadonlyArray(storyIds)) return;
+
+    const links = yield* db.publicLink.findMany({
+      where: { storyId: { in: Array.dedupe(storyIds) }, kind: "story" },
+      select: PUBLIC_LINK_REF_SELECT,
+    });
+
+    yield* invalidatePublicLinks({ links });
+  },
+  logAndIgnoreFailure({ label: "Invalidating a story's public links failed" }),
 );
 
 export const invalidateWorkspacePublicPages = Effect.fn("calls.publicPages.invalidateWorkspace")(

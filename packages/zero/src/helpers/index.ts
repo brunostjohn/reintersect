@@ -71,6 +71,7 @@ export {
   inAccessiblePostFull,
   myCommentSub,
   myCommentSubByTeamId,
+  readableMessage,
   visibleComment,
 } from "./comment";
 export { isConnectedTeam, isDisconnectedPeerTeam, peerForTeam } from "./connect";
@@ -81,7 +82,12 @@ export {
   customEmojiAliasByName,
   manageableCustomEmoji,
 } from "./customEmoji";
-export { publishedDirectMessage, visibleDirectMessage } from "./directMessage";
+export {
+  directMessagesWith,
+  ownDirectMessage,
+  publishedDirectMessage,
+  visibleDirectMessage,
+} from "./directMessage";
 export {
   EDITOR_DRAFT_TTL,
   type EditorDraftScope,
@@ -128,6 +134,25 @@ export {
 } from "./post";
 export { SEARCH_TERM_MAX_LENGTH, SearchResultTypeSchema, SearchSurfaceSchema } from "./search";
 export { hasSharePermission, sharePermissionsAtLeast } from "./sharePermission";
+export {
+  gateColumns,
+  passesStoryGate,
+  readableNarrowedStory,
+  readableStory,
+  readableStoryRow,
+  type StoryGatedTable,
+} from "./story";
+export {
+  othersStoryPhaseChanges,
+  STORY_UNREAD_LIMIT,
+  type StoryReader,
+  type StoryReadSignals,
+  storyChangedSinceMark,
+  storyHistoryRevisions,
+  storyUnread,
+  storyUnreadCount,
+  withStoryReadSignals,
+} from "./storyRead";
 export {
   bySlug,
   GENERAL_CIRCLE_SLUG,

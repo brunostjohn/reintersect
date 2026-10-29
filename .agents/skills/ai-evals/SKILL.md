@@ -47,6 +47,7 @@ infrastructure failure, not model quality.
 | Run memory commands or change memory fixtures, scorers, or the memory judge | `references/memory-commands-and-fixtures.md` |
 | Run links commands or change unfurl or context fixtures, context scorers, or the link context judge | `references/links-commands-and-fixtures.md` |
 | Run circle-agent routing commands or change its fixtures, simulated tools or scorers | `references/circle-agent-commands-and-fixtures.md` |
+| Run the Stories evals (`pnpm evals stories validate\|models\|estimate\|leaks lens\|leaks run\|themes\|write\|longitudinal\|interactive\|snapshot\|compare`, on the local Claude Code or Codex subscription by default, OpenRouter only with `--provider=OpenRouter --cap=<usd> --allow-paid`), change the Stories corpus, canaries, leak scanner, suites, routes, faithfulness, adherence or audit judges, teacher labels or bake-off | `references/stories-commands-and-fixtures.md` |
 | Run the Slack grouping or title evals | `references/eval-cli.md` (Slack grouping and titles) |
 | Run the chat import member matching or Discord reply chain evals | `references/eval-cli.md` (Chat import matching and reply chains) |
 | Run the promise detection eval (`pnpm evals structuring promise dry-run\|run\|rescore\|replay\|check-replay`) or change its labelled set, scorer, gate or production replays | `docs/architecture/circle-chat.mdx` (Promise eval) |

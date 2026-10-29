@@ -38,6 +38,7 @@ const fixture = (
     directMessages: [],
     conversations: [],
     customStatuses: [],
+    stories: [],
     ...overrides.input,
   },
   expected: {

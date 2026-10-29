@@ -2,12 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
-  BRUNO_MEMBER_ID,
   FABIA_MEMBER_ID,
   FABIA_TEAM_ID,
   PrismaService,
 } from "@reintersect/database";
-import { createAllDbsLayer } from "@reintersect/zero/test";
+import { BRUNO_CTX, createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect } from "effect";
 import { loadHomeBriefEvents } from "#home/briefEvents";
 
@@ -111,7 +110,7 @@ const seedStatusChange = Effect.fn("test.seedStatusChange")(function* ({
 });
 
 const briefEvents = loadHomeBriefEvents({
-  memberId: BRUNO_MEMBER_ID,
+  reader: BRUNO_CTX,
   startedAt: WINDOW_START,
   endedAt: WINDOW_END,
 });

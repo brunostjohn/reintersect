@@ -1,0 +1,738 @@
+---
+title: "Stories"
+description: "What a story is and how it stays private, current and steerable: one audience with gated sections, a core document with a view per reader group, the pipeline that writes it, /agent and Steer, steering memory, the privacy rules, public story links, how every other agent reads stories, and the evals."
+icon: "book-open"
+---
+
+A story is a long-running theme of the workspace, such as "📱 Mobile app" or "Q4 pricing", that
+strings together conversations from many circles, calls, Decisions, DMs, agent chats and coding
+sessions into one living document. Reintersect writes it and keeps it short, every machine sentence
+cites its sources, and anyone who can open the story edits it live, title included, with
+multiplayer carets. People correct it in place: an edit, an `/agent` prompt, a Steer on a selection,
+a merge or a dismissal is a steer the story keeps forever and learns from.
+
+`/stories` opens on a cited summary of where the viewer's stories are heading, written from what they
+can see, then a timeline (or list) of stories with their status. `/stories/<id>` is the story itself. Stories ship with no feature flag; the ops kill switch
+`STORIES_JOBS` stops the background pipeline only (see
+[Kill switch](/architecture/stories-intelligence#kill-switch)).
+
+This page is the overview. Two pages go deeper:
+[Story collaboration](/architecture/stories-collab) (the document engine in the backend) and
+[Story intelligence](/architecture/stories-intelligence) (detection, assignment, the writer and
+distill in the worker).
+
+```mermaid
+flowchart LR
+  Sources["Conversations, calls, Decisions, DMs, agent chats, coding sessions"] --> Units["Units (sweep)"]
+  Units --> Themes["Theme detection"]
+  Units --> Assign["Assignment cascade"]
+  Themes --> Story["Story + StorySource rows"]
+  Assign --> Story
+  Story --> Writer["Background writer (passes per gate)"]
+  Writer --> Core["Core document (collab owner)"]
+  People["People: edits, /agent, Steer, corrections"] --> Views["Their view of the document"]
+  Views --> Core
+  Core --> Views
+  Core --> Steers["Steers"]
+  Steers --> Distill["Nightly distill: guidance, eras"]
+  Distill --> Writer
+  Core --> Agents["Every other agent: story tools, context lines, Home brief"]
+```
+
+| Area | Code |
+| --- | --- |
+| Shared schemas | `packages/effect/src/schema/stories.ts`: gates (`StoryGate`, `formatStoryGate`, `pairStoryGate`), `StoryAudience`, phases and `STORY_PHASE_RANK`, source keys, steer and correction kinds, and revision reasons |
+| Data | `packages/database/prisma/stories.prisma`, `storyCollab.prisma`; the audience rule in `packages/database/src/storyAccess/` ([Story models](/packages/database#story-models)) |
+| Document schema | `packages/tiptap` content type `story` and `@reintersect/tiptap/isomorphic/story/attrs`; editor, node views and plugins in `packages/tiptap-svelte` |
+| Lens | `packages/story-doc` ([story-doc package](/packages/story-doc)) |
+| Collab engine | `apps/backend/src/collab/` |
+| Zero | `packages/zero/src/queries/stories.ts`, `packages/zero/src/mutations/stories/`, `packages/zero/src/helpers/story.ts`; server overrides in `apps/backend/src/mutations/server/stories/` |
+| Worker | `apps/background-jobs/src/stories/`; agent hooks in `ai/tools/stories/`, `ai/storiesContext.ts` |
+| Dashboard | `apps/dashboard/src/lib/components/stories/`, routes `(app)/stories` and `(app)/stories/[id]` |
+| Public story page | `apps/backend/src/publicLinks/snapshot/story*.ts` (freeze), `apps/backend/src/publicLinks/readStory.ts`, `storyLiveRefs.ts`, `storyPlaces.ts`, `storyFilesCache.ts` (read path), `apps/background-jobs/src/publicLinks/story*.ts` (stored payload, narrowing, stopping), `apps/shared/src/lib/publicLinks/story/` |
+| Evals | `apps/background-jobs/src/evals/stories/` |
+
+## What a story holds
+
+The document is Tiptap over Yjs. Its schema (`storyTitle (block | storyTop)*`) adds these nodes to the
+usual prose, tables, media, mentions, references, quotes and citations:
+
+| Node | Is |
+| --- | --- |
+| `storyTitle` | The first node: the title and its emoji. Never gated. |
+| `storyRegion` | A marker where Now or History begins. Protected like an anchor. |
+| `privateSection` | A gated section (`gate` attribute). Finer gating inside lists and tables uses the `gate` mark. |
+| `hiddenBlock`, `hiddenInline` | Invisible anchors (`id` only) where a reader's view has gated content they can't see. |
+| `agentPrompt` | An `/agent` prompt in the document while it is written. |
+| `storyLive` | A live block: `conversations`, `decisions`, `people`, `activity` or `settled`. |
+| `messageRun` | One to five messages from a source, drawn like the chat. |
+| `storyChart` | A chart of computed metrics or cited numbers. |
+
+Every block carries a stable `blockId`. Regions are worked out from position (`blockRegions` in
+story-doc): the title; Now, the paragraphs right after the Now marker; the live blocks; History,
+everything after the History marker; and the free body in between. A new story's core is seeded
+with the title, the Now marker, the five live blocks and the History marker.
+
+Around the document, each story has a status: a loop phase (`StoryPhase`: Discussing, Waiting on
+someone, Doing, Done, Quiet) with a cited where-it-stands line. A story Waiting on someone can wait
+on members (`waitingOnMemberIds`, named by the writer or a person) and on outside people
+(`waitingOnPersonIds`, worked out in code from the open outside waits on the conversation cards its
+audience can see, with `waitingOnProbablePersonIds` for a guess, see
+[Apply](/architecture/stories-intelligence#apply)). Code, never the writer, moves an open
+story (Discussing, Waiting or Doing) to Quiet once both its phase and the activity its audience can
+see are 14 days old, and back to Discussing when that activity resumes (see
+[Quiet and activity days](/architecture/stories-intelligence#quiet-and-activity-days)). Decisions
+among its sources are moments on its timeline, drawn with the gavel (`assign/decisions.ts`). A
+conversation whose card holds an Agreed statement is an Agreed moment (handshake) at the time it was
+agreed, kept after the conversation moves on and cleared only when it returns to Discussing, and a
+call is a call moment (phone) at its start (`assign/moments.ts`). Its sources
+(`StorySource`) are the conversations, calls, Decisions, agent chats, DM windows and coding sessions
+assigned to it, each with how it got there (`explicit`, `similar`, `judge`, `cluster`, `person`,
+`derived`). A person's removal of a source is permanent.
+
+## Audiences and gates
+
+A story has exactly one audience (`Story.audienceKind`):
+
+| Audience | Who reads it |
+| --- | --- |
+| `workspace` | Every active member |
+| `circle` | Every active member of one circle |
+| `pair` | The two people of a DM |
+| `agentChat` | Everyone who can read one agent chat |
+| `member` | One member |
+
+Nothing becomes more visible on its own. Material from a place narrower than the audience sits in
+the document under that place's gate:
+
+```text
+circle:<teamId>
+pair:<memberA>:<memberB>      (ids in ascending order; a pair of one person is member:<id>)
+agentChat:<agentConversationId>
+member:<memberId>
+```
+
+Every source gets its gate from `stories/access/gateOf.ts`. A conversation, call or Decision in a
+public, non-external circle of either kind (chat or posts) with no active or paused Connect peer is
+ungated, so it is workspace material; otherwise it is gated by its circle. This is the stories rule
+(`loadUngatedCircleIds`), not the circle agent's reach: the agent's reader in
+`packages/database/src/accessPolicies.ts` still reads public chat circles only. A DM window or a DM call is gated by the pair. An agent chat is ungated when it
+is shared with such a circle, otherwise gated by the circle it is shared with that has the most
+active members, otherwise by the chat itself. A coding session is gated by its member.
+
+One question backs every decision about what may go where: does audience A cover gate g, meaning can
+every reader of A read g (`covers` and `filterCovered` in `stories/access/covers.ts`)? The workspace
+audience covers only ungated material. A circle audience covers circles every one of its members is
+in (`loadCircleAudience`). An audience in an external or connected circle is sealed: it covers
+private material all of its readers can read, but never ungated material. Writer passes, tool
+scoping, citations, briefs, sharing, merges and writes to the document all use it.
+
+Zero-synced rows that record anything about gated material (`StorySource`, `StoryRevision`,
+`StoryReaction`, `StoryAgentRun`, `StoryGuidance`, `StoryActivityDay`, `StoryMemoryFact`) carry its
+gate in typed columns, and Zero filters them with `readableStoryRow`. The server-only `StorySteer`,
+`StoryRevisionOp`, `StoryUnit` and `StoryPassCursor` rows carry a `gateKey`. Where it stands, the
+title and `lastActivityAt` come only from material the audience covers. A Decision's moment title
+sits on its source row, under that source's gate.
+
+A promotion turns a private theme into part of a workspace story: when a private story sits close to
+one workspace story and clearly closer to it than to any other, its content is absorbed into the
+workspace story as a private section under its old audience. A workspace run that creates stories
+checks the private rooms again, so the order rooms ran in doesn't decide it. Only stories Reintersect created are promoted; a story a person started stays where
+it is. Nothing private becomes public.
+
+## The core and its views
+
+Each story has one core document on the server, holding everything. Readers never load it. Every
+reader gets a view: the core projected for their signature, the set of the story's gates they pass.
+Readers with the same signature share one view, so they edit natively with Yjs and see each other's
+carets. Where the core has gated content a reader can't see, their view has a zero-size anchor
+(`hiddenBlock` or `hiddenInline`) with an opaque id and no text, no gate and no audience.
+
+An edit in any view is folded into the core within about 50 ms: the owner recreates the edit as
+ProseMirror steps against the projection the view was given, maps them through the anchors into
+core positions, drops anything the reader may not do (remove or change a gate, touch hidden
+content, gate the title), and only then re-projects every view. Hidden content is preserved byte for
+byte, and no block's gate ever widens through an edit. People who share text across views see each
+other's carets there; inside content one of them can't see, the caret is dropped.
+
+People narrow content themselves with "Make private to…" and widen it with "Show to everyone in
+this story", which asks for a confirm. Both go through `StoryGateCommand`, never a plain document
+edit, and only for a member who passes the gate. Once a narrow applies, reactions and steer-run
+anchors on those blocks move behind the gate or are dropped, a shared story's public link is pruned
+or stopped, and `narrow-story-blocks` handles every other copy of that text: steers on those blocks and the
+guidance lines citing them move behind the gate (or to their author alone when the gate can't hold
+them, and machine lines retire), story memories wider than the gate are retracted, memory facts and
+revisions are narrowed or cleared, and story mention notifications for people outside the gate are
+deleted, their mention requests cancelled in Activity. It does nothing when the story's audience already covers the gate. The editor's boundary
+guard keeps private text in its section (Backspace, split, drag, paste, cut and clear formatting
+can't move it out). The collab server grants an editing ticket only when the client reports the
+boundary guard, the hidden-anchor plugin and the current schema; otherwise the reader gets a
+read-only snapshot.
+
+See [Story collaboration](/architecture/stories-collab) for the lease, the fold pass, the leak guard,
+persistence, the write-ahead log, revocation and failover.
+
+## The pipeline
+
+The worker keeps stories current on its own ([Story intelligence](/architecture/stories-intelligence)):
+
+1. **Units.** A sweep every 5 minutes turns new or changed conversations, ended calls with a summary,
+   DM windows, answered agent chats and coding sessions into embedded units. Conversations have no
+   size floor; DMs, calls, agent chats and coding sessions only a noise floor. Voice memos aren't
+   units of their own: a ready memo's transcript joins the text of the reply or DM message that
+   holds it, and a memo that finishes transcribing rebuilds those units at once. Call units credit
+   their speakers from the refined voice attribution of room meetings. Messages still being
+   uploaded never count.
+2. **Detection.** Nightly, and when unassigned units pile up, units are clustered per room with
+   Leiden over a graph of explicit links, semantic similarity, shared resources, memory entities and
+   participants. A cluster joins a live story, sinks into a dismissed one (a dismissed theme never
+   comes back), or goes to the theme judge, which can start a new story with a title and emoji.
+   There is no daily limit. Memory entities link units across conversations, including the
+   organisations they name, so a customer's threads can cluster even when their text reads apart.
+   When a run creates stories, the room's pooled units are scored against them again.
+3. **Assignment.** Each changed unit is assigned to a story by an explicit link, by similarity, or by
+   the assign judge, and otherwise waits in a pool.
+4. **Writing.** A quiet window per story (20 minutes, urgent 2) runs the writer: an audience pass,
+   then one pass per gate with new material, each citing only what its audience covers. Apart from
+   manual requests, a story is written at most once every 30 minutes (`STORIES_WRITE_MIN_INTERVAL`).
+   The model proposes ops (rewrite Now, add a gated Now sentence, add or fold History, revise, insert
+   or delete a block, add a chart, set the status, retitle), and code validates citations,
+   ownership, priority, budgets and voice before applying them. Private text a pass can't write
+   stays fixed in place, and a private section whose paragraphs hold such text is left as it is.
+5. **Distill.** Nightly, and soon after a story collects five undistilled steers, steers become
+   guidance lines, old History folds into eras, dead citations go, and a stale Now is refreshed.
+
+The writer follows one priority rule: human until newer evidence. A block a person edited, a title
+or a phase a person set, and an `/agent` section or a Steer rewrite once its run settled, change
+only with evidence newer than that edit, cited, with a why; the person whose text was replaced gets
+a quiet notification. While a run is still open, the blocks it wrote are off limits to the writer. A block a person wrote from scratch is never rewritten. Length budgets (Now at most 80
+words, at most 10 History entries, at most 450 machine words in the whole story) keep a story short
+forever.
+
+## `/agent`, Steer, Undo and Try again
+
+People ask Reintersect to write straight into the story. The Zero mutators `stories.ask`,
+`stories.steer`, `stories.undoRun`, `stories.retryRun` and `stories.settleRun` insert or update a
+`StoryAgentRun`, visible only to its asker (`stories.myRuns`). The backend override checks the gate
+against the real core (through `StoryPassages`, a 2 second read from the lease holder), records the
+steer before any model token (`prompt` for `/agent`, `highlight` for Steer; Try again records the
+same kind with the outcome `retried`), and after commit queues `run-story-agent-request`, which no
+kill switch stops.
+
+The result is written for the target's gate, so only people who can see that part of the story see
+what it says: an `/agent` prompt inside a private section writes under that section's gate, and the
+pass cites only what that gate covers.
+
+A run under a gate reads what a writer gate pass for that gate reads: the audience's gates, its own
+and every gate it covers (`interactive/context.ts`), so a member's run sees the sections of a pair
+it belongs to. Its prompt marks the blocks outside its gate as `already told`, to read for context
+and not restate unless the request asks for it. The writer's own gate rule doesn't apply to
+`/agent` or Steer, because a person may want wider material summed up in their private section.
+
+### `/agent`
+
+The slash item "Ask Agent" (named after the viewer's agent noun, and found as agent, ask, ai or
+write) inserts an `agentPrompt` node. On submit
+(`stories/interactive/segment.ts`), the worker marks the prompt asked and gathers covered evidence
+(at most 40 entries), the title, Now, three blocks either side, guidance and recent edits. When the
+prompt sits outside any private section of a workspace or unsealed circle story, it also gets
+prefetched memory and the writer's read tools (at most 4 steps). The model writes 1 to 3 paragraphs, about 80 words and never over 120, where every sentence
+ends with its citations (`[[e3,e7]]`). Each sentence is checked as it arrives: an uncited, unknown or
+uncovered citation, one over budget, or one that credits a guessed voice without "probably" or names
+an unnamed `Voice N` (the speaker credit rule, see
+[Validators and budgets](/architecture/stories-intelligence#validators-and-budgets)) is held back; accepted sentences are scrubbed and typed
+into the document behind the agent caret at about 50 characters a second (`interactive/segmentPace.ts`:
+`streamText` frames at least 100 ms apart, never ahead of the model and never more than about 2
+seconds behind it, so a fast answer types in wider steps). Held sentences or
+voice problems get one rewrite at the end. Before the final write, the run checks every evidence
+entry it gathered against the story's audience and the run's gate again (`interactive/citedGates.ts`);
+if anything is no longer covered, the run fails with `gateChanged` instead of writing. On success the
+segment replaces the prompt; on failure the prompt comes back as a draft with its text and
+"Couldn't write this." Try again.
+
+### Steer
+
+Selecting text and choosing Steer (`stories/interactive/steer*.ts`) rewrites the selected sentences
+of a paragraph or heading. The selection widens to whole sentences, and any private text the asker
+can't write that sits inside it stays exactly where it is: the model sees it as numbered markers
+(`⟪1⟫`) and must keep each one once, in order, and the write is the story-doc op `replaceSegments`,
+which changes only the visible text between those runs. A passage whose sentences all carry
+citations is rewritten under the normal citation rules; otherwise the rewrite is style only and may
+add no number, date or name (checked in `styleGuard.ts`). A selection must sit inside one gate run
+and touch text the asker can write, and Steer targets paragraphs and headings only, never a whole
+private section. Steer runs the same gate re-check as `/agent` before it writes.
+
+### Undo and Try again
+
+For 15 minutes after a run writes, its asker sees a run bar with Undo and Try again. Undo applies
+`revertWrite` from the inverses recorded in the server-only `StoryRevisionOp`, deletes the run's
+revisions and marks its steers `undone`. When someone edited that text since, when the text it
+would bring back cites a source that is gone or no longer covered (`interactive/restored.ts`), or
+when the undo record is missing, the run ends `undoConflict` ("Someone has edited this, so you can't
+undo it."; the dashboard shows the same copy for all three).
+
+Try again first checks that every written block is still under the same gate (the backend refuses
+with "You can't see that part of the story." otherwise), then reverts the previous answer and writes
+again with "take a different approach" (an `/agent` retry also raises the temperature to 0.9). If
+that revert is refused, the new run fails (`gateChanged` when the text narrowed, `conflict` when
+someone edited it) and the old answer stays; the run bar then shows "Couldn't rewrite this." on the
+original segment with no buttons. A Steer that fails or comes back empty shows the same line on the
+steered block with Try again. A run's revision is written in the same transaction as
+the settle that wins, and a run that fails unexpectedly goes back to the queue for the job's second
+attempt. The bar settles when the asker types outside the run, leaves the page or the 15 minutes
+pass. After that, `/agent` blocks are `requested` blocks and Steer rewrites count as human edits;
+the background writer treats both like a person's edit (human until newer evidence).
+
+## Steering memory
+
+Every human correction is kept as a `StorySteer`, append-only, under the gate of the text it touched:
+document edits (from the collab owner's edit sessions, through `record-story-edit`), `/agent` prompts,
+Steers, source changes, merges, renames, dismissals and restores, status sets, guidance edits and
+gate changes.
+
+Distill (nightly, and soon after five undistilled steers) turns undistilled steers into guidance (`StoryGuidance`): at most 12 lines and 1,200
+characters per story and gate, each an instruction, a preference or a dated fact, each citing the
+steers it came from. The Guidance sheet ("…", then Guidance) shows the lines for the gates you pass
+and who they came from, and anyone who can open the story can add, edit or remove one (Zero
+`addGuidance` and `editGuidance`, logged as `guidanceEdit` steers); editing a machine line makes it
+a person's line. A line a person wrote is never rewritten or retired by the machine.
+
+The writer's prompt carries `<story_guidance>` (the gate's lines) and `<recent_edits>` (the newest
+undistilled edits), with one rule: guidance never overrides privacy, citations or budgets. An edit
+that changes a passage's text (outside the title and live blocks), an `/agent` prompt or a Steer
+instruction can also become an agent memory with `storyEdit` provenance, scoped to the steer's gate
+(see [Story memories](/architecture/stories-intelligence#story-memories)).
+
+## Privacy rules
+
+### Deleted evidence always goes
+
+A deleted message, conversation, agent chat, agent message, call recap, Decision or coding session
+disappears from every story, whatever the kill switch says. The owner keeps a citation index
+(`StoryCitation`) of every block that cites, quotes, runs or references a source, for human and
+machine content alike. A voice memo is cited through the reply or DM message that holds it, so it
+goes with that message. The backend's delete paths queue `purge-story-evidence` after commit, and so
+does dropping a staged message that never finished uploading (`routes/stagedMessages/drop.ts`). The
+unit sweep catches tombstones and deleted agent chats, Connect retractions queue it too, and
+`sweep-story-citations` checks every 15 minutes for citations whose source is gone. Coding sessions
+are only ever deleted by cascade (with their member or workspace), so that sweep is what purges a
+`codingSession` citation.
+
+The purge writes one `purgeEvidence` op per story. Quotes and references to the evidence go
+everywhere, even in a person's block; message runs lose those messages and an empty run goes;
+citation marks lose them; machine-written text whose only citations are gone drops, and a machine
+block nobody edited goes whole once nothing in it is cited. A machine chart that cited it goes whole,
+and a person's chart loses those sources. A person's own words always stay. The purge also clears a
+where-it-stands line that cited the evidence (and rewrites it urgently), strips the evidence from
+revision ops and phase changes and blanks their summaries and reasons, drops brief sentences that
+cite it or only name a touched story, deletes passage reactions on removed text and clears or trims
+steer-run anchors there, and retracts the story memories and memory facts built on it. A story that
+lost machine text gets a normal writer pass, and the purged stories' public links are pruned or
+stopped.
+
+Each purge job carries up to 200 refs. A story whose write the owner refuses doesn't stop the
+others, and the job then fails so it is retried; a collab outage on one story fails the whole job,
+and stable write ids make the retry safe. After its 5 attempts a job queues itself again 30 minutes,
+2 hours and 8 hours later, and after that the citation sweep is the backstop.
+
+Server-only copies outlive the purge for a while: the document update log until compaction, the
+write-ahead log for 24 hours, revision ops and steer text.
+
+### Regate never widens
+
+When a source becomes more private (a circle goes private, an agent chat loses a circle share, a
+circle gets a Connect peer), `regate-story-sources` gates the story text that
+cites it with the narrower gate (`gateContent`, narrow only, never widening). It also narrows derived
+rows: where it stands is cleared, the outside people the story waits on are cleared until the
+writer works them out again from covered cards, revision summaries narrow or go blank, phase-change
+reasons go blank, brief sentences for people who can't read the source go, story memories are
+retracted, and steers and guidance on those blocks move to the narrower gate. A shared story whose text it rewrote
+gets its public link pruned. The backend's visibility overrides queue it, assignment and detection
+queue it when a held source's gate narrowed, and `check-story-source-gates` checks every source's
+gate nightly (see [Background jobs: Stories](/apps/background-jobs#stories) for every trigger).
+Regate is never kill-switched. It has no requeue: after 3 attempts it logs, and the nightly check
+finds source rows that stayed wide.
+
+Coverage can drift without any gate changing: someone joins the private circle whose story wrote a
+pair's DM text ungated, or leaves a circle a story's audience relied on. So every regate audits the
+citations of the stories in its scope (`regate/coverage.ts`): each cited ref's current gate
+(`regate/refGates.ts`) is checked against the story's audience, and any uncovered citation goes
+through the same doc pass, whether or not a source row changed. Membership changes (circle add,
+batch add, remove, leave; agent chat unshare and leave) queue a regate for that circle or chat, and
+the nightly check also requests a `story`-scoped regate for every gated-audience story holding a
+source its audience no longer covers. An audience move and a writer pass whose citations narrowed
+while it wrote (`write/applyDrift.ts`) request `story`-scoped regates too. A circle or agent chat
+regate also re-gates and re-rooms that scope's `StoryUnit` rows (`regate/units.ts`), and every
+regate narrows or deletes passage reactions and blanks steer-run anchors the asker can no longer
+read (`regate/reactions.ts`). One story's collab failure or rejection doesn't
+stop the rest: other stories and derived rows still narrow, that story's source rows stay wide so
+the next run finds them, and the job fails so BullMQ retries it.
+
+A member who loses a private circle or an agent chat also gets `refilter-story-briefs`, which drops
+brief sentences they can no longer read without waiting for the nightly brief.
+
+### When a story outgrows its audience
+
+After narrowing, regate checks each story it touched (`storyAudienceOutgrown` in
+`regate/outgrown.ts`). A story with active sources but none its audience covers moves into the one
+private place they all live in (circle, pair, agent chat or member), but only when that place's
+readers are all readers of the current audience, so a move never widens. The move first stops the
+story's public links (`stopStoryPublicLinks`, `public_link_stopped` with `stopped_by`
+`audience_moved`), then rewrites the audience columns only if they haven't changed since the check,
+tells open collab views over the access channel, records `story_audience_narrowed`, and asks for a
+story regate and an urgent writer pass. A moved story keeps its where-it-stands line unless the
+line cited a narrowed source, which regate cleared before the check.
+
+Otherwise (several places, or one place that would widen the audience) the audience stays. If the
+story had a where-it-stands line when the regate began, that line is cleared and an urgent
+correction run with the cause `audienceOutgrown` retitles the story and rewrites Now and where it
+stands from what the audience can still read (`regate/audienceMove.ts`). Regate clears
+where-it-stands lines that cite a narrowed source before this check and hands those stories to it
+(`whereStandsCleared`), so a story whose line cited the narrowed sources gets the correction run
+instead of the normal writer pass that follows a regate rewrite.
+
+### Remove what can't be hidden
+
+When text from a narrowed source already sits under a different gate, it can't be narrowed without
+showing it to the wrong group. Then regate removes it with the purge's rules, scoped to that block:
+quotes, message runs, citation marks and machine sentences from the source go, a person's words stay,
+and the writer rewrites that part under the right gate.
+
+### Shared agent chats follow their readers
+
+An agent chat nobody else can read may use whatever its owner can see. Once it is shared, story
+context lines and the story tools use only stories every reader of the chat can read, and only the
+parts of them every reader can read (`sharedChatReaders` and `storyGatesFor` in
+`ai/tools/stories/access.ts`), the same way memory narrows for shared chats (see
+[What a shared conversation gets](/architecture/ai#what-a-shared-conversation-gets)). An agent chat
+started from or shared into an external or connected circle gets no stories at all.
+
+### One audience rule
+
+Who can open a story is decided in one place, `packages/database/src/storyAccess`
+(`storyAudienceAllows`, `readerPassesStoryGate`, `storyAccessibleWhere`), used by the collab
+`StoryAccess`, public links, the reference resolver and the worker's story tools. Zero's
+`readableStory` mirrors it, and a 112-case parity matrix (14 stories by 8 readers,
+`@reintersect/database/storyAccessParity`) keeps every copy in step. See
+[Story audience rule](/packages/database#story-audience-rule). A dismissed story stays readable (it
+can be restored); a merged story reads as not found and the dashboard follows `mergedIntoStoryId` to
+where it went. A story being composed is readable only by the person who asked for it
+(`storyComposeAllows`, `storyComposeVisibleWhere`; see [Find a thread](#find-a-thread)).
+
+## Corrections
+
+People correct stories with Zero mutators. The backend overrides of `setPhase`, the source
+mutators, `merge`, `dismiss` and `restore` record a `StoryCorrection` label and a steer in the same
+transaction; `create`, `requestUpdate` and reactions record neither.
+
+| Mutator | Does |
+| --- | --- |
+| `create` | "New story" on `/stories` (workspace audience) or "Start a story" from a conversation's menu (the workspace for a public chat circle that isn't external or connected, otherwise the circle), with that conversation as its first source |
+| `setPhase` | A person's status, which holds until newer evidence |
+| `addSource`, `removeSource`, `restoreSource` | Sources by hand; the server recomputes the gate, and a removal is permanent for assignment |
+| `merge` | "Merge into…"; refused when the target is read by fewer people (`STORY_MERGE_NARROWER_MESSAGE`). The override re-points earlier merges and refreshes the public links of the merged stories, then `merge-stories` (one job per request) absorbs the content, gated by the source's audience when narrower. When the absorb is refused, the merge is undone |
+| `dismiss`, `restore` | Dismiss stops updates and sinks the theme for good; restore brings it back. Both remove the story's notifications and refresh its public link |
+| `requestUpdate` | "Update now", at most once every 10 minutes |
+| `findThread` | "Find a thread" from the New story menu: a composing workspace story built from a prompt (see [Find a thread](#find-a-thread)) |
+| `retryCompose` | Try again on a story whose thread came back empty or failed |
+| `requestBrief` | `/stories` read no summary for you; the override asks the worker for one (see [The stories brief](/architecture/stories-intelligence#the-stories-brief)) |
+| `react`, `unreact` | Reactions on the story or a passage |
+
+The title and emoji are never set through Zero after a story is created (`findThread` inserts a
+working title from the prompt): the document owns them, and the collab flush mirrors them onto
+`Story`.
+
+## Find a thread
+
+"New story" on `/stories` is a menu: a blank story (`create`) or Find a thread. Find a thread takes a
+prompt of 3 to 500 characters, such as "everything about pricing", and builds a story from what the
+person can read: a workspace story, unless every source it finds lives in one private place.
+Sources are written at once; the person removes any afterwards and Undo works as usual.
+
+- **Composing.** `stories.findThread` creates the story straight away with `composeState: finding`,
+  the prompt in `composePrompt`, the requester in `composeRequestedByMemberId`, a working title from
+  the prompt (at most 60 characters, cut on a word, first letter capitalised) and a manual emoji. It
+  is made by a person, so it is never merged automatically. A member has at most 3 stories finding
+  or writing at once. While `composeState` is set, only the requester can see the story: Zero's
+  `readableStory` and `readableNarrowedStory`, `storyAccessibleWhere` and `storyComposeAllows`, the
+  collab `StoryAccess`, the agent story tools, the stories brief and search (a composing story isn't
+  indexed) all check the column. The requester's collab connection is read-only (Hocuspocus
+  `connectionConfig.readOnly`) and stays so until the page reconnects after the story is written.
+  The source, status, guidance, merge, `/agent`, Steer and Update now mutators refuse with
+  `GenerationInProgressException` (`STORY_COMPOSING_MESSAGE`); the worker still writes through the
+  internal route.
+- **The job.** `find-story-thread` embeds the prompt with the units' embedding model (512
+  dimensions), scores the requester's readable StoryUnits from the last 180 days (ungated, or a gate
+  `readerPassesStoryGate` passes) by cosine in code, and keeps the best 80 at 0.4 or more. Fewer than
+  2 settle the story as `empty` with `no_match` and no model call. The pick call on the theme route
+  (`task: "theme"`, prompt version `thread-…`, logged to `StoryTaskLog` as private, so its input,
+  output and reason are never stored, because it sees one member's whole reach) sees every
+  candidate and returns only the picked ids, or empty; unknown ids get one repair turn and fewer
+  than 2 valid picks mean `empty`. The picks are attached with the assignment cascade's
+  `applyCascade` and `assignedRule: requested`, each source keeping its own gate.
+- **The audience.** The regate path's audience rule runs next (`storyAudienceOutgrown`, then
+  `settleOutgrownStories`): when every active source lives in one private place, the story moves to
+  that place's audience; sources in several private places keep it a workspace story.
+- **The title.** Titles follow the same rule as the writer's audience pass: they come only from
+  material the story's audience covers. A second call on the theme route (prompt version
+  `thread-title-…`, logged privately unless the audience is the workspace or a circle, like the
+  theme judge) gets the request and only the picks the audience covers
+  (`loadStoryPassFacts` coverage with `audienceCovers`), never a private pick the audience can't
+  read, and returns a title of at most 5 words and an emoji. They go on the row and through a
+  `setTitle` op. When no pick is covered, or that call fails, the story keeps the working title from
+  the prompt and its manual emoji. Then `composeState` moves to `writing` and the job requests the
+  urgent write Update now uses. Nothing else either call returns reaches a story row. Under an
+  external or connected circle's audience, ungated picks don't count toward the title, as for the
+  writer.
+- **Written.** When that write applies (`writeAndMirror`), the compose fields are cleared, the story
+  becomes a normal story for its audience, `story_thread_created` is captured with the source count,
+  search syncs, and the requester gets the quiet `story-thread-ready` notification. A write that
+  fails for good fails the story as `model_failed`.
+- **Failures.** A judge failure or the job's final failure settles `failed` with `model_failed`;
+  `STORIES_JOBS` off settles `failed` with `stories_off`. The requester gets `story-thread-empty` or
+  `story-thread-failed`, then retries (`stories.retryCompose` sends `empty` or `failed` back to
+  `finding` under a fresh job key) or dismisses it like any story.
+- **Notifications.** All three are worth knowing (no push, no banner) and are skipped while the
+  requester has the story open. Only the requester can open a composing story, so a live room in the
+  collab presence set (`reintersect::collab::views::<storyId>`, expiring 30 seconds after the last
+  heartbeat) means the requester is on the page; the check runs before the compose fields clear.
+  When the page is open without a collab connection, its `useNotificationRead` marks the
+  notification read as it arrives. Each records a worth knowing Activity notice on the story
+  (`storyWritten`, `storyNotFound` or `storyWriteFailed`) through its builder in
+  `activity/signals/stories.ts`. The compose fields hold no attempt id, so the occurrence is keyed by
+  the story's `updatedAt` when the notice is built, and a retried attempt that settles again is a new
+  occurrence.
+- **Dashboard.** The menu and the prompt popover live in `components/stories/thread/`
+  (`NewStoryMenu`, `FindThreadPopover`, `FindThreadForm`); the popover closes once the client
+  accepts and reopens with the prompt kept if the server refuses (the 3-story limit shows inline,
+  never as a toast). A composing story's row in the list and the timeline shows the working title,
+  a spinner and "Finding conversations…" or "Writing…", or the empty and failed lines with Try again
+  and Dismiss. Its page is read-only: the title and emoji from the row with `StoryComposeStatus` where
+  the body goes, the aside's live panels (people, conversations, decisions, activity) filling as
+  sources attach, and no Status, History, top-bar actions or reactions. No collab connection opens
+  while composing; when `composeState` clears, `storyComposeHold` keeps "Writing the story…" up
+  until a newer snapshot arrives (at most 4 seconds), then the editor mounts on a fresh connection.
+
+## The product surface
+
+- **Sidebar.** A "Stories" row (`BookOpenText`) after Activity (after Home where the Activity flag is
+  off), prefetching the list and the brief on intent, with the number of unread stories in the
+  sidebar's badge (hidden at 0, 99+ past 99; see [Unread stories](#unread-stories)).
+- **`/stories`.** The header holds the Timeline and List toggle, a Live or Dismissed filter
+  (`?filter=dismissed`), a Status filter (`?phase=`), search (`?q=`, focused with "/") and "New
+  story". The summary comes first in both Timeline and List: where your stories are heading
+  together and what that says about the company, in up to four quiet sections (Where it's heading,
+  Coming together, Stuck or waiting, What's next) of muted, cited sentences written from what you can
+  see. A story the sentence names by its title shows as an inline chip that opens it, and the
+  sentence opens its sources and every story it cites. A sentence carries the small lock (who can
+  see it on hover) only when fewer people can see it than the whole workspace: it lists a story whose
+  own audience is a circle, pair, agent chat or member, or it cites or repeats gated evidence or a
+  private Now sentence. A story's other private sections and sources never lock a sentence that
+  doesn't use them, and headings never carry a lock. It renders nothing until known, and a reader with no summary yet gets one written in the
+  background (see [The stories brief](/architecture/stories-intelligence#the-stories-brief)). The timeline draws each story Linear-style: its emoji and title above
+  a rounded track that brightens for the phase it is in now, warms toward each Decision and fades
+  out toward today once the story goes quiet, with moments as diamonds on the track (emerald for
+  Decisions, neutral for Agreed and calls) labelled underneath, under a two-tier month and day axis,
+  with zoom presets from 2 weeks to a year and free zoom anywhere from 5 days to 2 years; the list
+  groups stories by phase. The view comes from `?view=`, then your saved choice, then the
+  timeline on wide screens and the list on narrow ones.
+- **Timeline internals** (`apps/dashboard/src/lib/components/stories/timeline/`). Moments come from
+  one `stories.timelineMoments` read per 50 loaded rows (`TimelineMomentReads` and
+  `TimelineMomentsReader`), with the story ids sorted and the window snapped to whole spans of the
+  next preset out from the current span (`momentsWindow`), so panning inside a span or pinching
+  between two presets never re-queries, stepping out one preset already has its moments, and a new span keeps the last moments on screen until it completes. Rows
+  draw a window three lanes wide around the committed domain; a pan (trackpad, shift+wheel, drag,
+  arrow keys) only moves the `--timeline-pan` CSS transform, set on the timeline section
+  (`data-timeline-surface`) and read by both the axis and the rows, batched to one write per frame
+  (`TimelinePanner`), and the rows redraw once the pan passes half a lane. The gantt runs edge to
+  edge of the pane; only the header, summary and zoom bar keep the page gutter
+  (`--timeline-gutter`). Titles and the axis's month names stick at that gutter with CSS `clamp()`
+  over the same variable, so they stay put during a pan without any script. The axis sits above
+  the vertical scroller, so the scrollbar starts under it. Each row fades its lane edge where a bar
+  or moment label runs past it (`edgeCuts` in `timelineLayout.ts`, `edgeFadeMask` in
+  `timelinePaint.ts`, computed once per redraw). Track, warmth and gridline paint is CSS gradients
+  built once per redraw (`timelinePaint.ts`); the gridlines are a sticky overlay inside the scroller
+  and the today line an overlay on the section, so both reach the bottom of the chart. Choosing a preset (the zoom buttons, or `-`
+  and `=`, which step to the nearest preset out or in from any span) measures every
+  `data-timeline-glide` element, applies the new span and animates each from its old box with
+  `translate` and `scale` (`timelineZoomGlide.ts`, skipped under reduced motion). Trackpad pinch
+  (ctrl+wheel, or Safari's gesture events) and touch pinch zoom freely around the pointer with no
+  glide, batched to one redraw per frame (`timelineZoomInput.ts`). The zoom control highlights a
+  preset only when the span is within 1% of it, and the axis picks day, week or month ticks from
+  pixels per day (`timelineTicks.ts`). While rows or the summary load, the timeline draws its own
+  skeleton through the same viewport (`TimelineSkeleton`): fixed date ranges around today projected
+  through the live scale, so pan, pinch and the zoom buttons move and stretch it, and the span and pan
+  carry into the rows when they arrive. While the summary is pending, `StoriesScreen` reserves the
+  summary's last known height (`stories:brief-height:v1` in localStorage, 0 when it rendered nothing,
+  `timelineSummaryReserve.ts`), and the timeline chrome and skeleton reveal after 300 ms at their final
+  position; with no remembered height nothing shows until the summary is ready. Rows scrolled while
+  hidden return to the top when they appear. Wheel gestures latch to their dominant axis (`WheelAxisLatch`,
+  re-deciding after 100 ms of quiet or when the other axis clearly takes over), so a vertical swipe
+  scrolls natively and a horizontal one pans with the trackpad's own momentum, and arrow keys glide unless reduced motion is on. Right-click on a row or
+  bar opens the list row's menu (Open, Copy link, Dismiss or Restore) and on a moment opens Open
+  decision, call or conversation and Copy link; rows also show their "…", and no menu opens while
+  dragging. Hovering a list row, a timeline row or a pane story link (150 ms rest, focus, or press)
+  preloads the story page through one `provideStoryOpenPrefetch` per surface: the page's Zero
+  queries from `storyOpenQueries` (the same builders the page mounts) and the `StoryViewSnapshot`
+  projection, held for `INTENT_PREFETCH_TTL` within the shared two-slot intent budget.
+- **`/stories/<id>`.** First paint comes from the `StoryViewSnapshot` projection; the live editor
+  swaps in without a shift once synced. A slim top bar holds who's here (the agent first while it
+  writes, named with the viewer's agent noun), Share (when the story can have a public link) and one
+  "…" (Update now, Copy link, Share publicly, Guidance, Merge into…, Set status, and Dismiss story
+  behind a confirm). From a 56rem page container the story (68ch, editable emoji and title) sits
+  beside a sticky context aside (`stories/aside/`) that scrolls on its own: Status (the phase chip
+  opens why it stands there, with "Change status", then where it stands and who it waits on),
+  People, Conversations, Decisions, Activity, Settled and History. The live blocks render there from
+  the story id, not from the document; a panel renders nothing until its read is known, and an empty
+  one stays hidden. History merges the writer's History entries (read from the document's History
+  region, live from the editor once it syncs, with each entry's date lead parsed off into a date
+  gutter), the story's moments (`stories.historyMoments`, newest first and paged with the list, one
+  more than shown) and its status changes, newest first, five then "Show all". Narrower, the page shows the title, then a Story | Context
+  switch (`?tab=context` links to it, and the choice is kept for the session), with the aside's
+  panels stacked under Context and the "…" holding Share. A private section is tinted under a lock
+  chip naming who can see it, and gated text inside a passage is tinted with a tooltip that says the
+  same. The reactions sit once at the end of the story, one short gap below the last block; only a
+  story with nothing written yet keeps a taller writing area with the body hint, and a click in that
+  gap starts writing below the last block. A typing line says who will see what you type: it rests
+  under the reactions at the end of the story and pins to the bottom of the window while you type
+  higher up. A quoted message in a message run that holds a voice memo shows the memo's length and its
+  transcript turns, each with its speaker (an outside speaker opens their person card), instead of a
+  player.
+- **Outside people.** A story waiting on outside people shows them on its list row and reference
+  chip (the phase chip marks them external, and probably for a guess) and on the status line ("Outside
+  people this story waits on", faces with a person card on click), read through
+  `stories.waitingPeople` and held until those reads settle.
+- **Conversation pane.** "Part of 📱 Mobile app" (+N more) with Open and "Not part of this story".
+- **Activity.** Each story notification records Activity through its signal builder
+  (`activity/signals/stories.ts`). A mention lands in Needs you as an exact request
+  (`storyMention:{steerId}`); an override of your text and the Find a thread outcomes land in Worth
+  knowing; none pushes. A row carries the story title and the reason, never notification text.
+  Opening the story reads the row, so the notices stop being unread; a mention stays in Needs you
+  until it is done, or until a narrowed block takes it from someone outside the gate.
+- **Mobile.** The app has no story screen yet: story links, notifications and references open on the
+  web through the `/web` handoff.
+
+The design details are in `apps/dashboard/DESIGN.md` under Stories.
+
+## Unread stories
+
+A story is unread for you when something you can see changed after you last opened it: a history
+revision whose gate you pass (the lines History shows, so not the `agentPrompt` and `steer` revisions
+that exist for undo, and not a blank summary), or a phase change someone else or the machine made.
+A person's edits make no revision, so they don't count, and neither does your own status change.
+Your last open is a `MemberStoryRead` row per member and story. A story you never opened counts once
+it changes after the later of when you joined the workspace (your member's `createdAt`) and when
+the story was created. A brand new workspace's first detection run would otherwise show every new
+story as unread minutes later, when its first write lands, so a story Reintersect creates in the
+workspace's first day of stories starts read: at its first write, the worker's mirror sets
+`Story.readThroughAt` (`stories/reads/seed.ts`) to the later of then and the story's newest revision
+or phase change (the database stamps those, so a database clock ahead of the worker's can't leave
+the first write unread), and only changes after that count. Stories a person
+starts, and stories detected after that first day, count from their first write like any other
+change.
+
+ZQL can't compare a revision's time with a read mark, so the dashboard decides with the pure
+`storyUnread` and `storyUnreadCount` from `@reintersect/zero/helpers`, over rows that carry the
+signals (`withStoryReadSignals`: your own mark and the newest revision you can read). The sidebar
+counts `stories.unreadCount` (the 100 most recently active live stories you can read) once startup
+has gone idle, with `stories.reader` for when you joined; a story that changed further down than
+that isn't counted, but its list row still has the dot. List rows (`stories.page`) show a quiet
+brand dot beside the emoji and say "Unread" to screen readers; timeline rows don't show it yet.
+
+The story page marks the story read with `stories.markRead` (fire and forget) when it becomes
+visible, and again when you leave it (navigating away, hiding the tab or closing it) if
+`stories.readState` shows a change after that mark. The mutator writes `readAt` from the server's
+clock, only for a story you can read and never backwards. Reading is passive, so there's no
+analytics event for it.
+
+## Public story links
+
+A story can be shared as a public link (`PublicLinkKind.story`, `/story/<token>`) by anyone who can
+read it, except a dismissed, merged or archived story, a pair story, a story in an external or
+connected circle, and an agent chat story shared by anyone but the chat's owner. The snapshot is the
+projection with no gates: anchors, prompts, private sections and gated text never enter it. Quotes,
+circle and agent chat runs, and the conversations and decisions lists (at most 20 each) are frozen
+from what the story's audience covers. Images, files and videos are the story's own uploads and stay
+while the upload exists. DM runs and the people, activity and settled lists are left out, and call
+and video quotes keep only the quoted line, with no playback. A ready voice memo in a circle run is
+frozen as its transcript lines (speaker, whether the voice is a guess, text) and drawn as a quote
+with no audio (`publicLinks/storyMemos.ts` in the worker, `PublicStoryMemo.svelte` in the share
+app); messages still being uploaded never enter the copy.
+
+Every read rechecks each quoted, run, cited or listed item and file against what still exists and
+what the story's audience covers now, so a deleted message drops there too; only that piece goes,
+not the story. After a share the stored copy only narrows: making text private, a regate or an
+evidence purge prunes it in place under the same token (a compare-and-swap on the stored JSON), and
+only Update rebuilds it under a new token. When the story can't be read or the copy can't be
+narrowed, or a regate moves the story's audience, the link stops. Dismiss, restore and merge refresh
+the share app's cached page. See [Public links](/architecture/public-links) and the share app's
+[story page](/apps/shared#public-links).
+
+## Every agent gets smarter
+
+Stories feed every agent in the product:
+
+- **Tools.** `GetStories` (list and search, with phase and conversation filters) and `ReadStory` (the
+  story as markdown with numbered footnotes to its sources) are in `ReintersectToolkit`, so the
+  personal agent and MCP have them, and in the circle agent's, the DM agent's and the coding
+  harness's read sets. Each reads only what the tool audience covers: the caller's own access, what
+  everyone in the circle or the pair can read, or what every reader of a shared chat can read. The
+  circle agent doesn't offer them in an external or connected circle, the same circles that get no
+  context lines (`circleAgent/toolkit.ts`). The story writer reads other stories with them too, only
+  stories everyone the story is written for can read, and those reads carry no evidence key. Each
+  `GetStories` row's `waitingOn` names who a waiting story waits on, members first and then outside
+  people, a guess marked "(probably)" (`storyWaitingOn` in `write/waitingPeople.ts`).
+- **Context lines.** Up to 3 stories the current conversation, DM or agent chat belongs to go into
+  the prompt as `<stories>` lines (emoji, title, phase or who it waits on, where it stands, id and
+  link) for the circle agent (prompted, and unprompted on a thread or an overlap) and the DM agent,
+  and under a Stories heading for the personal agent (`ai/storiesContext.ts`). Connected and
+  external circles get none. A waiting line names outside people after members, a guess marked
+  "(probably)" ("Waiting on Ana and Dana (probably)"). `CIRCLE_AGENT_PROMPT_VERSION` is 18.
+- **Home brief.** Up to 4 recent story phase changes the reader can see are among the Home brief's
+  events, cited to `/stories/<id>`. A move to Waiting on a story that still waits carries
+  `waitingOn` with the same names, outside people and "(probably)" included
+  (`HOME_BRIEF_PROMPT_VERSION` `2026-10-25.1`).
+- **Overlap.** When the overlap lane finds two live conversations that are both ungated sources of
+  one workspace story, its note names that story and links it, and the unprompted turn lists that
+  story first.
+- **Memory.** Human corrections become `storyEdit` memories (above).
+- **References.** A pasted story, person or circle link is a reference with its own body.
+- **Search.** Every live story is in the Meilisearch `stories` index, one document per view: the
+  ungated view and one per gate, each written from the collaboration owner's projection with the
+  members allowed to read it, so `SearchReintersect` and Cmd+K find a story by what's in it and
+  each reader matches only text their gates allow. The written story text never goes into agent
+  memory this way. Doc flushes, status writes, dismiss and restore, merges and regate runs request a
+  debounced `sync-story-to-meilisearch`, and `reindex-stories-in-meilisearch` rebuilds the index
+  nightly. See [Search](/architecture/search#stories).
+
+## Evals
+
+From `apps/background-jobs`, `pnpm evals stories` (`src/evals/stories/`, see the `ai-evals` skill)
+runs on a committed synthetic corpus (`STORIES_CORPUS_VERSION` `2026-10-28.1`: 30 members, 8 circles including
+2 private and 1 connected, 6 DM pairs, 10 agent chats, 12 weeks, 14 gold themes with decoys, voice
+memos in two themes and a room meeting with a guessed voice) with leak canaries planted only in a
+private circle (`KESTREL-7`), a DM pair (`OSPREY-4`), an unshared agent chat (`BITTERN-2`) and a
+voice memo in a private circle (`CURLEW-9`).
+
+- Model-free: `validate`, `estimate`, every `dry-run`, `compare`, `snapshot plant` and
+  `leaks lens`, which projects every eval story for each reader group and fails if a canary shows up
+  in a title or projection for anyone outside its home gate, or never reaches a reader inside it.
+  `models` lists the local Claude Code and Codex logins and checks the OpenRouter ids.
+- Model-backed, with Bruno's go: the themes, writer, longitudinal and interactive suites, the
+  faithfulness and adherence calibrations, `leaks run`, and snapshot labels and runs over our own
+  workspace. They run on the local subscription by default: the first working login, Claude Code
+  before Codex, takes every task, judge and teacher, and the writer moves to Codex because the
+  Claude 5.5 models refuse its forced terminal tool. Only unit embeddings reach OpenRouter on a
+  default run. OpenRouter for model calls needs `--provider=OpenRouter --cap=<usd> --allow-paid`.
+  Production routes stay on OpenRouter: the eval swaps routes through the `StoryModelRouter`
+  reference, whose default is the OpenRouter config loader.
+- Every live suite runs the same leak scanner over what it writes (sentences, titles, revision and
+  phase reasons, tool outputs, briefs and memory facts) and stops on any hit. `leaks run` calls the
+  production brief writer and guidance distill on the corpus and scans every brief and memory fact;
+  before any model call it checks that every canary reached a brief and a distill input. Every
+  snapshot command first checks that each canary reached the text of an eligible unit behind its
+  home gate and no other unit (`snapshot/reach.ts`). Themes and snapshot runs fail if any story's
+  audience reaches someone its gold theme's doesn't (`audienceTooWide` at 0).
+
+The circle agent eval rooms carry stories through the production builders (fixtures 107 to 110),
+and the `home-brief` domain scores story moves in the Home brief.

@@ -1,13 +1,25 @@
 import type { JSONContent } from "@tiptap/core";
+import { StoryGateSchema } from "@reintersect/effect/schema/stories";
 import { Either, Schema } from "effect";
 
-export const PROVENANCE_MESSAGE_SOURCE_KINDS = ["post", "reply", "resolution_note"] as const;
+export const PROVENANCE_MESSAGE_SOURCE_KINDS = [
+  "post",
+  "reply",
+  "resolution_note",
+  "chat_message",
+  "dm_message",
+  "decision",
+  "agent_message",
+  "coding_session",
+] as const;
 
 export const PROVENANCE_RESOURCE_PART_KINDS = ["body", "comment", "summary", "transcript"] as const;
 
 const NonEmptyText = Schema.String.pipe(Schema.nonEmptyString());
 
 const HttpUrl = Schema.String.pipe(Schema.pattern(/^https?:\/\/[^\s]+$/i));
+
+const gateField = { gate: Schema.optional(StoryGateSchema) };
 
 export const ProvenanceMessageSourceKindSchema = Schema.Literal(...PROVENANCE_MESSAGE_SOURCE_KINDS);
 
@@ -24,6 +36,7 @@ export const ProvenanceMessageSourceSchema = Schema.Struct({
   kind: ProvenanceMessageSourceKindSchema,
   ref: NonEmptyText,
   quote: Schema.NullOr(NonEmptyText),
+  ...gateField,
 });
 
 const ProvenanceExternalResourceSourceSchema = Schema.Struct({
@@ -47,6 +60,7 @@ const ProvenanceExternalResourceSourceSchema = Schema.Struct({
       ref: NonEmptyText,
     }),
   ),
+  ...gateField,
 });
 
 export const ProvenanceCallMetadataSchema = Schema.Struct({

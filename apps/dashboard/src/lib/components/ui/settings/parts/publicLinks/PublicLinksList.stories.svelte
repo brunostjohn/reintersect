@@ -52,8 +52,38 @@
     createdBy: BEARER,
   };
 
+  const STORY_LINKS: ReadonlyArray<PublicLinkRow> = [
+    {
+      id: "link-story",
+      kind: "story",
+      token: token("story"),
+      title: "Mobile app launch",
+      postId: null,
+      agentConversationId: null,
+      storyId: "story-1",
+      createdAt: NOW - 3 * DAY,
+      snapshotAt: NOW - 20 * MINUTE,
+      team: PRODUCT,
+      createdBy: ANA,
+    },
+    {
+      id: "link-story-untitled",
+      kind: "story",
+      token: token("untitled-story"),
+      title: "",
+      postId: null,
+      agentConversationId: null,
+      storyId: "story-2",
+      createdAt: NOW - 8 * HOUR,
+      snapshotAt: NOW - 8 * HOUR,
+      team: null,
+      createdBy: ANA,
+    },
+  ];
+
   const LINKS: ReadonlyArray<PublicLinkRow> = [
     PASSPORT_LINK,
+    ...STORY_LINKS,
     {
       id: "link-post",
       kind: "post",
@@ -232,6 +262,19 @@
     ).toBeVisible();
   };
 
+  const openStoryMenu = async () => {
+    const body = within(document.body);
+
+    await userEvent.click(
+      await body.findByRole("button", {
+        name: m.common_a11y_actions_for({ name: STORY_LINKS[0].title }),
+      }),
+    );
+    await expect(
+      await body.findByRole("menuitem", { name: m.public_links_row_open_source() }),
+    ).toBeVisible();
+  };
+
   const showRecaps = async (canvasElement: HTMLElement) => {
     const canvas = within(canvasElement);
 
@@ -275,6 +318,18 @@
 
 <Story name="Passport link" play={openPassportMenu}>
   <PublicLinksListPlayground links={[PASSPORT_LINK]} recaps={[]}>
+    <PersonalPublicLinks />
+  </PublicLinksListPlayground>
+</Story>
+
+<Story name="Story links" play={openStoryMenu}>
+  <PublicLinksListPlayground links={STORY_LINKS} recaps={[]}>
+    <PersonalPublicLinks />
+  </PublicLinksListPlayground>
+</Story>
+
+<Story name="Story links, light" parameters={{ darkMode: { current: "light" } }}>
+  <PublicLinksListPlayground links={STORY_LINKS} recaps={[]}>
     <PersonalPublicLinks />
   </PublicLinksListPlayground>
 </Story>

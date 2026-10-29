@@ -80,15 +80,23 @@ describe("postRunEnd", () => {
 });
 
 describe("postRunReadScopes", () => {
-  const circle = { kind: "circle", organizationId: ORGANIZATION_ID, teamId: TEAM_ID };
+  const circle = { kind: "circle", organizationId: ORGANIZATION_ID, teamId: TEAM_ID } as const;
   const workspace = { kind: "workspace", organizationId: ORGANIZATION_ID };
 
   it("reads the circle alone for a shared run and the workspace alone for a local run", () => {
-    const options = { organizationId: ORGANIZATION_ID, teamId: TEAM_ID };
+    const options = { circle, privateSource: false };
 
     expect(postRunReadScopes({ ...options, run: "open" })).toStrictEqual([circle, workspace]);
     expect(postRunReadScopes({ ...options, run: "shared" })).toStrictEqual([circle]);
     expect(postRunReadScopes({ ...options, run: "local" })).toStrictEqual([workspace]);
+  });
+
+  it("never reads the workspace for a private source", () => {
+    const options = { circle, privateSource: true };
+
+    expect(postRunReadScopes({ ...options, run: "open" })).toStrictEqual([circle]);
+    expect(postRunReadScopes({ ...options, run: "shared" })).toStrictEqual([circle]);
+    expect(postRunReadScopes({ ...options, run: "local" })).toStrictEqual([]);
   });
 });
 

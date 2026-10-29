@@ -1,8 +1,12 @@
 import type { OverlapFind } from "./job.ts";
 import type { OverlapPassLog } from "./log.ts";
 import type { OverlapSide, OverlapVerdict, PairTrail } from "./types.ts";
+import { circleAgentReader } from "@reintersect/database/circleAgent";
 import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Either, Option, Order } from "effect";
+import { storyContextLines } from "#ai/storiesContext";
+import { Audience } from "#ai/tools/audience";
+import { StoryContextSource } from "#ai/types";
 import { CircleAgentUnpromptedScheduling, UnpromptedAnchor } from "#circleAgent/unpromptedTypes";
 import { utcDay } from "#circleChat/periodicJobs";
 import { settleDetectionLog } from "#circleChat/proactive/detectionLog";
@@ -127,11 +131,24 @@ export const findConversationOverlap = Effect.fn("circleChat.overlap.find")(func
 
   if (voice._tag === "VoiceHeld") return yield* skip(verdictOf("voice", "voice"), homed);
 
+  const sharedStories = yield* storyContextLines({
+    reader: circleAgentReader({ orgId: home.scope.organizationId }),
+    audience: Audience.Circle({
+      circleId: home.scope.teamId,
+      allowedCircleIds: [home.scope.teamId, other.scope.teamId],
+      sourcePostId: home.postId,
+      sourceReplyId: Option.none(),
+    }),
+    source: StoryContextSource.SharedConversations({
+      conversationIds: [home.postId, other.postId],
+    }),
+  });
   const detection = yield* buildOverlapBrief({
     home: { side: home, driverIds: driversOf(home) },
     other: { side: other, driverIds: driversOf(other) },
     answer: match.answer,
     threshold: match.threshold,
+    story: Array.head(sharedStories),
   });
   const detectionId = yield* recordOverlapPass({ ...homed, output: detection });
   const outcome = yield* scheduling.schedule({

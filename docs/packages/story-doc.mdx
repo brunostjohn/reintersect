@@ -1,0 +1,85 @@
+---
+title: "Story-doc package"
+description: "The pure lens behind story collaboration: projection with invisible anchors, the leak guard, step recreation, the fold pass, reconcile, caret mapping, regions, the schema fingerprint, and the agent write and read ops."
+icon: "glasses"
+---
+
+`packages/story-doc` (`@reintersect/story-doc`) is the lens between a story's core document and the
+views its readers edit. It is pure: ProseMirror through `@tiptap/pm`, `fast-diff` and Effect, with
+no IO, no Yjs and no Prisma. The backend's collab owner calls it for every pass, write, read and
+projection ([Story collaboration](/architecture/stories-collab)); the worker uses its write schemas
+and segment helpers; the dashboard uses `schemaFingerprint`.
+
+Callers must use one schema instance (`getSchema(getBaseExtensions({ type: "story" }))` in the
+backend, `storyTestSchema()` in tests), because `checkViewSafe` compares node and mark types by
+identity.
+
+## Export surface
+
+| Entrypoint | Holds |
+| --- | --- |
+| `@reintersect/story-doc` | The lens and the ops below |
+| `@reintersect/story-doc/testing` | Document builders (`storyDoc`, `storyTitle`, `paragraph`, `privateSection`, `gated`, `gateMark`, `bulletList`, `listItem`, `text`, `storyDocJson`, `testSignature`, `testAnchorId`, `testProjectOptions`), the `BOLD` and `CODE` marks, `storyTestSchema`, and `codeDropsGateSchema` (the story schema with a code mark that still excludes the gate, for proving gate ops and the guard refuse a mark that would strip a gate) |
+| `@reintersect/story-doc/testing/arbitraries` | FastCheck arbitraries for lens scenarios and view edits, plus `applyViewEdits`, for the property suites |
+
+The package is consumed as source, and `#*` imports resolve inside `src/`.
+
+### Projection and safety
+
+| Export | Does |
+| --- | --- |
+| `project` | Projects the core for a signature: every private section, gated run and cited run whose provenance names a source gate the signature doesn't pass becomes a `hiddenBlock` or `hiddenInline` anchor. A top-level block holding a chart with such a source gate becomes one `hiddenBlock`, because a nested anchor can't stand in for the chart. Returns `Either<Projection, LeakViolation>`; a projection is `{ doc, anchors, expansion, collapse }`. |
+| `anchorNode`, `anchorKindOf`, `blockRegionKey`, `inlineRegionKey`, `collectAnchors` | Anchor helpers. A region key is `b:<blockId>`, `b@<pos>`, `i:<blockId>:<n>` or `i@<pos>:<n>`; the backend turns it into an anchor id with an HMAC. |
+| `expansionMap`, `collapseMap` | The exact `StepMap`s between view and core positions. |
+| `checkViewSafe`, `passesGate`, `LeakViolation` | The leak guard: the view must check, contain only known types, hold no gate outside the signature (section gates, gate marks, provenance source gates and chart source gates, with an unreadable source list counting as foreign), and hold anchors with exactly `{ id }` and no duplicates. |
+| `storyDocGates` | Every gate the lens evaluates in a document, source gates included. A reader's signature must be built over this set, or cited runs with a source gate stay hidden from everyone. |
+
+### Recreate, normalize and fold
+
+| Export | Does |
+| --- | --- |
+| `recreateSteps` | Diffs a view against its base and returns `{ transform, exact, skipped }`: block children aligned by id, text diffed with `fast-diff` and split at hidden inline anchors, anchors held as fixed points. Past 20,000 aligned keys (`MAX_ALIGNED_KEYS`, base and next together) a segment is replaced whole instead of diffed. |
+| `normalizeView`, `NormalizeRejection` | Restores deleted anchors, strips foreign and duplicate anchors, clears duplicate block ids, and pins anchors a client put out of core order back in it (hidden blocks first, then every anchor). Rejects the view when the document is invalid (`invalidStructure`) or the anchors still can't be ordered (`anchorOrder`). |
+| `restoreAnchors` | Pins deleted anchors back in place. |
+| `rebaseView`, `guardStep` | Maps a view's steps into core coordinates; `guardStep` drops a step that removes or changes a gate, adds a foreign gate, gates the title, changes an id or region, inserts protected content or isn't supported. Past the alignment cap it can't match gated runs one to one, so it drops a replace unless every gated character of the removed content comes back, in order, under the same gate. |
+| `preservesHidden`, `gatesMonotone` | A fold must keep every hidden region byte-identical and never widen a block's gate. `rebaseView` takes an optional per-step `check` (`RebaseCheck` over a `RebaseTrial`) so a fold can drop just the steps that break these. |
+| `normalizeCoreIds` | Gives duplicate block ids fresh ones after a fold. |
+| `foldPass` | The whole pass: every dirty view in signature order, then queued agent writes, then id normalization. A view whose document is larger than `MAX_STORY_VIEW_NODE_SIZE` is rejected for that pass (`tooLarge`). When a view's steps together leave a copied block that can't be removed, change a hidden region or widen a gate, the fold reruns checking each step and drops only the offending ones (reported as `duplicateBlock`, `hiddenChanged` or `gateWidened` drops); it rejects the view only if that still fails. Before the writes apply, a queued `gateContent` also targets every block the views created inside the top-level block of a block it narrows (`carrySplitGates`), so a half split off in the same pass can't keep the wider audience; blocks that existed before the pass are left alone. Returns `{ core, changed, views, writes, streams }`. |
+| `reconcile` | A 3-way merge of a stale view (base, current, new projection); the server wins on strict overlap. When the view can't be normalised it returns the current projection with `rejected` set, so the caller can keep the view's own copy instead. |
+| `mapCaret`, `mapSelection` | Maps a caret or selection from one projection to another through the core, or to none inside hidden content. |
+
+### Regions, fingerprint and constants
+
+| Export | Does |
+| --- | --- |
+| `blockRegions` | Each top-level block's region: `title`, `now`, `body`, `live` or `history`. |
+| `schemaFingerprint` | A short hash of the schema's node and mark descriptors. The dashboard sends it with its ticket request, and the backend refuses editing when it differs. |
+| `LENS_VERSION`, `ANCHOR_ID_LENGTH`, `STORY_FRAGMENT` | `1`, `22`, and the Yjs fragment name (`story`). `MAX_STORY_VIEW_NODE_SIZE` (500,000) caps a folded view; `MAX_INBOUND_FRAME_BYTES` is exported but unused. |
+
+### Ops
+
+The write and read contract the worker and the backend share (`src/ops/`):
+
+| Export | Does |
+| --- | --- |
+| `StoryWriteRequestSchema`, `StoryWriteResultSchema`, `StoryReadRequestSchema`, `StoryReadResultSchema`, `StoryAgentOpSchema` and the other schemas | The wire shapes of [the internal routes](/architecture/stories-collab#internal-write-and-read-routes). |
+| `applyWrite` | Applies one write's ops to the core, each on its own transform, returning `{ results, streams }`. A purge origin may only carry `purgeEvidence`; an agent origin may not. Region markers and live blocks refuse replace, delete, move and gating. Every gate op checks afterwards that each leaf it targeted carries the gate, and rejects with `gateViolation` when one doesn't. |
+| `StoryPassageRangeSchema` | A `gateContent` or `ungateContent` range: `blockId` plus a run-relative `TextAnchor` (the `StoryPassageAnchor` shape `storyPassageAnchor` builds). It resolves through `canonicalStoryPassage` against the core block, must sit inside one gate run, and an ambiguous anchor is refused. Gating one run leaves the block's other runs alone. |
+| `blockHash`, `storyTitleHash` | The hashes writes guard on. |
+| `storyBlockSegments`, `visibleBlockHash` | Split a block into the runs a pass can write and the fixed runs it can't (hidden anchors, other gates), and hash only the writable ones, for `replaceSegments`. |
+| `revertWriteOp` | Builds an undo from a write's recorded inverses. |
+| `wrapAsPrivateSection` | Wraps absorbed blocks in a private section under a gate, for merges and promotions. A source section whose gate is already within the absorb gate is kept as it is, atoms included; other sections get the gate mark on the leaves that need it, and a leaf that can't carry it refuses the absorb. |
+| `streamBlockId`, `streamStateAfter` | Streamed `/agent` text. Each frame is checked against the gate it sits under, and a commit refuses frames that sit under different gates or hold gated text. |
+| `quoteEvidenceRef`, `referenceEvidenceRef`, `runEvidenceRefs`, `sourcesEvidenceRefs`, `PURGE_EVIDENCE_REF_KINDS` | What a block cites, for the citation index and the purge. |
+| `StoryHumanEditSessionSchema`, `StoryEditAttributionSchema` | The edit session the collab owner hands to `record-story-edit`. |
+
+## Tests
+
+Unit tests sit next to each module, and the property suites (`lens.*.property.test.ts`) run the
+recreate oracle, projection expansion, leak freedom, hidden preservation, convergence, gate
+monotonicity and reconcile at 300 runs with logged seeds. `normalize.property.test.ts` checks that
+anchors a client scattered or swapped go back in core order without changing a visible character:
+
+```bash
+pnpm --filter @reintersect/story-doc test
+```

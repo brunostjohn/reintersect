@@ -11,7 +11,11 @@ import type { McpPrincipal } from "#mcp/types";
 import { McpServer } from "@effect/ai";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { PostHogMCP } from "@posthog/mcp";
-import { ReadConversation, ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
+import {
+  ReadConversation,
+  ReintersectSearch,
+  StoryCollabClient,
+} from "@reintersect/background-jobs/ai/tools";
 import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer, Option, Schema } from "effect";
@@ -107,9 +111,15 @@ const buildRegistration = ({
     ReintersectSearch,
     ReintersectSearch.make({ search: () => Effect.die("unused") }),
   );
+  const storyCollab = Layer.succeed(
+    StoryCollabClient,
+    StoryCollabClient.make({ read: () => Effect.die("unused"), write: () => Effect.die("unused") }),
+  );
 
   const layer = McpToolRegistration.pipe(
-    Layer.provide(Layer.mergeAll(registry, analytics, prisma, workspace, search, MemoryToolStubs)),
+    Layer.provide(
+      Layer.mergeAll(registry, analytics, prisma, workspace, search, storyCollab, MemoryToolStubs),
+    ),
   );
 
   return { registered, posthog, layer };
@@ -174,6 +184,8 @@ describe("McpToolRegistration", () => {
         "ReadConversation",
         "ReadCircleChat",
         "ReadAppLog",
+        "GetStories",
+        "ReadStory",
         "SearchMemories",
         "ExploreRelations",
         "Remember",

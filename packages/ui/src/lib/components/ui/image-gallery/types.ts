@@ -1,4 +1,4 @@
-import type { FilePreviewKind } from "@reintersect/effect/types";
+import type { FilePreviewKind } from "@reintersect/effect/types/filePreviewKind";
 import type { Effect } from "effect";
 import type { ImageGallerySource } from "./analytics.ts";
 

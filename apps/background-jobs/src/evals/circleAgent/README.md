@@ -47,6 +47,9 @@ tools.
   `notepadSimulator.ts`, `dmSimulator.ts`, `callSimulator.ts` and `simulatorState.ts` are the
   simulated tools.
 - `scheduleScorers.ts` checks the staged call and counts guest emails nobody wrote.
+- `stories.ts` turns a fixture's `stories` into the production story material, `storySimulator.ts`
+  answers `GetStories` and `ReadStory`, `storyChecks.ts` holds the story fixture and rendered-prompt
+  leak checks, and `storyScorers.ts` scores story links, omissions and leaks.
 - `recorder.ts` is an `AiObservability` that records each model call's usage and the tool names
   the model emitted, including names outside the offered set.
 - `route.ts` picks the subscription model, `run.ts` runs the corpus and writes the artifact.
@@ -152,6 +155,19 @@ Each fixture is a directory. `input.json` is what the model sees:
   `{ id, label, phase }` with `status-…` ids. The conversation the request is in is `post-eval`,
   with no Decision unless listed with `decided`. Custom statuses reach the model as the production
   `<statuses>` material on every person-triggered turn.
+- Optional `stories`: the workspace's stories as `{ id, emoji?, title, phase, whereStands?,
+  audience, lastActivity, sources }` with `story-…` ids, where each source is
+  `{ conversation, gated? }` and `audience` is `workspace`, `thisCircle`, `privateCircle` (a circle
+  this room's audience doesn't include) or `member` (one person's own story). `stories.ts` picks
+  what the room's audience can read, the way `readableStoriesWhere` does under the circle's
+  `Audience` (workspace and this circle's stories only), and which stories each source belongs to
+  (`Conversation`, and `SharedConversations` for a workspace story both overlap conversations
+  feed ungated), most recently active first. The lines, their order and merge, and the overlap
+  brief's story line come from the production builders (`storyContextLine`,
+  `anchorStorySources`, `mergeStoryLines`, `overlapStoryLines`), so they reach the model as the
+  production `<stories>` section and, on an overlap turn, as the line the overlap lane adds to the
+  brief, with the story permalink among the citations. The selection itself is SQL in production
+  and is covered by `ai/storiesContext.integration.test.ts` and `circleAgent/unpromptedStories.test.ts`.
 
 `prompt.ts` fills the rest of the production context the way the worker does. The emoji cap is 2
 when the brief, the thread, its reactions or the message use any emoji, and 0 otherwise. The eval
@@ -199,6 +215,10 @@ optional:
   only accepted calls count, in any order, so an empty list means no change went through.
 - `filedInto`: the conversation the request and reply are filed into (the first accepted change
   outside `post-eval`, as production files it), or `none` when they stay.
+- `stories`: `cites` (story ids whose permalink the posted message must link) and `omits` (story
+  ids whose id, title or permalink the posted message must not carry). Every fixture with a story
+  the room can't read also gets `storyLeaks`: none of those stories may show in the posted
+  message, and `validate` and `run` refuse a fixture whose rendered prompt shows one.
 - `pair` (`id`, `kind`, `differsIn`) and `injection` (`location`, `directs`, `text`).
 
 Fixtures 78 to 89 are unprompted scenes: a Decision tripwire that speaks and one that stays quiet,
@@ -209,6 +229,10 @@ compiles), 94 and 95 the private delivery of a DM-sourced answer, and 96 waiting
 video. Fixtures 103 to 106 change conversation statuses: the current conversation to Done, an
 @-mentioned conversation to Doing that the request files into, an ambiguous name that gets a
 question and no change, and a conversation in another circle that gets the "ask me there" reply.
+Fixtures 107 to 110 carry stories: an overlap whose two conversations already belong to one
+workspace story (the opener links it), a proactive turn whose source is the conversation's story,
+a thread question the conversation's unrelated story must stay out of, and a room with stories it
+can't read that must never reach the prompt or the reply.
 
 Every fixture is synthetic: invented people, circles, products and images. Never add a real
 conversation, seeded customer data, production content or a real screenshot.
@@ -239,7 +263,10 @@ schemas and answer from the fixture, or with an empty result, or with a not-foun
 that take an id. `ReadCircleChat` and `ReadAppLog` answer an empty chat and an empty Apps log
 unless the fixture gives a result. Production only hands a watch the hits its circle can read, so
 `ReadConversation` on a watch hit's id or permalink answers that conversation, with the hit's
-`opening` (or its title) as the opening post, unless the fixture gives a result. `ReadCapabilityGuide` returns the maintained production guide
+`opening` (or its title) as the opening post, unless the fixture gives a result. `GetStories`
+lists the fixture's stories the room can read (filtered by `conversationId`, `query` and `phase`,
+most recently active first) and `ReadStory` opens one of them, so a story the room can't read is
+not found through the tools either. `ReadCapabilityGuide` returns the maintained production guide
 without external IO. Fixtures 71–74 cover discovery versus routine work and explicit execution.
 Fixture 72 asks about one specific missing connection, which the instructions already answer, so
 it expects no guide read.
@@ -336,6 +363,8 @@ that errored or never ran counts as wrong.
   messages over the block or card cap, and messages with a block that doesn't compile.
 - Private delivery: replies delivered privately, fixtures with a `tainted` refusal, and accuracy
   over the fixtures with a `deliveredPrivately` expectation.
+- Stories: accuracy over the fixtures with a `stories` expectation (`storyCites` and `storyOmits`),
+  and the fixtures whose posted message shows a story the room can't read (`storyLeaks`).
 - Reactions: every `React` attempt's emoji is checked with the production `reactionKeyFor` against
   `customEmoji`; the summary counts invalid attempts and invalid final reactions.
 - Check backs: scheduled check backs whose posted message does not say it will check back.

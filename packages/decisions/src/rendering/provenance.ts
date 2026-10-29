@@ -137,21 +137,24 @@ export const createProductionProvenanceResolver = ({
   const marksForLocatedSources = Effect.fn("decision.render.provenance.sources")(function* (
     sources: readonly LocatedSource[],
   ) {
-    const resolved = yield* Effect.forEach(sources, ({ path, source }) => {
-      if (!isMessageSource(source)) return resourceMark(conversation, { path, source });
+    const resolved = yield* Effect.forEach(
+      sources,
+      ({ path, source }): Effect.Effect<ProvenanceSource, DecisionReferenceError> => {
+        if (!isMessageSource(source)) return resourceMark(conversation, { path, source });
 
-      return conversation.index.messages.get(source.messageId).pipe(
-        Option.match({
-          onNone: () => Effect.fail(unknownReference([...path, "messageId"])),
-          onSome: (message) =>
-            Effect.succeed({
-              kind: message.kind,
-              ref: source.messageId,
-              quote: source.quote,
-            } satisfies ProvenanceSource),
-        }),
-      );
-    });
+        return conversation.index.messages.get(source.messageId).pipe(
+          Option.match({
+            onNone: () => Effect.fail(unknownReference([...path, "messageId"])),
+            onSome: (message) =>
+              Effect.succeed({
+                kind: message.kind,
+                ref: source.messageId,
+                quote: source.quote,
+              } satisfies ProvenanceSource),
+          }),
+        );
+      },
+    );
 
     return provenanceMark(resolved);
   });

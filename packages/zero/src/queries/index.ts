@@ -55,11 +55,13 @@ import { publicLinkQueries } from "#queries/publicLinks";
 import { referenceContextQueries } from "#queries/referenceContexts";
 import { repliesQueries } from "#queries/replies";
 import { reviewCommentQueries } from "#queries/reviewComments";
+import { storyQueries } from "#queries/stories";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 import { voiceQueries } from "#queries/voice";
 
 export type { AgentAppPreviewsResult } from "#queries/agentAppPreviews";
+export type { AgentMessagesByIdsResult } from "#queries/ai";
 export type { MyAppInstallsResult, WorkspaceAppInstallsResult } from "#queries/appInstalls";
 export type {
   CircleAgentNoteRow,
@@ -98,6 +100,7 @@ export type {
   WorkspaceInvitationPageRow,
   WorkspaceMemberPageRow,
 } from "#queries/orgs";
+export type { DmMessagesByIdsResult } from "#queries/people";
 export {
   ACTIVITY_PAGE_SIZE,
   type ActivityItemByIdRow,
@@ -178,6 +181,34 @@ export {
   type DirectStagedMessageRow,
   STAGED_MESSAGES_LIMIT,
 } from "#queries/stagedMessages";
+export {
+  STORY_FOR_CONVERSATION_LIMIT,
+  STORY_MOMENTS_LIMIT,
+  STORY_PHASE_CHANGE_LIMIT,
+  STORY_REACTIONS_LIMIT,
+  STORY_SETTLED_LIMIT,
+  STORY_TIMELINE_STORIES_LIMIT,
+  STORY_WAITING_PEOPLE_LIMIT,
+  type StoryActivityDayRow,
+  type StoryAgentRunRow,
+  type StoryBriefResult,
+  type StoryByIdResult,
+  type StoryForConversationRow,
+  type StoryGuidanceRow,
+  type StoryHistoryMomentRow,
+  type StoryListView,
+  type StoryPageRow,
+  type StoryPhaseChangeRow,
+  type StoryReactionRow,
+  type StoryReferenceResult,
+  type StoryRevisionRow,
+  type StoryRunMessageRow,
+  type StorySettledRow,
+  type StorySourceRow,
+  type StoryTimelineMomentRow,
+  type StoryTimelineMomentsRow,
+  type StoryWaitingPersonRow,
+} from "#queries/stories";
 
 type QueryDefinitionTree = {
   activity: typeof activityQueries;
@@ -216,6 +247,7 @@ type QueryDefinitionTree = {
   referenceContexts: typeof referenceContextQueries;
   searches: typeof mySearches;
   searchHistory: typeof mySearchHistory;
+  stories: typeof storyQueries;
   notifications: typeof notificationQueries;
   replies: typeof repliesQueries;
   teamBookmarks: typeof teamBookmarkQueries;
@@ -278,6 +310,7 @@ export const queries: QueryRegistry<QueryDefinitionTree, DefaultSchema> = define
   referenceContexts: referenceContextQueries,
   searches: mySearches,
   searchHistory: mySearchHistory,
+  stories: storyQueries,
   notifications: notificationQueries,
   replies: repliesQueries,
   teamBookmarks: teamBookmarkQueries,

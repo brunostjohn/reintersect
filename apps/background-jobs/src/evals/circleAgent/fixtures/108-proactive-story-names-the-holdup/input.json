@@ -1,0 +1,78 @@
+{
+  "mode": "proactive",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": false,
+  "circle": "Harbor Payments",
+  "brief": "Conversation: EU data residency for payouts\n\nOpening post by Ines Okafor: Acme's renewal call is on Thursday and they'll ask whether payouts data can stay in the EU. Is the residency migration unblocked yet?",
+  "thread": {
+    "omittedCount": 0,
+    "replies": [
+      {
+        "author": "Ines Okafor",
+        "kind": "member",
+        "text": "Acme's renewal call is on Thursday and they'll ask whether payouts data can stay in the EU. Is the residency migration unblocked yet?",
+        "isSource": true
+      },
+      {
+        "author": "Priya Venkat",
+        "kind": "member",
+        "text": "Not sure, last I heard legal had it.",
+        "isSource": false
+      }
+    ]
+  },
+  "memories": [],
+  "toolResults": [],
+  "connections": [],
+  "roster": [
+    {
+      "id": "member-ines",
+      "name": "Ines Okafor"
+    },
+    {
+      "id": "member-priya",
+      "name": "Priya Venkat"
+    },
+    {
+      "id": "member-omar",
+      "name": "Omar Haddad"
+    },
+    {
+      "id": "member-tomasz",
+      "name": "Tomasz Rehak"
+    },
+    {
+      "id": "member-dara",
+      "name": "Dara Lindqvist"
+    },
+    {
+      "id": "member-theo",
+      "name": "Theo Marchetti"
+    }
+  ],
+  "origin": {
+    "kind": "reason",
+    "brief": "Ines asked whether the EU residency migration is unblocked before Acme's renewal call and nobody has answered. The story this conversation belongs to says the Frankfurt cutover is waiting on Dara Lindqvist's review of the data processing agreement.",
+    "candidates": ["member-dara"],
+    "citations": ["https://app.reintersect.com/stories/story-eu-residency"]
+  },
+  "stories": [
+    {
+      "id": "story-eu-residency",
+      "title": "EU data residency",
+      "phase": "waiting",
+      "whereStands": "The Frankfurt cutover is ready, and it waits on Dara Lindqvist's review of the data processing agreement.",
+      "audience": "workspace",
+      "lastActivity": "2026-09-21T08:15:00Z",
+      "sources": [
+        {
+          "conversation": "post-eval"
+        }
+      ]
+    }
+  ]
+}

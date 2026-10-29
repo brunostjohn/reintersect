@@ -89,7 +89,10 @@ export type ConstraintName =
   | "scheduleStaged"
   | "scheduleStart"
   | "scheduleMembers"
-  | "scheduleGuests";
+  | "scheduleGuests"
+  | "storyCites"
+  | "storyOmits"
+  | "storyLeaks";
 
 export interface ConstraintCheck {
   readonly name: ConstraintName;

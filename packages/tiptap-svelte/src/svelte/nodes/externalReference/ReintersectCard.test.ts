@@ -13,6 +13,17 @@ import ReintersectBlockTitle from "#svelte/nodes/referenceBlock/bodies/Reinterse
 import { referenceDataContext, referenceFixtureData } from "./connectorRecordFixtures";
 import { referenceDetailIdentity, referenceDetailLabel } from "./presentation";
 import ReintersectCard from "./ReintersectCard.svelte";
+import {
+  FIXTURE_SELF_MEMBER_ID,
+  REINTERSECT_CIRCLE,
+  REINTERSECT_CIRCLE_DETAILS,
+  REINTERSECT_PERSON,
+  REINTERSECT_PERSON_DETAILS,
+  REINTERSECT_STORY,
+  REINTERSECT_STORY_DETAILS,
+  REINTERSECT_STORY_MERGED,
+  REINTERSECT_STORY_MOVED_TO,
+} from "./reintersectTargetFixtures";
 import StaticExternalReference from "./StaticExternalReference.svelte";
 
 vi.mock("#svelte/readOnlyPresets/presets.ts", async () => {
@@ -489,5 +500,81 @@ describe("ReintersectCard", () => {
 
       expect(target.querySelector("[data-reintersect-call-anchor]")).toBeNull();
     });
+  });
+});
+
+describe("story, person and circle cards", () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+      })),
+    );
+  });
+
+  it("shows a story's title, phase and where it stands and links the story", () => {
+    const target = render(REINTERSECT_STORY_DETAILS, { story: REINTERSECT_STORY });
+
+    expect(target.querySelector('a[href="/stories/story_pricing"]')?.textContent?.trim()).toBe(
+      "🚀 Pricing launch",
+    );
+    expect(target.querySelector('[data-story-phase="doing"]')?.textContent?.trim()).toBe("Doing");
+    expect(target.textContent).toContain("Seat pricing is agreed at $18");
+  });
+
+  it("shows and links the story a merged story moved into", () => {
+    const target = render(REINTERSECT_STORY_DETAILS, {
+      stories: [REINTERSECT_STORY_MERGED, REINTERSECT_STORY_MOVED_TO],
+    });
+
+    expect(target.querySelector('a[href="/stories/story_launch"]')?.textContent?.trim()).toBe(
+      "🛫 Self-serve launch",
+    );
+    expect(target.querySelector('a[href="/stories/story_pricing"]')).toBeNull();
+    expect(target.textContent).not.toContain("Private story");
+  });
+
+  it("shows a person like their mention card", () => {
+    const target = render(REINTERSECT_PERSON_DETAILS, { people: [REINTERSECT_PERSON] });
+
+    expect(target.textContent).toContain("Grace Hopper");
+    expect(target.textContent).toContain("Compiler lead");
+    expect(target.querySelector('a[href="/people/member-grace"]')).not.toBeNull();
+  });
+
+  it("doesn't link the viewer's own card", () => {
+    const target = render(
+      { ...REINTERSECT_PERSON_DETAILS, identifier: FIXTURE_SELF_MEMBER_ID },
+      { people: [{ ...REINTERSECT_PERSON, id: FIXTURE_SELF_MEMBER_ID }] },
+    );
+
+    expect(target.textContent).toContain("Grace Hopper");
+    expect(target.querySelector("a")).toBeNull();
+  });
+
+  it("shows a circle like its mention card", () => {
+    const target = render(REINTERSECT_CIRCLE_DETAILS, { circle: REINTERSECT_CIRCLE });
+
+    expect(target.textContent).toContain("Engineering");
+    expect(target.textContent).toContain("Where the platform team plans and ships.");
+    expect(target.querySelector('a[href="/circles/eng"]')).not.toBeNull();
+  });
+
+  it.each([
+    { details: REINTERSECT_STORY_DETAILS, label: "Private story" },
+    { details: REINTERSECT_PERSON_DETAILS, label: "Person unavailable" },
+    { details: REINTERSECT_CIRCLE_DETAILS, label: "Private circle" },
+  ])("says $label without showing what it is", ({ details, label }) => {
+    const target = render(details);
+
+    expect(target.textContent?.trim()).toBe(label);
+    expect(target.textContent).not.toContain(details.title);
+    expect(target.querySelector("a")).toBeNull();
   });
 });

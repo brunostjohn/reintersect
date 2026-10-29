@@ -15,6 +15,7 @@ import { aiExecuteClientMutators, ExecutePostArgsSchema } from "@reintersect/zer
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, HashSet, Option, Schema } from "effect";
 import { deferConversationStatusEvent } from "#circleChat/statusEvents";
+import { publishStoryAccessChange } from "#collab/auth/publish";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { guardAgentRollout } from "./agentRollout.ts";
 import { AgentUserContentSchema } from "./contentSchemas.ts";
@@ -221,6 +222,7 @@ export const aiExecuteServerMutators = {
           ...(voiceMemo === undefined ? {} : { voice_memo_id: voiceMemo.memoId }),
           agent_kind: conversationType,
         }),
+        publishStoryAccessChange({ _tag: "agentChat", agentConversationId: args.conversationId }),
         ...Option.match(liveCallDoIt, {
           onNone: () => [],
           onSome: ({ call: room, name, task, window }) => [

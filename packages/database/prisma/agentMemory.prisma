@@ -29,6 +29,7 @@ enum AgentMemorySourceKind {
   fileUpload
   directMessage
   app
+  storyEdit
 }
 
 enum AgentCodingSessionHost {
@@ -117,6 +118,8 @@ model AgentMemory {
   contradicts         AgentMemoryContradiction[] @relation("AgentMemoryContradictionNew")
   createdAt           DateTime                   @default(now())
   updatedAt           DateTime                   @updatedAt
+
+  storyFacts StoryMemoryFact[]
 
   @@index([organizationId, scopeKey, supersededAt, forgottenAt, createdAt(sort: Desc)])
   @@index([organizationId, scopeKey, contentHash])
@@ -243,6 +246,9 @@ model AgentMemoryProvenance {
   memberChatMessage     MemberChatMessage?                       @relation(fields: [memberChatMessageId], references: [id], onDelete: Cascade)
   appInstallId          String?
   appInstall            AppInstall?                              @relation(fields: [appInstallId], references: [id], onDelete: SetNull)
+  storyId               String?
+  story                 Story?                                   @relation("AgentMemoryProvenanceStory", fields: [storyId], references: [id], onDelete: SetNull)
+  storySteerId          String?
   quote                 String?
   observedAt            DateTime
   createdAt             DateTime                                 @default(now())
@@ -265,6 +271,7 @@ model AgentMemoryProvenance {
   @@index([callId])
   @@index([fileUploadId])
   @@index([appInstallId])
+  @@index([storyId])
 }
 
 model AgentCodingSession {
@@ -285,7 +292,10 @@ model AgentCodingSession {
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @updatedAt
 
+  storySources StorySource[]
+
   @@unique([organizationId, memberId, host, hostSessionId], map: "AgentCodingSession_host_session_key")
+  @@index([organizationId, updatedAt])
 }
 
 model AgentCodingSessionEvent {

@@ -138,9 +138,12 @@ model Call {
   voiceprints    Voiceprint[]
   personPromises PersonPromise[]
 
+  storySources StorySource[]
+
   @@index([postId, createdAt(sort: Desc)])
   @@index([teamId, status])
   @@index([organizationId, status, scheduledFor])
+  @@index([organizationId, updatedAt])
   @@index([createdById])
   @@index([dmMemberAId, dmMemberBId, createdAt(sort: Desc)])
   @@index([dmMemberBId, status])

@@ -1,3 +1,4 @@
+import type { StoryAudienceKind } from "#schema/stories";
 import type { PublicLinkShape } from "#types/publicLinkKind";
 
 export type PublicLinkSource =
@@ -42,6 +43,15 @@ export type PublicLinkSource =
       readonly phaseChangedAt: number;
       readonly currentDecisionId: string | null;
       readonly unsupported: boolean;
+    }
+  | {
+      readonly kind: "story";
+      readonly storyId: string;
+      readonly teamId: string | null;
+      readonly audience: StoryAudienceKind;
+      readonly ownerMemberId: string | null;
+      readonly closed: boolean;
+      readonly docRevision: number;
     };
 
 export type PublicLinkKind = PublicLinkSource["kind"];
@@ -60,7 +70,9 @@ export type PublicLinkEntry =
   | "message_chip"
   | "conversation_menu"
   | "conversation_chip"
-  | "conversation_row_menu";
+  | "conversation_row_menu"
+  | "story_header"
+  | "story_menu";
 
 export interface PublicLinkGateCircle {
   readonly external: boolean;
@@ -83,6 +95,14 @@ export type PublicLinkGateTarget =
       readonly circle: PublicLinkGateCircle;
       readonly unsupported: boolean;
       readonly chatSurface: boolean;
+    }
+  | {
+      readonly kind: "story";
+      readonly audience: StoryAudienceKind;
+      readonly circle: PublicLinkGateCircle | null;
+      readonly ownerMemberId: string | null;
+      readonly viewerMemberId: string;
+      readonly closed: boolean;
     };
 
 export interface PublicLinkSnapshotState {

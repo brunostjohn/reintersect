@@ -56,6 +56,7 @@ import { postReactionServerMutators } from "#mutations/server/postReaction";
 import { proactiveReadServerMutators } from "#mutations/server/proactiveRead";
 import { publicLinkServerMutators } from "#mutations/server/publicLinks";
 import { searchesServerMutators } from "#mutations/server/searches";
+import { storyServerMutators } from "#mutations/server/stories/index";
 import { teamServerMutators } from "#mutations/server/team";
 import { teamBookmarkServerMutators } from "#mutations/server/teamBookmark";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
@@ -108,6 +109,7 @@ const __serverOverrides = {
   promise: promiseServerMutators,
   publicLinks: publicLinkServerMutators,
   searches: searchesServerMutators,
+  stories: storyServerMutators,
   chatImport: chatImportServerMutators,
   team: teamServerMutators,
   teamBookmark: teamBookmarkServerMutators,

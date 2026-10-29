@@ -390,6 +390,19 @@ export const getAgentConversationPermalink = ({
   ...path
 }: AgentConversationPermalinkOptions) => new URL(agentConversationPath(path), origin).toString();
 
+export interface StoryPathOptions {
+  storyId: string;
+}
+
+export const storyPath = ({ storyId }: StoryPathOptions) => `/stories/${storyId}`;
+
+export interface StoryPermalinkOptions extends StoryPathOptions {
+  origin: string;
+}
+
+export const getStoryPermalink = ({ origin, ...path }: StoryPermalinkOptions) =>
+  new URL(storyPath(path), origin).toString();
+
 export interface AppStreamsPathOptions extends CirclePathOptions {
   streamId?: string;
 }
@@ -416,7 +429,8 @@ export type PermalinkPathTarget =
   | { kind: "circle"; teamSlug: string }
   | { kind: "conversation"; postId: string; teamSlug: string }
   | { kind: "call" | "callRecap"; postId: string; teamSlug: string; callId: string }
-  | { kind: "agentConversation"; conversationId: string };
+  | { kind: "agentConversation"; conversationId: string }
+  | { kind: "story"; storyId: string };
 
 const decodePathSegment = (segment: string) => {
   try {
@@ -462,5 +476,11 @@ export const parsePermalinkPath = (pathname: string): PermalinkPathTarget | unde
   if (agentConversationMatch?.[1]) {
     const conversationId = decodePathSegment(agentConversationMatch[1]);
     if (conversationId) return { kind: "agentConversation", conversationId };
+  }
+
+  const storyMatch = /^\/stories\/([^/]+)\/?$/u.exec(pathname);
+  if (storyMatch?.[1]) {
+    const storyId = decodePathSegment(storyMatch[1]);
+    if (storyId) return { kind: "story", storyId };
   }
 };

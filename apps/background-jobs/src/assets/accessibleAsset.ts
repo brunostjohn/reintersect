@@ -4,8 +4,16 @@ import {
   CurrentUser,
   type FileLocationAccessPolicy,
 } from "@reintersect/effect/services";
-import { Effect, Option, Schema } from "effect";
-import { Audience, type PairAudience, pairMessageWhere, ToolAudience } from "#ai/tools/audience";
+import { Array, Effect, HashSet, Option, Schema } from "effect";
+import {
+  Audience,
+  type ChatReaderSet,
+  ChatReaders,
+  type PairAudience,
+  pairMessageWhere,
+  ToolAudience,
+} from "#ai/tools/audience";
+import { agentChatsEveryReaderReads } from "#ai/tools/chatReaders";
 import { withSafeToolFailure } from "#ai/tools/lib";
 
 export const ASSET_ID_DESCRIPTION =
@@ -39,8 +47,41 @@ const sentBetweenPair = Effect.fn("ai.loadAccessibleAsset.sentBetweenPair")(func
   return message !== null;
 });
 
+interface ChatAttachmentOptions {
+  readonly chat: ChatReaderSet;
+  readonly file: { readonly id: string; readonly uploadLocation: string | null };
+}
+
+const attachedInEveryReaderChat = Effect.fn("ai.loadAccessibleAsset.attachedInEveryReaderChat")(
+  function* ({ chat, file }: ChatAttachmentOptions) {
+    const db = yield* PrismaService;
+
+    if (file.uploadLocation !== null) return false;
+
+    const attachment = yield* withSafeToolFailure(
+      db.memberAgentConversationAttachment.findUnique({
+        where: { fileUploadId: file.id },
+        select: {
+          userMessage: { select: { conversationId: true } },
+          assistantMessage: { select: { conversationId: true } },
+        },
+      }),
+    );
+    const conversationIds = Array.getSomes([
+      Option.fromNullable(attachment?.userMessage?.conversationId),
+      Option.fromNullable(attachment?.assistantMessage?.conversationId),
+    ]);
+    const covered = yield* withSafeToolFailure(
+      agentChatsEveryReaderReads({ chat, conversationIds }),
+    );
+
+    return HashSet.size(covered) > 0;
+  },
+);
+
 export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function* (assetId: string) {
   const audience = yield* ToolAudience;
+  const readers = yield* ChatReaders;
   const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
 
@@ -51,7 +92,14 @@ export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function*
   };
 
   const policy = Audience.$match(audience, {
-    Caller: (): FileLocationAccessPolicy => ({ kind: "member", memberId: currentUser.memberId }),
+    Caller: () =>
+      Option.match(readers, {
+        onNone: (): FileLocationAccessPolicy => ({
+          kind: "member",
+          memberId: currentUser.memberId,
+        }),
+        onSome: ({ circleIds }): FileLocationAccessPolicy => ({ kind: "circles", circleIds }),
+      }),
     Circle: ({ allowedCircleIds }): FileLocationAccessPolicy => ({
       kind: "circles",
       circleIds: allowedCircleIds,
@@ -102,13 +150,17 @@ export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function*
     "file.upload_location": asset.uploadLocation ?? "unassociated",
   });
 
-  const inPairConversation = yield* Audience.$match(audience, {
-    Caller: () => Effect.succeed(false),
+  const sharedWithAudience = yield* Audience.$match(audience, {
+    Caller: () =>
+      Option.match(readers, {
+        onNone: () => Effect.succeed(false),
+        onSome: (chat) => attachedInEveryReaderChat({ chat, file: asset }),
+      }),
     Circle: () => Effect.succeed(false),
     Pair: (pair) => sentBetweenPair({ file: asset, pair }),
   });
 
-  if (inPairConversation) return asset;
+  if (sharedWithAudience) return asset;
 
   yield* assertFileLocationAccess({ file: asset, policy }).pipe(
     Effect.catchTags({

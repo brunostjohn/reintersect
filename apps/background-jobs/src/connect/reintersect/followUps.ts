@@ -14,6 +14,7 @@ import { SEARCH_SYNC_JOB_OPTIONS, searchSyncDeduplication } from "#exports/searc
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { bindPostLinksJob, bindPostResourcesJob } from "#memory/postBindingJobs";
 import { CreatePostDeleteKey } from "#notifications/utils";
+import { purgeRetractedEvidence } from "#stories/purge/connect";
 
 const NOTIFICATION_JOB_OPTIONS = {
   attempts: 3,
@@ -225,8 +226,13 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
           [syncComment(commentId), bindRepliedPosts([commentId]), bindUnfiledMessage(commentId)],
           { discard: true },
         ),
-      PostRetracted: ({ postId, callMirrorIds }) =>
+      PostRetracted: ({ postId, commentIds, callMirrorIds }) =>
         Effect.gen(function* () {
+          yield* purgeRetractedEvidence({
+            targetPeer,
+            conversationIds: [postId],
+            messageIds: commentIds,
+          });
           yield* tolerate(
             schedule("remove-notifications", {
               payload: { deleteKey: CreatePostDeleteKey(postId) },
@@ -258,6 +264,7 @@ export const runFollowUp = Effect.fn("connect.runFollowUp")(function* ({
               }),
             ),
             Effect.transposeMapOption(Option.fromNullable(postId), bindPost),
+            purgeRetractedEvidence({ targetPeer, conversationIds: [], messageIds: commentIds }),
           ],
           { discard: true },
         ),

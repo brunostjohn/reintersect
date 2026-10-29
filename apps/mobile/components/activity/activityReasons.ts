@@ -7,12 +7,14 @@ import type {
 import type { LucideIcon } from "lucide-react-native";
 import type { ActivityEntry } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/database/circleAgent";
 import {
   ArrowRightToLine,
   AtSign,
   AudioLines,
   Bell,
   Blocks,
+  BookOpenText,
   Bot,
   CalendarClock,
   CircleAlert,
@@ -28,8 +30,10 @@ import {
   MessageSquarePlus,
   MessagesSquare,
   PackageCheck,
+  PenLine,
   Phone,
   PhoneMissed,
+  SearchX,
   Send,
   Share2,
   ShieldQuestion,
@@ -85,6 +89,10 @@ export const REASON_GLYPHS: Readonly<Record<ActivityReason, ReasonGlyph>> = {
   promiseTheirs: { icon: CalendarClock, tone: "quiet" },
   moveRequested: { icon: FolderInput, tone: "waiting" },
   followUp: { icon: Hourglass, tone: "quiet" },
+  storyUpdated: { icon: PenLine, tone: "quiet" },
+  storyWritten: { icon: BookOpenText, tone: "quiet" },
+  storyNotFound: { icon: SearchX, tone: "quiet" },
+  storyWriteFailed: { icon: CircleAlert, tone: "failed" },
 };
 
 export const SUBJECT_ICONS: Readonly<Record<ActivitySubjectKind, LucideIcon>> = {
@@ -101,6 +109,7 @@ export const SUBJECT_ICONS: Readonly<Record<ActivitySubjectKind, LucideIcon>> = 
   circle: UsersRound,
   appPublishRequest: PackageCheck,
   modelAccount: KeyRound,
+  story: BookOpenText,
 };
 
 export const reasonTone = (reason: ActivityReason | undefined) => {
@@ -206,6 +215,11 @@ const PLAIN: Readonly<Record<ActivityReason, () => string>> = {
   promiseTheirs: m.activity_reason_promise_theirs_unattributed,
   moveRequested: m.activity_reason_move_requested_unattributed,
   followUp: m.activity_reason_follow_up_unattributed,
+  storyUpdated: () => m.activity_reason_story_updated({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
+  storyWritten: () => m.activity_reason_story_written({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
+  storyNotFound: () => m.activity_reason_story_not_found({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
+  storyWriteFailed: () =>
+    m.activity_reason_story_write_failed({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
 };
 
 const BY_AGENT: Readonly<Partial<Record<ActivityReason, (inputs: { agent: string }) => string>>> = {
@@ -246,6 +260,7 @@ const UNTITLED_LABELS: Readonly<Partial<Record<ActivitySubjectKind, () => string
   chatMessage: m.activity_chat_message,
   promise: m.dm_extras_promise_menu_label,
   moveRequest: m.dm_extras_move_menu,
+  story: m.stories_untitled,
 };
 
 export const untitledLabel = (subjectKind: ActivitySubjectKind) =>

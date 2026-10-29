@@ -1,0 +1,485 @@
+---
+title: "Story collaboration"
+description: "How a story is edited live by people and agents without anyone seeing what they can't: the Hocuspocus host inside the backend, the lease and fence, the fold pass, the leak guard, persistence, the write-ahead log, carets across views, attribution, tickets and revocation, failover, and the internal write and read routes."
+icon: "users"
+---
+
+A story is one collaborative document that people with different access edit at the same time. The
+backend keeps one server-only core document per story, which holds everything, and serves each group
+of readers a view of it that holds only what they can read. The model (core, views and invisible
+anchors) is described in [Stories](/architecture/stories#the-core-and-its-views); this page is the
+engine that runs it, in `apps/backend/src/collab/`, with the pure transforms in
+`packages/story-doc` ([story-doc package](/packages/story-doc)).
+
+```mermaid
+flowchart LR
+  Editor["Dashboard editor (Tiptap + y-tiptap)"] <-->|"GET /collab, Yjs frames"| Room["View room on any replica (Hocuspocus)"]
+  Room <-->|"Redis extension"| OwnerRoom["Same room, owner's direct connection"]
+  Room -->|"connection updates"| WAL["Redis stream WAL per room"]
+  OwnerRoom --> Pass["Owner fold pass (30 to 50 ms)"]
+  Pass --> Core["Core Y.Doc (owner only)"]
+  Core -->|"project per signature"| OwnerRoom
+  Worker["Worker StoryCollabClient"] -->|"POST /internal/stories/:id/write"| Router["Owner router"]
+  Router -->|"local or replica RPC"| Pass
+  Pass --> Flush["Fenced flush every 1 s"]
+  Flush --> PG["StoryDoc, updates, snapshot, views, gates, origins, citations"]
+```
+
+| Area | Code |
+| --- | --- |
+| Socket and route | `socket/bridge.ts` (Effect `Socket` to Hocuspocus), `socket/route.ts` (`GET /collab`) |
+| Host | `host/hocuspocus.ts` (`CollabHost`), `host/extension.ts` (`CollabStoryExtension`), `host/ingress.ts`, `host/origins.ts`, `host/touched.ts`, `host/connections.ts`, `host/awarenessIdentity.ts`, `host/collabPresence.ts` |
+| Access, tickets, RPC | `auth/access.ts` (`StoryAccess`), `auth/ticket.ts`, `auth/ticketing.ts`, `auth/handlers.ts`, `auth/snapshot.ts`, `auth/rpc.ts` (`StoriesCollabRPC`), `auth/gateCommand.ts` (`changeStoryGate`), `auth/gateTarget.ts`, `auth/narrowAnchors.ts` (`narrowAnchoredRows`), `auth/watcher.ts`, `auth/publish.ts`, `auth/affected.ts` |
+| Ownership | `ownership/lease.ts`, `fence.ts`, `presence.ts`, `registry.ts` (`StoryOwnerRegistry`), `router.ts` (`StoryOwnerRouter`), `rpc.ts` and `rpcContract.ts` (replica RPC), `ownerRpc.ts`, `watch.ts`, `editors.ts`, `events.ts`, `absorbed.ts`, `replica.ts` |
+| Owner engine | `owner/story.ts`, `state.ts`, `passLoop.ts`, `pass.ts`, `views.ts`, `rooms.ts`, `roomHost.ts`, `viewRows.ts`, `flushLoop.ts`, `persistence.ts`, `flushRows.ts`, `wal.ts`, `takeover.ts`, `replay.ts`, `tail.ts`, `quarantine.ts`, `awareness*.ts`, `attribution.ts`, `editorWindow.ts`, `editSessions.ts`, `sessionLedger.ts`, `editSink.ts`, `originRows.ts`, `citations.ts`, `citationIndex.ts`, `writes.ts`, `writeMemo.ts`, `ops.ts`, `read.ts` |
+| Internal routes | `internal/route.ts` (`StoryInternalRoutes`), `internal/guard.ts` (`StoryInternalWriteRefusedError`); `inProcessClient.ts` for the backend's own MCP story tools |
+| Client contract | `clientContract.ts` (room messages and close codes, safe to import in the dashboard); `room.ts` (`StoryRoomSchema`, `signatureHash`) |
+| Wiring | `layer.ts` (`CollabLive`, `drainStoryOwnersFirst`), mounted from `apps/backend/src/index.ts`; config in `config.ts` |
+| Worker client | `apps/background-jobs/src/stories/collab/client.ts` (`StoryCollabClient`) |
+| Dashboard | `apps/dashboard/src/lib/stories/collab/` (`storyCollabState.ts`, `storyCollabSession.svelte.ts`, `storySnapshot.ts`, `storyTicket.ts`), `components/stories/page/StoryScreen.svelte`, `components/stories/document/` |
+
+## The host
+
+Hocuspocus v4 runs inside every backend replica. `GET /collab` (`socket/route.ts`) checks the
+`Origin` against the CORS allow-list (403), answers 503 when `STORY_COLLAB_TICKET_SECRET` is unset or
+the replica is draining, authenticates the session through the same org and auth middleware as the
+API, and hands the upgraded socket to `bridgeCollabSocket`. The bridge passes every frame to
+Hocuspocus synchronously so Yjs frames stay in order. It closes the socket with 1009 when a client
+frame is over 2 MiB, and with 1011 if Hocuspocus tries to send anything that isn't binary.
+
+`CollabHost` builds Hocuspocus with the Redis extension (prefix `reintersect::collab`, a 3 second
+initial sync wait) and the story extension. `onStoreDocument` is a no-op: nothing persists through
+Hocuspocus, so the Redis extension's own store lock has nothing to guard. At startup the host
+asserts that Hocuspocus and y-tiptap share one Yjs instance (`CollabYjsInstanceError` otherwise).
+Every hook failure reaches the client as the reason `story-view-stale`.
+
+The core is a plain `Y.Doc` held by one replica, never a room a client can name. Clients connect only
+to view rooms.
+
+## Rooms, signatures and epochs
+
+A reader's signature is the set of the story's gates they pass (`readerPassesStoryGate` over the
+`StoryGate` rows, see [Story audience rule](/packages/database#story-audience-rule)). The rows hold
+every gate the core uses (`storyDocGates`): private sections, gate marks, and the source gates of
+citations and charts, so a run cited from a circle shows to that circle's members and stays hidden
+from everyone else even when nothing else in the story uses the circle. Its hash is an
+HMAC-SHA256 of the sorted gates under the story's `StoryDoc.secretSalt`, base64url, 22 characters.
+Readers with the same signature share one view and one room:
+
+```text
+story/<storyId>/v/<sigHash>@<epoch>
+```
+
+Only the owner creates a view (`EnsureView`, from the ticket RPC): it projects the core for the
+signature and allocates a `StoryView` row with the next epoch from `StoryDoc.nextViewEpoch`. Epochs
+are never reused. A replica that isn't the owner serves a room by fetching its state from the owner
+(`LoadView` over replica RPC) and refuses an empty fragment, so a load failure fails closed. The owner
+opens its own direct connection to every active room it finds in presence (every 10 seconds) so the
+Redis extension relays every replica's updates to it; a room with no presence for 60 seconds is
+detached, and an owner with nothing to do for 60 seconds releases the story.
+
+## Ownership: lease and fence
+
+Exactly one replica owns a story at a time. `ownership/lease.ts` holds the Redis key
+`reintersect::collab::lease::<storyId>` with an 8 second TTL, renewed every 2 seconds; the owner
+trusts its lease for 5 seconds after each renew started (TTL minus a 3 second margin) and checks
+that synchronously before every pass. A renew that finds the lease gone steps down without sealing,
+so the next owner takes over uncleanly. A renew that fails on a Redis error is logged and retried 2
+seconds later, and passes wait until the lease is valid again. The lease is also renewed while a takeover loads and replays the story
+(`whileHoldingLease`), so a slow takeover keeps it; a renew that finds the lease gone fails the
+takeover as not owner.
+
+Postgres fences the owner. `acquireFence` locks the `StoryDoc` row, increments `fenceToken`, clears
+`sealed` and records the replica; the previous `sealed` value says whether the takeover is clean.
+Every owner write is guarded by
+`UPDATE "StoryDoc" ... WHERE "storyId" = $1 AND "fenceToken" = $2`, and zero rows means another
+replica owns the story now (`StoryFencedError`): the old owner steps down instead of writing.
+`StoryDoc` itself is created lazily (`ensureStoryDoc`) on the first ticket or the first routed read
+or write, and an empty core is seeded with `initStory` from the `Story` row (title, emoji, the Now
+and History region markers and the five live blocks). The owner applies that seed in its own pass
+before it answers anything, so the first read or write never sees an empty core.
+
+## The fold pass
+
+Every edit lands in a view first. The owner folds all dirty views into the core in one synchronous
+pass (`owner/passLoop.ts`, `pass.ts`), at most 50 ms after the first edit (30 ms debounce), using
+`foldPass` from story-doc. For each dirty view, in signature order:
+
+1. `normalizeView` restores deleted anchors, strips foreign or duplicate anchors and clears duplicate
+   block ids. Anchors a client put out of core order are pinned back: first every hidden block,
+   then every anchor. It rejects the view only when that still fails (`anchorOrder`, for example a
+   paragraph holding an inline anchor moved above a hidden block) or the document is invalid
+   (`invalidStructure`).
+2. `recreateSteps` diffs the view against the projection it was given (its base), with anchors as
+   fixed points.
+3. `rebaseView` maps each step into core coordinates through the inverted view steps, the
+   projection's expansion map and earlier folds in the same pass, and `guardStep` drops anything a
+   reader may not do: removing or changing a gate, inserting a foreign gate, a title, a region
+   marker or an anchor, gating the title, changing an `id` or a region marker, adding a mark that
+   would strip a gate, or any step type it doesn't support. Copies of existing blocks that can be
+   removed are dropped too (`duplicateBlock`).
+4. The fold then has to keep every copied block removable, every hidden region byte-identical
+   (`preservesHidden`) and every block inside its private section (`gatesMonotone`). When the whole
+   view breaks one of these, the fold runs again checking each step, and drops only the steps that
+   break it (`duplicateBlock`, `hiddenChanged`, `gateWidened`; a block moved out of its section
+   loses both its insert and the delete of the original, so it stays where it was). The rest of the
+   view folds. Only a view over `MAX_STORY_VIEW_NODE_SIZE` (500,000) in node size (`tooLarge`,
+   checked before normalising), or one whose rejection can't be narrowed to steps, is rejected as a
+   whole.
+
+A view whose fold dropped steps is re-projected, so those changes visibly revert and everything else
+the person typed stays. A view that can't be read, normalised or folded at all is retried for up to
+3 passes and is then held, never overwritten: the lens stops writing to it, so the person's copy
+keeps everything they typed, flushes keep saving it with the base it was made from, and the owner
+logs one error. Each later edit by the person retries it by reconciling it 3-way against that base;
+once that works the view folds normally. A saved view that can't be read or reconciled when its
+room opens is held the same way (an empty saved fragment is the one case still replaced with the
+projection).
+
+Before the queued agent writes apply, `carrySplitGates` extends each queued `gateContent` op to the
+blocks a view split off its target in the same pass, so both halves of a paragraph someone split
+while it was being made private are narrowed. The writes then apply in order (`applyWrite`),
+`normalizeCoreIds` fixes duplicate ids, and the core is written. Only then is every view re-projected and written back with `updateYFragment`
+under the lens origin, with a fresh mapping each time. A view that went stale is reconciled 3-way
+(`reconcile`: its base, its current state and the new projection). Hidden content never causes view
+traffic: anchor ids are an HMAC of the salt, the signature hash and the region key, so the same
+hidden region keeps the same anchor id in a view across passes.
+
+## The leak guard
+
+`checkViewSafe` runs on every projection before it is written to a view or returned as a snapshot:
+the document must have the doc node on top, pass `Node.check()`, contain only known types, contain
+no gate outside the signature (private sections, gate marks, and the source gates of citations and
+charts; a `sources` attribute it can't decode counts as a foreign gate), and hold anchors with
+exactly `{ id }` and no duplicates. The projection already hides a chart whose sources the reader
+can't pass, together with its whole top-level block, even when the chart is nested.
+
+A failure in a pass quarantines the room, and every other room that fails in the same pass: the view
+is unregistered and its room detached, local clients are closed (4205), other replicas close theirs
+through `RoomsStale`, its row gets a new epoch with no state, and `StoryLeakRefusedError` (story id
+and signature hash only) is logged. Opening a room quarantines the same way, `EnsureView` refuses a
+view that would leak, and the snapshot RPC refuses too.
+
+## Persistence
+
+Only the owner writes, every second, in one fenced transaction (`owner/persistence.ts`,
+`flushRows.ts`):
+
+- a `StoryDocUpdate` with the merged Yjs update as base64 text, the members and agent writes behind
+  it;
+- every changed `StoryView` (state, base projection, `coreSeq`, epoch);
+- the `StoryGate` set, `StoryBlockOrigin` patches and `StoryCitation` rows for changed blocks;
+- the title, emoji and `titleSource` mirrored onto `Story`, and `StoryState` (revision, and the last
+  edit, stamped only from edits to blocks outside any private section because every reader syncs
+  the row);
+- the write memo `StoryDoc.appliedWrites` for the writes the flush persists (see
+  [Internal write and read routes](#internal-write-and-read-routes));
+- compaction into `StoryDocSnapshot` once more than 200 updates or 512 KiB of them are pending.
+
+The transaction retries only Prisma connection and conflict errors (3 tries, from 50 ms with
+jitter). A failure Prisma doesn't tag surfaces as `StoryStoreTransactionError`, and the owner
+answers unavailable rather than fenced. A failed flush keeps its changes for the next one, except a
+fenced one: then the owner abandons its pending writes and steps down. After a flush commits,
+pending `persisted` writes resolve, the write-ahead log is trimmed, and a change to the gate set
+publishes an access change so readers are rechecked.
+
+## Write-ahead log
+
+Every replica appends each update a client sends to the Redis stream
+`reintersect::collab::wal::<room>` as it arrives (`host/ingress.ts`, `owner/wal.ts`: `XADD` with
+`MAXLEN ~ 50000` and a 24 hour `PEXPIRE` in one `MULTI`). After each flush, the owner trims a
+room's stream only past entries the flushed view snapshot provably contains
+(`Y.snapshotContainsUpdate`). The first entry it can't prove stops the trim there; a later flush
+tries again from that entry, and an entry no snapshot ever proves stays until the 24 hour TTL or the
+length cap. A view whose only change was a deletion still persists, so its entries trim too.
+
+On an unclean takeover the new owner (`owner/takeover.ts`, `replay.ts`) loads each persisted view at
+its old epoch, replays that room's stream in order onto it, reconciles it 3-way against its base,
+folds it into the core, flushes, and only then moves every view to a new epoch and tells clients to
+reload. A view that replay holds (it couldn't be read, reconciled or folded) logs one error and moves
+to the new epoch with its own copy and base, not a fresh projection. Five seconds later a one-time
+tail fold (`owner/tail.ts`) picks up edits that reached the old rooms after the log was read. For a
+held view it applies them to the view's new room instead, which the flush then saves; late edits
+that still can't fold, or a held view whose new room can't open, keep their entries in the old
+room's stream (logged as an error) rather than being trimmed.
+
+## Carets across views
+
+People in different views see each other's carets wherever both can see the text
+(`owner/awareness*.ts`). The owner maps each member's selection from their view to every other view
+through the core (`mapSelection`), drops it to no cursor when it lands in content hidden in the
+target view, and injects it as a synthetic awareness state, refreshed every 15 seconds, at most 50
+per room. While the agent streams text, every view that can see the stream gets an agent caret
+(`{ kind: "agent", writing: true }`) at the stream's end, cleared 30 seconds after the last frame or
+when the stream ends. The state names no agent: the dashboard labels every agent caret with the
+viewer's own agent noun (`renderStoryCaret(agentNoun.title)`) and draws it muted.
+
+The owner publishes these states itself on the Redis extension's channel under its own identifier,
+because the extension never relays awareness from a replica that holds only direct connections.
+
+A client never names itself to other views. Awareness from a client connection is rebound as it
+arrives (`host/awarenessIdentity.ts`, on Hocuspocus's `beforeHandleAwareness`): `user` becomes the
+connection's member, with the name and avatar loaded from their user record at authentication
+(`host/collabPresence.ts`; an avatar that isn't on our asset origin is dropped), `kind` is always
+`member`, a client-set `mirror` flag is removed, and only a hex colour is kept. A connection that
+hasn't authenticated has its states dropped. States relayed from another replica were bound where
+they entered, so the owner's mirror only ever copies bound identities.
+
+## Attribution and edit sessions
+
+Each replica watches the story fragment for transactions from client connections, finds the blocks
+they touched and publishes `{ storyId, room, memberId, blockIds, at }` on
+`reintersect::collab::editors`, coalesced every 250 ms. The owner diffs the core on every pass to
+tell agent writes from human edits (`owner/attribution.ts`) and keeps one edit session per block
+(`owner/editSessions.ts`); a gate change starts a new one. Editors are exact when the member touched
+that block in the last 10 seconds. Otherwise they are everyone active in the last 10 seconds in the
+rooms whose view changed the block; when no view's change names it, only rooms whose readers can
+see the block count, and with none no session opens.
+
+A session closes after 10 idle seconds with the block's before and after (filtered to the session's
+gate), its region, and whether it was written from scratch, and goes to the worker's
+`record-story-edit` job through `StoryScheduling.requestEditRecord` (3 enqueue attempts). A session
+with no visible change or no known editor isn't recorded, and a block stores at most 8 editors. The
+same
+diff patches `StoryBlockOrigin`: who created the block, the owner (`writer`, `requested`, `person`),
+`humanAuthored`, `lastHumanEditAt` and its editors, `lastAgentWriteId`. An `/agent` write stamps
+`lastHumanEditAt` and the requester, so the background writer treats it like a person's edit once
+the run settles.
+
+## Tickets and revocation
+
+The dashboard asks `StoriesCollabRPC` (`/rpc/stories-collab`, ndjson) for a ticket with the story id,
+its schema fingerprint and its editor guards:
+
+| Method | Does |
+| --- | --- |
+| `StoryCollabTicket` | Checks the reader can open the story, computes their signature, makes sure the view exists, and returns `{ room, token, expiresAt }`. |
+| `StoryViewSnapshot` | Returns the reader's projection for first paint: from the owner's live core when this replica owns the story, from the stored `StoryView.base` only when its `coreSeq` equals `StoryDoc.updateSeq`, and otherwise read live through the owner. A stale view is never served; an owner it can't reach answers `StoryOwnerUnavailableError`. The result passes the leak guard, and it carries a room and token only when the editor is current and a ticket can be minted. |
+| `StoryGateCommand` | `narrow` (Make private) or `widen` (Show to everyone, needs `confirmed: true`) for up to 500 blocks and 100 ranges. A narrow needs the member to pass the gate now (`StoryAccess.passesGate`), a widen needs the gate in their signature. Applied as a persisted write `gate:<memberId>:<writeId>` with `gateContent` or `ungateContent`. Refusals (`StoryGateRefusedError`): `gateNotPassed`, `unconfirmed`, `targetHidden` (a target block the reader can't fully see, or one holding hidden anchors), `rangeAmbiguous` (a range that doesn't resolve to exactly one passage inside one gate run) and `gateViolation` (the owner refused the op). Any other rejection answers `{ applied: false }`. |
+
+Ranges are run-relative passage anchors (`StoryPassageRange` in `packages/story-doc/src/ops/ranges.ts`),
+resolved against the reader's own projection and again by the owner. In the story schema the inline
+code mark doesn't exclude the gate mark, so code-formatted text can be made private and keeps its
+gate; if a gate still fails to land on every targeted run, the op is refused with `gateViolation`
+instead of skipping that text. After a narrow applies, `narrowAnchoredRows` moves the passage
+reactions and steer-run anchors in those blocks to the new gate when every reader of it could
+already read them, and otherwise deletes the reaction or clears the run's anchor; a shared story's
+public link is pruned or stopped (`refreshStoryPublicLinks`); and `narrow-story-blocks` is queued
+for the touched blocks, so the steers, guidance, memory facts, story memories, revisions and
+mention notifications copied from them follow the new gate. Both directions record `gateChanged`
+steers and capture `story_content_narrowed` or `story_content_widened` (`story_id`, `gate_kind`,
+`block_count`, `range_count`, with the write id as `$insert_id`).
+
+A ticket is `v1.<claims>.<HMAC>` under `STORY_COLLAB_TICKET_SECRET`, valid for 120 seconds, naming
+the room, story, member, workspace, user and the server's schema fingerprint. Editing needs the
+client's fingerprint (`schemaFingerprint` of the base story schema) to match the server's and its
+editor to carry every guard in `STORY_REQUIRED_EDITOR_GUARDS` (`hiddenAnchors@1`,
+`storyGateBoundaryGuard@1`); otherwise the RPC answers `StoryClientOutdatedError` and the page stays
+read only. `onAuthenticate` re-checks the claims, recomputes the signature and refuses a room whose
+epoch or signature no longer matches.
+
+Access changes are published on `reintersect::collab::access` after commit by the mutators that change
+who can read: circle membership changes, a circle going private or public or being deleted, a
+member leaving the workspace, agent chat shares and deletions, story dismiss, restore and merge. The
+owner's own flush publishes one when the gate set changes, the worker's regate when it moves a
+story's audience, and an absorb when it retires its source. The watcher rechecks the affected
+connections:
+
+| Outcome | Close code | Client |
+| --- | --- | --- |
+| The reader can't open the story any more | 4403 | `story.room { reason: "revoked" }`, the page reloads its snapshot |
+| Their signature narrowed | 4205 now | `story.room { reason: "moved" }`, the client rebinds to its new room |
+| Their signature widened | 4205 after 5 seconds | `moved` at once, then the close |
+| The owner moved views to a new epoch | 4410 after 3 seconds | `story.room { reason: "epoch" }` |
+
+A 30 second recheck backstops any missed message; with the 30 second `StoryAccess` cache, the worst
+case is about a minute.
+
+## Failover
+
+A clean handover happens when a replica shuts down. The backend's runtime turns `SIGTERM` into an
+interrupt, which releases the layers in reverse order of construction. `apps/backend/src/index.ts`
+wraps the served app in `drainStoryOwnersFirst` (`layer.ts`), a layer built after the HTTP server,
+so its finalizer `StoryOwnerRegistry.drain` runs first: it marks the replica draining (so, while the
+server still takes requests, `/collab` answers 503 and new tickets answer unavailable). For each
+story, 8 at a time, it stops the story's loops, runs a final pass, closes open edit sessions, writes
+a sealed flush and then enqueues those sessions, and, when the seal succeeded, releases the lease
+and publishes `OwnerReleased`; then it closes its clients. If the sealed flush fails, the replica
+keeps its lease until it expires and the next owner takes over uncleanly. Only then does the HTTP
+layer swap its handler for the 404 fallback, interrupt every in-flight request (the `/collab`
+socket bridges included) and stop the Bun server. Without the
+wrapper the HTTP layer would go first, since it sits on top of every other layer: it would close
+every local socket before the final pass, and the registry would drain alongside `server.stop()`.
+The registry's own finalizer runs `drain` again and finds nothing left. Replicas with local
+connections take the story over at once, cleanly, with every view keeping its epoch. Railway must
+give the replica time for this: `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` of at least 15 on the backend
+service (see [Environment variables](/reference/env-vars#stories)).
+
+An unclean takeover (the previous owner died or lost its lease) replays the write-ahead log as above,
+then bumps every view's epoch. Open editors reload once, because their local copies hold the dead
+owner's projections, which must not merge back.
+
+## Internal write and read routes
+
+The worker writes and reads documents through the backend, never by opening Yjs itself:
+
+```text
+POST /internal/stories/:id/write
+POST /internal/stories/:id/read
+```
+
+Both need `Authorization: Bearer <STORY_COLLAB_SERVICE_SECRET>` (401 when wrong, 503 when the secret
+is unset), decode their bodies strictly (400), and answer 404 for a story that doesn't exist or was
+absorbed into another (`StoryDoc.absorbedIntoStoryId`), 503 when no owner is reachable, and 409 for
+a stale view or a leak refusal. The write route answers 403 (`StoryInternalWriteRefusedError`,
+`internal/guard.ts`) for any `ungateContent` op and for an `absorbStory` whose gate isn't the merge
+gate of the two audiences or whose stories sit in different workspaces, before anything is retired.
+The router sends each request to the lease holder, acquiring the lease when nobody holds it, over
+replica RPC otherwise, with 3 attempts. The backend's own MCP story tools use an in-process client
+over the same router (`inProcessClient.ts`), which skips that 403 guard.
+
+A write is a `StoryWriteRequest` (`packages/story-doc/src/ops/schema.ts`): an origin
+(`kind: "agent"` or `"purge"`, a `writeId`, the `passGate` the content is written for, and optional
+`revisionId`, `steerId`, `requestedByMemberId`), one or more ops, and a durability (`applied` resolves
+after the pass, `persisted` after the flush). A write that applied at least one op is idempotent by
+`writeId`: repeating it returns the first result and applies nothing again. The owner remembers the
+last 512 in memory, and the flush that persists a write also records it in `StoryDoc.appliedWrites`
+(the last 512, with `coreSeq` and per-op block ids or reject reasons, never content). A new owner
+seeds its memory from that list, so a retry that lands on it after the first owner died answers with
+the first result's block ids, with empty `before`, `after` and `inverse`, so the worker has no
+inverse to undo that write with. A write whose every op was rejected isn't remembered, so a retry with the same
+`writeId` runs again; the evidence purge relies on this, since its job retries reuse one `writeId`.
+Each attempt, local or forwarded, gives up after 8 seconds as unavailable; the router makes up to 3
+attempts, a retry joins the same in-flight write by `writeId`, and then the route answers 503.
+
+| Op | Does |
+| --- | --- |
+| `insertBlocks` | New blocks after a block id, at the start or at the end, with an optional gate |
+| `replaceBlock`, `deleteBlock`, `moveBlock`, `insertInline` | Block and inline edits, each guarded by the block's `expectedHash` |
+| `replaceSegments` | Rewrites the visible text of a block between the runs the pass can't write, keeping those runs byte-identical in place |
+| `setTitle` | The title and emoji, with an optional expected title hash |
+| `streamText`, `commitStream`, `cancelStream` | Live `/agent` text with the agent caret |
+| `revertWrite` | Undo, from the recorded inverses of an earlier write; `undoConflict` when someone edited since |
+| `gateContent` | Narrow blocks and ranges (from regate or the gate command) |
+| `ungateContent` | Widen blocks and ranges (only from the gate command; the internal route refuses it) |
+| `absorbStory` | Appends a merged story's sealed blocks, wrapped in private sections under its audience gate when narrower (see [Absorbing a story](#absorbing-a-story)) |
+| `initStory` | Seeds an empty core (`notEmpty` otherwise) |
+| `purgeEvidence` | Removes cited evidence (purge origin only) |
+
+Each op applies on its own and reports `applied` (block ids, before, after, inverse) or `rejected`
+(`blockNotFound`, `blockChanged`, `blockProtected`, `invalidContent`, `gateViolation`,
+`streamClosed`, `undoConflict`, `notEmpty`). With a pass gate, everything a write adds must sit under
+the pass gate or under a gate narrower than it, one whose every reader can read the pass gate
+(`passGateCovers`, computed with `coversGate` on the receiving replica before the write is routed),
+so ungated text, `setTitle` and `initStory` reject as `gateViolation`; a write with no pass gate may
+carry any gate. Region markers and live blocks are never targets (`blockProtected`, `isStructural`),
+a gated block only moves within its gate, and each streamed frame is checked against the gate where
+it lands. Before and after JSON is core JSON, gated content included, so it never goes to a model or
+a Zero row.
+
+A read takes `{ gates }` (or `null`, the unprojected core, for service callers) and returns the
+projection, every block with its id, hash, innermost gate, origin and region, and the `coreSeq`.
+
+The worker's `StoryCollabClient` reads `STORY_COLLAB_INTERNAL_URL` and `STORY_COLLAB_SERVICE_SECRET`
+and retries only unavailability, a transport error or a 503 (3 attempts, exponential from 200 ms with
+jitter); without its config every call fails with `StoryCollabNotConfiguredError`.
+
+## Absorbing a story
+
+A write with an `absorbStory` op always waits for the flush (`persisted`). Before the destination
+sees it, the router retires each source through the source's lease holder, taking the source's lease
+itself when nobody holds it (`StoryOwnerRegistry.absorbInto`, the `story.retire` replica RPC). The
+source's owner marks `StoryDoc.absorbedIntoStoryId` under its fence, publishes the access change that
+revokes the source's editors, runs a final pass and a sealed flush, returns the core it just sealed,
+releases the lease and steps down. When no replica heard the access change, it publishes
+`RoomsStale` instead, so the source's rooms still close. The destination absorbs that sealed core, so an edit typed into
+the source while the absorb starts lands in the destination, not in a story nobody can open.
+
+A source already retired into this destination (a retried absorb) is read back from its sealed rows
+(`retiredCore` in `ownership/absorbed.ts`), and the destination changes nothing when it already
+holds any of the source's blocks. When the destination rejects an absorb op (`gateViolation`,
+`blockNotFound`, `invalidContent`) or doesn't exist (`StoryNotFoundError`), the router clears
+`absorbedIntoStoryId` again (`restoreAbsorbed`) and the source opens as before, through a clean
+takeover. When the write fails any other way it may still have applied, so the source stays retired
+and a retry finishes the absorb from its sealed rows.
+
+Theme promotion (`stories/themes/promote.ts` in the worker) retries an unavailable absorb itself: up
+to five attempts, exponential from 2 seconds with jitter, all with its one `promote:<story>:<target>`
+write id, so a later attempt finishes the absorb from the sealed rows. When every attempt fails, or
+the answer can't be decoded, it looks for that write id in the destination's persisted
+`StoryDocUpdate.agentWriteIds`. Found, the absorb landed and it commits the merge. Not found while
+the destination's `snapshotSeq` hasn't moved since before the first attempt (so no compaction can
+have removed the row), the absorb never persisted, and it clears the source's `absorbedIntoStoryId`
+with the same conditional update as `restoreAbsorbed`. Otherwise it can't tell, logs an error and
+leaves the source retired.
+
+## Replica RPC
+
+Replicas talk over Redis request and reply channels (`reintersect::collab::rpc::<replicaKey>` and
+`...::rpc-reply::<replicaKey>`, `ownership/rpc.ts`), 3 seconds by default and 8 for writes and
+retirement. The kinds are `story.ensureView`, `story.loadView`, `story.submitWrite`, `story.readStory`
+and `story.retire`. A replica key is the Railway replica id plus a cuid. Owner events
+(`RoomsStale`, `OwnerReleased`) go on `reintersect::collab::owner`, and presence lives in sorted sets
+per story. The story mutators read a story through its lease holder (`story.readStory`, 2 second
+timeout, `mutations/server/stories/passagesLive.ts`); when nobody holds the lease, they pick a
+serving replica, one on the same Railway instance first, from `PUBSUB CHANNELS`, which Railway's
+Redis allows and some managed Redis services block.
+
+## The dashboard client
+
+`StoryScreen.svelte` paints the page from the `StoryViewSnapshot` projection with the static
+read-only story preset, then mounts the live editor invisibly in a `HocuspocusRoom`
+([hocuspocus-svelte](/packages/hocuspocus-svelte)) and swaps it in on the frame the provider reports
+synced, so nothing shifts. `storyCollabSession.svelte.ts` (in `apps/dashboard/src/lib/stories/collab/`)
+drives a small state machine (`storyCollabState.ts`: `Pending`, `Requesting`, `Joining`, `Live`,
+`Refreshing`, `Offline`, `Outdated`, `Revoked`, `Reloading`, `Unavailable`).
+
+A `moved` or `epoch` room message, a failed authentication, a ticket for another room, or Try again
+moves it to `Refreshing`: the editor turns read only, unsent changes get up to 2 seconds to flush,
+and a fresh `StoryViewSnapshot` is fetched (retried 4 times from 400 ms with jitter). The page
+repaints from it and joins the snapshot's room with a fresh `Y.Doc` and editor, never `setContent`
+on the old one. A failed refresh goes to `Reloading`, which, like `revoked`, drops the painted
+document and reloads the snapshot; that shows the unavailable screen when the reader lost the
+story. A second failed authentication while joining goes `Offline`, and a ticket that answers not
+found goes `Unavailable`. Offline and outdated keep the page readable with a notice ("Can't edit
+right now." with Try again, or "Update Reintersect to edit this story."), and connecting or
+refreshing for more than 5 seconds shows "Can't edit right now. Trying again…".
+
+## Accepted residuals
+
+These are known and accepted for now:
+
+- Two views changing the same text in the same pass: the conflicting steps drop and the text is
+  visibly corrected.
+- A member who can read gated text can copy it elsewhere as plain text. A modified client could also
+  strip a gate mark and join the text elsewhere; the conforming editor's boundary guard, proven by
+  the ticket, refuses both, and there is no server-side join or split detection.
+- Open editors reload once after an unclean takeover, and a lease another replica took over always
+  causes one.
+- In a paragraph longer than about 20,000 characters (`MAX_ALIGNED_KEYS`), the diff falls back to one
+  whole replace, so an edit that deletes any gated text there is dropped whole and visibly corrected.
+- The `StoryState` last-edit stamp skips edits inside private sections only: an edit to gate-marked
+  text inside a block that sits in no private section still stamps `lastEditedAt` and
+  `lastEditedByMemberId`, which every reader syncs.
+- A second crash within about 5 seconds of a takeover can lose edits that reached the old rooms after
+  the log was read, and a client edit built on an owner write from under a second before a crash
+  can't be replayed.
+- An edit typed into an old room after the one-time tail fold stays in its stream until the 24 hour
+  TTL and is never folded.
+- Edit sessions open when a replica dies are lost, replayed edits get origins but no sessions, and a
+  session whose enqueue fails three times loses that steer.
+- Agent stream state lives only on the owner and is lost on failover.
+- Server-only copies of deleted content (the update log until compaction, the write-ahead log for 24
+  hours, revision ops and steers) outlive the purge.
+- A 3-way reconcile writes its merged result without running the leak guard on it again.
+- An edit that reaches an absorbed source's owner after its final pass, within the latency of the
+  revocation, is dropped with the source.
+- When the destination rejects an absorb, the source's editors were already revoked: they see the
+  story as unavailable until they reload after the source is restored.
+- An absorb whose destination write fails as unavailable leaves the source retired until it's
+  retried. Promotion settles its own (see [Absorbing a story](#absorbing-a-story)) except when a
+  compaction since its first attempt hides whether the absorb landed: then the source stays hidden,
+  its content only in its sealed rows, until a later promotion of it.
+- A promotion's restore can race an absorb still queued at a destination owner that stalled through
+  every attempt; if that absorb lands afterwards, the content shows in both stories until the next
+  promotion folds the source in again.

@@ -42,6 +42,12 @@ export interface MemoryAppInstallLink {
   readonly app: { readonly name: string };
 }
 
+export interface MemoryStoryLink {
+  readonly id: string;
+  readonly emoji: string | null;
+  readonly title: string;
+}
+
 export interface MemoryProvenanceLink {
   readonly sourceKind: MemorySourceKind;
   readonly codingSession: MemoryCodingSessionLink | null;
@@ -60,6 +66,7 @@ export interface MemoryProvenanceLink {
   readonly externalUrl?: string | null;
   readonly externalTitle?: string | null;
   readonly appInstall?: MemoryAppInstallLink | null;
+  readonly story?: MemoryStoryLink | null;
 }
 
 export const MEMORY_APP_SOURCE_SELECT = {
@@ -67,11 +74,16 @@ export const MEMORY_APP_SOURCE_SELECT = {
   appInstall: { select: { app: { select: { name: true } } } },
 } as const satisfies Prisma.AgentMemoryProvenanceSelect;
 
+export const MEMORY_STORY_SOURCE_SELECT = {
+  story: { select: { id: true, emoji: true, title: true } },
+} as const satisfies Prisma.AgentMemoryProvenanceSelect;
+
 export const MEMORY_SOURCE_LINK_SELECT = {
   sourceKind: true,
   externalRef: true,
   externalUrl: true,
   ...MEMORY_APP_SOURCE_SELECT,
+  ...MEMORY_STORY_SOURCE_SELECT,
   quote: true,
   observedAt: true,
   codingSession: { select: { host: true, repositoryFullName: true } },
@@ -109,6 +121,12 @@ const DEFAULT_CONVERSATION_LABEL = "Conversation";
 const DEFAULT_CONNECTOR_LABEL = "Connector";
 
 const DEFAULT_APP_LABEL = "an app";
+
+const STORY_SOURCE_LABEL = "Story";
+
+const UNTITLED_STORY_LABEL = "Untitled story";
+
+const STORY_PASSAGE_HASH_PREFIX = "block-";
 
 const GITHUB_PULL_REQUEST_PREFIX = "github:pr:";
 
@@ -154,6 +172,7 @@ const SOURCE_VIEW = {
   fileUpload: { link: "document", label: "Document" },
   directMessage: { link: "directMessage", label: "Direct message" },
   app: { link: "app", label: null },
+  storyEdit: { link: "story", label: null },
 } as const satisfies Record<MemorySourceKind, MemorySourceView>;
 
 export const memorySourceLinkKind = (sourceKind: MemorySourceKind) => SOURCE_VIEW[sourceKind].link;
@@ -172,15 +191,30 @@ const callPermalink = (call: MemoryCallLink, segment: number | null | undefined)
     }),
   );
 
-export const memorySourcePermalink = ({
-  call,
-  callSegmentSeq,
-  connectorResource,
-  conversation,
-  externalUrl,
-  post,
-  reply,
-}: MemoryProvenanceLink) => {
+export interface StoryPassagePermalinkOptions {
+  readonly storyId: string;
+  readonly blockId: string | null;
+}
+
+export const storyPassagePermalink = ({ storyId, blockId }: StoryPassagePermalinkOptions) => {
+  const story = new URL(`/stories/${encodeURIComponent(storyId)}`, appUrl).toString();
+
+  return blockId === null
+    ? story
+    : `${story}#${STORY_PASSAGE_HASH_PREFIX}${encodeURIComponent(blockId)}`;
+};
+
+const storyEditPermalink = ({ externalUrl, story }: MemoryProvenanceLink) =>
+  Option.map(
+    Option.fromNullable(story),
+    ({ id }) => externalUrl ?? storyPassagePermalink({ storyId: id, blockId: null }),
+  );
+
+export const memorySourcePermalink = (link: MemoryProvenanceLink) => {
+  const { call, callSegmentSeq, connectorResource, conversation, externalUrl, post, reply } = link;
+
+  if (link.sourceKind === "storyEdit") return storyEditPermalink(link);
+
   const synced = syncedResource(connectorResource);
 
   if (Option.isSome(synced)) return Option.some(synced.value.url);
@@ -225,6 +259,18 @@ const fallbackLabel = ({ codingSession, conversation, sourceKind }: MemoryProven
 const appSourceLabel = ({ appInstall, externalTitle }: MemoryProvenanceLink) =>
   `${externalTitle ?? "Remembered"} via ${appInstall?.app.name ?? DEFAULT_APP_LABEL}`;
 
+const storyName = ({ emoji, title }: MemoryStoryLink) => {
+  const name = title.trim().length === 0 ? UNTITLED_STORY_LABEL : title.trim();
+  const glyph = emoji?.trim() ?? "";
+
+  return glyph.length === 0 ? name : `${glyph} ${name}`;
+};
+
+const storySourceLabel = ({ story }: MemoryProvenanceLink) =>
+  story === null || story === undefined
+    ? STORY_SOURCE_LABEL
+    : `${STORY_SOURCE_LABEL} · ${storyName(story)}`;
+
 const connectorResourceLabel = (resource: MemoryConnectorResourceLink) =>
   resource.state === null ? resource.title : `${resource.title} (${resource.state})`;
 
@@ -261,5 +307,6 @@ export const memorySourceLabel = (link: MemoryProvenanceLink) =>
       link.call === null ? standardLabel(link) : callLabel(link.call, link.callSegmentStartMs),
     ),
     Match.when("app", () => appSourceLabel(link)),
+    Match.when("storyEdit", () => storySourceLabel(link)),
     Match.orElse(() => standardLabel(link)),
   );

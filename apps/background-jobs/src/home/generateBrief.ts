@@ -1,17 +1,15 @@
-import type { HomeBriefEvent, HomeBriefSentence } from "@reintersect/effect/schema";
+import type { HomeBriefSentence } from "@reintersect/effect/schema";
 import type { HomeBriefModelOutput } from "#home/briefPrompt";
+import type { BriefEvent } from "#home/types";
 import { PrismaService } from "@reintersect/database";
-import {
-  HOME_BRIEF_MAX_SENTENCES,
-  homeBriefCitationOf,
-  homeBriefSourcesOf,
-} from "@reintersect/effect/schema";
+import { HOME_BRIEF_MAX_SENTENCES, homeBriefSourcesOf } from "@reintersect/effect/schema";
 import { CircleChatFlag } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, HashMap, Option, pipe } from "effect";
 import { loadHomeBriefContext } from "#home/briefContext";
 import { loadHomeBriefEvents } from "#home/briefEvents";
 import { HomeBriefModel } from "#home/briefModel";
 import { HOME_BRIEF_PROMPT_VERSION, homeBriefEventHandles } from "#home/briefPrompt";
+import { briefCitationOf, isHomeBriefEvent } from "#home/briefStories";
 import { templateBriefSentences } from "#home/briefTemplates";
 
 export interface GenerateHomeBriefOptions {
@@ -28,20 +26,17 @@ interface WrittenBrief {
 
 const EMPTY_BRIEF: WrittenBrief = { sentences: [], model: null, fallback: false, costUsd: null };
 
-const sameSubjectKind = (cited: ReadonlyArray<HomeBriefEvent>) =>
+const sameSubjectKind = (cited: ReadonlyArray<BriefEvent>) =>
   Option.match(Array.head(cited), {
     onNone: () => cited,
     onSome: (first) => {
-      const { kind } = homeBriefCitationOf(first);
+      const { kind } = briefCitationOf(first);
 
-      return Array.filter(cited, (event) => homeBriefCitationOf(event).kind === kind);
+      return Array.filter(cited, (event) => briefCitationOf(event).kind === kind);
     },
   });
 
-export const citedSentences = (
-  output: HomeBriefModelOutput,
-  events: ReadonlyArray<HomeBriefEvent>,
-) => {
+export const citedSentences = (output: HomeBriefModelOutput, events: ReadonlyArray<BriefEvent>) => {
   const byHandle = HashMap.fromIterable(homeBriefEventHandles(events));
 
   return pipe(
@@ -59,7 +54,7 @@ export const citedSentences = (
           section: sentence.section,
           text: sentence.text,
           sure: sentence.sure,
-          citations: Array.map(cited, homeBriefCitationOf),
+          citations: Array.map(cited, briefCitationOf),
           ...homeBriefSourcesOf(cited),
         }),
       ),
@@ -67,7 +62,7 @@ export const citedSentences = (
   );
 };
 
-const templateBrief = (events: ReadonlyArray<HomeBriefEvent>): WrittenBrief => ({
+const templateBrief = (events: ReadonlyArray<BriefEvent>): WrittenBrief => ({
   ...EMPTY_BRIEF,
   sentences: templateBriefSentences(events),
   fallback: true,
@@ -86,7 +81,7 @@ const loadPendingBrief = Effect.fn("home.brief.loadPending")(function* ({
       status: true,
       windowStartedAt: true,
       windowEndedAt: true,
-      member: { select: { organizationId: true, deactivated: true } },
+      member: { select: { organizationId: true, userId: true, deactivated: true } },
     },
   });
 
@@ -148,13 +143,14 @@ export const generateHomeBrief = Effect.fn("home.brief.generate")(function* (
   if (!enabled) return;
 
   const events = yield* loadHomeBriefEvents({
-    memberId: options.memberId,
+    reader: { userId: member.userId, memberId: options.memberId, orgId: member.organizationId },
     startedAt: windowStartedAt,
     endedAt: windowEndedAt,
   });
+  const homeEvents = Array.filter(events, isHomeBriefEvent);
   const context = yield* loadHomeBriefContext({
     memberId: options.memberId,
-    events,
+    events: homeEvents,
     endedAt: windowEndedAt,
   });
   const written = Array.isEmptyReadonlyArray(events)
@@ -186,6 +182,7 @@ export const generateHomeBrief = Effect.fn("home.brief.generate")(function* (
   yield* saveBrief({ briefId: id, written, startedAt });
   yield* Effect.annotateCurrentSpan({
     "home_brief.event_count": events.length,
+    "home_brief.story_event_count": events.length - homeEvents.length,
     "home_brief.sentence_count": written.sentences.length,
     "home_brief.context_count": context.length,
     "home_brief.unsure_count": Array.filter(written.sentences, ({ sure }) => !sure).length,
@@ -200,11 +197,12 @@ export const settleBriefWithTemplates = Effect.fn("home.brief.settleWithTemplate
   const brief = yield* loadPendingBrief(options);
   if (Option.isNone(brief)) return;
 
+  const { id, windowStartedAt, windowEndedAt, member } = brief.value;
   const events = yield* loadHomeBriefEvents({
-    memberId: options.memberId,
-    startedAt: brief.value.windowStartedAt,
-    endedAt: brief.value.windowEndedAt,
+    reader: { userId: member.userId, memberId: options.memberId, orgId: member.organizationId },
+    startedAt: windowStartedAt,
+    endedAt: windowEndedAt,
   });
 
-  yield* saveBrief({ briefId: brief.value.id, written: templateBrief(events), startedAt });
+  yield* saveBrief({ briefId: id, written: templateBrief(events), startedAt });
 });

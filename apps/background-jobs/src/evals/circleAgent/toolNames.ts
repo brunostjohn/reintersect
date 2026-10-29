@@ -12,6 +12,7 @@ import { GetCall } from "#ai/tools/getCall";
 import { GetCalls } from "#ai/tools/getCalls";
 import { GetCircles } from "#ai/tools/getCircles";
 import { GetConversations } from "#ai/tools/getConversations";
+import { GetStories } from "#ai/tools/getStories";
 import { insertToolKey } from "#ai/tools/integrations/toolKeys";
 import { ListCircleBookmarks } from "#ai/tools/listCircleBookmarks";
 import { ListEmojis } from "#ai/tools/listEmojis";
@@ -20,6 +21,7 @@ import { ReadCallChat } from "#ai/tools/readCallChat";
 import { ReadCallTranscript } from "#ai/tools/readCallTranscript";
 import { ReadCapabilityGuide } from "#ai/tools/readCapabilityGuide";
 import { ReadConversation } from "#ai/tools/readConversation";
+import { ReadStory } from "#ai/tools/readStory";
 import { Remember } from "#ai/tools/remember";
 import { RenderAssetPage } from "#ai/tools/renderAssetPage";
 import { SearchMemories } from "#ai/tools/searchMemories";
@@ -59,6 +61,8 @@ export const READ_TOOL_NAMES = [
   ReadConversation.name,
   ReadCircleChat.name,
   ReadAppLog.name,
+  GetStories.name,
+  ReadStory.name,
   ViewLink.name,
   FindInLink.name,
   ViewAsset.name,

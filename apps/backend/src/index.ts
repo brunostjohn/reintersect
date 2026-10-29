@@ -77,6 +77,10 @@ import { AppSourceRoutes } from "#apps/registry/sourceRoutes";
 import { AppRuntimeCallbackRoutes } from "#apps/runtime/routes";
 import { CircleChatLayer } from "#circleChat/layer";
 import { CliDeviceRPCLive } from "#cli/handlers";
+import { StoriesCollabRPCLive } from "#collab/auth/handlers";
+import { StoryInternalRoutes } from "#collab/internal/route";
+import { CollabLive, drainStoryOwnersFirst } from "#collab/layer";
+import { CollabRoutes, CollabSocketAuth } from "#collab/socket/route";
 import { ConnectAvatarApiLive } from "#connect/avatarApi";
 import { ConnectDiscordInteractionsApiLive } from "#connect/discord/interactionsApi";
 import { ConnectDiscordPublicApiLive } from "#connect/discord/publicApi";
@@ -100,6 +104,7 @@ import {
   OrgRpcMiddlewareLive,
   PaidRpcMiddlewareLive,
 } from "#middleware/index";
+import { StoryMutationsLive } from "#mutations/server/stories/layer";
 import {
   ReintersectApiDecodeMiddlewareLive,
   ReintersectApiRequestMiddlewareLive,
@@ -241,6 +246,7 @@ const RPCLayer = AllRPCs.pipe(
       AppInvocationsRPCLive,
       McpConnectorsRPCLive,
       CliDeviceRPCLive,
+      StoriesCollabRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -323,6 +329,8 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   ...AgentAttachmentRoutes,
   ...PreviewRoutes,
   ...TerminalRoutes,
+  ...CollabRoutes,
+  ...StoryInternalRoutes,
   AppDevRelayRoute,
   BetterAuth,
   OAuthAuthorizationServer,
@@ -379,6 +387,19 @@ const TerminalRelayLayer = TerminalRelay.Default.pipe(
     Layer.mergeAll(
       BetterAuthService.Default,
       DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
+      RedisClientService.Default,
+      RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+    ),
+  ),
+);
+const CollabLayer = CollabLive.pipe(
+  Layer.provide(Layer.mergeAll(PrismaLayer, RedisClientService.Default)),
+);
+const CollabSocketAuthLayer = CollabSocketAuth.Default.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      BetterAuthService.Default,
+      DrizzleLayer,
       RedisClientService.Default,
       RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
     ),
@@ -452,9 +473,12 @@ const LayersLive = Layer.mergeAll(
     Layer.provide(Layer.mergeAll(BackgroundJobs.Default, Notifications.Default)),
   ),
   CircleChatLayer,
+  StoryMutationsLive,
   BetterAuthService.Default,
   AgentAttachmentsLayer,
   TerminalRelayLayer,
+  CollabLayer,
+  CollabSocketAuthLayer,
   Zero.Default,
   FetchHttpClient.layer,
   BunSocket.layerWebSocketConstructor,
@@ -534,7 +558,8 @@ const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(
     (request) =>
       request.url.startsWith("/hooks/") || request.url.startsWith(MCP_APP_CONNECT_START_PATH),
   ),
-  Layer.provide(LayersLive),
+  Layer.provideMerge(LayersLive),
+  drainStoryOwnersFirst,
 );
 
 const minimumLogLevel = () => {

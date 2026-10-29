@@ -14,6 +14,7 @@ import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { Array, Clock, type Data, Effect, Option, Ref, Schema } from "effect";
 import { Audience, ToolAudience } from "#ai/tools/audience";
+import { requireWithinChatReaders } from "#ai/tools/chatReaders";
 import { RepositoryId } from "#ai/tools/coding/schemas";
 import { AgentConversationContext, appendMemoryIds } from "#ai/tools/conversationContext";
 import {
@@ -71,7 +72,7 @@ const optionalFlag = (description: string) =>
 
 export const Remember = Tool.make("Remember", {
   description:
-    'Write down one thing worth remembering after this conversation ends. Call it when someone asks you to remember something, states a standing preference, makes a commitment with a date, settles something the team should be able to look up later, or when you discover something durable about a repository you are working in. One self-contained fact per call, written so it still makes sense a year from now with nothing around it: name the people, systems, repositories, and dates rather than saying "they", "it", or "next week". Never store a passing mood, a one-off instruction for the task in front of you, something you only inferred, a secret value, or anything you were told in confidence. Personal facts belong to one person and only in their own conversations; Circle, repository and workspace facts are visible to everyone there, so write those only about how the team or the codebase works. In a private conversation a Circle or workspace fact is kept in the own memory of the person you are helping unless they asked for it to be shared, and the result says where it landed and whether to offer to share it. Most of what matters is picked up on its own after the turn, so you rarely need this.',
+    'Write down one thing worth remembering after this conversation ends. Call it when someone asks you to remember something, states a standing preference, makes a commitment with a date, settles something the team should be able to look up later, or when you discover something durable about a repository you are working in. One self-contained fact per call, written so it still makes sense a year from now with nothing around it: name the people, systems, repositories, and dates rather than saying "they", "it", or "next week". Never store a passing mood, a one-off instruction for the task in front of you, something you only inferred, a secret value, or anything you were told in confidence. Personal facts belong to one person and live only in their own memory; Circle, repository and workspace facts are visible to everyone there, so write those only about how the team or the codebase works. In a private conversation a Circle or workspace fact is kept in the own memory of the person you are helping unless they asked for it to be shared, and the result says where it landed and whether to offer to share it. Most of what matters is picked up on its own after the turn, so you rarely need this.',
   parameters: {
     text: Schema.Trim.pipe(
       Schema.nonEmptyString(),
@@ -261,9 +262,11 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
     repositoryId: resolvedRepositoryId,
     context: memory,
     verify: "authoritative",
+    purpose: "write",
   });
 
   yield* requireConfidentialityRule({ kind, scope: target });
+  yield* requireWithinChatReaders(target);
 
   const dueAt = yield* resolveDueAt(presentArgument(dueOn), kind);
 
@@ -385,7 +388,10 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   });
 
   const offerable =
-    conversationId !== undefined && target.kind === "member" && sharedShapedMemory({ kind, text });
+    conversationId !== undefined &&
+    memory.privateConversation &&
+    target.kind === "member" &&
+    sharedShapedMemory({ kind, text });
 
   if (!offerable) return { remembered: true, memoryId: added.value.id, storedScope };
 

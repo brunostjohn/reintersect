@@ -39,7 +39,7 @@ export type ViewMentionOf<K extends ViewMentionKind> = Extract<
 
 type VisibleQuote = Extract<ViewQuoteResource, { readonly visible: true }>;
 
-type QuotedMessageKind = Exclude<ProvenanceMessageSourceKind, "resolution_note">;
+type QuotedMessageKind = Extract<ProvenanceMessageSourceKind, "post" | "reply">;
 
 const RELATIVE_URL_BASE = "https://connect-viewer.invalid";
 
@@ -146,7 +146,7 @@ export const quoteOf = ({ resources, kind, ref }: QuoteLookup) =>
   pipe(
     Option.liftPredicate(
       kind,
-      (source): source is QuotedMessageKind => source !== "resolution_note",
+      (source): source is QuotedMessageKind => source === "post" || source === "reply",
     ),
     Option.map((source) => connectViewQuoteKey({ kind: source, id: ref })),
     Option.flatMap((key) =>

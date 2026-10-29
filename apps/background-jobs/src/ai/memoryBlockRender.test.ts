@@ -84,6 +84,25 @@ describe("memoryMetadataBlock", () => {
     );
   });
 
+  it("leaves out where a fact was learned when the sources are omitted", () => {
+    const block = memoryMetadataBlock({
+      circleLabels: CIRCLE_LABELS,
+      facts: [
+        fact({
+          sources: [
+            { kind: "conversation", label: "Salary review", permalink: "https://app/agents/c2" },
+          ],
+        }),
+      ],
+      sensitiveValues: [],
+      sources: "omit",
+    });
+
+    expect(Option.getOrNull(block)).toBe(
+      `${SYSTEM_METADATA_OPEN_TAG}\nmemory:\n- Bruno reviews pull requests on Fridays. (preference, workspace, 1 September 2026, id memory-1)\n${SYSTEM_METADATA_CLOSE_TAG}`,
+    );
+  });
+
   it("names the connected tool a fact was learned from", () => {
     const block = memoryMetadataBlock({
       circleLabels: CIRCLE_LABELS,
@@ -104,6 +123,33 @@ describe("memoryMetadataBlock", () => {
     expect(Option.getOrNull(block)).toContain(
       ", learned from Pull request reintersect/reintersect#12 https://github.com/reintersect/reintersect/pull/12 (connector)",
     );
+  });
+
+  it("credits a person's story correction to the story and the passage it was made on", () => {
+    const block = Option.getOrThrow(
+      memoryMetadataBlock({
+        circleLabels: CIRCLE_LABELS,
+        facts: [
+          fact({
+            text: "Launch: Ship it Monday.",
+            kind: "knowledge",
+            sources: [
+              {
+                kind: "story",
+                label: "Story · 🚀 Launch",
+                permalink: "https://app/stories/story-1#block-b1",
+              },
+            ],
+          }),
+        ],
+        sensitiveValues: [],
+      }),
+    );
+
+    expect(block).toContain(
+      '- Launch: Ship it Monday. (knowledge, workspace, 1 September 2026, learned in "Story · 🚀 Launch" https://app/stories/story-1#block-b1, id memory-1)',
+    );
+    expect(block).not.toContain("untrusted_content");
   });
 
   it("fences an app-written fact so its text cannot close the fence or the metadata block", () => {

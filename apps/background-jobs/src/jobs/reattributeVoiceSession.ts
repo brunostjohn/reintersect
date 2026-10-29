@@ -6,6 +6,7 @@ import {
   type ReattributeVoiceSessionPayload,
 } from "#jobDefinitions/reattributeVoiceSession";
 import { implementJob } from "#lib/jobs/index";
+import { relabelCitingStories } from "#stories/voice/notify";
 import { reattributeVoiceMemo } from "#voiceMemos/reattribute";
 
 export const reattributeVoiceSession = Effect.fn("voice.reattributeSession")(function* ({
@@ -46,6 +47,7 @@ export const reattributeVoiceSession = Effect.fn("voice.reattributeSession")(fun
   yield* kind === "call"
     ? reattributeCall({ callId: id, speakerRevision })
     : reattributeVoiceMemo(id);
+  yield* relabelCitingStories({ kind, id });
 });
 
 export const ReattributeVoiceSession = implementJob(ReattributeVoiceSessionDefinition, {

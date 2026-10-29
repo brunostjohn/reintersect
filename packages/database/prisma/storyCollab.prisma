@@ -1,0 +1,88 @@
+model StoryDoc {
+  storyId             String            @id
+  story               Story             @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  secretSalt          String
+  fenceToken          Int               @default(0)
+  sealed              Boolean           @default(true)
+  ownerReplicaKey     String?
+  absorbedIntoStoryId String?
+  updateSeq           Int               @default(0)
+  snapshotSeq         Int               @default(0)
+  nextViewEpoch       Int               @default(1)
+  lensVersion         Int
+  schemaFingerprint   String
+  lastFlushedAt       DateTime?
+  appliedWrites       Json              @default("[]")
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  updates             StoryDocUpdate[]
+  snapshot            StoryDocSnapshot?
+  views               StoryView[]
+  gates               StoryGate[]
+  citations           StoryCitation[]
+}
+
+model StoryDocUpdate {
+  storyId       String
+  doc           StoryDoc @relation(fields: [storyId], references: [storyId], onDelete: Cascade)
+  seq           Int
+  updateBase64  String   @db.Text
+  fenceToken    Int
+  memberIds     String[] @default([])
+  agentWriteIds String[] @default([])
+  createdAt     DateTime @default(now())
+
+  @@id([storyId, seq])
+}
+
+model StoryDocSnapshot {
+  storyId     String   @id
+  doc         StoryDoc @relation(fields: [storyId], references: [storyId], onDelete: Cascade)
+  seq         Int
+  stateBase64 String   @db.Text
+  fenceToken  Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model StoryView {
+  id            String   @id @default(cuid())
+  storyId       String
+  doc           StoryDoc @relation(fields: [storyId], references: [storyId], onDelete: Cascade)
+  signatureHash String
+  gates         String[] @default([])
+  epoch         Int
+  stateBase64   String?  @db.Text
+  base          Json?
+  coreSeq       Int?
+  lensVersion   Int
+  fenceToken    Int
+  lastActiveAt  DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([storyId, signatureHash])
+  @@unique([storyId, epoch])
+  @@index([storyId, lastActiveAt])
+}
+
+model StoryGate {
+  storyId   String
+  doc       StoryDoc @relation(fields: [storyId], references: [storyId], onDelete: Cascade)
+  gate      String
+  createdAt DateTime @default(now())
+
+  @@id([storyId, gate])
+}
+
+model StoryCitation {
+  organizationId String
+  storyId        String
+  doc            StoryDoc @relation(fields: [storyId], references: [storyId], onDelete: Cascade)
+  blockId        String
+  refKind        String
+  refId          String
+
+  @@id([storyId, blockId, refKind, refId])
+  @@index([organizationId, refKind, refId])
+}

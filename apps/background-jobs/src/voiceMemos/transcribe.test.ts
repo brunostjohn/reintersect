@@ -18,7 +18,17 @@ import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { scriptedSpeakerDiarization } from "@reintersect/effect/test/voice";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Duration, Effect, Exit, Layer, Option, Redacted, TestClock } from "effect";
+import {
+  Array,
+  ConfigProvider,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Redacted,
+  TestClock,
+} from "effect";
 import { ambientWindowKey } from "#circleChat/ambient/window";
 import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
 import { createConversation, send, TEAM_ID } from "#circleChat/jobs/testFixtures";
@@ -26,6 +36,7 @@ import { DmExtrasSchedulingLive } from "#dmExtras/schedulingLive";
 import { replyHintKey } from "#jobDefinitions/answerReplyQuestion";
 import { TranscribeVoiceMemo } from "#jobs/transcribeVoiceMemo";
 import { readQuietWindow } from "#lib/jobs/quietWindow";
+import { StoryScheduling } from "#stories/scheduling";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import { wakeAmbientForPlacedMemos } from "./proactive.ts";
 
@@ -72,6 +83,7 @@ const testLayer = ({ transcribe, diarization }: LayerOptions) => {
     Layer.succeed(BatchTranscription, { transcribe: () => transcribe }),
     scriptedSpeakerDiarization({ diarizations: [diarization] }),
     DmExtrasSchedulingLive,
+    StoryScheduling.DefaultWithoutDependencies,
   ).pipe(Layer.provideMerge(base));
 };
 
@@ -111,7 +123,14 @@ const seedPendingMemo = Effect.fn("test.voiceMemos.pendingMemo")(function* (post
   return { memoId: memo.id, commentId, uploadId: upload.id };
 });
 
-const run = (memoId: string) => TranscribeVoiceMemo.run({ memoId }, Option.none());
+const storiesJobsOff = Effect.withConfigProvider(
+  ConfigProvider.fromMap(new Map([["STORIES_JOBS", "false"]])).pipe(
+    ConfigProvider.orElse(() => ConfigProvider.fromEnv()),
+  ),
+);
+
+const run = (memoId: string) =>
+  TranscribeVoiceMemo.run({ memoId }, Option.none()).pipe(storiesJobsOff);
 
 const scheduledIds = Effect.flatMap(BackgroundJobsTest, (jobs) => jobs.getScheduledJobs).pipe(
   Effect.map(Array.map(({ jobId }) => jobId)),

@@ -2,6 +2,7 @@ import type { ExternalReferenceTarget } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { useQuery } from "@reintersect/database/zero/react";
+import { userDisplayName } from "@reintersect/effect/clientUtils";
 import {
   connectorResourceProviderOfTarget,
   externalRefOfTarget,
@@ -17,7 +18,7 @@ import {
   parseReintersectReferenceLocation,
   parseWebReferenceUrl,
 } from "@reintersect/effect/schema/externalReferences";
-import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
+import { plainTextFromContent, storyReferenceTitle } from "@reintersect/tiptap/isomorphic";
 import { queries } from "@reintersect/zero";
 import { Match, Option } from "effect";
 import { useMemo } from "react";
@@ -73,10 +74,19 @@ const statusOf = ({ targeted, gone, ready, row, query }: StatusOptions): LiveRef
 export const useLiveReference = (attrs: ExternalReferenceAttrs) => {
   const target = targetOf(attrs);
   const [row, query] = useQuery(target && queries.connectorResources.byRef(lookupOf(target)));
+  const reintersect = target?.provider === "reintersect" ? target : undefined;
   const [post] = useQuery(
-    target?.provider === "reintersect" &&
-      target.kind === "post" &&
-      queries.posts.reference({ postId: target.identifier }),
+    reintersect?.kind === "post" && queries.posts.reference({ postId: reintersect.identifier }),
+  );
+  const [story] = useQuery(
+    reintersect?.kind === "story" && queries.stories.reference({ storyId: reintersect.identifier }),
+  );
+  const [person] = useQuery(
+    reintersect?.kind === "person" && queries.people.person({ memberId: reintersect.identifier }),
+  );
+  const [circle] = useQuery(
+    reintersect?.kind === "circle" &&
+      queries.circles.findBySlug({ teamSlug: reintersect.identifier }),
   );
   const record = useMemo(
     () =>
@@ -92,11 +102,16 @@ export const useLiveReference = (attrs: ExternalReferenceAttrs) => {
     () => (record ? Option.getOrUndefined(referenceDetailsOfRecord(record)) : undefined),
     [record],
   );
+  const reintersectTitle =
+    postTitle(post?.title) ??
+    Option.getOrUndefined(Option.flatMap(Option.fromNullable(story), storyReferenceTitle)) ??
+    (userDisplayName(person?.user, "") || undefined) ??
+    (circle?.name.trim() || undefined);
 
   return {
     title:
       attrs.provider === "reintersect"
-        ? (attrs.title ?? postTitle(post?.title))
+        ? (attrs.title ?? reintersectTitle)
         : row?.title.trim() || undefined,
     removed: row?.goneAt != null,
     description: row?.description.trim() || undefined,

@@ -1,4 +1,4 @@
-import { memoExtension } from "@reintersect/tiptap/isomorphic";
+import { memoExtension, StoryStarterKit } from "@reintersect/tiptap/isomorphic";
 import { Link } from "@tiptap/extension-link";
 import { StarterKit } from "@tiptap/starter-kit";
 
@@ -12,6 +12,22 @@ export const richTextStarterKit = memoExtension(() =>
     },
     link: false,
     codeBlock: false,
+  }),
+);
+
+export const storyStarterKit = memoExtension(() =>
+  StoryStarterKit.configure({
+    heading: {
+      levels: [1, 2, 3],
+      HTMLAttributes: {
+        class: "tiptap-heading",
+      },
+    },
+    link: false,
+    codeBlock: false,
+    document: false,
+    undoRedo: false,
+    trailingNode: false,
   }),
 );
 

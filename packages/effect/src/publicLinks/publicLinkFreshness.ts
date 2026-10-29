@@ -55,5 +55,6 @@ export const publicLinkFreshness = ({ link, source }: PublicLinkFreshnessOptions
         link.shape === "whole"
           ? countedFreshness("newMessages", conversation.messageCount - link.sourceCountAtSnapshot)
           : outcomeFreshness({ link, conversation }),
+      story: ({ docRevision }) => (docRevision > link.sourceCountAtSnapshot ? MOVED_ON : AS_OF),
     }),
   );

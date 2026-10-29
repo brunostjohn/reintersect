@@ -211,21 +211,19 @@
   <div class="flex flex-col gap-2">
     <Label for="custom-status-clear-after">{m.member_status_clear_after()}</Label>
     <DropdownContextMenu.Root>
-      <DropdownContextMenu.Area class="flex w-full" shouldOpen={() => false}>
-        <DropdownContextMenu.Button id="custom-status-clear-after">
-          {#snippet child({ props })}
-            <button
-              {...props}
-              type="button"
-              class="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              data-status-clear-after=""
-            >
-              <span class="min-w-0 truncate">{clearAfterLabel(clearAfter)}</span>
-              <ChevronDown class="size-4 shrink-0 opacity-50" aria-hidden="true" />
-            </button>
-          {/snippet}
-        </DropdownContextMenu.Button>
-      </DropdownContextMenu.Area>
+      <DropdownContextMenu.Button id="custom-status-clear-after">
+        {#snippet child({ props })}
+          <button
+            {...props}
+            type="button"
+            class="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            data-status-clear-after=""
+          >
+            <span class="min-w-0 truncate">{clearAfterLabel(clearAfter)}</span>
+            <ChevronDown class="size-4 shrink-0 opacity-50" aria-hidden="true" />
+          </button>
+        {/snippet}
+      </DropdownContextMenu.Button>
       <DropdownContextMenu.Content
         mobileAccessibleLabel={m.member_status_clear_after()}
         dropdownAlign="start"

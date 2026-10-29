@@ -3,7 +3,7 @@ import {
   type FilePreviewKind,
   filePreviewExtension,
   filePreviewKind,
-} from "@reintersect/effect/types";
+} from "@reintersect/effect/types/filePreviewKind";
 import { Array, HashMap, Option, pipe, String } from "effect";
 import { CATEGORY_BY_EXTENSION, LABEL_BY_EXTENSION, UNLABELLED_FILE_NAMES } from "./extensions.ts";
 import { CATEGORY_BY_MIME_PREFIX, CATEGORY_BY_MIME_TYPE } from "./mimeTypes.ts";

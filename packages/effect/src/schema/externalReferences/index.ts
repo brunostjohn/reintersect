@@ -15,7 +15,8 @@ import {
   LinearReferenceDetails,
   LinearReferenceTarget,
 } from "./linear";
-import { ReintersectReferenceDetails, ReintersectReferenceTarget } from "./reintersect";
+import { ReintersectReferenceTarget } from "./reintersect";
+import { ReintersectReferenceDetails } from "./reintersectDetails";
 import { WebReferenceDetails, WebReferenceTarget } from "./web";
 
 export * from "./callSummaryTarget";
@@ -25,6 +26,7 @@ export * from "./integration";
 export * from "./linear";
 export * from "./reintersect";
 export * from "./reintersectCall";
+export * from "./reintersectDetails";
 export * from "./web";
 
 export const EXTERNAL_REFERENCE_PROVIDERS = [

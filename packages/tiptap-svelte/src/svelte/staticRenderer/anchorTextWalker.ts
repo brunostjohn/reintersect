@@ -24,6 +24,7 @@ const WALKED_NODE_VIEW_TYPES = HashSet.fromIterable<string>([
   "mention",
   "externalReference",
   "codeBlock",
+  "storyTitle",
 ]);
 
 interface TextPiece {

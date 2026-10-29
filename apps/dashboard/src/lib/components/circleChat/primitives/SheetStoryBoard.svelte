@@ -2,10 +2,10 @@
   import type { ConversationCard } from "$lib/components/circleChat/types";
   import { LOOP_PHASES } from "@reintersect/effect/schema";
   import { Timestamp } from "@reintersect/ui";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import ConversationPeople from "$lib/components/circleChat/board/ConversationPeople.svelte";
   import KindGlyph from "./KindGlyph.svelte";
   import MachineText from "./MachineText.svelte";
-  import PhaseGlyph from "./PhaseGlyph.svelte";
   import SmartLine from "./SmartLine.svelte";
   import StatusChip from "./StatusChip.svelte";
   import { phaseLabel } from "./statusLabel";

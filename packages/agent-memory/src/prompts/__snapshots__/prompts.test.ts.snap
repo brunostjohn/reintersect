@@ -9,7 +9,7 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 
 # INPUTS
 
-- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript.
+- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript. When mode.privateSource is true, this source is private: write circle facts, not workspace or repository facts.
 - currentDate is today. It is NOT the date of the messages. Never resolve anything against it.
 - people lists every person who wrote a message in this source, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner. external marks a guest from outside the workspace: their handle starts with g, they have no member scope, and they are never an aboutMember.
 - members lists the other active people in this workspace, with the same kind of handle and their name and nothing else. Nobody in members wrote anything here, and a person is in people or in members, never in both. It is there so a memory can be about a person the messages name who never wrote in this source: use a members handle as aboutMember, as an entity's memberHandle, and as a clarification's newHolder or candidate. Never use one as a memory's scope, never cite one as the author or the speaker of anything, and never write a fact about someone the messages do not name.
@@ -347,7 +347,7 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 
 # INPUTS
 
-- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript.
+- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript. When mode.privateSource is true, this source is private: write circle facts, not workspace or repository facts.
 - currentDate is today. It is NOT the date of the messages. Never resolve anything against it.
 - people lists every person who wrote a message in this source, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner. external marks a guest from outside the workspace: their handle starts with g, they have no member scope, and they are never an aboutMember.
 - members lists the other active people in this workspace, with the same kind of handle and their name and nothing else. Nobody in members wrote anything here, and a person is in people or in members, never in both. It is there so a memory can be about a person the messages name who never wrote in this source: use a members handle as aboutMember, as an entity's memberHandle, and as a clarification's newHolder or candidate. Never use one as a memory's scope, never cite one as the author or the speaker of anything, and never write a fact about someone the messages do not name.

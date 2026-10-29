@@ -46,6 +46,7 @@ import { Cause, Channel, type Effect, Layer, ManagedRuntime, Sink, Stream } from
 import { NodeInspectSymbol } from "effect/Inspectable";
 import { CircleChatLayer } from "#circleChat/layer";
 import { LoggerLayer } from "#log";
+import { StoryMutationsLive } from "#mutations/server/stories/layer";
 import {
   ConnectorResourcesLayer,
   GithubReferencesLayer,
@@ -126,6 +127,7 @@ const RuntimeLive = MainLiveUnmemoized.pipe(
   Layer.merge(Notifications.Default),
   Layer.merge(CallSideEffectsLayer),
   Layer.merge(CircleChatLayer),
+  Layer.merge(StoryMutationsLive),
   Layer.provide(Layer.scope),
 );
 
@@ -144,6 +146,7 @@ export const MainLive = Layer.memoize(
     Layer.merge(Notifications.Default),
     Layer.merge(CallSideEffectsLayer),
     Layer.merge(CircleChatLayer),
+    Layer.merge(StoryMutationsLive),
   ),
 );
 

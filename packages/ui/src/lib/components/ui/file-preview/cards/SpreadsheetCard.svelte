@@ -8,7 +8,7 @@
     WorkbookPreview,
   } from "#lib/components/ui/file-preview/types.js";
   import { m } from "@reintersect/copy/messages";
-  import { filePreviewExtension, isDelimitedText } from "@reintersect/effect/types";
+  import { filePreviewExtension, isDelimitedText } from "@reintersect/effect/types/filePreviewKind";
   import { Effect, Exit } from "effect";
   import { untrack } from "svelte";
   import {

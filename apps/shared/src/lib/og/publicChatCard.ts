@@ -71,7 +71,7 @@ const OUTCOME_TITLE_SCALE: TitleScale = {
   ],
 };
 
-const PHASE_TONES = {
+export const PHASE_TONES = {
   discussing: "#a1a1aa",
   waiting: "#fbbf24",
   agreed: "#34d399",

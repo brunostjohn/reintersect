@@ -37,7 +37,7 @@ sequenceDiagram
 | Middleware | Responsibility |
 | --- | --- |
 | `AuthMiddleware` | Require a valid session and expose user identity. |
-| `OrgMiddleware` | Resolve active workspace/member context. |
+| `OrgMiddleware` | Resolve the active workspace and the caller's active membership; a deactivated member is rejected like a non-member. |
 | `PaidMiddleware` | Gate paid-only backend capabilities. |
 
 ## Better Auth wiring
@@ -81,6 +81,36 @@ Workspace role changes invalidate both the Better Auth organization cache and th
 member's `OrgMiddleware` Redis entry after the Zero transaction commits. The in-process membership
 cache can retain the previous role for up to 30 seconds. The Redis entry otherwise expires after
 three hours; paid-status caching is independent.
+
+### Removed members
+
+Removing someone from a workspace (`org.removeMember`) sets `Member.deactivated` instead of deleting
+the row, and it does not end their sessions, which last a year. The `OrgMiddleware` resolver
+(`apps/backend/src/middleware/org/implementation.ts`) therefore accepts only an active membership:
+a deactivated member fails with the same `UnauthorizedError` (401) as a user with no membership, and
+nothing is cached for them. Every org-scoped entry point shares that resolver: `OrgMiddleware`,
+`OrgRpcMiddleware`, `PaidMiddleware` and `PaidRpcMiddleware`, Zero `/zero/queries` and
+`/zero/push`, the collaboration socket, the terminal relay, agent attachments and
+`GET /user/auth-data`.
+
+After the removal commits, the server mutator deletes the member's `OrgMiddleware` Redis entry, the
+Better Auth organization cache entry and their cached Meilisearch token. Another replica rejects them
+on their next request; a replica that already holds them in its in-process cache does so within 30
+seconds. Inside that window `GetMeilisearchJWT` re-reads the member's status itself and refuses them
+with the same `UnauthorizedError`, deleting their cached token and `OrgMiddleware` Redis entry, so no
+search token is issued to a removed member. Cache keys are build-scoped, so an entry written before a
+deploy is never read after it. A search token their browser already holds stays valid until it
+expires (three days); see [Search](/architecture/search).
+
+What a removed person can still reach does not go through `OrgMiddleware`: Better Auth's own routes
+(`/organization/list`, `/organization/set-active`, `/sign-out`, `/get-session`), `GET /user/auth-data`
+(which runs the resolver inline and answers `Partial` instead of failing), `AcceptInvite` (which
+reactivates the row), domain join offers, Discord import joins, push subscription RPCs and
+`POST /workspace`. On `Partial` with an active workspace but no member, the dashboard's auth guard
+sends them to `/auth/pick-org` when they still belong to another workspace and to
+`/onboarding/workspace` otherwise. Better Auth's organization list does not read `deactivated`, so
+the picker still shows the workspace they were removed from; choosing it brings them back to the
+picker.
 
 ## Authorization in Zero
 

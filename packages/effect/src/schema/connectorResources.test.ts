@@ -1,4 +1,4 @@
-import { Either, Schema } from "effect";
+import { Array, Either, Order, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { linearStateColor } from "./connectorEvents";
 import {
@@ -8,6 +8,8 @@ import {
   ConnectorResourceLinearIssueDetailsSchema,
   connectorResourceLabel,
   connectorResourceRefDetails,
+  REINTERSECT_REFERENCE_LABELS,
+  ReintersectReferenceKindSchema,
 } from "./connectorResources";
 
 const decode = Schema.decodeUnknownEither(ConnectorResourceDetailsSchema);
@@ -300,7 +302,20 @@ describe("ConnectorResourceReintersectDetailsSchema", () => {
       postId: "post_1",
       circleId: "circle_1",
     });
-    expect(decode({ _tag: "reintersect", kind: "circle" })._tag).toBe("Left");
+    expect(decode({ _tag: "reintersect", kind: "team" })._tag).toBe("Left");
+  });
+
+  it("keeps a circle's slug and id", () => {
+    expect(
+      Either.getOrThrow(
+        decode({ _tag: "reintersect", kind: "circle", circleSlug: "eng", circleId: "circle_1" }),
+      ),
+    ).toStrictEqual({
+      _tag: "reintersect",
+      kind: "circle",
+      circleSlug: "eng",
+      circleId: "circle_1",
+    });
   });
 
   it("keeps a call's ids", () => {
@@ -346,6 +361,9 @@ describe("connectorResourceRefDetails", () => {
       details: { kind: "agent", conversationId: "conversation_1" },
     },
     { ref: "reintersect:call:call_1", details: { kind: "call", callId: "call_1" } },
+    { ref: "reintersect:story:story_1", details: { kind: "story", storyId: "story_1" } },
+    { ref: "reintersect:person:member_1", details: { kind: "person", memberId: "member_1" } },
+    { ref: "reintersect:circle:eng", details: { kind: "circle", circleSlug: "eng" } },
   ])("seeds $ref with its id", ({ details, ref }) => {
     expect(
       connectorResourceRefDetails({
@@ -357,6 +375,14 @@ describe("connectorResourceRefDetails", () => {
   });
 });
 
+describe("REINTERSECT_REFERENCE_LABELS", () => {
+  it("names every Reintersect kind", () => {
+    expect(Array.sort(Object.keys(REINTERSECT_REFERENCE_LABELS), Order.string)).toStrictEqual(
+      Array.sort(ReintersectReferenceKindSchema.literals, Order.string),
+    );
+  });
+});
+
 describe("connectorResourceLabel", () => {
   it.each([
     { ref: "web:https://www.example.com/articles/links", label: "example.com" },
@@ -364,6 +390,9 @@ describe("connectorResourceLabel", () => {
     { ref: "reintersect:decision:decision_1", label: "Decision" },
     { ref: "reintersect:agent:conversation_1", label: "Agent chat" },
     { ref: "reintersect:call:call_1", label: "Call" },
+    { ref: "reintersect:story:story_1", label: "Story" },
+    { ref: "reintersect:person:member_1", label: "Person" },
+    { ref: "reintersect:circle:eng", label: "Circle" },
   ])("names $ref $label", ({ label, ref }) => {
     expect(connectorResourceLabel(ref)).toBe(label);
   });

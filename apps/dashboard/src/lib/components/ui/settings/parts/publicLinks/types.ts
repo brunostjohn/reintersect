@@ -28,6 +28,7 @@ export interface PublicLinkRow {
   readonly agentConversationId?: string | null;
   readonly passportMemberId?: string | null;
   readonly messageId?: string | null;
+  readonly storyId?: string | null;
   readonly shape?: PublicLinkShape;
   readonly createdAt: number;
   readonly snapshotAt: number;

@@ -75,6 +75,58 @@ describe("jobsToConsume", () => {
     }
   });
 
+  it("consumes the story jobs whatever the processing switches say", () => {
+    const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
+
+    for (const id of [
+      "sweep-story-units",
+      "assign-story-units",
+      "detect-story-themes",
+      "write-story-brief",
+      "distill-stories",
+      "distill-story",
+    ]) {
+      expect(consumableJobIds).toContain(id);
+    }
+  });
+
+  it("always consumes the story evidence purge, its citation sweep and story agent requests", () => {
+    const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
+
+    for (const id of ["purge-story-evidence", "sweep-story-citations", "run-story-agent-request"]) {
+      expect(consumableJobIds).toContain(id);
+    }
+  });
+
+  it("always consumes the story regate, its nightly gate check and the brief refilter", () => {
+    const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
+
+    for (const id of [
+      "regate-story-sources",
+      "check-story-source-gates",
+      "refilter-story-briefs",
+    ]) {
+      expect(consumableJobIds).toContain(id);
+    }
+  });
+
+  it("always consumes the memory narrowing that follows a source narrowing", () => {
+    expect(Array.map(jobsToConsume(false, false), ({ id }) => id)).toContain(
+      "narrow-source-memories",
+    );
+  });
+
+  it("always records people's story edits as steers", () => {
+    expect(Array.map(jobsToConsume(false, false), ({ id }) => id)).toContain("record-story-edit");
+  });
+
+  it("writes story corrections into memory only while memory processing is on", () => {
+    expect(Array.map(jobsToConsume(true), ({ id }) => id)).toContain("record-story-memory");
+    expect(Array.map(jobsToConsume(true, false), ({ id }) => id)).not.toContain(
+      "record-story-memory",
+    );
+  });
+
   it("keeps Backfill Central available while domain processing is disabled", () => {
     const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
 

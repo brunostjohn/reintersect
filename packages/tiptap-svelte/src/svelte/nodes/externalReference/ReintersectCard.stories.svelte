@@ -16,6 +16,27 @@
     REINTERSECT_DECISION_DETAILS,
   } from "./connectorRecordFixtures";
   import ReintersectCardStoryHarness from "./ReintersectCardStoryHarness.svelte";
+  import {
+    REINTERSECT_ADA,
+    REINTERSECT_CIRCLE,
+    REINTERSECT_CIRCLE_DETAILS,
+    REINTERSECT_CIRCLE_EXTERNAL,
+    REINTERSECT_CIRCLE_EXTERNAL_DETAILS,
+    REINTERSECT_DANA,
+    REINTERSECT_PERSON,
+    REINTERSECT_PERSON_DETAILS,
+    REINTERSECT_SAM,
+    REINTERSECT_STORY,
+    REINTERSECT_STORY_DETAILS,
+    REINTERSECT_STORY_DISMISSED,
+    REINTERSECT_STORY_LONG,
+    REINTERSECT_STORY_MERGED,
+    REINTERSECT_STORY_MOVED_TO,
+    REINTERSECT_STORY_WAITING,
+    REINTERSECT_STORY_WAITING_MIXED,
+    REINTERSECT_STORY_WAITING_OUTSIDE,
+    REINTERSECT_STORY_WAITING_PROBABLE,
+  } from "./reintersectTargetFixtures";
 
   const { Story } = defineMeta({
     title: "Tiptap/Reintersect/Reference Card",
@@ -239,5 +260,95 @@
         href: "/circles/product/conversation/post_1/call/call_1/summary?message=msg_1",
       },
     },
+  }}
+/>
+<Story
+  name="Story"
+  args={{ reintersect: REINTERSECT_STORY_DETAILS, data: { story: REINTERSECT_STORY } }}
+/>
+<Story
+  name="Story waiting on someone"
+  args={{
+    reintersect: REINTERSECT_STORY_DETAILS,
+    data: { story: REINTERSECT_STORY_WAITING, people: [REINTERSECT_PERSON, REINTERSECT_ADA] },
+  }}
+/>
+<Story
+  name="Story waiting on outside people"
+  args={{
+    reintersect: REINTERSECT_STORY_DETAILS,
+    data: {
+      story: REINTERSECT_STORY_WAITING_OUTSIDE,
+      waitingPeople: [REINTERSECT_DANA, REINTERSECT_SAM],
+    },
+  }}
+/>
+<Story
+  name="Story probably waiting on an outside person"
+  args={{
+    reintersect: REINTERSECT_STORY_DETAILS,
+    data: { story: REINTERSECT_STORY_WAITING_PROBABLE, waitingPeople: [REINTERSECT_SAM] },
+  }}
+/>
+<Story
+  name="Story waiting on someone and an outside person"
+  args={{
+    reintersect: REINTERSECT_STORY_DETAILS,
+    data: {
+      story: REINTERSECT_STORY_WAITING_MIXED,
+      people: [REINTERSECT_PERSON],
+      waitingPeople: [REINTERSECT_DANA],
+    },
+  }}
+/>
+<Story
+  name="Story whose outside people aren't readable"
+  args={{
+    reintersect: REINTERSECT_STORY_DETAILS,
+    data: { story: REINTERSECT_STORY_WAITING_OUTSIDE },
+  }}
+/>
+<Story
+  name="Story with a long title"
+  args={{ reintersect: REINTERSECT_STORY_DETAILS, data: { story: REINTERSECT_STORY_LONG } }}
+/>
+<Story
+  name="Dismissed story"
+  args={{ reintersect: REINTERSECT_STORY_DETAILS, data: { story: REINTERSECT_STORY_DISMISSED } }}
+/>
+<Story
+  name="Merged story"
+  args={{
+    reintersect: REINTERSECT_STORY_DETAILS,
+    data: { stories: [REINTERSECT_STORY_MERGED, REINTERSECT_STORY_MOVED_TO] },
+  }}
+/>
+<Story name="Private story" args={{ reintersect: REINTERSECT_STORY_DETAILS, data: undefined }} />
+<Story
+  name="Person"
+  args={{ reintersect: REINTERSECT_PERSON_DETAILS, data: { people: [REINTERSECT_PERSON] } }}
+/>
+<Story
+  name="Unavailable person"
+  args={{ reintersect: REINTERSECT_PERSON_DETAILS, data: undefined }}
+/>
+<Story
+  name="Circle"
+  args={{ reintersect: REINTERSECT_CIRCLE_DETAILS, data: { circle: REINTERSECT_CIRCLE } }}
+/>
+<Story
+  name="External circle"
+  args={{
+    reintersect: REINTERSECT_CIRCLE_EXTERNAL_DETAILS,
+    data: { circle: REINTERSECT_CIRCLE_EXTERNAL },
+  }}
+/>
+<Story name="Private circle" args={{ reintersect: REINTERSECT_CIRCLE_DETAILS, data: undefined }} />
+<Story
+  name="Story light"
+  parameters={{ darkMode: { current: "light" } }}
+  args={{
+    reintersect: REINTERSECT_STORY_DETAILS,
+    data: { story: REINTERSECT_STORY_WAITING, people: [REINTERSECT_PERSON, REINTERSECT_ADA] },
   }}
 />

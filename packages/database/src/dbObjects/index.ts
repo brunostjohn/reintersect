@@ -15,6 +15,7 @@ import { MEMBER_SORT_NAME } from "./memberSortName.ts";
 import { MODEL_AUTH_SHAPE } from "./modelAuthShape.ts";
 import { REFERENCE_OCCURRENCE_LATEST } from "./referenceOccurrenceLatest.ts";
 import { VOICE_SHAPE } from "./voiceShape.ts";
+import { ZERO_PUBLICATION } from "./zeroPublication.ts";
 
 export {
   type CheckAgainstReferenceOptions,
@@ -29,6 +30,7 @@ export {
   introspectChecks,
   introspectFunctions,
   introspectPartialIndexes,
+  introspectPublications,
   introspectTriggers,
 } from "./introspect.ts";
 export { missingOrStaleMarkers, readMigrationMarkers } from "./migrationMarkers.ts";
@@ -42,6 +44,7 @@ export {
   renderStatements,
 } from "./render.ts";
 export * from "./types.ts";
+export { ZERO_PUBLICATION_NAME, ZERO_PUBLICATION_TABLES } from "./zeroPublication.ts";
 
 export const DB_OBJECT_GROUPS: ReadonlyArray<DbObjectGroup> = [
   ACTOR_SHAPE,
@@ -60,4 +63,5 @@ export const DB_OBJECT_GROUPS: ReadonlyArray<DbObjectGroup> = [
   MODEL_AUTH_SHAPE,
   REFERENCE_OCCURRENCE_LATEST,
   VOICE_SHAPE,
+  ZERO_PUBLICATION,
 ];

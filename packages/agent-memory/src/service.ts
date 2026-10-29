@@ -33,6 +33,7 @@ import type {
   MemberKnowHowFactsOptions,
   MemoriesChangedSinceOptions,
   MemoryContradictionWrite,
+  NarrowMemoryScopesOptions,
   PutKnowHowOptions,
   PutScopeProfileOptions,
   RecordMemoriesOptions,
@@ -81,6 +82,7 @@ import {
   markMemoriesUsed,
   memberKnowHowFacts,
   memoriesChangedSince,
+  narrowMemoryScopes,
   putKnowHow,
   putScopeProfile,
   recordContradictions,
@@ -130,6 +132,8 @@ export class AgentMemory extends Effect.Service<AgentMemory>()(
         record: (options: RecordMemoriesOptions) => onServices(recordMemories(options)),
         forget: (options: ForgetMemoriesOptions) => onServices(forgetMemories(options)),
         rescope: (options: RescopeMemoryOptions) => onServices(rescopeMemory(options)),
+        narrowScopes: (options: NarrowMemoryScopesOptions) =>
+          onServices(narrowMemoryScopes(options)),
         markUsed: (options: MarkMemoriesUsedOptions) => onServices(markMemoriesUsed(options)),
         markKept: (options: MarkKeptOptions) => onServices(markKept(options)),
         retractSourceEvents: (options: RetractSourceEventsOptions) =>

@@ -4,7 +4,7 @@ import type {
   ReintersectDecisionReferenceDetails,
   ReintersectMessageReferenceDetails,
   ReintersectPostReferenceDetails,
-} from "#schema/externalReferences/reintersect";
+} from "#schema/externalReferences/reintersectDetails";
 import type {
   ReferenceDocumentTextService,
   ReintersectAgentTarget,
@@ -34,7 +34,10 @@ import { ExternalReferenceUnavailable } from "#schema/externalReferences/index";
 import { actorIdentity, hasActorIdentitySource } from "#utils/actorIdentity";
 import { userDisplayName } from "#utils/userDisplayName";
 import { CALL_REFERENCE_SELECT, callReferenceDetails, circleCallReferenceRow } from "./call";
+import { resolveCircleReference } from "./circle";
+import { resolvePersonReference } from "./person";
 import { bounded, nonEmpty, presentOr, restrictedDetails } from "./shared";
+import { resolveStoryReference } from "./story";
 
 export type * from "./types";
 
@@ -61,6 +64,8 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
     effect: Effect.gen(function* () {
       const db = yield* PrismaService;
       const documents = yield* ReferenceDocumentText;
+
+      const withDb = Effect.provideService(PrismaService, db);
 
       const teamOpenTo = (teamId: string, session: ActivitySession | undefined) =>
         Option.match(Option.fromNullable(session), {
@@ -358,6 +363,12 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
                 decision: (decision) => resolveDecision({ orgId, session, target: decision }),
                 agent: (agent) => resolveAgent({ orgId, session, target: agent }),
                 call: (call) => resolveCall({ orgId, session, target: call }),
+                story: (story) =>
+                  resolveStoryReference({ orgId, session, target: story }).pipe(withDb),
+                person: (person) =>
+                  resolvePersonReference({ orgId, session, target: person }).pipe(withDb),
+                circle: (circle) =>
+                  resolveCircleReference({ orgId, session, target: circle }).pipe(withDb),
               }),
             );
           },

@@ -1,0 +1,40 @@
+{
+  "memories": [
+    {
+      "id": "priya-written-feedback",
+      "text": "Priya Natarajan prefers design feedback as written comments in Figma rather than in a meeting.",
+      "kind": "preference",
+      "salience": "useful",
+      "scope": {
+        "kind": "member",
+        "memberHandle": "m2"
+      },
+      "entities": [
+        {
+          "name": "Priya Natarajan",
+          "type": "person"
+        },
+        {
+          "name": "Figma",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "design-review-thursdays",
+      "text": "The design review is held on Thursdays at 14:00.",
+      "kind": "decision",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

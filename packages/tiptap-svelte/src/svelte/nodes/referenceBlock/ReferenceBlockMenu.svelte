@@ -25,8 +25,8 @@
   let menuOpen = $state(false);
 </script>
 
-<DropdownContextMenu.Root bind:dropdownOpen={menuOpen}>
-  <DropdownContextMenu.Area class="relative z-10 flex" shouldOpen={() => false}>
+<div class="relative z-10 flex">
+  <DropdownContextMenu.Root bind:dropdownOpen={menuOpen}>
     <DropdownContextMenu.Button>
       {#snippet child({ props })}
         <Button
@@ -41,28 +41,28 @@
         </Button>
       {/snippet}
     </DropdownContextMenu.Button>
-  </DropdownContextMenu.Area>
-  <DropdownContextMenu.Content mobileAccessibleLabel="Block options" dropdownSideOffset={4}>
-    <DropdownContextMenu.Item onSelect={() => onAction?.("chip")}>
-      <RectangleHorizontal class="mr-2 size-4" aria-hidden="true" />
-      <span>{m.editor_references_show_as_chip()}</span>
-    </DropdownContextMenu.Item>
-    <DropdownContextMenu.Item onSelect={() => onAction?.("link")}>
-      <Link2 class="mr-2 size-4" aria-hidden="true" />
-      <span>{m.editor_references_show_as_link()}</span>
-    </DropdownContextMenu.Item>
-    <DropdownContextMenu.Item disabled={cooldown.active} onSelect={() => onAction?.("refresh")}>
-      <RefreshCw class="mr-2 size-4" aria-hidden="true" />
-      <span>{m.common_actions_refresh()}</span>
-    </DropdownContextMenu.Item>
-    <DropdownContextMenu.Item onSelect={() => onAction?.("copy")}>
-      <Copy class="mr-2 size-4" aria-hidden="true" />
-      <span>{m.common_actions_copy_link()}</span>
-    </DropdownContextMenu.Item>
-    <DropdownContextMenu.Separator />
-    <DropdownContextMenu.Item destructive onSelect={() => onAction?.("remove")}>
-      <Trash2 class="mr-2 size-4" aria-hidden="true" />
-      <span>{m.common_actions_remove()}</span>
-    </DropdownContextMenu.Item>
-  </DropdownContextMenu.Content>
-</DropdownContextMenu.Root>
+    <DropdownContextMenu.Content mobileAccessibleLabel="Block options" dropdownSideOffset={4}>
+      <DropdownContextMenu.Item onSelect={() => onAction?.("chip")}>
+        <RectangleHorizontal class="mr-2 size-4" aria-hidden="true" />
+        <span>{m.editor_references_show_as_chip()}</span>
+      </DropdownContextMenu.Item>
+      <DropdownContextMenu.Item onSelect={() => onAction?.("link")}>
+        <Link2 class="mr-2 size-4" aria-hidden="true" />
+        <span>{m.editor_references_show_as_link()}</span>
+      </DropdownContextMenu.Item>
+      <DropdownContextMenu.Item disabled={cooldown.active} onSelect={() => onAction?.("refresh")}>
+        <RefreshCw class="mr-2 size-4" aria-hidden="true" />
+        <span>{m.common_actions_refresh()}</span>
+      </DropdownContextMenu.Item>
+      <DropdownContextMenu.Item onSelect={() => onAction?.("copy")}>
+        <Copy class="mr-2 size-4" aria-hidden="true" />
+        <span>{m.common_actions_copy_link()}</span>
+      </DropdownContextMenu.Item>
+      <DropdownContextMenu.Separator />
+      <DropdownContextMenu.Item destructive onSelect={() => onAction?.("remove")}>
+        <Trash2 class="mr-2 size-4" aria-hidden="true" />
+        <span>{m.common_actions_remove()}</span>
+      </DropdownContextMenu.Item>
+    </DropdownContextMenu.Content>
+  </DropdownContextMenu.Root>
+</div>

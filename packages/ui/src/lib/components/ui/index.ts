@@ -54,7 +54,11 @@ import { Typers } from "#lib/components/ui/typers/index.js";
 export type { CommandRef } from "#lib/components/ui/command/index.js";
 export { default as BlobatarAvatar } from "#lib/components/ui/BlobatarAvatar.svelte";
 export { Badge, badgeVariants } from "#lib/components/ui/badge/index.js";
-export { blobatarHue, blobatarPalette } from "#lib/components/ui/blobatarPalette.js";
+export {
+  blobatarAvatarUri,
+  blobatarHue,
+  blobatarPalette,
+} from "#lib/components/ui/blobatarPalette.js";
 export { BlurhashCanvas } from "#lib/components/ui/blurhash/index.js";
 export { Button, type ButtonProps, buttonVariants } from "#lib/components/ui/button/index.js";
 export { default as ClaudeIcon } from "#lib/components/ui/ClaudeIcon.svelte";

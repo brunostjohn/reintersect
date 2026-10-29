@@ -5,9 +5,10 @@
   import { plainTextFromContent } from "@reintersect/tiptap/isomorphic";
   import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
   import { cn, Skeleton, Timestamp } from "@reintersect/ui";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { queries } from "@reintersect/zero";
   import ChatRowFlash from "$lib/components/circleChat/chat/ChatRowFlash.svelte";
-  import { PhaseGlyph, phaseLabel } from "$lib/components/circleChat/primitives";
+  import { phaseLabel } from "$lib/components/circleChat/primitives";
   import { useZeroQuery } from "$lib/components/zero";
   import { decisionBody } from "./paneRows";
 

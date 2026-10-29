@@ -4,6 +4,7 @@ import {
   LiveCheck,
   LiveFunction,
   LivePartialIndex,
+  LivePublication,
   LiveTrigger,
   type SqlExecutor,
 } from "./types.ts";
@@ -43,6 +44,14 @@ FROM pg_indexes
 WHERE schemaname = current_schema() AND indexdef LIKE '% WHERE %'
 ORDER BY indexname`;
 
+const PUBLICATIONS_SQL = `
+SELECT p.pubname::text AS "name",
+  coalesce(string_agg(pt.tablename::text, ', ' ORDER BY pt.tablename COLLATE "C"), '') AS "definition"
+FROM pg_publication p
+LEFT JOIN pg_publication_tables pt ON pt.pubname = p.pubname AND pt.schemaname = current_schema()
+GROUP BY p.pubname
+ORDER BY p.pubname`;
+
 interface IntrospectQueryOptions<A> {
   readonly execute: SqlExecutor;
   readonly stage: DbObjectsIntrospectError["stage"];
@@ -81,10 +90,14 @@ export const introspectPartialIndexes = (execute: SqlExecutor) =>
     row: LivePartialIndex,
   });
 
+export const introspectPublications = (execute: SqlExecutor) =>
+  introspectQuery({ execute, stage: "publications", sql: PUBLICATIONS_SQL, row: LivePublication });
+
 export const introspectAll = (execute: SqlExecutor) =>
   Effect.all({
     triggers: introspectTriggers(execute),
     functions: introspectFunctions(execute),
     checks: introspectChecks(execute),
     partialIndexes: introspectPartialIndexes(execute),
+    publications: introspectPublications(execute),
   });

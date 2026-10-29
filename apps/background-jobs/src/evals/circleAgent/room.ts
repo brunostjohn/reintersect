@@ -13,6 +13,8 @@ export const EVAL_TIME_ZONE = "Europe/Dublin";
 
 export const EVAL_NOW = Date.parse("2026-09-21T10:00:00.000Z");
 
+export const EVAL_APP_ORIGIN = "https://app.reintersect.com";
+
 export const requestTextOf = ({ message }: Pick<CircleAgentEvalInput, "message">) => message ?? "";
 
 export const roomTexts = (input: CircleAgentEvalInput) => [

@@ -76,10 +76,19 @@ describe("table schema registries", () => {
     },
   );
 
+  it("exposes the post table nodes in the story schema with block ids", () => {
+    expect(tableSpecs(getSchema(getBaseExtensions({ type: "story" })))).toEqual(
+      tableSpecs(getSchema(postExtensions)).map((spec) => ({
+        ...spec,
+        attrs: [...spec.attrs, "blockId"].sort(),
+      })),
+    );
+  });
+
   it.each(
     TiptapContentTypeSchema.literals.filter(
-      (type): type is Exclude<TiptapContentType, "posts" | "comments"> =>
-        type !== "posts" && type !== "comments",
+      (type): type is Exclude<TiptapContentType, "posts" | "comments" | "story"> =>
+        type !== "posts" && type !== "comments" && type !== "story",
     ),
   )("keeps tables out of %s", (type) => {
     for (const schema of [

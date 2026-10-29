@@ -43,6 +43,12 @@ import {
 } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option, Schema } from "effect";
+import { publishStoryAccessChange } from "#collab/auth/publish";
+import {
+  deferEvidencePurge,
+  editedTurnEvidenceRefs,
+  regeneratedTurnEvidenceRefs,
+} from "#mutations/server/stories/evidencePurge";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { guardAgentRollout } from "./agentRollout.ts";
 import { commitMessageAttachments } from "./attachments.ts";
@@ -509,6 +515,14 @@ export const aiGenerationServerMutators = {
           }).pipe(defer);
         },
       });
+
+      yield* publishStoryAccessChange({
+        _tag: "agentChat",
+        agentConversationId: conversationId,
+      }).pipe(
+        defer,
+        Effect.when(() => Option.exists(autoShareOutcome, ({ shared }) => shared)),
+      );
     }),
   ),
 
@@ -590,6 +604,11 @@ export const aiGenerationServerMutators = {
     Effect.fn("ai.regenerateAssistantMessage.server")(function* ({ args, ctx }) {
       const analytics = yield* AnalyticsService;
 
+      const storyRefs = yield* regeneratedTurnEvidenceRefs({
+        conversationId: args.conversationId,
+        assistantMessageId: args.assistantMessageId,
+      });
+
       yield* aiClientMutators.regenerateAssistantMessage.effect({ args, ctx });
 
       const session = analytics.sessionFromCtx(ctx);
@@ -600,6 +619,7 @@ export const aiGenerationServerMutators = {
           message_id: args.assistantMessageId,
         }),
       );
+      yield* deferEvidencePurge({ organizationId: ctx.orgId, refs: storyRefs });
     }),
   ),
 
@@ -611,6 +631,11 @@ export const aiGenerationServerMutators = {
     }),
     Effect.fn("ai.editUserMessage.server")(function* ({ args, ctx }) {
       const analytics = yield* AnalyticsService;
+
+      const storyRefs = yield* editedTurnEvidenceRefs({
+        conversationId: args.conversationId,
+        userMessageId: args.userMessageId,
+      });
 
       yield* aiClientMutators.editUserMessage.effect({ args, ctx });
 
@@ -632,6 +657,7 @@ export const aiGenerationServerMutators = {
           message_id: args.userMessageId,
         }),
       );
+      yield* deferEvidencePurge({ organizationId: ctx.orgId, refs: storyRefs });
     }),
   ),
 };

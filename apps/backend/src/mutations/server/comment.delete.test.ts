@@ -19,7 +19,7 @@ import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test/posthog";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import {
   createServerTestLayer,
   MockConfigProvider,
@@ -27,6 +27,11 @@ import {
   validParagraphContent,
 } from "#__test__/index";
 import { commentServerMutators } from "#mutations/server/comment";
+import {
+  evidenceKeys,
+  FailingStorySchedulerLive,
+  purgedEvidence,
+} from "#mutations/server/stories/testFixtures";
 
 const brunoCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
@@ -261,6 +266,73 @@ describe("[zero.server] comment.delete agent replies", () => {
         expect(deleted).toMatchObject([{ comment_id: replyId, deleted_by: "circle_admin" }]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] comment.delete story evidence purge", () => {
+  it.effect(
+    "queues a purge for the reply and the subreply its delete cascades",
+    Effect.fn(
+      function* () {
+        const replyId = yield* createReply({ ctx: fabiaCtx });
+        const subreplyId = yield* createReply({ ctx: fabiaCtx, repliesToId: replyId });
+
+        const exit = yield* deleteReply(replyId, fabiaCtx);
+        const { comment } = yield* deletionEffects(subreplyId);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(comment).toBeNull();
+        expect(yield* purgedEvidence).toStrictEqual(
+          evidenceKeys([
+            ["chatMessage", replyId],
+            ["chatMessage", subreplyId],
+          ]),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "queues nothing when the delete is refused",
+    Effect.fn(
+      function* () {
+        const replyId = yield* createReply({ ctx: austinCtx });
+
+        const exit = yield* deleteReply(replyId, fabiaCtx);
+
+        expect(exit).toStrictEqual(NOT_ALLOWED);
+        expect(yield* purgedEvidence).toStrictEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "still deletes the reply when the purge can't be scheduled",
+    Effect.fn(
+      function* () {
+        const replyId = yield* createReply({ ctx: fabiaCtx });
+
+        const exit = yield* deleteReply(replyId, fabiaCtx);
+        const { comment, removals } = yield* deletionEffects(replyId);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(comment).toBeNull();
+        expect(removals).toHaveLength(1);
+        expect(yield* purgedEvidence).toStrictEqual([]);
+      },
+      Effect.provide(
+        Layer.mergeAll(
+          createServerTestLayer({ seed: true }),
+          Layer.fresh(FailingStorySchedulerLive),
+        ),
+      ),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

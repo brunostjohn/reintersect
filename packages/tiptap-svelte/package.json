@@ -131,7 +131,8 @@
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/suggestion": "catalog:",
     "effect": "catalog:effect",
-    "svelte": "catalog:"
+    "svelte": "catalog:",
+    "yjs": "catalog:"
   },
   "dependencies": {
     "@floating-ui/dom": "catalog:",
@@ -148,11 +149,14 @@
     "@tanstack/svelte-query": "catalog:",
     "@tiptap/extension-bubble-menu": "catalog:",
     "@tiptap/extension-code-block-lowlight": "catalog:",
+    "@tiptap/extension-collaboration": "catalog:",
+    "@tiptap/extension-collaboration-caret": "catalog:",
     "@tiptap/extension-placeholder": "catalog:",
     "@tiptap/extension-typography": "catalog:",
     "@tiptap/html": "catalog:",
     "@tiptap/markdown": "catalog:",
     "@tiptap/static-renderer": "catalog:",
+    "@tiptap/y-tiptap": "catalog:",
     "bits-ui": "catalog:",
     "blurhash": "^2.0.5",
     "esm-env": "catalog:",
@@ -201,6 +205,8 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "y-protocols": "catalog:",
+    "yjs": "catalog:"
   }
 }

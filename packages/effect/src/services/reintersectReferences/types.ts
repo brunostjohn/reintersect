@@ -2,10 +2,13 @@ import type { ActivitySession } from "@reintersect/database";
 import type {
   ReintersectAgentReferenceTarget,
   ReintersectCallReferenceTarget,
+  ReintersectCircleReferenceTarget,
   ReintersectDecisionReferenceTarget,
   ReintersectMessageReferenceTarget,
+  ReintersectPersonReferenceTarget,
   ReintersectPostReferenceTarget,
   ReintersectReferenceTarget,
+  ReintersectStoryReferenceTarget,
 } from "#schema/externalReferences/reintersect";
 
 export interface ReferenceDocumentTextService {
@@ -33,6 +36,12 @@ export type ReintersectDecisionTarget = typeof ReintersectDecisionReferenceTarge
 export type ReintersectAgentTarget = typeof ReintersectAgentReferenceTarget.Type;
 
 export type ReintersectCallTarget = typeof ReintersectCallReferenceTarget.Type;
+
+export type ReintersectStoryTarget = typeof ReintersectStoryReferenceTarget.Type;
+
+export type ReintersectPersonTarget = typeof ReintersectPersonReferenceTarget.Type;
+
+export type ReintersectCircleTarget = typeof ReintersectCircleReferenceTarget.Type;
 
 export interface ReintersectReferenceMember {
   readonly id: string;

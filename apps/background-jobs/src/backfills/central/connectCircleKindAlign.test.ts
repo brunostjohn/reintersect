@@ -3,7 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Effect, Order } from "effect";
+import { Array, Effect, Layer, Option, Order } from "effect";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import { ConnectCircleKindAlignBackfill } from "./connectCircleKindAlign";
 
 const CUTOFF = new Date("2026-06-01T00:00:00.000Z");
@@ -139,7 +140,17 @@ const processRequest = (
 const discover = (scope: BackfillScope) =>
   ConnectCircleKindAlignBackfill.discover({ scope, cutoff: CUTOFF, cursor: null, parameters: {} });
 
-const testLayer = () => createAllDbsLayer({ seed: false });
+const testLayer = () => Layer.merge(createAllDbsLayer({ seed: false }), BackgroundJobsTestLayer);
+
+const regateScopes = Effect.flatMap(BackgroundJobsTest, ({ getScheduledJobs }) =>
+  Effect.map(getScheduledJobs, (jobs) =>
+    Array.filterMap(jobs, (job) =>
+      job.jobId === "regate-story-sources"
+        ? Option.some([job.payload.organizationId, job.payload.scope] as const)
+        : Option.none(),
+    ),
+  ),
+);
 
 describe("ConnectCircleKindAlignBackfill", () => {
   it.effect(
@@ -199,6 +210,11 @@ describe("ConnectCircleKindAlignBackfill", () => {
           { id: "unconnected", kind: "posts" },
         ]);
         expect(rerun).toEqual({ status: "skipped", reason: "already_aligned" });
+        expect(yield* regateScopes).toEqual([
+          ["acme", { _tag: "circle", teamId: "forum-host" }],
+          ["globex", { _tag: "circle", teamId: "forum-guest" }],
+          ["acme", { _tag: "circle", teamId: "slack-host" }],
+        ]);
       }).pipe(Effect.provide(testLayer())),
     { timeout: 120_000 },
   );

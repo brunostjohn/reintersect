@@ -1,14 +1,18 @@
+import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import {
   Drizzle,
   MEILISEARCH_SEARCH_RULES_VERSION,
   MeilisearchService,
+  makeRedisKeyValueStoreKey,
   meilisearchTokenKey,
   RedisClientService,
 } from "@reintersect/effect/services";
 import { type Context, type Duration, Effect, Layer, Schema } from "effect";
 import { vi } from "vitest";
+import { orgAndMemberCacheKey } from "#middleware/org/cache";
 import { CurrentOrgAndMember } from "#middleware/org/definition";
+import { makeOrgAndMemberResolver, OrgMiddlewareImpl } from "#middleware/org/implementation";
 import { GetMeilisearchJWT } from "#routes/member";
 
 vi.mock("#db", () => ({
@@ -58,12 +62,14 @@ const searchRulesOf = (token: string) =>
 interface RedisStub {
   readonly reads: string[];
   readonly writes: { key: string; value: string | object }[];
+  readonly unlinked: string[];
   readonly store: Map<string, string>;
 }
 
 const createRedisStub = (seeded: ReadonlyArray<readonly [string, string]> = []): RedisStub => ({
   reads: [],
   writes: [],
+  unlinked: [],
   store: new Map(seeded),
 });
 
@@ -78,7 +84,11 @@ const orgLayer = Layer.succeed(CurrentOrgAndMember, {
   },
 } as unknown as Context.Tag.Service<typeof CurrentOrgAndMember>);
 
-const infraStub = (redisStub: RedisStub) =>
+interface InfraStubOptions {
+  readonly active?: boolean;
+}
+
+const infraStub = (redisStub: RedisStub, { active = true }: InfraStubOptions = {}) =>
   Layer.mergeAll(
     orgLayer,
     Layer.succeed(RedisClientService, {
@@ -94,9 +104,18 @@ const infraStub = (redisStub: RedisStub) =>
 
           return true as const;
         }),
+      unlink: (keys: ReadonlyArray<string>) =>
+        Effect.sync(() => {
+          redisStub.unlinked.push(...keys);
+
+          return keys.filter((key) => redisStub.store.delete(key)).length;
+        }),
     } as unknown as Context.Tag.Service<typeof RedisClientService>),
     Layer.succeed(Drizzle, {
       query: {
+        Member: {
+          findFirst: () => Effect.succeed(active ? { id: MEMBER_ID } : undefined),
+        },
         TeamMember: {
           findMany: () => ({ execute: () => Effect.succeed([{ teamId: "team_1" }]) }),
         },
@@ -215,8 +234,118 @@ describe("GetMeilisearchJWT search rules versioning", () => {
       }),
   );
 
+  it.effect("scopes stories to the workspace's open views and the ones the member may read", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub();
+
+      const { token } = yield* GetMeilisearchJWT().pipe(Effect.provide(infraStub(redisStub)));
+
+      expect(searchRulesOf(token).stories).toEqual({
+        filter: `orgId = "${ORG_ID}" AND (workspace = true OR readerMemberIds = "${MEMBER_ID}")`,
+      });
+    }),
+  );
+
+  it.effect("refuses a removed member that a replica's in-process cache still lets through", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub([[meilisearchTokenKey(MEMBER_ID), "cached-token"]]);
+
+      const rejection = yield* GetMeilisearchJWT().pipe(
+        Effect.flip,
+        Effect.provide(infraStub(redisStub, { active: false })),
+      );
+
+      expect(rejection._tag).toBe("UnauthorizedError");
+      expect(redisStub.reads).toEqual([]);
+      expect(redisStub.writes).toEqual([]);
+      expect(redisStub.unlinked).toContain(meilisearchTokenKey(MEMBER_ID));
+      expect(redisStub.unlinked).toContain(
+        makeRedisKeyValueStoreKey(orgAndMemberCacheKey(ORG_ID, "user_1")),
+      );
+      expect(redisStub.store.has(meilisearchTokenKey(MEMBER_ID))).toBe(false);
+    }),
+  );
+
   it("keeps the versioned key inside the shared Redis hash slot", () => {
     expect(meilisearchTokenKey(MEMBER_ID)).not.toBe(LEGACY_TOKEN_KEY);
     expect(meilisearchTokenKey(MEMBER_ID)).toContain("{meilisearchTokens}");
   });
+});
+
+const sessionAndUser = {
+  session: { userId: "user_1", activeOrganizationId: ORG_ID },
+  user: { id: "user_1", email: "member@example.com", firstName: "Ada", lastName: "Lovelace" },
+};
+
+const organizationDb = (deactivated: boolean) =>
+  ({
+    query: {
+      Organization: {
+        findFirst: () => ({
+          prepare: () => ({
+            execute: () =>
+              Effect.succeed({
+                id: ORG_ID,
+                name: "Reintersect",
+                members: [
+                  {
+                    id: MEMBER_ID,
+                    role: "member",
+                    userId: "user_1",
+                    organizationId: ORG_ID,
+                    subtitle: null,
+                    createdAt: new Date(0),
+                    deactivated,
+                  },
+                ],
+              }),
+          }),
+        }),
+      },
+    },
+  }) as unknown as Context.Tag.Service<typeof Drizzle>;
+
+const tokenBehindOrgMiddleware = (deactivated: boolean) =>
+  Effect.gen(function* () {
+    const kv = yield* KeyValueStore.KeyValueStore;
+    const redis = yield* RedisClientService;
+
+    const found = yield* OrgMiddlewareImpl(
+      (() => Effect.succeed(sessionAndUser)) as unknown as Parameters<typeof OrgMiddlewareImpl>[0],
+      makeOrgAndMemberResolver({ db: organizationDb(deactivated), kv, redis }),
+    )();
+
+    return yield* GetMeilisearchJWT().pipe(Effect.provideService(CurrentOrgAndMember, found));
+  });
+
+describe("GetMeilisearchJWT behind the org middleware", () => {
+  it.effect("is never reached for a member removed from the workspace", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub([[meilisearchTokenKey(MEMBER_ID), "cached-token"]]);
+
+      const rejection = yield* tokenBehindOrgMiddleware(true).pipe(
+        Effect.flip,
+        Effect.provide(Layer.merge(infraStub(redisStub), KeyValueStore.layerMemory)),
+      );
+
+      expect(rejection._tag).toBe("UnauthorizedError");
+      expect(redisStub.reads).toEqual([]);
+      expect(redisStub.writes).toEqual([]);
+    }),
+  );
+
+  it.effect("mints a token for an active member", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub();
+
+      const { token } = yield* tokenBehindOrgMiddleware(false).pipe(
+        Effect.provide(Layer.merge(infraStub(redisStub), KeyValueStore.layerMemory)),
+      );
+
+      expect(redisStub.reads).toEqual([meilisearchTokenKey(MEMBER_ID)]);
+      expect(searchRulesOf(token).stories).toEqual({
+        filter: `orgId = "${ORG_ID}" AND (workspace = true OR readerMemberIds = "${MEMBER_ID}")`,
+      });
+    }),
+  );
 });

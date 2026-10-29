@@ -7,6 +7,7 @@ export class CurrentUser extends Context.Tag("CurrentUser")<
     memberId: string;
     orgId: string;
     readonly grantCircleId?: string;
+    readonly grantCircleIds?: ReadonlyArray<string>;
   }
 >() {}
 
@@ -15,6 +16,7 @@ export interface CurrentUserSubject {
   readonly orgId: string;
   readonly userId: string;
   readonly grantCircleId?: string;
+  readonly grantCircleIds?: ReadonlyArray<string>;
 }
 
 export const currentUserSubject = ({
@@ -22,7 +24,11 @@ export const currentUserSubject = ({
   orgId,
   userId,
   grantCircleId,
-}: Context.Tag.Service<typeof CurrentUser>): CurrentUserSubject =>
-  grantCircleId === undefined
-    ? { memberId, orgId, userId }
-    : { memberId, orgId, userId, grantCircleId };
+  grantCircleIds,
+}: Context.Tag.Service<typeof CurrentUser>): CurrentUserSubject => ({
+  memberId,
+  orgId,
+  userId,
+  ...(grantCircleId === undefined ? {} : { grantCircleId }),
+  ...(grantCircleIds === undefined ? {} : { grantCircleIds }),
+});

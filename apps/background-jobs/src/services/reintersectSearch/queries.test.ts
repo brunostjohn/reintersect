@@ -1,4 +1,5 @@
 import { appObjectsAccessFilter } from "@reintersect/effect/services";
+import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
 import { describe, expect, it } from "vitest";
 import { buildSearchQueries } from "#services/reintersectSearch/queries";
 
@@ -390,5 +391,54 @@ describe("buildSearchQueries", () => {
         ({ indexUid }) => indexUid,
       ),
     ).toEqual(["decisions"]);
+  });
+
+  it("searches the stories a member reads, and only ungated story text for anyone else", () => {
+    const base = {
+      circleIds: ["circle-1"],
+      keywordOnly: false,
+      kinds: ["story"],
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "pricing page",
+    } as const;
+
+    expect(buildSearchQueries({ ...base, storyReach: "reader" })).toEqual([
+      expect.objectContaining({
+        indexUid: "stories",
+        filter: 'orgId = "org-1" AND (workspace = true OR readerMemberIds = "member-1")',
+        attributesToCrop: ["text"],
+        attributesToRetrieve: ["gate", "id", "storyId"],
+        hybrid: { embedder: EMBEDDER_NAME_BY_INDEX.stories, semanticRatio: 0.5 },
+      }),
+    ]);
+    expect(buildSearchQueries({ ...base, storyReach: "ungated" })).toEqual([
+      expect.objectContaining({
+        indexUid: "stories",
+        filter: 'orgId = "org-1" AND gate IS NULL',
+      }),
+    ]);
+  });
+
+  it("skips stories when the caller can read none, or when the kind was not asked for", () => {
+    const base = {
+      circleIds: [],
+      keywordOnly: true,
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "pricing page",
+    };
+
+    expect(buildSearchQueries({ ...base, kinds: ["story"] })).toEqual([]);
+    expect(
+      buildSearchQueries({ ...base, kinds: ["story"], storyReach: "ungated" }).map(
+        ({ indexUid }) => indexUid,
+      ),
+    ).toEqual(["stories"]);
+    expect(
+      buildSearchQueries({ ...base, kinds: ["person"], storyReach: "reader" }).map(
+        ({ indexUid }) => indexUid,
+      ),
+    ).toEqual(["members"]);
   });
 });

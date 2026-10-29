@@ -19,7 +19,7 @@ import {
   createTransactionLayer,
   type TransactionService,
 } from "@reintersect/effect/clientServices";
-import { deferredJobStore } from "@reintersect/effect/utils";
+import { deferredJobStore, withDeferredStore } from "@reintersect/effect/utils";
 import { schema } from "@reintersect/zero";
 import { type ServerDbTransaction, serverTransactionContext } from "@reintersect/zero/server";
 import { Cause, type Context, Effect, Layer, Runtime } from "effect";
@@ -80,11 +80,13 @@ export const runZeroInPrismaTransaction = <A, E, R>(effect: Effect.Effect<A, E, 
       deferredJobStore.run(deferred, () =>
         database.transaction((tx) =>
           Runtime.runPromiseExit(runtime)(
-            effect.pipe(
-              Effect.provide(
-                Layer.merge(
-                  createTransactionLayer(tx as unknown as Transaction<LiveSchema>),
-                  Layer.succeedContext(serverTransactionContext(tx)),
+            withDeferredStore(
+              effect.pipe(
+                Effect.provide(
+                  Layer.merge(
+                    createTransactionLayer(tx as unknown as Transaction<LiveSchema>),
+                    Layer.succeedContext(serverTransactionContext(tx)),
+                  ),
                 ),
               ),
             ),

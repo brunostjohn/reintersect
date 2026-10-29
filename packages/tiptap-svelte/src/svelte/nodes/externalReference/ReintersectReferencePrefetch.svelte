@@ -34,6 +34,12 @@
     if (details.kind === "agent" && conversation)
       return { kind: "agent", id: details.identifier, href: conversation.href };
 
+    const { person } = reference;
+    if (person) return { kind: "person", id: person.id, href: person.href };
+
+    const { circle } = reference;
+    if (circle) return { kind: "circle", id: circle.id, slug: circle.slug, href: circle.href };
+
     return undefined;
   });
   useNavigationPrefetch(() => target);

@@ -1,11 +1,13 @@
+import type { MemoryScope } from "@reintersect/agent-memory";
 import type {
   MemoryConversationEvent,
   MemoryConversationOwner,
   RenderedMemoryEntry,
 } from "#memory/types";
 import type { ConversationPrivacySource } from "#services/conversationPrivacy";
-import { AgentMemory } from "@reintersect/agent-memory";
+import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
+import { loadChatReaders, scopeWithinChatReaders } from "#ai/tools/chatReaders";
 import { memoryRepositoryCandidates } from "#memory/repositoryScopes";
 import { buildMemoryScopeInputs } from "#memory/scopes";
 import { assembleMemorySource } from "#memory/sourceMessages";
@@ -45,6 +47,33 @@ export const memoryPersonalExtraction = ({
     entries,
     ({ authorMemberId }) => authorMemberId === null || authorMemberId === ownerMemberId,
   );
+
+export interface SharedChatWriteScopesOptions {
+  readonly allowed: ReadonlyArray<MemoryScope>;
+  readonly conversation: ConversationMemorySourceOptions["conversation"];
+  readonly owner: MemoryConversationOwner;
+}
+
+export const sharedChatWriteScopes = Effect.fn("memory.conversationSource.sharedChatWriteScopes")(
+  function* ({ allowed, conversation, owner }: SharedChatWriteScopesOptions) {
+    if (isPrivateConversation(conversation, owner.memberId)) {
+      return Option.none<ReadonlyArray<MemoryScope>>();
+    }
+
+    const chat = yield* loadChatReaders({ conversationId: conversation.id, user: owner });
+    const within = yield* Effect.filter(
+      Array.filter(allowed, ({ kind }) => kind !== "member" && kind !== "pair"),
+      (scope) => scopeWithinChatReaders({ chat, scope }),
+    );
+
+    yield* Effect.annotateCurrentSpan({
+      "memory.shared_chat.readers": chat.memberIds.length,
+      "memory.shared_chat.write_scopes": within.length,
+    });
+
+    return Option.some<ReadonlyArray<MemoryScope>>(within);
+  },
+);
 
 export const totalChars = (entries: ReadonlyArray<RenderedMemoryEntry>) =>
   pipe(
@@ -88,9 +117,14 @@ export const buildConversationMemorySource = Effect.fn("memory.conversationSourc
     extraRepositoryIds: repositoryCandidates.map(({ repositoryId }) => repositoryId),
     subject: owner,
   });
-  const allowed = connectedCircle
+  const offered = connectedCircle
     ? Array.filter(granted, (scope) => scope.kind === "workspace")
     : granted;
+  const writable = yield* sharedChatWriteScopes({ allowed: offered, conversation, owner });
+
+  if (Option.exists(writable, Array.isEmptyReadonlyArray)) return Option.none();
+
+  const allowed = Option.getOrElse(writable, () => offered);
   const scopeInputs = yield* buildMemoryScopeInputs({
     allowed,
     authorMemberIds: pipe(
@@ -120,11 +154,16 @@ export const buildConversationMemorySource = Effect.fn("memory.conversationSourc
     sourceKind: "agent_chat",
   });
 
-  return {
+  return Option.some({
     evidenceChars: totalChars(evidence),
     evidenceParts: evidence.length,
     repositoryCount: scopeInputs.repositories.length,
     scopes: scopeInputs.scopes,
     source,
-  };
+    writableScopeKeys: Option.map(writable, (scopes) => Array.map(scopes, scopeKey)),
+  });
 });
+
+export type ConversationMemorySource = Option.Option.Value<
+  Effect.Effect.Success<ReturnType<typeof buildConversationMemorySource>>
+>;

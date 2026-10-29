@@ -31,6 +31,11 @@ import type {
 } from "./integrations";
 import type { ReactionAnchor as ReactionAnchorPayload } from "./reactionAnchor";
 import type { StagedUploads as StagedUploadsPayload } from "./stagedUploads";
+import type {
+  StoryBriefSentencesPayload,
+  StoryCitationRefsPayload,
+  StoryPassageAnchorPayload,
+} from "./storyJson";
 import type { VoiceMemoSummaryPayload } from "./voiceMemo";
 
 declare global {
@@ -61,6 +66,9 @@ declare global {
     type ConnectChatEventPayload = ConnectChatEventPayloadShape;
     type VoiceMemoSummary = VoiceMemoSummaryPayload;
     type StagedUploads = StagedUploadsPayload;
+    type StoryPassageAnchor = StoryPassageAnchorPayload;
+    type StoryBriefSentences = StoryBriefSentencesPayload;
+    type StoryCitationRefs = StoryCitationRefsPayload;
   }
 }
 
@@ -166,6 +174,14 @@ export type {
 } from "./integrations";
 export type { ReactionAnchor } from "./reactionAnchor";
 export type { StagedUpload, StagedUploadKind, StagedUploads } from "./stagedUploads";
+export type {
+  StoryBriefSentence,
+  StoryBriefSentenceSource,
+  StoryBriefSentencesPayload,
+  StoryCitationRef,
+  StoryCitationRefsPayload,
+  StoryPassageAnchorPayload,
+} from "./storyJson";
 export {
   AgentCodingCommandMode,
   AgentCodingCommandState,

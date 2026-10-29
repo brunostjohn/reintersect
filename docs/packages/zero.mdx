@@ -87,6 +87,28 @@ bounds when the query reaches its limit.
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
 | `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
 
+## What zero-cache replicates
+
+zero-cache replicates one Postgres publication, `reintersect_zero`, set through
+`ZERO_APP_PUBLICATIONS`. Its table list is every table of the generated Zero schema under its
+Postgres name, so the replica holds exactly the tables `schema` names, and the server-only tables in
+the generator's `excludeTables` (tokens, secrets, Stories' documents and task logs) never reach it.
+The publication is a database object registered in `packages/database`; see
+[Zero publication](/packages/database#zero-publication).
+
+- **Adding a synced table.** The publication's marker goes stale, so `@reintersect/database`'s tests
+  fail until a migration from `db:objects:migration` (or `--append` onto the table's own migration)
+  adds it. That migration has to deploy before clients whose schema names the table: zero-cache
+  refuses a client schema with a table it doesn't replicate. A table newly added to the publication
+  is hidden from clients until zero-cache has backfilled its rows.
+- **Removing a table from the schema.** The same change needs the migration that drops it from the
+  publication, and migrations deploy before clients, so a client still on the old schema gets
+  `SchemaVersionNotSupported` and the dashboard's app update prompt (`appUpdate.zeroUpdateNeeded`)
+  until it reloads.
+- **Changing `ZERO_APP_PUBLICATIONS` itself** makes zero-cache resync its replica from scratch, with
+  replication lag until the new replica is ready. Local stacks do it automatically
+  (`ZERO_AUTO_RESET`); production is a deploy step ([Deployment: Stories](/operations/deployment#stories)).
+
 ## Consumers
 
 - `apps/dashboard` imports `mutators`, `queries`, `schema`, and types from `@reintersect/zero`; the reactive Svelte client comes from `@reintersect/zero-svelte` re-exported through `$lib/components/zero`.
@@ -1103,6 +1125,19 @@ resolves an unfiled circle chat message, which has no post. It is readable when 
 accessible circle or its own `team` has the caller as an active member, and it carries the author,
 the circle, the post with its circle, and the stream entry. The dashboard reads reply quotes
 through it; mobile still reads them through `citedSource`.
+
+`citations.citedAgentMessage` accepts an agent answer `ref` (provenance kind `agent_message`, the
+`MemberAgentConversationAssistantMessage` id) and returns the answer with its chat, readable only
+through `accessibleAgentConversation` (the chat isn't deleted and the caller owns it or it's shared
+with them or one of their circles). The dashboard citation shows the transcript summary's outcome
+sentence or last text and links to the chat at that answer (`#agent-<id>`).
+
+`citations.citedCodingSession` accepts a coding session `ref` (provenance kind `coding_session`,
+cited only under a `member:<id>` story gate) and returns the `AgentCodingSession` row with its
+member and user, only to the member who ran it, in their workspace, while they're active
+(`isMemberFull`). Events aren't synced, so the dashboard citation shows the repository, branch and
+`lastEventAt` and links to the coding sessions card in Settings > Agents > Memory
+(`/settings/agents/memory`).
 
 Native message references use `circleChat.messageReference({ messageId })`, not the broader
 citation lookup. It requires `internal: false`, an existing stream entry, and active membership
@@ -2626,7 +2661,9 @@ membership (`isTeamMember`), so an admin sees the title of a link in a private c
 circle. `posts.thisPost` relates `publicLinks` (both kinds), which the post's Public chip reads.
 
 `publicLinks.forSource` also answers `chatMessage` (`sourceId` is the message id; the caller must
-be a member of the message's circle) and `chatConversation` (`sourceId` is the `postId`).
+be a member of the message's circle), `chatConversation` (`sourceId` is the `postId`) and `story`
+(`sourceId` is the `storyId`; the story must pass `readableNarrowedStory`), and `myLinks` keeps a
+story link while the caller can still read its story.
 `publicLinks.circleLinks({ teamId })` returns every `post`, `chatMessage` and `chatConversation`
 link in a circle the caller can read, in one query, for the markers on chat rows and conversation
 lists. `publicLinks.circleRole({ teamId })` returns the caller's own active membership row in a
@@ -2680,6 +2717,89 @@ The backend overrides swap the placeholder for the real token, build the snapsho
 `PublicLinksDisabledError` while the workspace switch is off, revoke everything when it is switched
 off, and own the analytics; see
 [Public links: Sharing, updating and stopping](/architecture/public-links#sharing-updating-and-stopping).
+
+### Stories
+
+`src/queries/stories.ts` and `src/mutations/stories/` hold the dashboard's
+[Stories](/architecture/stories) reads and corrections. Every mutator has a backend override in
+`apps/backend/src/mutations/server/stories/`, and the args schemas are exported from
+`@reintersect/zero/mutations`.
+
+The access helpers live in `src/helpers/story.ts`:
+
+| Helper | Use |
+| --- | --- |
+| `readableStory(ctx)` | The story audience rule on a `story` query: the caller's workspace is active (`activeWorkspace` as a scalar pinned to `ctx.orgId` and the session member, so zero-cache resolves it to a literal before planning) and the audience is the workspace, a circle the caller can read (`hasAccess`), a pair that names the caller with both ids set, an agent chat in this workspace the caller can open, or the caller's own member story. A story being composed (`composeState` set) passes only for its requester (`composeRequestedByMemberId`). The planner picks the join direction, which suits the list queries. |
+| `readableNarrowedStory(ctx)` | The same rule with parent-driven joins (`flip: false`, `hasNarrowedAccess`), for a query already narrowed to one story or row. |
+| `passesStoryGate(ctx)` | The gate on a gated row (`StoryGatedTable`: `storySource`, `storyRevision`, `storyReaction`, `storyAgentRun`, `storyGuidance`, `storyActivityDay`, `storyMemoryFact`): `gateKind` `story` (ungated), a circle the caller can read, a pair or member gate that names the caller, or an agent chat the caller can open. |
+| `readableStoryRow(ctx)` | A gated row whose story passes `readableNarrowedStory` and whose own gate passes `passesStoryGate`. |
+| `gateColumns(gate)` | The typed gate columns a mutator writes for a `StoryGate`, or for `null` (ungated, `gateKey` `story`). |
+| `withStoryReadSignals(ctx)` (`src/helpers/storyRead.ts`) | Relates what the unread rule reads on a `story` query: `memberReads`, the caller's own `MemberStoryRead` row (`.one()`), and `revisions`, its newest history revision the caller's gates pass (`storyHistoryRevisions`: no `agentPrompt` or `steer` revision, no blank summary, the same lines `stories.revisions` shows). `othersStoryPhaseChanges(ctx)` keeps the phase changes someone else, or the machine, made. |
+| `storyUnread({ story, reader })`, `storyUnreadCount({ stories, reader })` | The unread rule, pure: a story is unread when its newest such revision, or a phase change someone else made, is later than the reader's `readAt`, or, never opened, later than the latest of when they joined (`reader.joinedAt`, the member's `createdAt`), the story's `createdAt` and its `readThroughAt`. `storyChangedSinceMark` says whether anything changed after the reader's own mark. |
+
+These mirror the rule in `@reintersect/database`, and the parity matrix's `zero` column
+(`helpers/storyAudienceParity.test.ts`) holds them to the same expected table; see
+[Story audience rule](/packages/database#story-audience-rule).
+
+| Query | Returns |
+| --- | --- |
+| `stories.page({ view?, q?, phase?, dir, limit, start })` | A page of readable stories, each with its latest 50 phase changes and its read signals (`withStoryReadSignals`) for the row's unread dot. `view` is `live` (the default: not dismissed, merged or archived) or `dismissed` (dismissed, not merged), `q` is an `ILIKE` match on the title, and `phase` keeps one `StoryPhase`. Ordered by `phaseRank`, `lastActivityAt` and `id`. The dashboard builds pages with `getStoriesPageQuery` and `STORIES_PAGE_SIZE` (50) in `apps/dashboard/src/lib/components/stories/storiesPage.ts`. |
+| `stories.row({ view?, q?, phase?, id })` | One row of `page`, for the virtual list. |
+| `stories.byId({ storyId })` | One readable story with its `state`, dismissed and merged ones included, so the page can follow `mergedIntoStoryId`. |
+| `stories.readState({ storyId })` | One readable story with its read signals (`withStoryReadSignals`) and the latest phase change someone else made, so the story page can tell whether something changed while it was open. |
+| `stories.unreadCount()` | The sidebar's unread count, counted in the dashboard with `storyUnreadCount`: up to `STORY_UNREAD_LIMIT` (100) live, readable stories by `lastActivityAt` and `id`, newest first, each with its read signals and the latest phase change someone else made. A story changed only further down than that isn't counted; its list row still shows the dot. |
+| `stories.reader()` | The caller's own member row, whose `createdAt` is the never-opened baseline. |
+| `stories.reference({ storyId })` | One readable story with `audienceTeam`, for story references. |
+| `stories.waitingPeople({ personIds })` | The outside people a story waits on: up to `STORY_WAITING_PEOPLE_LIMIT` (20) Person rows in the caller's workspace (`workspacePerson`) from the story's `waitingOnPersonIds`, by `normalizedName` and `id`, with `member.user`. The ids come from a story row the caller can already read, and a Person row carries no story text. List rows, reference chips and the status line read it (`StoryWaitingPersonRow`). |
+| `stories.sources({ storyId, kind?, dir, limit, start })` | A page of active, readable sources by `lastActivityAt` and `id`. |
+| `stories.timelineMoments({ storyIds, from, to })` | The timeline's one moments read: up to `STORY_TIMELINE_STORIES_LIMIT` (50) readable stories (`readableNarrowedStory`), each with its active sources that carry a `momentKind` in the window and pass `passesStoryGate`, oldest first, at most `STORY_MOMENTS_LIMIT` (200) per story (`StoryTimelineMomentsRow`, `StoryTimelineMomentRow`). The timeline sends one query per 50 loaded rows, with the ids sorted and `from`/`to` snapped to whole zoom spans, so panning inside a span never re-queries. |
+| `stories.historyMoments({ storyId, dir, limit, start })` | A page of one readable story's active sources that carry a `momentKind`, by `occurredAt` and `id` (`StoryHistoryMomentRow`; the cursor takes `occurredAt`). The story page's History panel reads it newest first, one more than it shows (`getStoryHistoryMomentsQuery`), so a story with more moments than the timeline's per-story cap still shows its newest. |
+| `stories.forConversation({ postId })` | Up to 20 active sources from that conversation whose story is live and readable and whose gate the caller passes, with their `story`, for the pane's "Part of" line. |
+| `stories.reactions({ storyId })` | Readable reactions with `member.user`. |
+| `stories.revisions({ storyId, dir, limit, start })` | A page of readable revision lines, without `agentPrompt` and `steer` revisions (they exist for undo) or blank summaries. |
+| `stories.phaseChanges({ storyId })` | The latest 50 phase changes of a readable story. |
+| `stories.activity({ storyId, from })` | Readable `StoryActivityDay` rows from a UTC day on. |
+| `stories.settled({ storyId })` | Up to 50 readable `StoryMemoryFact` rows whose memory is current, with the `memory`. |
+| `stories.guidance({ storyId })` | Active, readable guidance lines. |
+| `stories.myRuns({ storyId, since })` | The caller's own `/agent` and Steer runs since a time. |
+| `stories.brief()` | The caller's newest `MemberStoryBrief` in this workspace. |
+| `stories.runMessages({ messageIds })` | Up to 5 circle messages the caller can read (`readableMessage`), with author, reactions, uploaded attachments and voice memo previews (`voiceMemoPreviews`, gated with the message), for a message run block. |
+
+| Mutator | Does |
+| --- | --- |
+| `stories.create({ storyId, createdAt, audience, from })` | Starts a story for an audience the caller can read: the workspace, a circle they're an active member of, a pair with another active member, or an agent chat they can open (`STORY_AUDIENCE_REFUSED_MESSAGE` otherwise). It inserts an empty title, a null emoji, `discussing`, a `StoryState` row at revision 0 and, with `from`, the first person source. |
+| `stories.findThread({ storyId, prompt })` | Find a thread: inserts a workspace story the caller is composing (`composeState: "finding"`, the trimmed 3 to 500 character prompt, the caller as `composeRequestedByMemberId`), with a working title from the prompt (`workingStoryTitle`, at most 60 characters), a manual emoji and a `StoryState` row. The override refuses a fourth story in flight (`STORY_COMPOSE_LIMIT`) and defers `find-story-thread`. |
+| `stories.retryCompose({ storyId })` | The caller's own `empty` or `failed` story back to `finding` (`STORY_COMPOSE_RETRY_REFUSED_MESSAGE` otherwise); the override defers `find-story-thread` again. |
+| `stories.setPhase({ storyId, phase, waitingOnMemberId?, changeId, at })` | A person's phase (`phaseSource: "person"`), with `waitingOnMemberId` only for `waiting`, and a `StoryPhaseChange` row when the phase moved. When the phase or the member waited on changes, it also clears `waitingOnPersonIds`, `waitingOnProbablePersonIds` and `waitingOnLabel`. Returns `{ changed }`. |
+| `stories.dismiss`, `stories.restore` | Set or clear `dismissedAt`. Return `{ changed }`. |
+| `stories.merge({ storyId, intoStoryId })` | Checks both stories are live and different; the override does the merge. |
+| `stories.requestUpdate({ storyId })` | Stamps `updateRequestedAt` at most once per `STORY_UPDATE_REQUEST_COOLDOWN` (10 minutes). Returns `{ requested }`. |
+| `stories.requestBrief({})` | Writes nothing; returns `{ requested }`, true while the caller has no `memberStoryBrief` row in their workspace. The backend override then defers a `viewer` `write-story-brief` job. |
+| `stories.react`, `stories.unreact` | One reaction per member, emoji and `storyReactionAnchorKey` (the whole story or a passage), stored under the passage's gate. |
+| `stories.markRead({ storyId })` | Upserts the caller's `MemberStoryRead` with `readAt` from `Clock` (the server's on the server), only for a story they can read (`readableNarrowedStory`, quietly nothing otherwise) and never backwards. The override replays the client effect. |
+| `stories.addSource`, `stories.removeSource`, `stories.restoreSource` | A person source (`assignedBy: "person"`) carrying its target's gate, and its `state` moved between `active` and `removed`. |
+| `stories.ask`, `stories.steer` | Queue a `storyAgentRun`: `prompt` with the prompt block id, or `steer` with a passage anchor, under the gate the caller typed in. |
+| `stories.undoRun`, `stories.retryRun`, `stories.settleRun` | The caller's own runs: request undo of an applied, unsettled run; retry an `applied`, `empty` or `failed` run once, with `attempt + 1`; or mark a run settled. |
+| `stories.addGuidance`, `stories.editGuidance` | Guidance lines, at most `STORY_GUIDANCE_MAX_LINES` (12) and `STORY_GUIDANCE_MAX_CHARS` (1,200) per gate. Editing an agent's line makes it the caller's; `retire` sets `retiredReason` `removed_by_person`. |
+
+`findLiveStory` (not dismissed, merged or archived) guards `setPhase`, `merge`, `requestUpdate`,
+`addSource`, `ask`, `steer` and `retryRun`; `findReadableStory` guards `dismiss`, `restore`, `react`
+and `addGuidance`, which also refuses a merged story. Both fail with `NotAllowedException` and
+`STORY_UNAVAILABLE_MESSAGE`. `unreact`, `removeSource`, `restoreSource`, `editGuidance`, `undoRun`,
+`retryRun` and `settleRun` read their own row through `readableStoryRow` (`retryRun` also needs a
+live story). A write that names a gate goes through `assertPassesGate`, which
+refuses a gate the caller can't read (`STORY_GATE_REFUSED_MESSAGE`). While a story is composing (`composeState`
+set), `findLiveStory`, `addGuidance`, `editGuidance`, `removeSource` and `restoreSource` fail with
+`GenerationInProgressException` and `STORY_COMPOSING_MESSAGE`.
+
+The title and emoji are never written through Zero after insert. `create` leaves the title empty,
+`findThread` inserts a working title from the prompt, no mutator touches them afterwards, and the collab owner's flush mirrors them from the document onto `Story` (see
+[Stories: Corrections](/architecture/stories#corrections)).
+
+`StoryState` keeps the fields that change on every flush and writer pass off `Story`, 1:1:
+`docRevision`, `lastEditedAt` and `lastEditedByMemberId` from the collab flush, and
+`writingSince` and `lastWrittenAt` from the worker (`stories/write/mirror.ts`). Only `byId` relates
+it, so those writes never change a `page` or `row` result.
 
 ## Server transactions
 

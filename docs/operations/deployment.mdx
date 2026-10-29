@@ -307,9 +307,10 @@ its own `BEGIN`/`COMMIT`). A wrapped migration that fails rolls back entirely. I
 commits but `migrate resolve` fails, run `prisma migrate resolve --applied <folder>` by hand.
 
 Right after the migrations, the job runs `pnpm --filter @reintersect/database db:objects:check`
-against the same database. It compares the live functions, triggers, CHECK constraints and partial
-indexes with the database objects registry (see the database package docs). Any drift (a missing,
-stale, disabled or unregistered object) fails the job and blocks the deploy. The PR
+against the same database. It compares the live functions, triggers, CHECK constraints, partial
+indexes and the Zero publication with the database objects registry (see the database package
+docs). Any drift (a missing, stale, disabled or unregistered object) fails the job and blocks the
+deploy. The PR
 `check-migrations` job runs the same check against a fresh database after applying every migration.
 The worker repeats the comparison at boot (`DbObjectsGateLive`, against the committed
 `reference.json`): drift is logged and reported to Sentry and keeps the Connect drain off, while the
@@ -431,6 +432,52 @@ fails that folder, because only a superuser role can create the extension on Pla
 after the deploy, run `person-members` for all workspaces (see
 [Backfill Central](/reference/backfill-central#people-for-members)) so members that predate the
 migration get their Person. See [Database: pgvector](/packages/database#pgvector).
+
+### Stories
+
+The first deploy of [Stories](/architecture/stories) needs these, and each Infisical or Railway
+change needs Bruno's go first:
+
+1. **The backend drain.** Set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to at least `15` on the backend
+   service, so a replica that gets `SIGTERM` can seal its stories and release their leases before
+   Railway kills it. Without it every deploy is an unclean takeover and every open story editor
+   reloads once. See [Story collaboration: failover](/architecture/stories-collab#failover).
+2. **The variables.** `STORY_COLLAB_TICKET_SECRET` on the backend, `STORY_COLLAB_SERVICE_SECRET` on
+   the backend and the worker (the same value), `STORY_COLLAB_INTERNAL_URL` on the worker (the
+   backend's internal origin), and `STORIES_JOBS` if the pipeline should start off. Set them in
+   Infisical `staging` and `prod` and in the Railway variables, since Infisical doesn't sync to
+   Railway. Never put `STORY_COLLAB_INTERNAL_URL` in Infisical `dev`: it would replace each local
+   stack's own backend URL. See [Environment variables: Stories](/reference/env-vars#stories).
+3. **The migrations.** `20261223100000_stories_enum_values` adds the enum values on their own,
+   because a value can't be used in the transaction that adds it. `20261223100100_stories` and its
+   follow-ups `20261223100110` to `20261223100130` sort before the `CONCURRENTLY` index folders
+   (`20261223100200` to `20261223100600`), so they still take the quiet one-transaction path; the
+   index folders each run alone. `migrate-monorepo` applies them like any release.
+   `20261224120000_zero_publication` creates the `reintersect_zero` publication (see
+   [Database: Zero publication](/packages/database#zero-publication)). It sorts after the index
+   folders, so plain `prisma migrate deploy` runs it with Zero's DDL triggers on; zero-cache's
+   trigger ignores `ALTER PUBLICATION` on a publication it doesn't replicate and has no
+   `CREATE PUBLICATION` hook. Hosted zero-cache doesn't use it yet and keeps replicating its default
+   publication of every `public` table. The migrating role needs `CREATE` on the database and
+   ownership of every listed table.
+4. **The Zero publication.** Only after that migration has landed, set `ZERO_APP_PUBLICATIONS` to
+   `reintersect_zero` on hosted zero-cache, which Rocicorp configures. It is a production config
+   change, so it needs Bruno's go when it's applied. Changing the publication set makes zero-cache
+   resync its replica from scratch once, with replication lag until the new replica is ready, so
+   pick a quiet hour. That resync copies only the client schema's tables instead of every `public`
+   table, and it takes the server-only tables out of the replica. Setting it before the migration
+   stops zero-cache at setup with "Unknown or invalid publications". Rocicorp's alternative for a
+   change without disruption is a new Zero app on the new publication.
+5. **The backfill.** The first unit sweep backfills every workspace (no feed has a cursor yet), and
+   the first nightly detection clusters the last 120 days and creates every story it finds, with no
+   daily limit; judge and writer spend are uncapped and logged in `StoryTaskLog`. A leftover
+   `STORIES_DAILY_CREATE_CAP` on a deployed worker does nothing and can be deleted. Set `STORIES_JOBS=false` to stop the pipeline during an incident; deletion
+   purges, regate, merges, `/agent` runs and edit recording keep running.
+6. **Verify.** Compare the backend and worker error and 5xx rates per 5 minutes against the hour
+   before the deploy in Axiom (see [Observability](/operations/observability)).
+
+The story mutators find a replica with `PUBSUB CHANNELS`, which Railway's Redis allows; a managed
+Redis that blocks it breaks passage reads when no replica holds a story.
 
 ## Release recovery
 

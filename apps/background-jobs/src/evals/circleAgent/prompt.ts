@@ -23,13 +23,18 @@ import {
   EVAL_THREAD_ROOT_ID,
   evalPromptRoom,
 } from "#evals/circleAgent/promptRoom";
-import { askerIdOf, EVAL_ASKER_ID, EVAL_TIME_ZONE, requestTextOf } from "#evals/circleAgent/room";
+import {
+  askerIdOf,
+  EVAL_APP_ORIGIN,
+  EVAL_ASKER_ID,
+  EVAL_TIME_ZONE,
+  requestTextOf,
+} from "#evals/circleAgent/room";
 import { EVAL_CIRCLE_ID } from "#evals/circleAgent/simulatorState";
+import { evalSharedStory, storiedCitations, storiedOrigin } from "#evals/circleAgent/stories";
 import { canPin, EVAL_CHAT_OFFER, statusToolOffered } from "#evals/circleAgent/toolNames";
 
 type EvalPromptRoom = Effect.Effect.Success<ReturnType<typeof evalPromptRoom>>;
-
-const EVAL_APP_ORIGIN = "https://app.reintersect.com";
 
 const conversationHeader = (circleName: string) => {
   const conversationUrl = getConversationPermalink({
@@ -129,14 +134,15 @@ const unpromptedContext = ({ fixture, room, origin }: UnpromptedPathOptions) => 
   const mentionable = mentionableOf(input, origin);
   const roster = Array.map(input.roster, ({ id, name }) => ({ memberId: id, name }));
   const anchored = origin.kind === "reason" || origin.kind === "overlap";
+  const sharedStory = evalSharedStory(input);
 
   return {
     ...room,
     speaker: Option.none(),
     reader: circleAgentReader({ orgId: EVAL_ORG_ID }),
     unprompted: Option.some({
-      origin: originMaterialOf(origin),
-      citations: citationsOf(origin),
+      origin: storiedOrigin(originMaterialOf(origin), sharedStory),
+      citations: storiedCitations(citationsOf(origin), sharedStory),
       mentionable,
       anchorPostId: Option.liftPredicate(EVAL_POST_ID, () => anchored),
       anchorMessageId,

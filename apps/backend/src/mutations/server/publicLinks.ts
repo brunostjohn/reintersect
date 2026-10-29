@@ -11,6 +11,7 @@ import {
   hasActiveTeamMemberBySession,
   inAccessibleTeamBySession,
   ownedAgentConversation,
+  readableNarrowedStory,
 } from "@reintersect/zero/helpers";
 import {
   CreatePublicLinkArgsSchema,
@@ -99,7 +100,14 @@ const freezePublicLink = Effect.fn("publicLinks.freeze.server")(function* ({
 
 type LinkEventSource = Pick<
   PublicLink,
-  "id" | "kind" | "postId" | "agentConversationId" | "passportMemberId" | "messageId" | "shape"
+  | "id"
+  | "kind"
+  | "postId"
+  | "agentConversationId"
+  | "passportMemberId"
+  | "messageId"
+  | "storyId"
+  | "shape"
 >;
 
 const linkEventProperties = ({
@@ -109,12 +117,13 @@ const linkEventProperties = ({
   agentConversationId,
   passportMemberId,
   messageId,
+  storyId,
   shape,
 }: LinkEventSource) => ({
   link_kind: kind,
   link_shape: shape,
   target_link_id: id,
-  target_source_id: postId ?? agentConversationId ?? passportMemberId ?? messageId ?? "",
+  target_source_id: postId ?? agentConversationId ?? passportMemberId ?? messageId ?? storyId ?? "",
 });
 
 const shareEventProperties = (
@@ -191,6 +200,7 @@ export const publicLinkServerMutators = {
               ),
               exists("agentConversation", ownedAgentConversation(ctx)),
               cmp("passportMemberId", "=", ctx.memberId),
+              exists("story", readableNarrowedStory(ctx)),
             ),
           )
           .one(),

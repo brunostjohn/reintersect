@@ -19,7 +19,7 @@ import {
   createTransactionLayer,
   type TransactionService,
 } from "@reintersect/effect/clientServices";
-import { deferredJobStore } from "@reintersect/effect/utils";
+import { deferredJobStore, withDeferredStore } from "@reintersect/effect/utils";
 import { schema } from "@reintersect/zero";
 import { type ServerDbTransaction, serverTransactionContext } from "@reintersect/zero/server";
 import { type Context, Effect, Exit, Runtime } from "effect";
@@ -79,14 +79,16 @@ export const runInServerTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) 
         database
           .transaction(async (tx) => {
             const settled = await Runtime.runPromiseExit(runtime)(
-              effect.pipe(
-                Effect.provide(createTransactionLayer(tx as unknown as Transaction<LiveSchema>)),
-                Effect.provide(serverTransactionContext(tx)),
-                Effect.provideService(
-                  PrismaTransactionClientService,
-                  tx.dbTransaction.wrappedTransaction,
-                ),
-              ) as Effect.Effect<A, E, Exclude<R, ProvidedInTransaction>>,
+              withDeferredStore(
+                effect.pipe(
+                  Effect.provide(createTransactionLayer(tx as unknown as Transaction<LiveSchema>)),
+                  Effect.provide(serverTransactionContext(tx)),
+                  Effect.provideService(
+                    PrismaTransactionClientService,
+                    tx.dbTransaction.wrappedTransaction,
+                  ),
+                ) as Effect.Effect<A, E, Exclude<R, ProvidedInTransaction>>,
+              ),
             );
 
             if (Exit.isFailure(settled)) throw new RolledBack(settled);

@@ -1,7 +1,11 @@
 <script module lang="ts">
   import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import { expect, userEvent, waitFor } from "storybook/test";
+  import { expect, userEvent, waitFor, within } from "storybook/test";
+  import {
+    PANE_STORIES_ONE,
+    PANE_STORIES_SEVERAL,
+  } from "$lib/components/stories/pane/paneStoryLineFixtures";
   import PaneActionsPlayground from "./PaneActionsPlayground.svelte";
 
   const { Story } = defineMeta({
@@ -197,6 +201,32 @@
       await play(context);
       await laneHidesTheScrollbar(context.canvasElement);
     };
+
+  const showsTheStoryLine = async (context: PlayContext) => {
+    await fitsOnTheFullHeader(context);
+    await waitFor(
+      () =>
+        expect(
+          liveHeader(context.canvasElement)?.querySelector("[data-pane-story-line]"),
+        ).toBeTruthy(),
+      SETTLE_TIMEOUT,
+    );
+  };
+
+  const offersStartAStory = async (context: PlayContext) => {
+    await fitsOnTheFullHeader(context);
+
+    const menu = liveHeader(context.canvasElement)?.querySelector<HTMLElement>(
+      "[data-conversation-menu]",
+    );
+
+    if (!menu) return;
+
+    await userEvent.click(menu);
+    await expect(
+      await within(context.canvasElement.ownerDocument.body).findByText(m.stories_start()),
+    ).toBeVisible();
+  };
 
   const leavesTheLineOut = async (context: PlayContext) => {
     await fitsOnTheFullHeader(context);
@@ -441,4 +471,41 @@
   name="No description after the window, dark"
   args={{ theme: "dark", scenario: "short", describing: "expired" }}
   play={leavesTheLineOut}
+/>
+
+<Story
+  name="Part of a story, full header, dark"
+  args={{ theme: "dark", scenario: "short", stories: PANE_STORIES_ONE }}
+  play={showsTheStoryLine}
+/>
+
+<Story
+  name="Part of a story, full header, light"
+  args={{ theme: "light", scenario: "short", stories: PANE_STORIES_ONE }}
+  play={showsTheStoryLine}
+/>
+
+<Story
+  name="Part of several stories, full header, dark"
+  args={{ theme: "dark", scenario: "short", resources: 2, stories: PANE_STORIES_SEVERAL }}
+  play={showsTheStoryLine}
+/>
+
+<Story
+  name="Phone, part of a story, full header, dark"
+  args={{ theme: "dark", scenario: "short", stories: PANE_STORIES_ONE }}
+  globals={PHONE}
+  play={showsTheStoryLine}
+/>
+
+<Story
+  name="Menu offers Start a story, dark"
+  args={{ theme: "dark", scenario: "short" }}
+  play={offersStartAStory}
+/>
+
+<Story
+  name="Menu offers Start a story, light"
+  args={{ theme: "light", scenario: "short" }}
+  play={offersStartAStory}
 />

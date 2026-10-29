@@ -380,6 +380,90 @@ describe("loadPostLinks", () => {
   );
 
   it.effect(
+    "names a story reference by its kind and never by its title",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const storyUrl = "https://app.reintersect.com/stories/memory-source-links-story";
+        const storyRef = "reintersect:story:memory-source-links-story";
+        const storyContent: JSONContent = {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "externalReference",
+                  attrs: {
+                    provider: "reintersect",
+                    identifier: "story:memory-source-links-story",
+                    url: storyUrl,
+                    title: null,
+                  },
+                },
+              ],
+            },
+          ],
+        };
+
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: POST_ID,
+            authorId: BRUNO_MEMBER_ID,
+            content: storyContent,
+            teamId: ALL_HANDS_TEAM_ID,
+            title: { type: "doc", content: [] },
+          },
+        });
+        yield* db.connectorResource.create({
+          data: {
+            id: "memory-source-links-story",
+            organizationId: REINTERSECT_ORG_ID,
+            provider: "Reintersect",
+            externalRef: storyRef,
+            url: storyUrl,
+            title: "Story",
+            description: "",
+            details: {
+              _tag: "reintersect",
+              version: 3,
+              kind: "story",
+              storyId: "memory-source-links-story",
+            },
+            syncedAt: new Date(),
+          },
+        });
+        yield* db.postResource.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            postId: POST_ID,
+            provider: "Reintersect",
+            externalRef: storyRef,
+            boundBy: "post",
+          },
+        });
+
+        const loaded = yield* loadPostLinks({
+          contents: [{ content: storyContent, key: POST_ID }],
+          organizationId: REINTERSECT_ORG_ID,
+          postId: POST_ID,
+        });
+
+        expect(linksFor(loaded, POST_ID)).toMatchObject([
+          {
+            externalRef: storyRef,
+            heading: `Story (${storyUrl})`,
+            kind: "story",
+            publicHeading: `Story (${storyUrl})`,
+            source: "Reintersect",
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "leaves out a dismissed binding and a plain web link",
     () =>
       Effect.gen(function* () {

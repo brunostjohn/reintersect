@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Either, Schema } from "effect";
 import { passportShareFixture } from "#testFixtures/passport";
-import { PublicLinkMediaSchema, PublicLinkSchema } from "./publicLink";
+import { PublicLinkMediaSchema, PublicLinkSchema, PublicStoryQuoteAttrsSchema } from "./publicLink";
 
 const AT = "2026-10-07T09:00:00.000Z";
 
@@ -168,6 +168,69 @@ const WHOLE_PAYLOAD = {
 
 const OUTCOME_PAYLOAD = { shape: "outcome", card: CARD, resources: RESOURCES };
 
+const STORY_PAYLOAD = {
+  masthead: {
+    emoji: "📱",
+    title: "Mobile app",
+    phase: "doing",
+    whereStands: "The beta ships on Thursday.",
+    people: [AUTHOR],
+  },
+  blocks: [
+    {
+      _tag: "prose",
+      id: "block_1",
+      region: "now",
+      machine: true,
+      content: { type: "doc", content: [] },
+    },
+    {
+      _tag: "messageRun",
+      id: "block_2",
+      region: "body",
+      circle: { name: "Product", emoji: null },
+      messages: [
+        {
+          id: "message_1",
+          author: AUTHOR,
+          createdAt: AT,
+          content: { type: "doc", content: [] },
+          fileIds: ["file_1"],
+        },
+      ],
+    },
+    {
+      _tag: "agentRun",
+      id: "block_5",
+      region: "body",
+      title: "Research",
+      agent: { name: "Reintersect", seed: "conversation_1", harness: null },
+      turns: CHAT_PAYLOAD.turns,
+    },
+    {
+      _tag: "conversations",
+      id: "block_3",
+      region: "live",
+      items: [
+        {
+          id: "post_1",
+          title: "Pricing",
+          phase: "agreed",
+          whereStands: null,
+          circle: { name: "Product", emoji: "🚀" },
+        },
+      ],
+    },
+    {
+      _tag: "decisions",
+      id: "block_4",
+      region: "live",
+      items: [{ id: "decision_1", title: "Ship it", summary: null, decidedAt: AT, circle: null }],
+    },
+  ],
+  resources: RESOURCES,
+};
+
 const decode = Schema.decodeUnknownEither(PublicLinkSchema);
 
 describe("PublicLinkSchema", () => {
@@ -179,6 +242,7 @@ describe("PublicLinkSchema", () => {
     ["chatMessage", MESSAGE_PAYLOAD],
     ["chatConversation", WHOLE_PAYLOAD],
     ["chatConversation", OUTCOME_PAYLOAD],
+    ["story", STORY_PAYLOAD],
   ] as const)("round trips a minimal %s link", (kind, payload) => {
     const wire = { ...BASE, kind, payload };
     const link = Either.getOrThrow(decode(wire));
@@ -207,6 +271,8 @@ describe("PublicLinkSchema", () => {
     ["chatMessage", WHOLE_PAYLOAD],
     ["chatConversation", MESSAGE_PAYLOAD],
     ["post", OUTCOME_PAYLOAD],
+    ["story", POST_PAYLOAD],
+    ["post", STORY_PAYLOAD],
   ] as const)("rejects a %s link carrying another kind's payload", (kind, payload) => {
     expect(Either.isLeft(decode({ ...BASE, kind, payload }))).toBe(true);
   });
@@ -266,6 +332,50 @@ describe("PublicLinkSchema", () => {
           ...BASE,
           kind: "chatConversation",
           payload: { ...WHOLE_PAYLOAD, items: [{ _tag: "message", id: "message_1" }] },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("reads story quote attrs and keeps call quotes free of anything but who said what", () => {
+    const decodeQuote = Schema.decodeUnknownEither(PublicStoryQuoteAttrsSchema);
+
+    expect(
+      Either.isRight(
+        decodeQuote({
+          kind: "call",
+          author: null,
+          place: { name: "Product", emoji: null },
+          at: AT,
+        }),
+      ),
+    ).toBe(true);
+    expect(Either.isLeft(decodeQuote({ kind: "clip", author: null, place: null, at: null }))).toBe(
+      true,
+    );
+  });
+
+  it("rejects a story block with an unknown region or a story in an unknown phase", () => {
+    const [prose] = STORY_PAYLOAD.blocks;
+
+    expect(
+      Either.isLeft(
+        decode({
+          ...BASE,
+          kind: "story",
+          payload: { ...STORY_PAYLOAD, blocks: [{ ...prose, region: "title" }] },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      Either.isLeft(
+        decode({
+          ...BASE,
+          kind: "story",
+          payload: {
+            ...STORY_PAYLOAD,
+            masthead: { ...STORY_PAYLOAD.masthead, phase: "agreed" },
+          },
         }),
       ),
     ).toBe(true);

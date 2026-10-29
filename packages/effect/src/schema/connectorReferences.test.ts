@@ -11,6 +11,7 @@ import {
 import {
   ExternalReferenceTarget,
   parseExternalReferenceUrl,
+  parseReintersectReferenceLocation,
   parseReintersectReferenceUrl,
   parseWebReferenceUrl,
 } from "./externalReferences";
@@ -288,6 +289,21 @@ describe("web and Reintersect targets", () => {
     [
       parseReintersectReferenceUrl("https://app.reintersect.com/agents/conv_1"),
       "reintersect:agent:conv_1",
+      "Reintersect",
+    ],
+    [
+      parseReintersectReferenceUrl("https://app.reintersect.com/stories/story_1"),
+      "reintersect:story:story_1",
+      "Reintersect",
+    ],
+    [
+      parseReintersectReferenceLocation("https://app.reintersect.com/people/member_1"),
+      "reintersect:person:member_1",
+      "Reintersect",
+    ],
+    [
+      parseReintersectReferenceLocation("https://app.reintersect.com/circles/eng"),
+      "reintersect:circle:eng",
       "Reintersect",
     ],
   ])("takes %o to %s and back", (target, externalRef, provider) => {

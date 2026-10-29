@@ -1,0 +1,36 @@
+{
+  "memories": [
+    {
+      "id": "four-day-week",
+      "text": "Reintersect moves to a four-day week with Fridays off from 1 November 2026.",
+      "kind": "decision",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "payroll-on-remote",
+      "text": "Reintersect runs payroll through Remote from 1 November 2026, and employee contracts are reissued through Remote.",
+      "kind": "decision",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Remote",
+          "type": "organisation"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

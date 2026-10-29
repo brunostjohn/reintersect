@@ -308,6 +308,38 @@ describe("publicCirclesWithMemory", () => {
   );
 
   it.effect(
+    "lists every public circle that remembers something when no circle is left out",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* rememberingCircle({
+          orgId: REINTERSECT_ORG_ID,
+          visibility: "public",
+        });
+        const hidden = yield* rememberingCircle({
+          orgId: REINTERSECT_ORG_ID,
+          visibility: "private",
+        });
+        const elsewhere = yield* rememberingCircle({ orgId: SANDBOX_ORG_ID, visibility: "public" });
+
+        const teamIds = teamIdsOf(
+          yield* publicCirclesWithMemory({ organizationId: REINTERSECT_ORG_ID }),
+        );
+        const withoutDesign = teamIdsOf(
+          yield* publicCirclesWithMemory({
+            organizationId: REINTERSECT_ORG_ID,
+            exceptCircleId: design,
+          }),
+        );
+
+        expect(teamIds).toContain(design);
+        expect(Array.intersection(teamIds, [hidden, elsewhere])).toEqual([]);
+        expect(withoutDesign).not.toContain(design);
+        expect(Array.difference(teamIds, withoutDesign)).toEqual([design]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "lists public circles beside an external one, for reads no connected group sees",
     () =>
       Effect.gen(function* () {

@@ -18,6 +18,20 @@ describe("circleAgentReader", () => {
       grantCircleId: "circle-1",
     });
   });
+
+  it("carries a list of granted circles, and no key for an empty list", () => {
+    expect(circleAgentReader({ orgId: "org-1", grantCircleIds: ["posts-1"] })).toStrictEqual({
+      memberId: CIRCLE_AGENT_ACTOR_ID,
+      userId: CIRCLE_AGENT_ACTOR_ID,
+      orgId: "org-1",
+      grantCircleIds: ["posts-1"],
+    });
+    expect(circleAgentReader({ orgId: "org-1", grantCircleIds: [] })).toStrictEqual({
+      memberId: CIRCLE_AGENT_ACTOR_ID,
+      userId: CIRCLE_AGENT_ACTOR_ID,
+      orgId: "org-1",
+    });
+  });
 });
 
 describe("isCircleAgentReader", () => {

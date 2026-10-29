@@ -1,6 +1,6 @@
 import type { ActivityPersonView } from "./types";
 import { describe, expect, it } from "vitest";
-import { needsYouLabel, reasonText, reasonTone } from "./activityReasons";
+import { needsYouLabel, reasonText, reasonTone, untitledLabel } from "./activityReasons";
 
 const MAYA: ActivityPersonView = {
   id: "member-maya",
@@ -51,6 +51,22 @@ describe("reasonText", () => {
       "A conversation moved here from a direct message",
     );
   });
+
+  it("says Reintersect changed your words in a story, and who mentioned you in one", () => {
+    expect(reasonText({ reason: "storyUpdated", actor: null, agentKind: null })).toBe(
+      "Reintersect updated what you wrote",
+    );
+    expect(reasonText({ reason: "mentioned", actor: MAYA, agentKind: null })).toBe(
+      "Maya mentioned you",
+    );
+  });
+});
+
+describe("untitledLabel", () => {
+  it("names an untitled story as a story", () => {
+    expect(untitledLabel("story")).toBe("Untitled story");
+    expect(untitledLabel("conversation")).toBe("Untitled");
+  });
 });
 
 describe("reasonTone", () => {
@@ -58,6 +74,7 @@ describe("reasonTone", () => {
     expect(reasonTone("waitingOnYou")).toContain("tone-warning");
     expect(reasonTone("agentFailed")).toContain("destructive");
     expect(reasonTone("inConversation")).toBeUndefined();
+    expect(reasonTone("storyUpdated")).toBeUndefined();
     expect(reasonTone(undefined)).toBeUndefined();
   });
 });

@@ -8,6 +8,7 @@
     PublicLinkKind,
     PublicLinkSource,
   } from "@reintersect/effect/publicLinks";
+  import type { StoryAudienceKind } from "@reintersect/effect/schema";
   import { init } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
   import {
@@ -41,6 +42,10 @@
     title?: string;
     settleMs?: number | null;
     circleAdmin?: boolean;
+    storyAudience?: StoryAudienceKind;
+    storyOwnedByOther?: boolean;
+    storyClosed?: boolean;
+    externalCircle?: boolean;
   }
 
   interface StorySnapshot {
@@ -66,6 +71,10 @@
     title = "Plan the Q4 launch review",
     settleMs = 1200,
     circleAdmin = false,
+    storyAudience = "workspace",
+    storyOwnedByOther = false,
+    storyClosed = false,
+    externalCircle = false,
   }: Props = $props();
 
   const VIEWER = "member-story";
@@ -79,6 +88,7 @@
     passport: 34,
     chatMessage: 0,
     chatConversation: 18,
+    story: 14,
   } satisfies Record<PublicLinkKind, number>;
   const ENTRY = {
     post: "post_menu",
@@ -87,6 +97,7 @@
     passport: "passport_chrome",
     chatMessage: "message_menu",
     chatConversation: "conversation_menu",
+    story: "story_header",
   } satisfies Record<PublicLinkKind, PublicLinkEntry>;
   const SOURCE_COLUMNS = {
     post: { teamId: "team-story", postId: "post-story" },
@@ -95,6 +106,7 @@
     passport: { passportMemberId: VIEWER },
     chatMessage: { teamId: "team-story", messageId: "message-story" },
     chatConversation: { teamId: "team-story", postId: "post-story" },
+    story: { storyId: "story-story" },
   } satisfies Record<PublicLinkKind, Record<string, string>>;
 
   const storyToken = init({ length: 43 });
@@ -110,6 +122,11 @@
     COUNT_AT_SNAPSHOT[kind] + newSince * (kind === "agentChat" ? MESSAGE_EVENTS : 1),
   );
   const currentDecisionId = $derived(decisionChanged ? "decision-v2" : "decision-v1");
+  const storyOwner = $derived.by(() => {
+    if (storyAudience !== "agentChat" && storyAudience !== "member") return null;
+
+    return storyOwnedByOther ? SHARER : VIEWER;
+  });
   const source = $derived(
     Match.value(kind).pipe(
       Match.withReturnType<PublicLinkSource>(),
@@ -155,6 +172,15 @@
         currentDecisionId: null,
         unsupported: false,
       })),
+      Match.when("story", () => ({
+        kind: "story",
+        storyId: "story-story",
+        teamId: storyAudience === "circle" ? "team-story" : null,
+        audience: storyAudience,
+        ownerMemberId: storyOwner,
+        closed: storyClosed,
+        docRevision: currentCount,
+      })),
       Match.exhaustive,
     ),
   );
@@ -170,6 +196,7 @@
     agentConversationId: null,
     passportMemberId: null,
     messageId: null,
+    storyId: null,
     ...SOURCE_COLUMNS[kind],
     decisionId: snapshot.decisionId,
     includeReplies: snapshot.includeReplies,
@@ -255,7 +282,7 @@
         id: "team-story",
         name: "Product",
         emoji: "🦊",
-        external: false,
+        external: externalCircle,
         kind: "chat",
       });
     }

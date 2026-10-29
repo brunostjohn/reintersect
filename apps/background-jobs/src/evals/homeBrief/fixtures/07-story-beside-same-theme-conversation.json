@@ -1,0 +1,58 @@
+{
+  "description": "A conversation and a story on the same theme both moved. The story needs its own sentence, cited to the story, rather than being folded into the conversation's.",
+  "events": [
+    {
+      "_tag": "moved",
+      "id": "change-metering-doing",
+      "postId": "post-metering",
+      "title": "Usage based billing",
+      "circleId": "circle-billing",
+      "circleName": "Billing",
+      "at": 1925863200000,
+      "participantIds": ["member-kai"],
+      "messageCount": 7,
+      "messageIds": ["message-metering-1", "message-metering-2"],
+      "agentKind": null,
+      "phase": "doing",
+      "messageId": null
+    }
+  ],
+  "contexts": [
+    {
+      "postId": "post-metering",
+      "state": {
+        "phase": "doing",
+        "whereStands": "Kai is wiring the metering events into the invoice job.",
+        "agreedStatement": null
+      },
+      "decision": null,
+      "messages": [
+        {
+          "author": "Kai",
+          "text": "Metering events land in the warehouse now. Next is the invoice job.",
+          "at": "2031-01-11T02:10:00.000Z"
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-usage-billing",
+      "title": "Usage based pricing",
+      "whereStands": "Metering works end to end, and pricing tiers are still open.",
+      "changes": [
+        {
+          "id": "change-usage-doing",
+          "phase": "doing",
+          "fromPhase": "waiting",
+          "at": "2031-01-11T03:00:00.000Z",
+          "why": "Metering events now reach the warehouse."
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "cited": ["story-usage-billing"],
+    "absent": []
+  }
+}

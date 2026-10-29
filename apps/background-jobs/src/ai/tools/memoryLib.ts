@@ -26,10 +26,14 @@ import { GithubCoding } from "#services/githubCoding";
 
 export const MEMORY_POLICY_GUIDANCE = {
   personalInShared:
-    "Personal memory isn't available in a shared conversation. Ask them to tell you again in a private one, or store this at the Circle or workspace level if it's about how the team works.",
+    "Personal memory can't be read in a shared conversation, so don't refer to it here. A personal fact the person asking states about themselves can still be saved to their own memory with Remember and scope personal.",
+  personalForAnotherPerson:
+    "Only the person whose message you are answering can save to their own memory from a shared conversation. Ask them to say it themselves, or to save it from a private conversation.",
   circleWithoutId: "Name the Circle with circleId. GetCircles lists the ones you can see.",
   circleOutsideConversation:
     "Not everyone in this conversation is in that Circle, so its memory isn't available from here.",
+  widerThanSharedChat:
+    "Some of the people who'd see that memory can't read this conversation, so it isn't saved. Keep a fact the person asking states about themselves in their own memory with scope personal, remember it for a Circle this conversation is shared with, or ask them to save it from a private conversation.",
   circleOutsideCircle:
     "Everyone in this Circle reads your reply, so you can read the memory of this Circle, the workspace and the workspace's public Circles here, not that Circle's. Anything you remember is saved to this Circle.",
   repositoryUnavailable:
@@ -183,6 +187,7 @@ export interface ResolveScopeOptions {
   readonly repositoryId?: string;
   readonly context: AgentMemoryToolContextValue;
   readonly verify: "cached" | "authoritative";
+  readonly purpose: "read" | "write";
 }
 
 const verifiedRepositoryScope = Effect.fn("ai.memoryLib.verifiedRepositoryScope")(function* ({
@@ -233,6 +238,7 @@ const verifiedRepositoryScope = Effect.fn("ai.memoryLib.verifiedRepositoryScope"
 export const grantResolvedScope = (context: AgentMemoryToolContextValue, scope: MemoryScope) =>
   Ref.update(context.allowedScopes, (granted) =>
     (context.connectedCircle && scope.kind !== "circle") ||
+    (!context.privateConversation && scope.kind === "member") ||
     Array.some(granted, (candidate) => scopeKey(candidate) === scopeKey(scope))
       ? granted
       : [...granted, scope],
@@ -250,14 +256,40 @@ const grantedScope = ({ allowed, matches, guidance }: GrantedScopeOptions) =>
     onSome: (scope) => Effect.succeed(scope),
   });
 
+type PersonalScopeOptions = Pick<ResolveScopeOptions, "context" | "purpose">;
+
+const personalScope = Effect.fn("ai.memoryLib.personalScope")(function* ({
+  context,
+  purpose,
+}: PersonalScopeOptions) {
+  const user = yield* CurrentUser;
+
+  const asker = (yield* Ref.get(context.attributionMemberId)) ?? user.memberId;
+  const own = {
+    kind: "member",
+    organizationId: user.orgId,
+    memberId: user.memberId,
+  } satisfies MemoryScope;
+
+  if (context.privateConversation) return own;
+  if (purpose === "read") {
+    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.personalInShared);
+  }
+  if (asker !== user.memberId) {
+    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.personalForAnotherPerson);
+  }
+
+  return own;
+});
+
 export const resolveScope = Effect.fn("ai.memoryLib.resolveScope")(function* ({
   scope,
   circleId,
   repositoryId,
   context,
   verify,
+  purpose,
 }: ResolveScopeOptions) {
-  const user = yield* CurrentUser;
   const audience = yield* ToolAudience;
 
   const allowed = yield* Ref.get(context.allowedScopes);
@@ -271,17 +303,7 @@ export const resolveScope = Effect.fn("ai.memoryLib.resolveScope")(function* ({
     return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE[refusal.value]);
   }
 
-  if (scope === "personal") {
-    if (!context.privateConversation) {
-      return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.personalInShared);
-    }
-
-    return {
-      kind: "member",
-      organizationId: user.orgId,
-      memberId: user.memberId,
-    } satisfies MemoryScope;
-  }
+  if (scope === "personal") return yield* personalScope({ context, purpose });
 
   if (scope === "pair") {
     return yield* grantedScope({
@@ -374,13 +396,12 @@ const matchWorkspaceMemberByName = Effect.fn("ai.memoryLib.matchWorkspaceMemberB
 });
 
 interface SubjectRuleOptions {
-  readonly context: AgentMemoryToolContextValue;
   readonly kind: MemoryKind;
   readonly scope: MemoryScope;
 }
 
-const ownPersonalSubject = ({ context, kind, scope }: SubjectRuleOptions) =>
-  context.privateConversation && kind === "personal" && scope.kind === "member";
+const ownPersonalSubject = ({ kind, scope }: SubjectRuleOptions) =>
+  kind === "personal" && scope.kind === "member";
 
 const participantSubject = (context: AgentMemoryToolContextValue, memberId: string) =>
   !context.privateConversation && Array.contains(context.participantMemberIds, memberId);
@@ -395,7 +416,7 @@ export const resolveAboutMember = Effect.fn("ai.memoryLib.resolveAboutMember")(f
 
   if (scope.kind === "repository") return null;
   if (aboutMemberId === undefined) {
-    return ownPersonalSubject({ context, kind, scope }) ? user.memberId : null;
+    return ownPersonalSubject({ kind, scope }) ? user.memberId : null;
   }
   if (aboutMemberId === user.memberId) return aboutMemberId;
 
@@ -411,13 +432,13 @@ export const resolveAboutMember = Effect.fn("ai.memoryLib.resolveAboutMember")(f
     });
 
     if (Option.isNone(named)) return null;
-    if (ownPersonalSubject({ context, kind, scope })) return named.value;
+    if (ownPersonalSubject({ kind, scope })) return named.value;
     if (participantSubject(context, named.value)) return named.value;
 
     return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.nonParticipantSubject);
   }
 
-  if (ownPersonalSubject({ context, kind, scope })) return aboutMemberId;
+  if (ownPersonalSubject({ kind, scope })) return aboutMemberId;
   if (participantSubject(context, aboutMemberId)) return aboutMemberId;
 
   return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.nonParticipantSubject);

@@ -20,6 +20,7 @@ export const ActivityDataFieldsSchema = Schema.Struct({
   promiseId: OptionalId,
   personPromiseId: OptionalId,
   moveRequestId: OptionalId,
+  storyId: OptionalId,
   followUpId: OptionalId,
   followUpKind: OptionalId,
   partnerMemberId: OptionalId,

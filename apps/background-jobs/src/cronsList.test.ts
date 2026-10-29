@@ -62,6 +62,217 @@ describe("scheduledCrons", () => {
     );
   });
 
+  it("sweeps story units every five minutes on deployed workers but never on its own locally", () => {
+    const local = Array.filter(
+      localDevelopmentCrons,
+      ({ jobId }: CronJobEntry) => jobId === "sweep-story-units",
+    );
+
+    expect(
+      Array.map(
+        Array.filter(scheduledCrons, ({ jobId }) => jobId === "sweep-story-units"),
+        ({ payload, schedule, schedulerId }) => ({
+          payload,
+          pattern: schedule.pattern,
+          schedulerId,
+        }),
+      ),
+    ).toStrictEqual([
+      {
+        payload: {},
+        pattern: "0,5,10,15,20,25,30,35,40,45,50,55 * * * *",
+        schedulerId: "sweep-story-units-frequent",
+      },
+    ]);
+    expect(local).toStrictEqual([]);
+  });
+
+  it("checks story citations for deleted sources every fifteen minutes, outside local development", () => {
+    const local = Array.filter(
+      localDevelopmentCrons,
+      ({ jobId }: CronJobEntry) => jobId === "sweep-story-citations",
+    );
+
+    expect(
+      Array.map(
+        Array.filter(scheduledCrons, ({ jobId }) => jobId === "sweep-story-citations"),
+        ({ payload, schedule, schedulerId }) => ({
+          payload,
+          pattern: schedule.pattern,
+          schedulerId,
+        }),
+      ),
+    ).toStrictEqual([
+      {
+        payload: {},
+        pattern: "0,15,30,45 * * * *",
+        schedulerId: "sweep-story-citations-frequent",
+      },
+    ]);
+    expect(local).toStrictEqual([]);
+  });
+
+  it("detects story themes nightly at 23:25 Los Angeles time, outside local development", () => {
+    const nightly = Array.filter(scheduledCrons, ({ jobId }) => jobId === "detect-story-themes");
+    const local = Array.filter(
+      localDevelopmentCrons,
+      ({ jobId }: CronJobEntry) => jobId === "detect-story-themes",
+    );
+    const next = Option.map(Array.head(nightly), ({ schedule }) =>
+      Cron.next(schedule.cron, new Date("2026-10-24T12:00:00Z")),
+    );
+
+    expect(
+      Array.map(nightly, ({ payload, schedule, schedulerId }) => ({
+        payload,
+        pattern: schedule.pattern,
+        timeZone: schedule.timeZone,
+        schedulerId,
+      })),
+    ).toStrictEqual([
+      {
+        payload: { trigger: "nightly" },
+        pattern: "25 23 * * *",
+        timeZone: "America/Los_Angeles",
+        schedulerId: "detect-story-themes-nightly",
+      },
+    ]);
+    expect(Option.map(next, (date) => date.toISOString())).toEqual(
+      Option.some("2026-10-25T06:25:00.000Z"),
+    );
+    expect(local).toStrictEqual([]);
+  });
+
+  it("checks story source gates nightly at 23:35 Los Angeles time, outside local development", () => {
+    const nightly = Array.filter(
+      scheduledCrons,
+      ({ jobId }) => jobId === "check-story-source-gates",
+    );
+    const local = Array.filter(
+      localDevelopmentCrons,
+      ({ jobId }: CronJobEntry) => jobId === "check-story-source-gates",
+    );
+    const next = Option.map(Array.head(nightly), ({ schedule }) =>
+      Cron.next(schedule.cron, new Date("2026-10-24T12:00:00Z")),
+    );
+
+    expect(
+      Array.map(nightly, ({ payload, schedule, schedulerId }) => ({
+        payload,
+        pattern: schedule.pattern,
+        timeZone: schedule.timeZone,
+        schedulerId,
+      })),
+    ).toStrictEqual([
+      {
+        payload: {},
+        pattern: "35 23 * * *",
+        timeZone: "America/Los_Angeles",
+        schedulerId: "check-story-source-gates-nightly",
+      },
+    ]);
+    expect(Option.map(next, (date) => date.toISOString())).toEqual(
+      Option.some("2026-10-25T06:35:00.000Z"),
+    );
+    expect(local).toStrictEqual([]);
+  });
+
+  it("writes the story briefs nightly at 21:05 Los Angeles time, outside local development", () => {
+    const nightly = Array.filter(scheduledCrons, ({ jobId }) => jobId === "write-story-brief");
+    const local = Array.filter(
+      localDevelopmentCrons,
+      ({ jobId }: CronJobEntry) => jobId === "write-story-brief",
+    );
+    const next = Option.map(Array.head(nightly), ({ schedule }) =>
+      Cron.next(schedule.cron, new Date("2026-10-24T12:00:00Z")),
+    );
+
+    expect(
+      Array.map(nightly, ({ payload, schedule, schedulerId }) => ({
+        payload,
+        pattern: schedule.pattern,
+        timeZone: schedule.timeZone,
+        schedulerId,
+      })),
+    ).toStrictEqual([
+      {
+        payload: { trigger: "nightly" },
+        pattern: "5 21 * * *",
+        timeZone: "America/Los_Angeles",
+        schedulerId: "write-story-brief-nightly",
+      },
+    ]);
+    expect(Option.map(next, (date) => date.toISOString())).toEqual(
+      Option.some("2026-10-25T04:05:00.000Z"),
+    );
+    expect(local).toStrictEqual([]);
+  });
+
+  it("distills stories nightly at 23:55 Los Angeles time, outside local development", () => {
+    const nightly = Array.filter(scheduledCrons, ({ jobId }) => jobId === "distill-stories");
+    const local = Array.filter(
+      localDevelopmentCrons,
+      ({ jobId }: CronJobEntry) => jobId === "distill-stories",
+    );
+    const next = Option.map(Array.head(nightly), ({ schedule }) =>
+      Cron.next(schedule.cron, new Date("2026-10-24T12:00:00Z")),
+    );
+
+    expect(
+      Array.map(nightly, ({ payload, schedule, schedulerId }) => ({
+        payload,
+        pattern: schedule.pattern,
+        timeZone: schedule.timeZone,
+        schedulerId,
+      })),
+    ).toStrictEqual([
+      {
+        payload: {},
+        pattern: "55 23 * * *",
+        timeZone: "America/Los_Angeles",
+        schedulerId: "distill-stories-nightly",
+      },
+    ]);
+    expect(Option.map(next, (date) => date.toISOString())).toEqual(
+      Option.some("2026-10-25T06:55:00.000Z"),
+    );
+    expect(local).toStrictEqual([]);
+  });
+
+  it("reindexes stories in search nightly at 21:50 Los Angeles time, outside local development", () => {
+    const nightly = Array.filter(
+      scheduledCrons,
+      ({ jobId }) => jobId === "reindex-stories-in-meilisearch",
+    );
+    const local = Array.filter(
+      localDevelopmentCrons,
+      ({ jobId }: CronJobEntry) => jobId === "reindex-stories-in-meilisearch",
+    );
+    const next = Option.map(Array.head(nightly), ({ schedule }) =>
+      Cron.next(schedule.cron, new Date("2026-10-24T12:00:00Z")),
+    );
+
+    expect(
+      Array.map(nightly, ({ payload, schedule, schedulerId }) => ({
+        payload,
+        pattern: schedule.pattern,
+        timeZone: schedule.timeZone,
+        schedulerId,
+      })),
+    ).toStrictEqual([
+      {
+        payload: {},
+        pattern: "50 21 * * *",
+        timeZone: "America/Los_Angeles",
+        schedulerId: "reindex-stories-in-meilisearch-nightly",
+      },
+    ]);
+    expect(Option.map(next, (date) => date.toISOString())).toEqual(
+      Option.some("2026-10-25T04:50:00.000Z"),
+    );
+    expect(local).toStrictEqual([]);
+  });
+
   it("sweeps circle agent routines, watches and notes in both registries", () => {
     const registries: ReadonlyArray<CronJobEntry> = [...scheduledCrons, ...localDevelopmentCrons];
     const schedulesOf = (jobId: string) =>

@@ -9,6 +9,7 @@ import {
   RedisClientService,
 } from "@reintersect/effect/services";
 import {
+  Array,
   Cache,
   Data,
   Duration,
@@ -112,12 +113,17 @@ export const makeOrgAndMemberResolver = ({ db, kv, redis }: OrgAndMemberResolver
             }),
         ),
       );
+    const member = yield* Array.findFirst(org.members, ({ deactivated }) => !deactivated).pipe(
+      Effect.orElseFail(
+        () => new UnauthorizedError({ message: "No active membership in the organization" }),
+      ),
+    );
 
-    yield* Effect.logTrace("Organization and member found", { org, member: org.members[0]! });
+    yield* Effect.logTrace("Organization and member found", { org, member });
 
     const found = yield* Schema.decodeUnknown(OrgAndMember)({
       org,
-      member: org.members[0]!,
+      member,
       session,
       user,
     }).pipe(

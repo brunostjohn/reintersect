@@ -6,11 +6,11 @@
   import type { PersonPromiseView, PersonWaitView } from "./types";
   import Hourglass from "@lucide/svelte/icons/hourglass";
   import { m } from "@reintersect/copy/messages";
+  import { PHASE_TONES } from "@reintersect/ui/phaseGlyph";
   import { cn } from "@reintersect/ui/utils";
   import { mutators } from "@reintersect/zero";
   import { Array } from "effect";
   import MachineText from "$lib/components/circleChat/primitives/MachineText.svelte";
-  import { PHASE_TONES } from "$lib/components/circleChat/primitives/phases";
   import { MACHINE_TITLE_TONE } from "$lib/components/circleChat/primitives/viewControls";
   import { useZeroMutation } from "$lib/components/zero";
   import ExternalPromiseRow from "./ExternalPromiseRow.svelte";

@@ -6,9 +6,9 @@
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import Phone from "@lucide/svelte/icons/phone";
   import Unplug from "@lucide/svelte/icons/unplug";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { cn } from "@reintersect/ui/utils";
   import { agentGlyph } from "$lib/components/activity/agentGlyph";
-  import { PhaseGlyph } from "$lib/components/circleChat/primitives";
 
   interface Props {
     subject: LabSubject;

@@ -15,9 +15,11 @@ import {
   conversationPath,
   formatDecisionPermalinkHash,
   getOpenInWorkspacePermalink,
+  storyPath,
 } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Match, Option } from "effect";
+import { StoryAccess } from "#collab/auth/access";
 import { resolveLiveLink } from "./liveness";
 
 const NOT_A_MEMBER: ShareViewerCall = { member: false };
@@ -105,6 +107,27 @@ const passportTarget = ({ link, session }: SourceTargetOptions) =>
     circle: { name: link.organization.name, emoji: "" },
   });
 
+const storyTarget = Effect.fn("publicLinks.viewer.storyTarget")(function* ({
+  link,
+  session,
+}: SourceTargetOptions) {
+  const access = yield* StoryAccess;
+
+  if (link.story === null) return Option.none();
+
+  const { id, emoji } = link.story;
+
+  return yield* access.canOpen({ session, storyId: id }).pipe(
+    Effect.as(
+      Option.some({
+        path: storyPath({ storyId: id }),
+        circle: { name: link.title, emoji: emoji ?? "" },
+      }),
+    ),
+    Effect.catchTag("StoryNotFoundError", () => Effect.succeedNone),
+  );
+});
+
 export interface ReadPublicLinkViewerOptions extends ShareViewerIdentity {
   readonly token: string;
 }
@@ -137,6 +160,7 @@ export const readPublicLinkViewer = Effect.fn("publicLinks.viewer.read")(functio
     Match.whenOr("post", "decision", "agentChat", "chatMessage", "chatConversation", () =>
       readableSourceTarget({ link, session }),
     ),
+    Match.when("story", () => storyTarget({ link, session })),
     Match.exhaustive,
   );
 

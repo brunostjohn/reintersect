@@ -20,6 +20,7 @@ vi.mock("$lib/components/persons", async (importOriginal) => ({
   ExternalWaitChip: waitChip,
 }));
 vi.mock("./PaneStatusHistory.svelte", () => ({ default: () => undefined }));
+vi.mock("$lib/components/stories/pane/PaneStoryLine.svelte", () => ({ default: () => undefined }));
 
 const empty = createRawSnippet(() => ({ render: () => "<span></span>" }));
 const props = (writable = true): ComponentProps<typeof PaneHeaderFull> => ({

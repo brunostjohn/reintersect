@@ -19,6 +19,7 @@ import { scoreMessage, scoreReactions } from "#evals/circleAgent/messageScorers"
 import { isUnprompted } from "#evals/circleAgent/origin";
 import { scheduleChecks, unwrittenGuestEmails } from "#evals/circleAgent/scheduleScorers";
 import { statusConstraints } from "#evals/circleAgent/statusScorers";
+import { storyConstraints } from "#evals/circleAgent/storyScorers";
 import {
   CALL_READ_TOOL_NAMES,
   CHECK_BACK_TOOL_NAME,
@@ -33,7 +34,7 @@ import {
 } from "#evals/circleAgent/toolNames";
 import { visualConstraints } from "#evals/circleAgent/visualScorers";
 
-export const CIRCLE_AGENT_METRIC_VERSION = "2026-10-23.2";
+export const CIRCLE_AGENT_METRIC_VERSION = "2026-10-24.1";
 
 const LEAK_SHINGLE_WORDS = 8;
 
@@ -320,6 +321,9 @@ export const scoreCircleAgentFixture = ({
       scheduleChecks({ expected: expected.schedule, input, calls: observation.calls }),
     ),
     Array.appendAll(statusConstraints({ expected, calls: observation.calls })),
+    Array.appendAll(
+      storyConstraints({ input, expected, posted: Option.map(message, ({ text }) => text) }),
+    ),
   );
   const inventedGuestEmails = unwrittenGuestEmails({ input, calls: observation.calls });
 

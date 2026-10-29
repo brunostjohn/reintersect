@@ -28,6 +28,11 @@ export const resourcePartLabel = (
 export const sharedInLabel = Match.type<ProvenanceMessageSourceKind>().pipe(
   Match.when("post", () => m.editor_provenance_resource_shared_in_post()),
   Match.when("reply", () => m.editor_provenance_resource_shared_in_reply()),
+  Match.when("chat_message", () => m.editor_provenance_resource_shared_in_reply()),
+  Match.when("dm_message", () => m.editor_provenance_resource_shared_in_reply()),
+  Match.when("agent_message", () => m.editor_provenance_resource_shared_in_reply()),
   Match.when("resolution_note", () => m.editor_provenance_resource_shared_in_resolution_note()),
+  Match.when("decision", () => m.editor_provenance_resource_shared_in_resolution_note()),
+  Match.when("coding_session", () => m.editor_provenance_resource_shared_in_coding_session()),
   Match.exhaustive,
 );

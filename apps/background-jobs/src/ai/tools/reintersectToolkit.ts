@@ -19,6 +19,7 @@ import { GetCircles, GetCirclesLive } from "./getCircles";
 import { GetComponentDetails, GetComponentDetailsLive } from "./getComponentDetails";
 import { GetConversations, GetConversationsLive } from "./getConversations";
 import { GetRecentActivity, GetRecentActivityLive } from "./getRecentActivity";
+import { GetStories, GetStoriesLive } from "./getStories";
 import { ListCircleBookmarks, ListCircleBookmarksLive } from "./listCircleBookmarks";
 import { ListEmojis, ListEmojisLive } from "./listEmojis";
 import { LookupEmoji, LookupEmojiLive } from "./lookupEmoji";
@@ -28,6 +29,7 @@ import { ReadCallChat, ReadCallChatLive } from "./readCallChat";
 import { ReadCallTranscript, ReadCallTranscriptLive } from "./readCallTranscript";
 import { ReadCapabilityGuide, ReadCapabilityGuideLive } from "./readCapabilityGuide";
 import { ReadConversation, ReadConversationLive } from "./readConversation";
+import { ReadStory, ReadStoryLive } from "./readStory";
 import { Remember, RememberLive } from "./remember";
 import { RenderAssetPage, RenderAssetPageLive } from "./renderAssetPage";
 import { ReportProgress, ReportProgressLive } from "./reportProgress";
@@ -50,6 +52,8 @@ export const ReintersectToolkit = Toolkit.make(
   ReadConversation,
   ReadCircleChat,
   ReadAppLog,
+  GetStories,
+  ReadStory,
 );
 
 export const AgentOnlyReintersectToolkit = Toolkit.make(
@@ -124,6 +128,8 @@ export const ReintersectToolkitLive = {
   ReadConversation: ReadConversationLive,
   ReadCircleChat: ReadCircleChatLive,
   ReadAppLog: ReadAppLogLive,
+  GetStories: GetStoriesLive,
+  ReadStory: ReadStoryLive,
 } satisfies Toolkit.HandlersFrom<(typeof ReintersectToolkit)["tools"]>;
 
 export const MemoryToolkitLive = {

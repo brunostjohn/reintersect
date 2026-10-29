@@ -219,6 +219,8 @@ const POST_READ_KEY_PREFIX = NotificationKeys.post("");
 
 const AGENT_CHAT_READ_KEY_PREFIX = NotificationKeys.agentConversation("");
 
+const STORY_READ_KEY_PREFIX = NotificationKeys.story("");
+
 const subjectIdAfter = (readKey: string, prefix: string) =>
   pipe(
     Option.liftPredicate(readKey, (key) => key.startsWith(prefix)),
@@ -239,6 +241,13 @@ const subjectOpenedBy = (readKey: string) =>
       subjectIdAfter(readKey, AGENT_CHAT_READ_KEY_PREFIX),
       (id): ActivitySubjectRef => ({
         kind: "agentChat",
+        id,
+      }),
+    ),
+    Option.map(
+      subjectIdAfter(readKey, STORY_READ_KEY_PREFIX),
+      (id): ActivitySubjectRef => ({
+        kind: "story",
         id,
       }),
     ),

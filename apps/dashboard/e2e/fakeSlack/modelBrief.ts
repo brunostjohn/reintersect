@@ -28,6 +28,11 @@ const BriefEvent = Schema.Union(
   Schema.Struct({ ...eventFields, kind: Schema.Literal("sounds agreed") }),
   Schema.Struct({ ...eventFields, kind: Schema.Literal("status changed"), to: Schema.String }),
   Schema.Struct({ ...eventFields, kind: Schema.Literal("call recap ready") }),
+  Schema.Struct({
+    ...eventFields,
+    kind: Schema.Literal("story status changed"),
+    to: Schema.String,
+  }),
 );
 
 type BriefEvent = typeof BriefEvent.Type;
@@ -56,6 +61,10 @@ const told = (event: BriefEvent) => {
       "call recap ready": () => ({
         section: "moved",
         text: `The recap for ${subject} is ready`,
+      }),
+      "story status changed": ({ to }) => ({
+        section: "moved",
+        text: `The story ${subject} moved to ${to}`,
       }),
     }),
   );

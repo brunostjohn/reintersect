@@ -86,6 +86,7 @@ const TASKS = `SELECT id FROM "MemberAgentConversationTask" WHERE "conversationI
 const FILE_UPLOADS = `SELECT id FROM "fileUploads" WHERE "memberId" IN (${MEMBERS})`;
 const MEMORIES = 'SELECT id FROM "AgentMemory" WHERE "organizationId" = $1';
 const CODING_SESSIONS = 'SELECT id FROM "AgentCodingSession" WHERE "organizationId" = $1';
+const STORIES = 'SELECT id FROM "Story" WHERE "organizationId" = $1';
 const SLACK_IMPORTS = 'SELECT id FROM "ChatImport" WHERE "organizationId" = $1';
 const SLACK_IMPORTED_ACTORS = `SELECT "actorId" FROM "ChatImportPerson" WHERE "importId" IN (${SLACK_IMPORTS}) AND "actorId" IS NOT NULL`;
 const CONNECTIONS = `SELECT "connectionId" FROM "TeamConnectionPeer" WHERE "teamId" IN (${TEAMS}) OR "organizationId" = $1`;
@@ -233,6 +234,12 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "McpClientRegistration",
   "AgentToolApproval",
   "ConnectorResourceMemberAccess",
+  "StoryUnit",
+  "StoryUnitCursor",
+  "StoryThemeProfile",
+  "StoryTaskLog",
+  "StoryView",
+  "MemberStoryBrief",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -605,6 +612,12 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
       continuationClaimId: "NULL",
     },
   },
+  { table: "Story", where: ORGANIZATION_OWNED, overrides: { updateRequestedAt: "NULL" } },
+  {
+    table: "StoryState",
+    where: `"storyId" IN (${STORIES})`,
+    overrides: { writingSince: "NULL" },
+  },
   { table: "AgentMemory", where: ORGANIZATION_OWNED },
   { table: "AgentMemoryEntity", where: ORGANIZATION_OWNED },
   { table: "AgentMemoryEntityAlias", where: ORGANIZATION_OWNED },
@@ -631,6 +644,39 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "ChatArchiveMessageFile", where: `"importId" IN (${SLACK_IMPORTS})` },
   { table: "AgentCodingSession", where: ORGANIZATION_OWNED },
   { table: "AgentCodingSessionEvent", where: `"sessionId" IN (${CODING_SESSIONS})` },
+  {
+    table: "StorySource",
+    where: ORGANIZATION_OWNED,
+    overrides: { callId: `(CASE WHEN "callId" IN (${CALLS}) THEN "callId" END)` },
+  },
+  { table: "StoryPhaseChange", where: `"storyId" IN (${STORIES})` },
+  { table: "StoryRevision", where: `"storyId" IN (${STORIES})` },
+  { table: "StoryRevisionOp", where: `"storyId" IN (${STORIES})` },
+  { table: "StoryPassCursor", where: `"storyId" IN (${STORIES})` },
+  { table: "StoryReaction", where: `"storyId" IN (${STORIES})` },
+  { table: "MemberStoryRead", where: `"storyId" IN (${STORIES})` },
+  {
+    table: "StoryAgentRun",
+    where: `"storyId" IN (${STORIES})`,
+    overrides: {
+      state: `(CASE WHEN "state"::text IN ('queued', 'gathering', 'streaming') THEN 'failed' ELSE "state"::text END)${ENUM_CAST_TOKEN}`,
+    },
+  },
+  { table: "StoryGuidance", where: ORGANIZATION_OWNED },
+  { table: "StoryActivityDay", where: `"storyId" IN (${STORIES})` },
+  { table: "StoryMemoryFact", where: `"storyId" IN (${STORIES})` },
+  { table: "StorySteer", where: ORGANIZATION_OWNED },
+  { table: "StoryCorrection", where: ORGANIZATION_OWNED },
+  { table: "StoryBlockOrigin", where: `"storyId" IN (${STORIES})` },
+  {
+    table: "StoryDoc",
+    where: `"storyId" IN (${STORIES})`,
+    overrides: { sealed: "true", fenceToken: "0", ownerReplicaKey: "NULL" },
+  },
+  { table: "StoryDocUpdate", where: `"storyId" IN (${STORIES})` },
+  { table: "StoryDocSnapshot", where: `"storyId" IN (${STORIES})` },
+  { table: "StoryGate", where: `"storyId" IN (${STORIES})` },
+  { table: "StoryCitation", where: ORGANIZATION_OWNED },
   { table: "MemberAgentInitiation", where: ORGANIZATION_OWNED },
   { table: "WorkspaceIntegrationCircleLink", where: ORGANIZATION_OWNED },
   { table: "WorkspaceIntegrationWorkspaceLink", where: ORGANIZATION_OWNED },
@@ -663,6 +709,9 @@ const SECRET_COLUMN_PATTERN = /token|secret|password|apikey|encrypted/i;
 
 export const KEPT_CREDENTIAL_NAMED_COLUMNS: ReadonlySet<string> = new Set([
   "ChatImport.tokenRevokedAt",
+  "StoryDoc.secretSalt",
+  "StoryDocUpdate.fenceToken",
+  "StoryDocSnapshot.fenceToken",
 ]);
 
 export const leaksCredentialColumn = (entry: SnapshotTable, column: string) => {

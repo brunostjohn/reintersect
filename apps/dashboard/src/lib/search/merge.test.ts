@@ -4,6 +4,7 @@ import type {
   DecisionSearchResult,
   FileSearchResult,
   ResultKey,
+  StorySearchResult,
 } from "./types";
 import { describe, expect, it } from "vitest";
 import {
@@ -129,6 +130,29 @@ describe("mergeResults", () => {
     });
 
     expect(row.result).toMatchObject({ part: { kind: "page", number: 7, label: "Page 7" } });
+  });
+
+  it("takes a story's lock and passage from the latest Meilisearch pass", () => {
+    const story = (overrides: Partial<StorySearchResult>): StorySearchResult => ({
+      key: "story:s1",
+      kind: "story",
+      id: "s1",
+      title: "Pricing page refresh",
+      context: "Waiting",
+      emoji: null,
+      phase: "waiting",
+      whereStands: null,
+      lockLabel: null,
+      ...overrides,
+    });
+    const snippet = [{ text: "private pricing floor", highlighted: false }];
+    const [row] = merge({
+      query: "pricing",
+      keyword: [story({ meiliScore: 0.4 })],
+      hybrid: [story({ meiliScore: 0.6, lockLabel: "Only you can see this", snippet })],
+    });
+
+    expect(row.result).toMatchObject({ lockLabel: "Only you can see this", snippet });
   });
 
   it("ranks by score and applies the frecency boost", () => {

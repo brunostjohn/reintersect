@@ -125,6 +125,7 @@
     "@reintersect/recap-svelte": "workspace:*",
     "@reintersect/rivetkit-svelte": "workspace:*",
     "@reintersect/sdk": "workspace:*",
+    "@reintersect/story-doc": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "@reintersect/tiptap-svelte": "workspace:*",
@@ -257,6 +258,11 @@
     "y-prosemirror": "catalog:",
     "y-protocols": "catalog:",
     "yjs": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@hocuspocus/provider": "catalog:",
+    "@tiptap/extension-collaboration": "catalog:",
+    "@tiptap/extension-collaboration-caret": "catalog:",
+    "@tiptap/y-tiptap": "catalog:",
+    "@reintersect/hocuspocus-svelte": "workspace:*"
   }
 }

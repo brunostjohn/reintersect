@@ -1,3 +1,4 @@
+import type { StoryEvidenceRef } from "#mutations/server/stories/types";
 import { invalidateTeamPublicLinks, Notifications } from "@reintersect/background-jobs";
 import { TeamRole } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
@@ -7,10 +8,14 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { teamMemberClientMutators } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
+import { publishStoryAccessChange } from "#collab/auth/publish";
 import { scheduleActivation } from "#marketing/scheduling";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
+import { deferBriefRefilter } from "#mutations/server/stories/briefRefilter";
+import { circleEvidenceRefs } from "#mutations/server/stories/evidencePurge";
+import { deferStoryRegate } from "#mutations/server/stories/regate";
 import {
   hasConnectPeer,
   publicTeamCallIds,
@@ -73,7 +78,12 @@ export const teamMemberServerMutators = {
             role: "member",
             target_member_id: memberId,
           }),
+          publishStoryAccessChange({ _tag: "member", memberId }),
         );
+        yield* deferStoryRegate({
+          organizationId: ctx.orgId,
+          scope: { _tag: "circle", teamId: teamData.id },
+        });
 
         const joiner = yield* tx
           .run(builder.member.where("id", "=", memberId).one())
@@ -139,8 +149,14 @@ export const teamMemberServerMutators = {
               role: entry.role,
               target_member_id: entry.memberId,
             }),
+            publishStoryAccessChange({ _tag: "member", memberId: entry.memberId }),
           );
         }
+
+        yield* deferStoryRegate({
+          organizationId: ctx.orgId,
+          scope: { _tag: "circle", teamId: teamData.id },
+        });
 
         const joiners = yield* tx.run(
           builder.member.where(
@@ -214,6 +230,14 @@ export const teamMemberServerMutators = {
           }),
           invalidateTeamPublicLinks({ teamId: teamData.id, createdById: memberId }),
         );
+        yield* defer(publishStoryAccessChange({ _tag: "member", memberId }));
+        yield* deferStoryRegate({
+          organizationId: ctx.orgId,
+          scope: { _tag: "circle", teamId: teamData.id },
+        });
+        yield* deferBriefRefilter({ organizationId: ctx.orgId, memberId }).pipe(
+          Effect.when(() => teamData.visibility !== "public"),
+        );
       }
     }),
   ),
@@ -238,6 +262,10 @@ export const teamMemberServerMutators = {
       const publicCallIds = yield* publicTeamCallIds(teamId);
       const publicLinks = yield* tx.run(builder.publicLink.where("teamId", "=", teamId));
       const connected = yield* hasConnectPeer(teamId);
+      const storyRefs = yield* circleEvidenceRefs({ organizationId: ctx.orgId, teamId }).pipe(
+        Effect.when(() => Option.exists(teamBefore, ({ visibility }) => visibility !== "public")),
+        Effect.map(Option.getOrElse(() => Array.empty<StoryEvidenceRef>())),
+      );
 
       yield* teamMemberClientMutators.leave.effect({ args: { teamId }, ctx });
 
@@ -245,11 +273,18 @@ export const teamMemberServerMutators = {
         const teamData = yield* teamBefore;
         const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
+        yield* defer(publishStoryAccessChange({ _tag: "member", memberId: ctx.memberId }));
+        yield* deferStoryRegate({
+          organizationId: ctx.orgId,
+          scope: { _tag: "circle", teamId: teamData.id },
+        });
+
         if (teamData.visibility === "public") {
           yield* defer(session.capture("circle_unjoined", { target_circle_id: teamData.id }));
           return;
         }
 
+        yield* deferBriefRefilter({ organizationId: ctx.orgId, memberId: ctx.memberId });
         yield* invalidateMeilisearchTokens([ctx.memberId]);
         yield* redis.delete(`${buildScopedKey("reintersect::{featurebaseTokens}")}::${ctx.userId}`);
 
@@ -267,6 +302,7 @@ export const teamMemberServerMutators = {
             publicCallIds,
             publicLinks,
             connected,
+            storyRefs,
           });
         } else {
           yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId: ctx.memberId });

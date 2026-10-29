@@ -2,10 +2,12 @@ import { getSchema } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 import { TiptapContentTypeSchema } from "#isomorphic/contentTypes.ts";
 import { getBaseExtensions } from "#isomorphic/extensions.ts";
+import { STORY_GATE_MARK, STORY_NODE_TYPES } from "#isomorphic/story/attrs.ts";
 import { MOBILE_SUPPORTED_MARK_TYPES, MOBILE_SUPPORTED_NODE_TYPES } from "./constants";
 import { analyzeMobileEditability } from "./editability";
 
 const MOBILE_BLOCKED_NODE_TYPES = [
+  ...STORY_NODE_TYPES,
   "agentBlock",
   "customEmoji",
   "details",
@@ -31,7 +33,7 @@ const MOBILE_BLOCKED_NODE_TYPES = [
   "videoPlaceholder",
   "voiceMemo",
 ];
-const MOBILE_BLOCKED_MARK_TYPES = ["provenance"];
+const MOBILE_BLOCKED_MARK_TYPES = ["provenance", STORY_GATE_MARK];
 const schemas = TiptapContentTypeSchema.literals.map((type) =>
   getSchema(getBaseExtensions({ type })),
 );

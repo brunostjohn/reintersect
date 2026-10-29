@@ -1,0 +1,51 @@
+{
+  "name": "@reintersect/hocuspocus-svelte",
+  "version": "1.0.0",
+  "description": "Svelte bindings for Hocuspocus: shared socket, rooms and status runes",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "svelte": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "imports": {
+    "#*": "./src/*"
+  },
+  "scripts": {
+    "build": "node ../../scripts/run-build.mjs",
+    "build:task": "svelte-package -i src -o dist && rm -rf dist/__test__ dist/*.test.*",
+    "format": "biome format --write .",
+    "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "test:changed": "vitest related --run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
+    "test:changed:ci": "vitest related --run --retry 2 --passWithNoTests"
+  },
+  "peerDependencies": {
+    "@hocuspocus/provider": "catalog:",
+    "svelte": "catalog:",
+    "yjs": "catalog:"
+  },
+  "devDependencies": {
+    "@hocuspocus/provider": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@sveltejs/package": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@types/node": "^20.19.43",
+    "jsdom": "catalog:",
+    "svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "yjs": "catalog:"
+  }
+}

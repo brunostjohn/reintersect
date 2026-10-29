@@ -1,11 +1,12 @@
-import type { HomeBriefEvent } from "@reintersect/effect/schema";
 import type { HomeBriefModelOutput } from "#home/briefPrompt";
-import type { HomeBriefConversationContext } from "#home/types";
+import type { BriefEvent, HomeBriefConversationContext } from "#home/types";
 import { describe, expect, it } from "@effect/vitest";
 import { m } from "@reintersect/copy/messages";
 import {
   BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  type Prisma,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
@@ -180,7 +181,7 @@ const loadBrief = Effect.flatMap(PrismaService, (db) =>
 const modelLayer = (
   calls: Ref.Ref<number>,
   answer: (
-    events: ReadonlyArray<HomeBriefEvent>,
+    events: ReadonlyArray<BriefEvent>,
     context: ReadonlyArray<HomeBriefConversationContext>,
   ) => Effect.Effect<HomeBriefModelOutput, HomeBriefModelError>,
 ) =>
@@ -302,6 +303,211 @@ describe("citedSentences", () => {
       agentKind: null,
     });
   });
+
+  it("cites a story's status change as the story, apart from other kinds of source", () => {
+    const [sentence] = citedSentences(
+      {
+        sentences: [
+          { section: "moved", text: "Billing is done.", eventIds: ["e1", "e2"], sure: true },
+        ],
+      },
+      [
+        {
+          _tag: "story",
+          id: "story-change-1",
+          storyId: "story-1",
+          title: "Billing migration",
+          circleId: "c-1",
+          circleName: "Billing",
+          at: 3,
+          phase: "done",
+          fromPhase: "doing",
+          why: null,
+          actorName: null,
+          waitingOn: [],
+          whereStands: null,
+          participantIds: ["ada"],
+          messageCount: 0,
+          messageIds: [],
+          agentKind: null,
+        },
+        {
+          _tag: "decided",
+          id: "d-1",
+          postId: "post-1",
+          title: "Pricing",
+          circleId: "c-1",
+          circleName: "Billing",
+          actorName: "Kai",
+          messageId: null,
+          at: 2,
+          participantIds: ["kai"],
+          messageCount: 3,
+          messageIds: ["m-1", "m-2", "m-3"],
+          agentKind: null,
+        },
+      ],
+    );
+
+    expect(sentence).toStrictEqual({
+      id: "story-change-1-0",
+      section: "moved",
+      text: "Billing is done.",
+      sure: true,
+      citations: [{ kind: "story", id: "story-1", messageId: null, circleId: "c-1" }],
+      participantIds: ["ada"],
+      messageCount: 0,
+      messageIds: [],
+      agentKind: null,
+    });
+  });
+});
+
+const STORY_ID = "home-brief-story";
+
+const STORY_WHY = "The last invoices moved to the new system.";
+
+const seedStoryChange = (data: Partial<Prisma.StoryUncheckedCreateInput> = {}) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.story.create({
+      data: {
+        id: STORY_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        audienceKind: "workspace",
+        createdByKind: "agent",
+        title: "Billing migration",
+        phase: "done",
+        whereStands: "Every workspace bills on the new system.",
+        ...data,
+        phaseChanges: {
+          create: {
+            phase: "done",
+            fromPhase: "doing",
+            source: "machine",
+            why: STORY_WHY,
+            at: RAN_AT,
+          },
+        },
+      },
+      select: { id: true },
+    }),
+  );
+
+describe("generateHomeBrief with stories", () => {
+  it.effect(
+    "cites a readable story's status change as the story and keeps its id out of the prompt",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make(0);
+
+        yield* seedWindow;
+        yield* seedStoryChange();
+        yield* generate.pipe(
+          Effect.provide(
+            Layer.merge(
+              FlagOn,
+              modelLayer(calls, (events) => {
+                const prompt = homeBriefPrompt(events);
+
+                expect(events).toMatchObject([
+                  { _tag: "agentRun" },
+                  { _tag: "story", storyId: STORY_ID, phase: "done", why: STORY_WHY },
+                ]);
+                expect(prompt).toContain(STORY_WHY);
+                expect(prompt).not.toContain(STORY_ID);
+
+                return Effect.succeed({
+                  sentences: [
+                    {
+                      section: "moved",
+                      text: "The billing migration story is done.",
+                      eventIds: ["e2"],
+                      sure: true,
+                    },
+                  ],
+                });
+              }),
+            ),
+          ),
+        );
+
+        const brief = yield* loadBrief;
+
+        expect(brief.sentences).toMatchObject([
+          {
+            section: "moved",
+            text: "The billing migration story is done.",
+            citations: [{ kind: "story", id: STORY_ID, messageId: null, circleId: null }],
+            messageCount: 0,
+            messageIds: [],
+          },
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "tells the model nothing about a story the member can't open",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make(0);
+        const seen = yield* Ref.make<ReadonlyArray<BriefEvent>>([]);
+
+        yield* seedWindow;
+        yield* seedStoryChange({ audienceKind: "member", audienceMemberId: FABIA_MEMBER_ID });
+        yield* generate.pipe(
+          Effect.provide(
+            Layer.merge(
+              FlagOn,
+              modelLayer(calls, (given) => Effect.as(Ref.set(seen, given), { sentences: [] })),
+            ),
+          ),
+        );
+
+        const events = yield* Ref.get(seen);
+
+        expect(events.map(({ _tag }) => _tag)).toStrictEqual(["agentRun"]);
+        expect(homeBriefPrompt(events)).not.toContain(STORY_WHY);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "writes a template line for the story when the model fails",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make(0);
+
+        yield* seedWindow;
+        yield* seedStoryChange();
+        yield* generate.pipe(
+          Effect.provide(
+            Layer.merge(
+              FlagOn,
+              modelLayer(calls, () =>
+                Effect.fail(new HomeBriefModelError({ memberId: BRUNO_MEMBER_ID })),
+              ),
+            ),
+          ),
+        );
+
+        const brief = yield* loadBrief;
+
+        expect(brief.fallback).toBe(true);
+        expect(brief.sentences).toMatchObject([
+          { section: "agents" },
+          {
+            section: "moved",
+            text: m.activity_brief_story_moved({
+              title: "Billing migration",
+              status: m.circle_chat_status_phase({ phase: "done" }),
+            }),
+            citations: [{ kind: "story", id: STORY_ID }],
+          },
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
 });
 
 describe("loadHomeBriefEvents", () => {
@@ -332,7 +538,7 @@ describe("loadHomeBriefEvents", () => {
         });
 
         const events = yield* loadHomeBriefEvents({
-          memberId: BRUNO_MEMBER_ID,
+          reader: { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID },
           startedAt: WINDOW_START,
           endedAt: WINDOW_END,
         });
@@ -493,7 +699,7 @@ describe("generateHomeBrief", () => {
     () =>
       Effect.gen(function* () {
         const calls = yield* Ref.make(0);
-        const seen = yield* Ref.make<ReadonlyArray<HomeBriefEvent>>([]);
+        const seen = yield* Ref.make<ReadonlyArray<BriefEvent>>([]);
 
         const conversationId = yield* seedWindow;
         const unreadable = yield* seedUnreadableRun;

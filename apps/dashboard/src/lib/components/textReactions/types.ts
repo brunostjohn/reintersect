@@ -1,4 +1,8 @@
 import type { TextAnchor } from "@reintersect/tiptap/isomorphic";
+import type {
+  AnchorHighlightController,
+  CreateAnchorHighlightControllerOptions,
+} from "@reintersect/tiptap-svelte";
 import type { TextReactionSnap } from "$lib/analytics/types";
 import type {
   ReactionActor,
@@ -76,4 +80,7 @@ export interface AnchoredReactionSurfaceInput {
   readonly unreact?: (emoji: string, anchor: TextAnchor) => void;
   readonly target?: SelectionAnchorTarget | null;
   readonly presentation?: TextReactionPresentation;
+  readonly createController?: (
+    options: CreateAnchorHighlightControllerOptions,
+  ) => AnchorHighlightController;
 }

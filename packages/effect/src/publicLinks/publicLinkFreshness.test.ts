@@ -157,4 +157,22 @@ describe("publicLinkFreshness", () => {
       publicLinkFreshness({ link, source: conversation({ currentDecisionId: "decision-1" }) }),
     ).toEqual({ tag: "movedOn" });
   });
+
+  it("says a story moved on once its document changed after the snapshot", () => {
+    const story = (docRevision: number) =>
+      ({
+        kind: "story",
+        storyId: "story-1",
+        teamId: null,
+        audience: "workspace",
+        ownerMemberId: null,
+        closed: false,
+        docRevision,
+      }) as const;
+
+    expect(publicLinkFreshness({ link: snapshot, source: story(5) })).toEqual({
+      tag: "movedOn",
+    });
+    expect(publicLinkFreshness({ link: snapshot, source: story(4) })).toEqual({ tag: "asOf" });
+  });
 });

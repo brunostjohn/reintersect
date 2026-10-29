@@ -28,7 +28,7 @@ const post = (options: PostOptions): MemoryPost => ({
   author: options.author,
   promotedByMember: options.promotedByMember ?? null,
   appStream: options.appStream ?? null,
-  team: { name: "Circle", orgId: "org-1", org: { name: "Workspace" } },
+  team: { name: "Circle", orgId: "org-1", visibility: "public", org: { name: "Workspace" } },
 });
 
 describe("memoryOwner", () => {

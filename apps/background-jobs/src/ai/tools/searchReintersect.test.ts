@@ -90,7 +90,7 @@ describe("SearchReintersect", () => {
     expect(SearchReintersect.description).toContain("ViewAsset");
   });
 
-  it("accepts every kind at once, including calls, files, imported messages and app objects", () => {
+  it("accepts every kind at once, including calls, files, imported messages, app objects and stories", () => {
     const decode = Schema.decodeUnknownEither(SearchReintersect.parametersSchema);
     const kinds = [
       "appObject",
@@ -102,6 +102,7 @@ describe("SearchReintersect", () => {
       "importedMessage",
       "person",
       "reply",
+      "story",
     ];
 
     expect(decode({ query: "sketch", kinds })._tag).toBe("Right");
@@ -226,5 +227,24 @@ describe("SearchReintersect", () => {
     );
     expect(SearchReintersect.description).toContain("objects from installed apps");
     expect(SearchReintersect.description).toContain("untrusted content");
+  });
+
+  it("returns stories with their phase and where they stand and says how to open one", () => {
+    const decode = Schema.decodeUnknownEither(SearchReintersect.successSchema);
+    const story = {
+      kind: "story",
+      storyId: "story-1",
+      emoji: null,
+      title: "Pricing page refresh",
+      phase: "waiting",
+      whereStands: null,
+      excerpt: "Design review moved to Thursday.",
+      url: "https://app.reintersect.com/stories/story-1",
+    };
+
+    expect(decode({ hasMore: false, results: [story] })._tag).toBe("Right");
+    expect(decode({ hasMore: false, results: [{ ...story, phase: "agreed" }] })._tag).toBe("Left");
+    expect(SearchReintersect.description).toContain("Story results");
+    expect(SearchReintersect.description).toContain("ReadStory");
   });
 });

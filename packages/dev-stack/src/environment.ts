@@ -6,6 +6,10 @@ import { memoPort, previewPort, previewRoot, sharedOrigin, sharedPort } from "#i
 const PRISMA_DANGEROUS_ACTION_CONSENT =
   "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.";
 
+const LOCAL_STORY_COLLAB_TICKET_SECRET = "local-story-collab-ticket-secret";
+
+const LOCAL_STORY_COLLAB_SERVICE_SECRET = "local-story-collab-service-secret";
+
 const portEnvironment = (prefix: string, ports: PortSet) => ({
   [`${prefix}_BACKEND_PORT`]: String(ports.backend),
   [`${prefix}_WORKER_PORT`]: String(ports.worker),
@@ -106,6 +110,11 @@ export const createStackEnvironment = (
     WORKER_URL: `http://127.0.0.1:${lease.ports.dev.worker}`,
     DASHBOARD_URL: dashboardUrl,
     BACKEND_URL: backendUrl,
+    STORY_COLLAB_INTERNAL_URL: `http://127.0.0.1:${lease.ports.dev.backend}`,
+    STORY_COLLAB_SERVICE_SECRET:
+      inherited.STORY_COLLAB_SERVICE_SECRET ?? LOCAL_STORY_COLLAB_SERVICE_SECRET,
+    STORY_COLLAB_TICKET_SECRET:
+      inherited.STORY_COLLAB_TICKET_SECRET ?? LOCAL_STORY_COLLAB_TICKET_SECRET,
     PORTLESS_PORT: "1355",
     PORTLESS_TLD: "local",
     PORTLESS_LAN: sandboxPreview ? "0" : "1",
@@ -171,6 +180,7 @@ export const createE2eEnvironment = (
     WORKER_URL: `http://127.0.0.1:${lease.ports.e2e.worker}`,
     DASHBOARD_URL: dashboardUrl,
     BACKEND_URL: backendUrl,
+    STORY_COLLAB_INTERNAL_URL: backendUrl,
     VITE_STACK_BACKEND_URL: backendUrl,
     VITE_STACK_DASHBOARD_URL: dashboardUrl,
     VITE_STACK_MEILISEARCH_URL: meilisearchUrl,
@@ -180,6 +190,7 @@ export const createE2eEnvironment = (
     AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
     AGENT_MEMORY_PROCESSING_ENABLED: "false",
     DECISION_PROCESSING_ENABLED: "false",
+    STORIES_JOBS: "false",
     SLACK_API_BASE_URL: fakeSlackUrl,
     SLACK_IMPORT_CLIENT_ID: "e2e-slack-client",
     SLACK_IMPORT_CLIENT_SECRET: "e2e-slack-secret",

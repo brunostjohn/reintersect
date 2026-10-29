@@ -13,6 +13,7 @@ import { promiseTurnSeq } from "#calls/reattribute";
 import { StructuringSchedulingLive } from "#circleChat/jobs/scheduler";
 import { DmExtrasSchedulingLive } from "#dmExtras/schedulingLive";
 import { ReattributeVoiceSessionPayload } from "#jobDefinitions/reattributeVoiceSession";
+import { StoryScheduling } from "#stories/scheduling";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import { reattributeVoiceSession } from "./reattributeVoiceSession";
 
@@ -20,6 +21,7 @@ const TestLayer = Layer.mergeAll(
   AgentMemory.DefaultWithoutDependencies,
   StructuringSchedulingLive,
   DmExtrasSchedulingLive,
+  StoryScheduling.DefaultWithoutDependencies,
 ).pipe(
   Layer.provideMerge(Layer.mergeAll(CallTestLayer, MeilisearchTestLayer, BackgroundJobsTestLayer)),
 );

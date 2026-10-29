@@ -8,15 +8,20 @@
   import { goto } from "$app/navigation";
   import {
     AgentConversationMentionCard,
+    CircleMentionCard,
     DecisionMentionCard,
     MentionCardSkeleton,
     MentionErrorCard,
+    PersonMentionCard,
     PostMentionCard,
+    useCircleCardExtras,
   } from "#svelte/nodes/mention/cards/index.ts";
   import { conversationTitleLabel } from "#svelte/nodes/mention/displayLabel.ts";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import { callAnchorOfLink, callReferenceHeadline, callReferenceWhen } from "./callReference.ts";
+  import { useReferenceDataAdapter } from "./dataAdapter";
   import ReintersectMessageMeta from "./ReintersectMessageMeta.svelte";
+  import ReintersectStoryCard from "./ReintersectStoryCard.svelte";
   import { useCallReferenceAnchor } from "./useCallReferenceAnchor.svelte.ts";
   import { useReintersectReference } from "./useReintersectReference.svelte.ts";
 
@@ -26,6 +31,8 @@
 
   const { reintersect }: Props = $props();
 
+  const data = useReferenceDataAdapter();
+  const circleCard = useCircleCardExtras();
   const reference = useReintersectReference(() => reintersect);
   const id = $derived(reference.id);
   const status = $derived(reference.status);
@@ -34,6 +41,9 @@
   const conversation = $derived(reference.conversation);
   const message = $derived(reference.message);
   const call = $derived(reference.call);
+  const story = $derived(reference.story);
+  const person = $derived(reference.person);
+  const circle = $derived(reference.circle);
   const callCircle = $derived(call?.circle);
   const callWhen = $derived(call ? callReferenceWhen(call) : undefined);
   const callHeadline = $derived(call ? callReferenceHeadline(call) : undefined);
@@ -62,7 +72,7 @@
   <MentionErrorCard />
 {:else if status === "private"}
   <p class="px-4 py-3.5 text-[13px] leading-[1.4] text-muted-foreground">
-    {m.editor_references_reintersect_private({ noun: reference.noun })}
+    {reference.privateLabel}
   </p>
 {:else if post?.href}
   <PostMentionCard
@@ -166,6 +176,28 @@
       <p class="line-clamp-3 text-[13px] leading-[1.5] text-foreground/85">{callHeadline}</p>
     {/if}
   </div>
+{:else if story && reference.title}
+  <ReintersectStoryCard {story} title={reference.title} />
+{:else if person}
+  <PersonMentionCard
+    id={person.id}
+    name={person.name}
+    subtitle={person.subtitle}
+    imageUrl={person.imageUrl}
+    imageSrcset={person.imageSrcset}
+    isSelf={person.id === data?.selfMemberId}
+    href={person.href}
+  />
+{:else if circle && circleCard}
+  <circleCard.card slug={circle.slug} />
+{:else if circle}
+  <CircleMentionCard
+    name={circle.name}
+    emoji={circle.emoji}
+    description={circle.description}
+    hasAccess={true}
+    href={circle.href}
+  />
 {:else}
   <MentionCardSkeleton />
 {/if}

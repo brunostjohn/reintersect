@@ -73,6 +73,7 @@ export * from "./repositorySetupProgress";
 export * from "./singleLineText";
 export * from "./slackEvents";
 export * from "./slackReplies";
+export * from "./stories";
 export * from "./teamBookmark";
 export * from "./timeInput";
 export * from "./uiMessage";

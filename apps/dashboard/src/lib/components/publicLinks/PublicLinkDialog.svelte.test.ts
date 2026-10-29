@@ -1,4 +1,5 @@
 import type { PublicLinkSource } from "@reintersect/effect/publicLinks";
+import type { StoryShareRefusal } from "./storySources";
 import { m } from "@reintersect/copy/messages";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,10 +83,29 @@ const MESSAGE_LINK = {
   includeReplies: false,
 };
 
+const STORY = {
+  kind: "story",
+  storyId: "story-1",
+  teamId: null,
+  audience: "workspace",
+  ownerMemberId: null,
+  closed: false,
+  docRevision: 14,
+} satisfies PublicLinkSource;
+
+const STORY_LINK = {
+  ...LINK,
+  kind: "story",
+  title: "Mobile app launch",
+  includeReplies: false,
+  sourceCountAtSnapshot: 14,
+};
+
 const sharedStore = () => ({
   ready: true,
   visible: true,
   shareable: true,
+  refusal: null as StoryShareRefusal | null,
   workspaceEnabled: true,
   link: LINK as typeof LINK | undefined,
   url: LINK_URL as string | null,
@@ -143,6 +163,14 @@ const renderMessage = (overrides: Partial<ReturnType<typeof sharedStore>> = {}) 
 
   return render(PublicLinkDialog, {
     props: { open: true, source: MESSAGE, entry: "message_menu" },
+  });
+};
+
+const renderStory = (overrides: Partial<ReturnType<typeof sharedStore>> = {}) => {
+  Object.assign(store, sharedStore(), { link: STORY_LINK }, overrides);
+
+  return render(PublicLinkDialog, {
+    props: { open: true, source: STORY, entry: "story_header" },
   });
 };
 
@@ -621,6 +649,78 @@ describe("PublicLinkDialog for a chat message", () => {
       entry: "message_menu",
       has_link: true,
     });
+  });
+});
+
+describe("PublicLinkDialog for a story", () => {
+  const NO_LINK = { link: undefined, url: null, embedCode: null, freshness: null };
+
+  it("names the story, offers no choices and creates the link", async () => {
+    renderStory(NO_LINK);
+
+    expect(
+      await screen.findByRole("heading", { name: m.public_links_dialog_title_story() }),
+    ).toBeTruthy();
+    expect(screen.getByText(m.public_links_dialog_off_hint())).toBeTruthy();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByTestId("public-link-shape")).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: m.public_links_dialog_create() }));
+
+    expect(store.create).toHaveBeenCalledWith(false);
+    expect(mocks.capture).toHaveBeenCalledWith("public_link_dialog_opened", {
+      link_kind: "story",
+      entry: "story_header",
+      has_link: false,
+    });
+  });
+
+  it("says the story has changed since the snapshot and updates on confirm", async () => {
+    renderStory({ freshness: { tag: "movedOn" } });
+
+    expect(await screen.findByText(m.public_links_dialog_on_hint_story())).toBeTruthy();
+    expect(
+      await footerLine(m.public_links_dialog_story_moved_on({ time: "" }).trim()),
+    ).toBeTruthy();
+
+    await fireEvent.click(await updateButton());
+
+    expect(screen.getByText(m.public_links_confirm_update())).toBeTruthy();
+
+    await fireEvent.click(await updateButton());
+
+    expect(store.update).toHaveBeenCalledWith(false);
+  });
+
+  it.each([
+    ["between two people", "pair_story", m.public_links_refused_pair_story()],
+    [
+      "from someone else's agent chat",
+      "not_owner",
+      m.public_links_refused_story_owner({ noun: "agent" }),
+    ],
+    ["that was merged or dismissed", "story_closed", m.public_links_refused_story_closed()],
+    [
+      "in a circle shared with another workspace",
+      "external_circle",
+      m.public_links_refused_story_external(),
+    ],
+  ] as const)("says why a story %s can't be shared, with no Create", async (_, refusal, hint) => {
+    renderStory({ ...NO_LINK, shareable: false, refusal });
+
+    expect(await screen.findByText(hint)).toBeTruthy();
+    expect(screen.getByText(m.public_links_dialog_off_title())).toBeTruthy();
+    expect(screen.queryByText(m.public_links_dialog_off_hint())).toBeNull();
+    expect(screen.queryByRole("button", { name: m.public_links_dialog_create() })).toBeNull();
+  });
+
+  it("gives the admin's switch first when public links are off", async () => {
+    renderStory({ ...NO_LINK, shareable: false, workspaceEnabled: false, refusal: "pair_story" });
+
+    expect(await screen.findByText(m.public_links_dialog_disabled_hint())).toBeTruthy();
+    expect(screen.getByText(m.public_links_dialog_disabled_title())).toBeTruthy();
+    expect(screen.queryByText(m.public_links_refused_pair_story())).toBeNull();
+    expect(screen.queryByRole("button", { name: m.public_links_dialog_create() })).toBeNull();
   });
 });
 

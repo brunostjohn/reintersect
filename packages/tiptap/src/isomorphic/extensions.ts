@@ -1,6 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "./contentTypes";
-import { StarterKit } from "@tiptap/starter-kit";
+import { StarterKit, type StarterKitOptions } from "@tiptap/starter-kit";
 import { AgentBlock } from "./agentBlock";
 import { CustomEmoji } from "./customEmoji";
 import { getDecisionDetailsExtensions } from "./decisionDetails";
@@ -12,6 +12,7 @@ import { Poll } from "./poll";
 import { Provenance } from "./provenance";
 import { QUOTABLE_CONTENT_TYPES, Quote } from "./quote";
 import { ReadOnlyEmoji } from "./readOnlyEmoji";
+import { getStoryExtensions, StoryStarterKit } from "./story";
 import { getTableExtensions } from "./table";
 import { Video, VideoMoment, VideoPlaceholder } from "./video";
 import { VoiceMemo } from "./voiceMemo";
@@ -19,6 +20,22 @@ import { VoiceMemo } from "./voiceMemo";
 export interface BaseExtensionOptions {
   type: TiptapContentType;
 }
+
+const RICH_TEXT_STARTER_KIT_OPTIONS = {
+  heading: {
+    levels: [1, 2, 3],
+    HTMLAttributes: {
+      class: "tiptap-heading",
+    },
+  },
+  link: {
+    enableClickSelection: true,
+    openOnClick: false,
+  },
+  codeBlock: {
+    defaultLanguage: "typescript",
+  },
+} satisfies Partial<StarterKitOptions>;
 
 const getStarterKit = ({ type }: BaseExtensionOptions) => {
   if (type === "agentPrompt") {
@@ -54,21 +71,16 @@ const getStarterKit = ({ type }: BaseExtensionOptions) => {
     });
   }
 
-  return StarterKit.configure({
-    heading: {
-      levels: [1, 2, 3],
-      HTMLAttributes: {
-        class: "tiptap-heading",
-      },
-    },
-    link: {
-      enableClickSelection: true,
-      openOnClick: false,
-    },
-    codeBlock: {
-      defaultLanguage: "typescript",
-    },
-  });
+  if (type === "story") {
+    return StoryStarterKit.configure({
+      ...RICH_TEXT_STARTER_KIT_OPTIONS,
+      document: false,
+      undoRedo: false,
+      trailingNode: false,
+    });
+  }
+
+  return StarterKit.configure(RICH_TEXT_STARTER_KIT_OPTIONS);
 };
 
 /** UI-free extensions that define the canonical schema for each editor content type. */
@@ -86,6 +98,28 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
       ExternalReference().baseNodeCreate(),
       ReadOnlyEmoji,
       CustomEmoji().baseNodeCreate(),
+    ];
+  }
+
+  if (options.type === "story") {
+    return [
+      starterKit,
+      Mention().baseNodeCreate(),
+      ExternalReference().baseNodeCreate(),
+      ReferenceBlock().baseNodeCreate(),
+      Quote().baseNodeCreate(),
+      File,
+      FilePlaceholder,
+      Image,
+      ImagePlaceholder,
+      MediaPlaceholder,
+      Video().baseNodeCreate(),
+      VideoPlaceholder,
+      ...getTableExtensions(),
+      ReadOnlyEmoji,
+      CustomEmoji().baseNodeCreate(),
+      Provenance().baseMarkCreate(),
+      ...getStoryExtensions(),
     ];
   }
 

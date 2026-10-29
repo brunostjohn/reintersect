@@ -7,6 +7,7 @@ import { AppInvocationsRPC } from "#apps/invocations/rpc";
 import { AppPublishRequestsRPC } from "#apps/publishRequests/rpc";
 import { AppReferencesRPC } from "#apps/references/rpc";
 import { AppsRPC } from "#apps/registry/rpc";
+import { StoriesCollabRPC } from "#collab/auth/rpc";
 import { McpConnectorsRPC } from "#mcpConnectors/rpc";
 import {
   AgentEnvironmentVariablesRPC,
@@ -56,6 +57,7 @@ const SERVED_GROUPS = [
   IntegrationBlocksRPC,
   AppInvocationsRPC,
   McpConnectorsRPC,
+  StoriesCollabRPC,
 ];
 
 describe("served RPC groups", () => {

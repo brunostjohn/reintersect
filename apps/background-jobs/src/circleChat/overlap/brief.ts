@@ -1,4 +1,5 @@
 import type { People } from "@reintersect/chat-structuring/contract";
+import type { StoryContextLine } from "#ai/types";
 import type { UnpromptedDetection } from "#circleAgent/unpromptedTypes";
 import type { SameTopicAnswer } from "#circleChat/proactive/types";
 import type { OverlapSide } from "./types.ts";
@@ -19,6 +20,7 @@ export interface OverlapBriefOptions {
   readonly other: OverlapBriefSide;
   readonly answer: SameTopicAnswer;
   readonly threshold: number;
+  readonly story: Option.Option<StoryContextLine>;
 }
 
 const joinNames = (names: ReadonlyArray<string>) =>
@@ -40,6 +42,16 @@ const workLine = ({ side }: OverlapBriefSide) =>
     ),
   );
 
+export const overlapStoryLines = (story: Option.Option<StoryContextLine>) =>
+  Array.map(Option.toArray(story), ({ text, url }) =>
+    kept(
+      cited(
+        `Both conversations already belong to one story: ${excerpt(text, OVERLAP_SUMMARY_CHARS)}`,
+        Option.some(url),
+      ),
+    ),
+  );
+
 const driverLine = ({ side, driverIds }: OverlapBriefSide, people: People) =>
   kept(
     cited(
@@ -57,11 +69,13 @@ export const overlapBriefLines = ({
   other,
   answer,
   threshold,
+  story,
   people,
 }: OverlapBriefLinesOptions) => [
   kept(cited("Two public circles look like they're working on the same thing.", Option.none())),
   workLine(home),
   workLine(other),
+  ...overlapStoryLines(story),
   kept(
     cited(
       `Why they look like the same work: the same-topic check judged both conversations to be the same piece of work, with ${answer.confidence.toFixed(2)} confidence (this pair needed ${threshold.toFixed(2)}).`,
@@ -83,14 +97,17 @@ export const buildOverlapBrief = Effect.fn("circleChat.overlap.brief")(function*
 ) {
   const candidateMemberIds = Array.dedupe([...options.home.driverIds, ...options.other.driverIds]);
   const people = yield* loadPeople({ rows: [], ids: candidateMemberIds });
-  const { text } = fitBrief(overlapBriefLines({ ...options, people }));
+  const { text, citations } = fitBrief(overlapBriefLines({ ...options, people }));
 
-  yield* Effect.annotateCurrentSpan({ "circle_chat.overlap.brief_chars": text.length });
+  yield* Effect.annotateCurrentSpan({
+    "circle_chat.overlap.brief_chars": text.length,
+    "circle_chat.overlap.story_cited": Option.isSome(options.story),
+  });
 
   return {
     verdict: "scheduled",
     brief: text,
     candidateMemberIds,
-    citations: [options.home.side.view.permalink, options.other.side.view.permalink],
+    citations,
   } satisfies UnpromptedDetection;
 });

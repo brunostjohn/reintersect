@@ -1,0 +1,21 @@
+{
+  "stories_timeline_label": "Stories timeline",
+  "stories_timeline_zoom_label": "Zoom",
+  "stories_timeline_zoom": "{zoom, select, twoWeeks {2 weeks} month {Month} quarter {Quarter} other {Year}}",
+  "stories_timeline_today": "Today",
+  "stories_timeline_untitled": "Untitled story",
+  "stories_timeline_row_summary": "{phase}. Started {date}.",
+  "stories_timeline_moments_more": "{count, plural, one {+{count}} other {+{count}}}",
+  "stories_timeline_moments_summary": "{count, plural, one {{count} moment in view} other {{count} moments in view}}",
+  "stories_timeline_moment_actions": "Moment actions",
+  "stories_timeline_moment_kind": "{kind, select, decision {Decision} agreed {Agreed} other {Call}}",
+  "stories_timeline_moment_open": "{kind, select, decision {Open decision} call {Open call} other {Open conversation}}",
+  "stories_timeline_card_sources": "{count, plural, one {{count} source you can see} other {{count} sources you can see}}",
+  "stories_timeline_card_sources_capped": "{count, plural, one {More than {count} source you can see} other {More than {count} sources you can see}}",
+  "stories_timeline_card_sources_none": "No sources you can see",
+  "stories_timeline_loading": "Loading stories…",
+  "stories_timeline_load_failed": "Couldn't load the timeline.",
+  "stories_timeline_empty_title": "No stories yet",
+  "stories_timeline_empty_body": "When a theme keeps coming up across conversations, calls and chats, Reintersect starts a story for it.",
+  "stories_timeline_empty_search": "No stories match your search."
+}

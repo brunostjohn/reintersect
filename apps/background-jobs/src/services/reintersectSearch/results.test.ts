@@ -3,6 +3,7 @@ import { Effect, Option } from "effect";
 import { vi } from "vitest";
 import { Audience, ToolAudience } from "#ai/tools/audience";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
+import { storyPermalink } from "#ai/tools/stories/links";
 import { CONNECT_SHARED_REPLY_WHERE } from "#services/connectedCircles";
 import { memberActorRow } from "#testFixtures/actors";
 import { type IndexedSearchHit, makeSearchResultHydrator } from "./results";
@@ -173,4 +174,108 @@ describe("hydrateSearchResults in a connected circle", () => {
       );
     }),
   );
+});
+
+describe("hydrateSearchResults for stories", () => {
+  const EXCERPT = "pricing ".repeat(100);
+  const storyHit: IndexedSearchHit = {
+    id: "story-1-ungated",
+    storyId: "story-1",
+    gate: null,
+    title: "Title the index still has",
+    _formatted: { text: EXCERPT },
+    _federation: { indexUid: "stories", queriesPosition: 0, weightedRankingScore: 0.9 },
+  };
+  const orphanHit: IndexedSearchHit = {
+    id: "story-orphan",
+    _federation: { indexUid: "stories", queriesPosition: 0, weightedRankingScore: 0.8 },
+  };
+
+  const hydrateStories = (storyFindMany: ReturnType<typeof vi.fn>) =>
+    makeSearchResultHydrator({
+      teamMessageBoardPost: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostDecision: { findMany: () => Effect.succeed([]) },
+      member: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostComment: { findMany: () => Effect.succeed([]) },
+      story: { findMany: storyFindMany },
+    } as never)({
+      appInstalls: [],
+      circles: [circle],
+      hits: [storyHit, orphanHit],
+      subject: SUBJECT,
+    });
+
+  it.effect("re-reads a story hit from Postgres, caps its excerpt and links the story", () => {
+    const storyFindMany = vi.fn((_args: unknown) =>
+      Effect.succeed([
+        {
+          id: "story-1",
+          audienceKind: "workspace",
+          audienceTeamId: null,
+          audiencePairAId: null,
+          audiencePairBId: null,
+          audienceAgentConversationId: null,
+          audienceMemberId: null,
+          emoji: null,
+          title: "Pricing page refresh",
+          phase: "waiting",
+          whereStands: null,
+        },
+      ]),
+    );
+
+    return hydrateStories(storyFindMany).pipe(
+      Effect.tap((results) =>
+        Effect.sync(() => {
+          expect(results).toStrictEqual([
+            {
+              kind: "story",
+              storyId: "story-1",
+              emoji: null,
+              excerpt: EXCERPT.trim().slice(0, 600),
+              phase: "waiting",
+              title: "Pricing page refresh",
+              url: storyPermalink("story-1"),
+              whereStands: null,
+            },
+          ]);
+          expect(storyFindMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: {
+                AND: [
+                  expect.objectContaining({
+                    organizationId: "org-1",
+                    dismissedAt: null,
+                    mergedIntoStoryId: null,
+                    archivedAt: null,
+                  }),
+                  { id: { in: ["story-1"] } },
+                ],
+              },
+            }),
+          );
+        }),
+      ),
+    );
+  });
+
+  it.effect("drops a story hit Postgres no longer lets the caller read", () =>
+    hydrateStories(vi.fn((_args: unknown) => Effect.succeed([]))).pipe(
+      Effect.tap((results) => Effect.sync(() => expect(results).toStrictEqual([]))),
+    ),
+  );
+
+  it.effect("does not query stories when no story matched", () => {
+    const storyFindMany = vi.fn((_args: unknown) => Effect.succeed([]));
+
+    return makeSearchResultHydrator({
+      teamMessageBoardPost: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostDecision: { findMany: () => Effect.succeed([]) },
+      member: { findMany: () => Effect.succeed([]) },
+      teamMessageBoardPostComment: { findMany: () => Effect.succeed([]) },
+      story: { findMany: storyFindMany },
+    } as never)({ appInstalls: [], circles: [circle], hits: [hit], subject: SUBJECT }).pipe(
+      Effect.tap(() => Effect.sync(() => expect(storyFindMany).not.toHaveBeenCalled())),
+    );
+  });
 });

@@ -30,6 +30,14 @@ interface ChatTarget extends SourceTarget {
 const inOwnChatCircle = ({ chatSurface, ...source }: ChatTarget) =>
   chatSurface && inOwnCircle(source);
 
+type StoryTarget = Extract<PublicLinkGateTarget, { readonly kind: "story" }>;
+
+const shareableStory = ({ audience, circle, ownerMemberId, viewerMemberId, closed }: StoryTarget) =>
+  !closed &&
+  audience !== "pair" &&
+  (circle === null || !(circle.external || circle.connected)) &&
+  (ownerMemberId === null || ownerMemberId === viewerMemberId);
+
 export const canSharePublicly = ({ flagOn, workspaceEnabled, target }: CanSharePubliclyOptions) =>
   flagOn &&
   workspaceEnabled &&
@@ -41,5 +49,6 @@ export const canSharePublicly = ({ flagOn, workspaceEnabled, target }: CanShareP
       passport: ownedByViewer,
       chatMessage: inOwnChatCircle,
       chatConversation: inOwnChatCircle,
+      story: shareableStory,
     }),
   );

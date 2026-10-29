@@ -7,6 +7,7 @@ import { interactiveMarkRenderers } from "./interactiveMarkRenderers";
 vi.mock("#svelte/marks/provenance/InteractiveProvenance.svelte", () => ({
   default: () => undefined,
 }));
+vi.mock("#svelte/nodes/story/gate/GateMark.svelte", () => ({ default: vi.fn() }));
 
 describe("interactiveMarkRenderers", () => {
   const renderProvenance = (attrs: unknown) =>

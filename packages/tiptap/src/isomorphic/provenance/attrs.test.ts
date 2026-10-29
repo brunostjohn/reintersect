@@ -11,6 +11,48 @@ import {
   provenanceMarksEquivalence,
 } from "#isomorphic/provenance/attrs.ts";
 
+describe("story provenance sources", () => {
+  it("decodes the story message kinds with and without a gate", () => {
+    const decoded = decodeProvenanceAttrs({
+      sources: [
+        { kind: "chat_message", ref: "message-1", quote: "ship it", gate: "circle:team1" },
+        { kind: "dm_message", ref: "message-2", quote: null, gate: "pair:alice:bob" },
+        { kind: "decision", ref: "decision-1", quote: null },
+        { kind: "agent_message", ref: "message-3", quote: null, gate: "agentChat:chat1" },
+        { kind: "coding_session", ref: "session-1", quote: null, gate: "member:alice" },
+      ],
+    });
+
+    expect(Either.isRight(decoded)).toBe(true);
+  });
+
+  it("decodes a gated resource source and rejects a malformed gate", () => {
+    const resource = {
+      kind: "resource",
+      provider: "web",
+      ref: "web:https://example.com",
+      label: "Example",
+      url: "https://example.com",
+      part: { partId: "body", kind: "body", url: null, author: null, bot: false },
+      quote: "the excerpt",
+      via: { kind: "chat_message", ref: "message-1" },
+      gate: "member:alice",
+    };
+
+    expect(Either.isRight(decodeProvenanceAttrs({ sources: [resource] }))).toBe(true);
+    expect(
+      Either.isLeft(decodeProvenanceAttrs({ sources: [{ ...resource, gate: "everyone" }] })),
+    ).toBe(true);
+    expect(
+      Either.isLeft(
+        decodeProvenanceAttrs({
+          sources: [{ kind: "post", ref: "post-1", quote: null, gate: "pair:bob:alice" }],
+        }),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("provenance HTML attributes", () => {
   const spanWithSources = (sources: string | null) => {
     const element = document.createElement("span");

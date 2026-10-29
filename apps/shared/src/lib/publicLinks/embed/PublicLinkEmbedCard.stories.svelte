@@ -5,6 +5,7 @@
   import { expect, within } from "storybook/test";
   import { PUBLIC_CHAT_STORY_FIXTURES } from "$lib/publicLinks/publicChatStoryFixture";
   import { PUBLIC_LINK_STORY_FIXTURES } from "$lib/publicLinks/publicLinkStoryFixture";
+  import { PUBLIC_STORY_STORY_FIXTURES } from "$lib/publicLinks/publicStoryStoryFixture";
   import PublicLinkEmbedCard from "./PublicLinkEmbedCard.svelte";
 
   const { chat, decision, longPost, passport, passportWithPeople, post } =
@@ -18,6 +19,8 @@
     outcome,
     outcomeWaiting,
   } = PUBLIC_CHAT_STORY_FIXTURES;
+
+  const { story, untitled } = PUBLIC_STORY_STORY_FIXTURES;
 
   const PAGE_PATH = "/post/Ev7uQf3cWzq2LpN5sXk8Yb1TmR9aHd4GjC6oVe0iUyA";
 
@@ -93,6 +96,14 @@
 </Story>
 
 <Story name="Narrow, 320px passport" asChild>{@render frame(ready(passport), 320)}</Story>
+
+<Story name="Story" asChild>{@render frame(ready(story))}</Story>
+
+<Story name="Story, untitled" asChild>{@render frame(ready(untitled))}</Story>
+
+<Story name="Light mode, story" asChild parameters={LIGHT}>{@render frame(ready(story))}</Story>
+
+<Story name="Narrow, 320px story" asChild>{@render frame(ready(story), 320)}</Story>
 
 <Story name="Long title and names" asChild>{@render frame(ready(LONG_TITLE))}</Story>
 

@@ -418,7 +418,7 @@ jobs:
 
   lint:
     name: Lint 📝
-    timeout-minutes: 10
+    timeout-minutes: 20
     needs: optimize_ci
     if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -434,9 +434,11 @@ jobs:
           fetch-depth: 2
       - name: List changed files 📋
         id: changed
-        run: >-
-          echo "files=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD
-          | grep -E '\.([cm]?[jt]sx?|jsonc?|svelte|css|graphql|html)$' | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+        run: |
+          files=$(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD \
+            | grep -E '\.([cm]?[jt]sx?|jsonc?|svelte|css|graphql|html)$' | tr '\n' ' ' || true)
+          if [ "${#files}" -gt 100000 ]; then files="."; fi
+          echo "files=$files" >> "$GITHUB_OUTPUT"
       - uses: mongolyy/reviewdog-action-biome@v2
         name: Lint and check format 📝
         if: ${{ steps.changed.outputs.files != '' }}
@@ -1583,6 +1585,7 @@ jobs:
           packages/connect-svelte
           packages/effect-atom-svelte
           packages/facehash
+          packages/hocuspocus-svelte
           packages/passport-svelte
           packages/recap-svelte
           packages/rivetkit-svelte
@@ -1626,6 +1629,7 @@ jobs:
           packages/sdk
           packages/sdk-playground
           packages/slack-export
+          packages/story-doc
           packages/tiptap
           packages/ui-react-native
           packages/voice

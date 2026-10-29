@@ -42,6 +42,8 @@ const fallbackDescription = (link: PublicLinkWire) =>
         payload.shape === "outcome"
           ? m.public_links_viewer_description_outcome({ workspace: workspace.name })
           : m.public_links_viewer_description_post({ workspace: workspace.name }),
+      story: ({ workspace }) =>
+        m.public_links_viewer_description_story({ workspace: workspace.name }),
     }),
   );
 

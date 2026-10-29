@@ -39,7 +39,8 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/ai/runAgent.ts`, `agentToolsets.ts`, `agentModelStream.ts`, `agentReplyTurn.ts`, `types.ts` | The Reintersect agent's turn. `runAgent` loads the turn, builds the runtimes, and owns the reply stream and its settlement; `makeAgentToolsets` assembles the toolkits, the Composio, coding, and execute tools, and the `toModelOutput` overrides (`ViewAsset`, `WaitForVideo`, `RenderAssetPage`, `LookupEmoji`, `ReadFile`, `BrowserScreenshot`); `openAgentModelStream` opens one `streamText` attempt with its step preparation, steer injection, and telemetry; `replyAgentTurn` runs `runAgentStream` over those attempts, marks a failed account, sends the execute declaration nudge, and checks that touched repositories were published. `types.ts` holds the shared `AgentTurn` shape. |
 | `src/ai/agentTurnContext.ts` | The turn's loaded context, including `openComposioTools`, which opens the member's personal and the workspace's Composio tool-router sessions. |
 | `src/jobs/forceReleaseStuckGenerations.ts`, `stuckGenerationResume.ts`, `stuckGenerationSignals.ts` | The stuck-generation sweep (the lock decision and the cleanup), the one-time resume of a dead turn, and the dead-turn event and silent-turn warning. See [Generation heartbeat and recovery](#generation-heartbeat-and-recovery). |
-| `src/ai/tools/audience.ts` | `Audience` and the `ToolAudience` context reference that limits the read and memory tools to a circle audience. |
+| `src/ai/tools/audience.ts` | `Audience` and the `ToolAudience` context reference that limits the read and memory tools to a circle audience, plus `ChatReaders`, which narrows the caller's reads in a shared agent chat to what every reader can see. |
+| `src/ai/tools/chatReaders.ts` | `loadChatReaders` (a shared chat's readers and the circles all of them are in), `agentChatsEveryReaderReads`, and `requireWithinChatReaders` for memory writes. See [What a shared conversation gets](/architecture/ai#what-a-shared-conversation-gets). |
 | `src/ai/harness` | The Claude Code and Codex runtime: turn resource, prompt, stream, release, controls, and the fixture harness. See [Claude Code and Codex turns](#claude-code-and-codex-turns). |
 | `src/ai/harness/activity` | The activity recorder that turns Claude Code's task events into task rows, subagent transcripts, and background command output. |
 | `src/services/harnessSessions.ts`, `harnessSessionBackup.ts`, `harnessBackupScheduling.ts`, `harnessCredentialRules.ts` | The session row store, native session backup and restore, the backup scheduling tag, and the stuck-sweep credential cleanup. |
@@ -255,6 +256,7 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 `src/jobsList.ts` is the source of truth; this list mirrors its `jobs` array.
 
 - `AddWaitlistContactToAttioAndLoops`
+- `AssignStoryUnits` (`assign-story-units`): see [Stories](#stories).
 - `BackfillAgentMemory`
 - `BackfillPageRenders`
 - `BackupHarnessSession` (`backup-harness-session`, payload `{ conversationId }`, long-running
@@ -267,6 +269,7 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `CheckPushReceipts` (`check-push-receipts`, payload `{ receipts }`): verifies Expo receipts 15
   minutes after a send and sweeps stale push tokens. Described under
   [Receipts and token pruning](#receipts-and-token-pruning).
+- `CheckStorySourceGates` (`check-story-source-gates`): see [Stories](#stories).
 - `CircleAgentAmbient` (`circle-agent-ambient`, payload `{ teamId, deadlineAt }`, 3 attempts from
   2 s): the circle agent's ambient lane once a chat circle's ambient window is due. Jev reads at
   most two conversations and the pass may schedule an unprompted turn. See
@@ -337,6 +340,8 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `DeletedFileCleanup`
 - `DeleteExpiredMessageBoardActivity`
 - `DeleteExpiredNotifications`
+- `DetectStoryThemes` (`detect-story-themes`): see [Stories](#stories).
+- `DistillStories` (`distill-stories`) and `DistillStory` (`distill-story`): see [Stories](#stories).
 - `DmAgentVideoWait` (`dm-agent-video-wait`): the direct message counterpart of
   `CircleAgentVideoWait`.
 - `DrainQueuedMessages`
@@ -372,6 +377,7 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   when it is done; otherwise it deletes any room buffer right away (`discardRoomBuffer`; a failed
   delete is logged and left to the nightly GC), schedules the unlabeled-voices nudge and runs the
   summary gate (`maybeSummarizeCall`) itself. It makes no LiveKit call.
+- `FindStoryThread` (`find-story-thread`): see [Stories](#stories).
 - `ForceReleaseStuckGenerations`
 - `GatherPostDecision`
 - `IngestVideoToMux`
@@ -387,12 +393,22 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   keeps promises a guest reports as sent, then schedules `extract-call-memories` and
   `write-call-debrief`. Described under [Calls in the memory loop](#calls-in-the-memory-loop).
 - `MirrorDecisionMemory`
+- `MergeStories` (`merge-stories`): see [Stories](#stories).
 - `MoveHostedRepositoryToGithub` (`move-hosted-repository-to-github`, payload
   `{ repositoryId, owner, name, wireDeploys, memberId }`): moves a code.storage hosted repository to
   the private repository `MoveAppSourceToGithub` already prepared in the workspace's GitHub
   organization (the source is `Moving` and its `movedToId` is that row) through a short-lived
   utility sandbox, then links the app to it and optionally wires its deploys. Every failure restores
   the code.storage source and retires the prepared target. See [Hosted repositories](/architecture/hosted-repositories#move-to-github).
+- `NarrowSourceMemories` (`narrow-source-memories`, payload `{ organizationId, source, id, after? }`
+  with `source` `circle` or `agentChat`): keeps, narrows or retires the memories learned in a circle
+  that went private or an agent chat that lost a share. The backend queues it after commit from
+  `team.transitionToPrivate`, `ai.removeMemberShare`, `ai.removeCircleShare` and
+  `ai.leaveSharedConversation` (3 attempts, exponential from 2 seconds, no idempotency key). It
+  reads 100 memories a page and at most 20 pages a run, then queues itself again from its cursor.
+  It isn't in `agentMemoryJobs` and checks no kill switch. See
+  [Agent memory: Memories follow their sources](/packages/agent-memory#memories-follow-their-sources).
+- `NarrowStoryBlocks` (`narrow-story-blocks`): see [Stories](#stories).
 - `OnboardUserInMarketing`
 - `OpenAgentInitiatedConversation`
 - `PendingFileCleanup`
@@ -410,12 +426,15 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   Retool waitlist RPCs and `send-youre-in-email` (`youre_in_sent`, through
   `WaitlistStreamScheduling`).
 - `QueuePushNotificationDismissals`
+- `PurgeStoryEvidence` (`purge-story-evidence`): see [Stories](#stories).
 - `RecomputeTopCommenters`
 - `ReconcileCalls` (`reconcile-calls`, payload `{}`): the two-minute safety net for lost LiveKit
   webhooks and lost enqueues, described under [Scheduled cron jobs](#scheduled-cron-jobs).
 - `ReconcileDeactivatedMemberOwnership`
 - `ReconcileImageTransforms`
 - `ReconcileVideoAssets`
+- `RecordStoryEdit` (`record-story-edit`) and `RecordStoryMemory` (`record-story-memory`): see
+  [Stories](#stories).
 - `RecordTrialStatusInMarketing`
 - `RecordUserAcceptedInviteInMarketing`
 - `RecordUserActivationInMarketing`
@@ -430,6 +449,10 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `RefreshIntegrationTokens`
 - `RefreshMemoryProfile`
 - `RefreshReferenceContexts`
+- `RefilterStoryBriefs` (`refilter-story-briefs`, payload `{ organizationId, memberId }`): drops the
+  member's brief sentences they can no longer read after leaving a private circle or an agent chat.
+  See [Stories](#stories).
+- `RegateStorySources` (`regate-story-sources`): see [Stories](#stories).
 - `ReindexAssetsInMeilisearch`
 - `ReindexCallsInMeilisearch` (`reindex-calls-in-meilisearch`, nightly at 22:33): rebuilds the
   `calls` index behind the `calls` flag and deletes documents a call no longer builds.
@@ -499,6 +522,7 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `RunBackfill`
 - `RunGeneration`
 - `RunRepositorySetup`
+- `RunStoryAgentRequest` (`run-story-agent-request`): see [Stories](#stories).
 - `SaveCodingCaches`
 - `ScanAgentInitiations`
 - `ScanOverdueCounterpartPromises` (`scan-overdue-counterpart-promises`, payload `{}`, hourly cron):
@@ -598,6 +622,8 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
 - `SweepRepositoryMemoryAvailability`
 - `SweepStaleGenerations`
 - `SweepStaleQueuedMessages`
+- `SweepStoryCitations` (`sweep-story-citations`) and `SweepStoryUnits` (`sweep-story-units`): see
+  [Stories](#stories).
 - `SweepWorkspaceModelPools` (`sweep-workspace-model-pools`, payload `{}`, concurrency 1, every
   5 minutes, also in `localDevelopmentCrons`): pages through workspaces with a workspace-owned
   model account or a shared one, calls `refreshWorkspacePoolStatus` for each, and queues
@@ -659,6 +685,7 @@ See [Connect: Discord Gateway](/architecture/connect#discord-gateway).
   exponential backoff from 30 seconds with jitter). See
   [Calls: Debrief](/architecture/calls#debrief).
 - `WriteReferenceContext`
+- `WriteStory` (`write-story`) and `WriteStoryBrief` (`write-story-brief`): see [Stories](#stories).
 
 The chat import jobs are declared in `chatImportJobs` in the same file and spread into `jobs`; see
 [Chat import pipeline](#chat-import-pipeline).
@@ -2460,7 +2487,9 @@ emails, or commit messages.
 
 `ReintersectToolkit` (`src/ai/tools/reintersectToolkit.ts`) holds the read tools shared with the
 backend MCP server: `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`,
-`ReadConversation`, `ReadCircleChat` and `ReadAppLog`. `ReadCircleChat` and `ReadAppLog` live in
+`ReadConversation`, `ReadCircleChat`, `ReadAppLog`, `GetStories` and `ReadStory`. The two story tools
+list and read stories scoped to the tool audience; see
+[Every agent gets smarter](/architecture/stories#every-agent-gets-smarter). `ReadCircleChat` and `ReadAppLog` live in
 `src/ai/tools/circleChat/` (see [AI: reading a circle's chat and Apps log](/architecture/ai#reading-a-circles-chat-and-apps-log)). `ListCircleBookmarks` lists a circle's pinned sidebar links, folder-grouped
 with their exact URLs, through `loadAccessibleCircleBookmarks` in `src/services/circleBookmarks.ts`,
 and fails with a safe message when the caller cannot access the circle.
@@ -4620,10 +4649,10 @@ The worker owns the asynchronous half of [Voice memos](/architecture/voice).
 
 | Job | Payload | Behavior |
 | --- | --- | --- |
-| `TranscribeVoiceMemo` (`transcribe-voice-memo`) | `{ memoId }` | Concurrency 4. Skips a missing or settled memo, sets `transcribing`, signs the audio for 15 minutes, runs Deepgram prerecorded and the voice service `/diarize` in parallel (any voice service error degrades to one voice, the sender), joins words to voices, identifies them against the sender, circle members and Persons heard in the circle, rewrites speakers and segments in one transaction, stores the sender's voiceprint and label clips (best effort), summarizes on `AI_VOICE_MEMO_MODEL`, sets `ready`, then fans out (placement windows, card, memory, search, asset, topics). A non-retryable Deepgram error or an unsignable upload marks the memo `failed`; `onFinalFailure` does the same and still releases placement. Scheduled by the backend's send overrides with `TRANSCRIBE_VOICE_MEMO_JOB_OPTIONS` (three attempts, exponential from 5 s) and the key `voice-memo:<memoId>:<attempt>` (`src/exports/voiceMemos.ts`). |
-| `RefineCallSpeakers` (`refine-call-speakers`) | `{ callId }` | Concurrency 2, two attempts (exponential from 30 s, `REFINE_CALL_SPEAKERS_JOB_OPTIONS`). The after-meeting speaker pass (`src/calls/refine/`): per room track it stitches the buffer chunks into one WAV, runs `/diarize`, re-plans the track's voices, settles and enrolls them, then deletes the buffer, bumps `Call.speakerRevision`, captures `call_speakers_resolved`, schedules the nudge and runs the summary gate. A non-transient voice service error skips that track; a transient one fails the attempt. `onFinalFailure` deletes the buffer (a typed failure is logged; a defect propagates) and still runs the nudge and the summary gate. See [After the meeting](/architecture/voice#after-the-meeting). |
-| `ReattributeVoiceSession` (`reattribute-voice-session`) | `{ kind: "call" \| "memo", id, speakerRevision }` | Scheduled by the labeling mutators and Person merges with key `<kind>:<id>:<speakerRevision>`. Skips a missing session and a revision a newer label superseded. Calls: re-syncs the transcript to search and, once the summary covers the current transcript, retracts the call's extracted memories, deletes open untouched call promises (member and outside `PersonPromise` rows) whose turn now belongs to someone else, deletes open call waits whose Person is no longer an outside participant or whose cited ask is now that Person's own line (scheduling the `ExternalWaits` status event for their conversations), and re-enqueues `mirror-call-memory`, `extract-call-memories` and `extract-call-promises` with keys ending `speakers-<speakerRevision>`. Memos (when `ready`): conversation memory, promises and message search for a circle memo, the DM window and DM search for a DM memo, and the asset sync; when the model summary's stored `credits` no longer match the speakers' Person roots it follows the memo's outside waits and promises now and leaves the rest to `refresh-voice-memo-summary`. |
-| `RefreshVoiceMemoSummary` (`refresh-voice-memo-summary`) | `{ memoId }` | Enqueued by memo re-attribution when a voice was named, corrected or merged, `SUMMARY_REFRESH_QUIET` (2 minutes) later, deduplicated per memo (`memo-refresh:<memoId>`, `extend` and `replace`), so it runs once, 2 minutes after the last label; 2 attempts (exponential from 30 s, jitter 0.2). Skips a memo that isn't `ready`, has no model summary, or whose credits already match. Rewrites the summary with the current names (`summarizeMemo`, no `<open>` section), keeps the stored topics unless the rewrite has as many, stores it only while `speakerRevision` is unchanged, and keeps the earlier summary when the model fails. Except when superseded, every outcome then runs the memo follow-ups (`voiceMemos/followUps.ts`: outside waits and promises, memory, promises, search, asset). `onFinalFailure` logs the memo id; the earlier summary stays. |
+| `TranscribeVoiceMemo` (`transcribe-voice-memo`) | `{ memoId }` | Concurrency 4. Skips a missing or settled memo, sets `transcribing`, signs the audio for 15 minutes, runs Deepgram prerecorded and the voice service `/diarize` in parallel (any voice service error degrades to one voice, the sender), joins words to voices, identifies them against the sender, circle members and Persons heard in the circle, rewrites speakers and segments in one transaction, stores the sender's voiceprint and label clips (best effort), summarizes on `AI_VOICE_MEMO_MODEL`, sets `ready`, then fans out (placement windows, card, memory, search, asset, topics). It then rebuilds the story units holding a ready memo (`refreshMemoStoryUnits` in `src/stories/sweep/memo.ts`: the conversation of a published reply, or the DM pair's windows), embeds and assigns the changed ones, and only logs a failure there. A non-retryable Deepgram error or an unsignable upload marks the memo `failed`; `onFinalFailure` does the same and still releases placement. Scheduled by the backend's send overrides with `TRANSCRIBE_VOICE_MEMO_JOB_OPTIONS` (three attempts, exponential from 5 s) and the key `voice-memo:<memoId>:<attempt>` (`src/exports/voiceMemos.ts`). |
+| `RefineCallSpeakers` (`refine-call-speakers`) | `{ callId }` | Concurrency 2, two attempts (exponential from 30 s, `REFINE_CALL_SPEAKERS_JOB_OPTIONS`). The after-meeting speaker pass (`src/calls/refine/`): per room track it stitches the buffer chunks into one WAV, runs `/diarize`, re-plans the track's voices, settles and enrolls them, then deletes the buffer, bumps `Call.speakerRevision`, captures `call_speakers_resolved`, schedules the nudge and runs the summary gate. Around the refine it snapshots the call's voice credits before and after, and when any changed, the stories citing the call get an urgent `speakersRelabeled` correction run (`withCallSpeakerRelabels` in `src/stories/voice/notify.ts`, see [Story intelligence: Relabeled voices](/architecture/stories-intelligence#relabeled-voices)). A non-transient voice service error skips that track; a transient one fails the attempt. `onFinalFailure` deletes the buffer (a typed failure is logged; a defect propagates) and still runs the nudge and the summary gate. See [After the meeting](/architecture/voice#after-the-meeting). |
+| `ReattributeVoiceSession` (`reattribute-voice-session`) | `{ kind: "call" \| "memo", id, speakerRevision }` | Scheduled by the labeling mutators and Person merges with key `<kind>:<id>:<speakerRevision>`. Skips a missing session and a revision a newer label superseded. Calls: re-syncs the transcript to search and, once the summary covers the current transcript, retracts the call's extracted memories, deletes open untouched call promises (member and outside `PersonPromise` rows) whose turn now belongs to someone else, deletes open call waits whose Person is no longer an outside participant or whose cited ask is now that Person's own line (scheduling the `ExternalWaits` status event for their conversations), and re-enqueues `mirror-call-memory`, `extract-call-memories` and `extract-call-promises` with keys ending `speakers-<speakerRevision>`. Memos (when `ready`): conversation memory, promises and message search for a circle memo, the DM window and DM search for a DM memo, and the asset sync; when the model summary's stored `credits` no longer match the speakers' Person roots it follows the memo's outside waits and promises now and leaves the rest to `refresh-voice-memo-summary`. Then, for a call or a memo, `relabelCitingStories` (`src/stories/voice/notify.ts`) works out which speaker credits changed and sends every live story that cites the call, or the reply or DM message holding the memo, an urgent `speakersRelabeled` correction run (see [Story intelligence: Relabeled voices](/architecture/stories-intelligence#relabeled-voices)). |
+| `RefreshVoiceMemoSummary` (`refresh-voice-memo-summary`) | `{ memoId }` | Enqueued by memo re-attribution when a voice was named, corrected or merged, `SUMMARY_REFRESH_QUIET` (2 minutes) later, deduplicated per memo (`memo-refresh:<memoId>`, `extend` and `replace`), so it runs once, 2 minutes after the last label; 2 attempts (exponential from 30 s, jitter 0.2). Skips a memo that isn't `ready`, has no model summary, or whose credits already match. Rewrites the summary with the current names (`summarizeMemo`, no `<open>` section), keeps the stored topics unless the rewrite has as many, stores it only while `speakerRevision` is unchanged, and keeps the earlier summary when the model fails. Except when superseded, every outcome then runs the memo follow-ups (`voiceMemos/followUps.ts`: outside waits and promises, memory, promises, search, asset). It then rebuilds the story units holding the memo, as `transcribe-voice-memo` does. `onFinalFailure` logs the memo id; the earlier summary stays. |
 | `MergePersons` (`merge-persons`) | `{ organizationId, sourceId, targetId, mergedById }` | Enqueued by `people.merge` after commit with key `merge:<sourceId>:<targetId>`, 5 attempts (exponential from 2 s, jitter 0.2). Runs `Persons.merge`, which follows the target's merge chain to its root and treats a merge that already landed as done, then schedules `reattribute-voice-session` for every affected call and memo at its current revision and runs `suggestMerges` for the root. `onFinalFailure` logs the payload's ids as an error. |
 | `ForgetVoice` (`forget-voice`) | `{ personId, requestedByMemberId, scope: "self" \| "other" }` | Enqueued by `people.forgetVoice` and `voice.resetOwnVoice` with key `forget:<personId>:<ulid>`, 5 attempts. Deletes the person's voiceprints and their clips (`Voiceprints.deleteForPerson`), then captures `voice_forgotten { scope }` for the member who asked. `onFinalFailure` logs the payload's ids as an error. |
 | `LearnLabeledVoice` (`learn-labeled-voice`) | `{ organizationId, personId, owner: { callParticipantId } \| { memoSpeakerId } }` | Enqueued by the labeling mutators with key `learn:<ownerId>:<speakerRevision>`, 5 attempts. Skips a label a newer relabel replaced; otherwise promotes the speaker's clips to `label` voiceprints for the person's root and runs `suggestMerges`. `onFinalFailure` logs the payload's ids as an error. |
@@ -4929,6 +4958,7 @@ The first attempt of an actual scheduled run sends an in-progress Sentry check-i
 - `CounterpartPromiseOverdueNotification`
 - `NewPostNotification`
 - `PostActivityNotification`
+- `StoryAgentUpdatedYourTextNotification` and `StoryMentionNotification`: see [Stories](#stories).
 
 ## Mobile push delivery
 
@@ -5425,7 +5455,7 @@ minutes cannot replace it with a throttled one. The payload field is optional an
 | --- | --- |
 | `purge-call-recap` (`jobs/purgeCallRecap.ts`) | Bypasses: it retracts what was learned only from a deleted recap |
 | `mirror-call-memory` (`memory/callMirror.ts`) | Bypasses when the mirror retracted rows of the previous transcript version, otherwise throttled |
-| The `Forget` tool, `retract-memories`, `connect-chat-forget-person` (`connect/chat/forgetMemories.ts`), a live call note taken back (`calls/live/items.ts`), the backend `dismissCallItem`, the `PromoteMemory` tool, the watermark drift retraction of deleted agent chat events (`retractRemovedEvents` in `memory/watermark.ts`), and `re-extract-edited-message` (`jobs/reExtractEditedMessage.ts`) | Bypass through `refreshProfilesPromptly` (`memory/followups.ts`), once per distinct touched scope: they forget, retract, or move facts, and `PromoteMemory` refreshes both the member scope it left and the scope it joined. An enqueue failure is logged and the flow carries on |
+| The `Forget` tool, `retract-memories`, `connect-chat-forget-person` (`connect/chat/forgetMemories.ts`), a live call note taken back (`calls/live/items.ts`), the backend `dismissCallItem`, the `PromoteMemory` tool, the watermark drift retraction of deleted agent chat events (`retractRemovedEvents` in `memory/watermark.ts`), `re-extract-edited-message` (`jobs/reExtractEditedMessage.ts`), and `narrow-source-memories` (`memory/sourceNarrowing/run.ts`, also run by the `private-circle-memory-scopes` backfill) | Bypass through `refreshProfilesPromptly` (`memory/followups.ts`), once per distinct touched scope: they forget, retract, or move facts. `PromoteMemory` refreshes both the member scope it left and the scope it joined, and narrowing refreshes both the scope a memory left and the circle it moved to. An enqueue failure is logged and the flow carries on |
 | `runMemoryExtraction`, document memory, the Decisions mirror, answer style, consolidation, and backfill completion | Throttled: they add, supersede, or merge facts |
 
 ## Memory attachments
@@ -5581,8 +5611,23 @@ The worker owns the share app revalidation and the workspace revoke for
   scheduling failure is logged and ignored, so the committed change stands. The backend runs it
   through `defer` after the mutation commits. `PUBLIC_LINK_REF_SELECT` is the `{ kind, token }`
   select every caller reads the links with, before a delete cascades them away.
-- `invalidateTeamPublicLinks({ teamId, createdById? })` reads a circle's links (only one sharer's
-  when `createdById` is set) and queues them; failures are logged and ignored.
+- `invalidateTeamPublicLinks({ teamId, createdById? })` reads a circle's links, plus the
+  workspace's story links not bound to a circle (a workspace story can cite the circle), only one
+  sharer's when `createdById` is set, and queues them; failures are logged and ignored.
+- `invalidateStoryPublicLinks({ storyIds })` queues the links of those stories; failures are
+  logged and ignored. The backend calls it after a story is dismissed, restored or merged.
+- `refreshStoryPublicLinks({ organizationId, storyId, readUngated })`
+  (`src/publicLinks/storyRefresh.ts`) narrows a story link's stored copy after the story lost
+  content: it reads the story with no gates through the caller's `readUngated` (the backend
+  owner router for the gate command, `StoryCollabClient` for the regate and the evidence purge),
+  prunes the frozen payload in place under the same token (`storyNarrow.ts`, `storyNarrowText.ts`,
+  compare-and-swap on the stored JSON), then queues its revalidation. It never reads a story
+  without a link. When the read or the prune fails, the link stops instead, and only a failure to
+  stop surfaces (`StoryPublicLinksRefreshError`). `StoredStoryPayloadSchema`
+  (`src/publicLinks/storyPayload.ts`) is the stored story payload the backend freezes and reads.
+- `stopStoryPublicLinks` (worker only, `src/publicLinks/storyStop.ts`) deletes a story's links, queues their
+  revalidation and captures `public_link_stopped` per link (`audience_moved` or `refresh_failed`).
+  `settleOutgrownStories` calls it before moving a story's audience.
 - `revokeWorkspacePublicLinks({ organizationId, sharedBefore })` (`src/publicLinks/revoke.ts`)
   runs after commit whenever an admin flips the workspace switch, with `sharedBefore` set to the
   time of the change. It reads the `PublicLink` rows created at or before the cutoff and the calls
@@ -5611,6 +5656,59 @@ workspace revoke. Outside any transaction, it deletes the `PublicLink` rows matc
 `revokedLinksWhere` and sets `recapShareToken`, `recapSharedAt` and `recapSharedById` to null on the
 calls matching `revokedRecapsWhere`, then logs both counts. Both writes are idempotent, so a retry
 finishes whatever an earlier attempt left.
+
+## Stories
+
+The worker runs the [Stories](/architecture/stories) pipeline under `src/stories/`: units, theme
+detection, assignment, the writer, distill, the brief, edits, memories, the evidence purge, regate
+and merges. [Story intelligence](/architecture/stories-intelligence) describes what each job does.
+Every story job is registered in `jobDefinitionsList.ts` and `jobsList.ts` and runs on its own queue
+(`background-jobs#job-{<job id>}`). Most are enqueued through `StoryScheduling`
+(`src/stories/scheduling.ts`, exported to the backend as
+`@reintersect/background-jobs/services/storyScheduling`, where the `StoryScheduler` tag logs and
+swallows enqueue failures). The backend queues `narrow-story-blocks` (`collab/auth/gateCommand.ts`)
+and `refilter-story-briefs` (`mutations/server/stories/briefRefilter.ts`) itself, and
+`record-story-memory` goes through `scheduleStoryMemory` (`src/stories/memory/requests.ts`). A
+BullMQ job id is `<job id>-<idempotency key>`; a job with no key gets a random id and never dedupes.
+Concurrency is the worker default of 10 unless the definition sets it.
+
+"Gated" means the handler checks `STORIES_JOBS` and logs a skip when it is `false`
+([Kill switch](/architecture/stories-intelligence#kill-switch)). Ungated jobs always run.
+
+| Job | Concurrency, attempts | Trigger | Gated | Idempotency key |
+| --- | --- | --- | --- | --- |
+| `sweep-story-units` | 2; 3 from 5 s | Cron `sweep-story-units-frequent` every 5 minutes (deployed only), which fans out per workspace and moves up to 100 idle stories to Quiet; a continuation 5 seconds later while a feed has more | Yes | `<org>-<5 minute bucket>`, continuations `<org>-more-<now>` |
+| `assign-story-units` | 10; 3 from 5 s | Each sweep page and the embedding repair, per room, up to 50 units | Yes | None |
+| `detect-story-themes` | 2, long stall; 3 from 30 s | Cron `detect-story-themes-nightly` at 23:25 (6 attempts), which fans out workspace rooms; each workspace run chains its private rooms; 3 pooled units in a room | Yes | `<org>-<roomKey>-<trigger>-<bucket>` (a day for nightly, 30 minutes for pool) |
+| `write-story` | 4; 3 from 10 s | Quiet windows from `markStoryDirty` (assignment, detection, purge, regate, an audience move, sweep deletions, merges, story creation, source changes); "Update now" (`manual`); distill's Now refresh, the rewrite of a story that outgrew its audience, and a voice relabel or call speaker refine that changed the speakers a story cites (`correction`, with its `refreshCause`); floor and busy deferrals; conflict requeues | Yes | Window `story-write:<id>-<deadlineAt>`, deferral `<window key>-<reason>-at-<runAt>`, manual or correction `<id>-<reason>[-<refreshCause>]-<1 minute bucket>`, where a `speakersRelabeled` cause keys as `speakersRelabeled-<source kind>-<source id>-<16 hex of the changes' SHA-256>` |
+| `distill-stories` | 10; 6 from 60 s | Cron `distill-stories-nightly` at 23:55 | Yes | Scheduler |
+| `distill-story` | 4; 3 from 60 s | The nightly fan-out; 5 undistilled steers, 10 minutes later; a 2 minute retry when the writer holds the story | Yes | `<id>-nightly-<UTC day>`, `<id>-steers-<30 minute bucket>`, `<id>-<trigger>-busy-<now>` |
+| `write-story-brief` | 2, long stall; 3 from 60 s | Cron `write-story-brief-nightly` at 21:05, which fans out per workspace; 3 phase changes in a workspace (a 30 minute quiet window, 2 hours at most, never within 2 hours of the last run) | Yes | `<org>-nightly-<day>`, `story-brief:<org>-<deadline>-at-<runAt>` |
+| `record-story-edit` | 10; 5 from 5 s | Each closed edit session from the collab owner (`StoryScheduling.requestEditRecord`) | No | `<storyId>-<blockId>-<endedAt>` |
+| `record-story-memory` | 10; 3 from 5 s | `record-story-edit` when a passage's meaning changed; distill's fact lines | Yes, and it is in `agentMemoryJobs`, so it isn't consumed while `AGENT_MEMORY_PROCESSING_ENABLED` is off | `<steerId>` or `<steerId>:<text hash>` |
+| `narrow-story-blocks` | 10; 5 from 5 s | The backend's `StoryGateCommand` after a narrow (Make private) applies, with the touched blocks and the gate. Unless the story's audience already covers the gate, it narrows the steers on those blocks, the guidance lines and story memory facts built from them and the revisions that touched them (retiring a guidance line or fact it can't narrow), retracts their story memories, and drops story mention notifications for people outside the gate | No | The gate write id `gate:<memberId>:<writeId>` |
+| `run-story-agent-request` | 6; 2 from 2 s | The backend's `ask`, `steer`, `undoRun` and `retryRun` overrides, after commit; an attempt that fails unexpectedly hands the run back to `queued` for the next attempt, and only the final failure fails the run | No | `<runId>-<run or undo>` |
+| `merge-stories` | 10; 4 from 5 s | The backend's `merge` override; a final failure reverts the merge pointer | No | `<storyId>-<intoStoryId>-<ulid>`, one per request |
+| `find-story-thread` | 4; 3 from 10 s | The backend's `findThread` and `retryCompose` overrides (Find a thread); a final failure fails the story as `model_failed` | Yes; off fails the story as `stories_off` | `<storyId>-<requestedAt>`, one per request |
+| `purge-story-evidence` | 10; 5 from 5 s | Backend delete paths (conversations, replies, chat messages, DM messages, circles, Decisions, agent chats, regenerated and edited agent messages, call recaps, and a staged message dropped before it finished uploading), the sweep's deletion feeds, the citation sweep, Connect retractions; chunks of 200 refs. A chunk that fails all 5 attempts is queued again from its final failure 30 minutes, then 2 hours, then 8 hours later (`STORY_PURGE_REQUEUE_DELAYS`); after the third round it is only logged, and the citation sweep is the backstop | No | `<org>-<SHA-256 of the refs>[-<restartKey>][-requeue-<n>]` |
+| `sweep-story-citations` | 10; 3 from 5 s | Cron `sweep-story-citations-frequent` every 15 minutes (deployed only) | No | Scheduler |
+| `regate-story-sources` | 10; 3 from 2 s | Circle scope: a circle going private or changing kind, membership changes (add, batch add, remove, leave), a new Connect connection and a Slack reconnect. Agent chat scope: a member or circle share removed, or someone leaving a shared chat. Story scope: an audience move, the writer finding a cited gate changed while it wrote, and the nightly coverage check. Assignment and detection request circle or agent chat regates when a held source's gate narrowed, and the nightly check when a source row's gate no longer matches | No | `<org>-circle-<teamId>-<ulid>`, `<org>-agentChat-<id>-<ulid>` or `<org>-story-<storyId>-<ulid>`, one per request |
+| `check-story-source-gates` | 10; 6 from 60 s | Cron `check-story-source-gates-nightly` at 23:35. It pages every source row (500 a page, 40 pages a run, cursor in Redis) and requests a regate for each place whose gate narrowed, then pages every gated-audience story (200 a page, 20 pages a run) and requests a story regate for each holding a source its audience no longer covers | No | Scheduler |
+| `refilter-story-briefs` | 10; 3 from 2 s | The backend, after a member is removed from or leaves a private circle, loses a member share of an agent chat or leaves a shared one; drops that member's brief sentences they can no longer read and deletes a brief left empty | No | `<memberId>-<cuid>`, one per request |
+
+Cron times are in `America/Los_Angeles`. None of the story crons are in `localDevelopmentCrons`;
+run one locally from the dashboard devtools Crons panel.
+
+A circle going private and an agent chat losing a share or a member also queue the memory job
+`narrow-source-memories` beside the regate (see [Registered jobs](#registered-jobs)). It narrows the
+general memories learned in that place; neither job waits for the other.
+
+Two notifications belong to Stories: `StoryMentionNotification` (`story-mention`, a needs-you mention
+from `record-story-edit`, no alert) and `StoryAgentUpdatedYourTextNotification`
+(`story-agent-updated-your-text`, a worth-knowing episode per story per UTC day when the writer
+overrides someone's text, no alert). Both use `NotificationKeys.story` for read and delete. They and
+the three Find a thread notices record Activity through the builders in
+`src/activity/signals/stories.ts`.
 
 ## Apps platform
 

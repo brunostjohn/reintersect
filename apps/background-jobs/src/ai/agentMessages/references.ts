@@ -13,7 +13,7 @@ import { conversationTitleText } from "@reintersect/effect/utils";
 import { ExternalReferenceAttrsSchema, getMatchingNodes } from "@reintersect/tiptap/isomorphic";
 import { renderAgentDocument } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Schema } from "effect";
-import { Audience } from "#ai/tools/audience";
+import { Audience, chatReadersFor } from "#ai/tools/audience";
 import { referenceKey } from "./render.ts";
 
 const REFERENCE_NODE_TYPES = ["externalReference", "referenceBlock"] as const;
@@ -103,6 +103,7 @@ export const loadMessageReferences = Effect.fn("ai.agentMessages.references")(fu
 }: LoadMessageReferencesOptions) {
   const db = yield* PrismaService;
 
+  const readers = yield* chatReadersFor(access.audience);
   const references = referencesOf(documents);
   const { viewer } = access;
 
@@ -158,7 +159,7 @@ export const loadMessageReferences = Effect.fn("ai.agentMessages.references")(fu
     { concurrency: 3 },
   );
 
-  const callerOnly = Audience.$is("Caller")(access.audience);
+  const callerOnly = Audience.$is("Caller")(access.audience) && Option.isNone(readers);
   const resourceViews = HashMap.fromIterable(
     Array.map(resources, ({ externalRef, title, state, restricted, memberAccess }) => {
       const readable =

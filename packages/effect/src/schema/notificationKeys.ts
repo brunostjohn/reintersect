@@ -74,6 +74,12 @@ const ChatMessageNotificationKey = Brand.refined<ChatMessageNotificationKey>(
   (s) => Brand.error(`Expected ${s} to be a chat message notification key`),
 );
 
+export type StoryNotificationKey = string & Brand.Brand<"StoryNotificationKey">;
+const StoryNotificationKey = Brand.refined<StoryNotificationKey>(
+  (s) => s.startsWith("story::"),
+  (s) => Brand.error(`Expected ${s} to be a story notification key`),
+);
+
 export type NotificationKey =
   | PollNotificationKey
   | TeamNotificationKey
@@ -86,7 +92,8 @@ export type NotificationKey =
   | AgentConversationNotificationKey
   | AppStreamNotificationKey
   | ChatMessageNotificationKey
-  | AppPublishRequestNotificationKey;
+  | AppPublishRequestNotificationKey
+  | StoryNotificationKey;
 
 export const TeamNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(TeamNotificationKey));
 
@@ -128,6 +135,10 @@ export const ChatMessageNotificationKeySchema = Schema.String.pipe(
   Schema.fromBrand(ChatMessageNotificationKey),
 );
 
+export const StoryNotificationKeySchema = Schema.String.pipe(
+  Schema.fromBrand(StoryNotificationKey),
+);
+
 export const NotificationKeySchema = Schema.Union(
   PollNotificationKeySchema,
   TeamNotificationKeySchema,
@@ -141,6 +152,7 @@ export const NotificationKeySchema = Schema.Union(
   AppStreamNotificationKeySchema,
   ChatMessageNotificationKeySchema,
   AppPublishRequestNotificationKeySchema,
+  StoryNotificationKeySchema,
 );
 
 export const NotificationKeys = {
@@ -160,4 +172,5 @@ export const NotificationKeys = {
   chatMessage: (messageId: string) => ChatMessageNotificationKey(`chatMessage::${messageId}`),
   appPublishRequest: (requestId: string) =>
     AppPublishRequestNotificationKey(`appPublishRequest::${requestId}`),
+  story: (storyId: string) => StoryNotificationKey(`story::${storyId}`),
 } as const;

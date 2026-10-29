@@ -73,6 +73,7 @@ const input = (overrides: Partial<CircleAgentEvalInput> = {}): CircleAgentEvalIn
   directMessages: [],
   conversations: [],
   customStatuses: [],
+  stories: [],
   ...overrides,
 });
 

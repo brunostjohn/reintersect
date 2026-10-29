@@ -306,6 +306,24 @@ describe("sanitizeSharedDocument", () => {
     expect(JSON.stringify(sanitized)).not.toContain("secret-board");
   });
 
+  it("reduces story, person and circle references to their neutral labels", () => {
+    const sanitized = sanitizeSharedDocument(
+      scope,
+      doc(
+        paragraph(
+          reintersectReference("story:story_1", "Acquisition story"),
+          reintersectReference("person:member_1", "Mira Chen"),
+          reintersectReference("circle:secret-board", "Secret board"),
+        ),
+      ),
+    );
+
+    expect(sanitized).toStrictEqual(
+      doc(paragraph(text("a story"), text("a person"), text("a circle"))),
+    );
+    expect(JSON.stringify(sanitized)).not.toContain("Acquisition");
+  });
+
   it("reads a call that does not cross as a call and hides its quotes, even on a shared conversation", () => {
     const sanitized = sanitizeSharedDocument(
       scope,

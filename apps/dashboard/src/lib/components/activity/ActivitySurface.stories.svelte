@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { m } from "@reintersect/copy/messages";
+  import { CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/database/circleAgent";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { expect, userEvent, waitFor, within } from "storybook/test";
   import ActivitySurfacePlayground from "./ActivitySurfacePlayground.svelte";
@@ -35,6 +36,13 @@
     PROMISE_PROBABLE_ID,
     PROMISE_REINTERSECT_ID,
     PROMISE_THEIRS_ID,
+    STORY_MENTION_ACTOR,
+    STORY_MENTION_ID,
+    STORY_MENTION_STORY_ID,
+    STORY_MENTION_TITLE,
+    STORY_UPDATED_ID,
+    STORY_UPDATED_STORY_ID,
+    STORY_UPDATED_TITLE,
   } from "./activitySubjectStoryFixtures";
 
   const { Story } = defineMeta({
@@ -648,6 +656,45 @@
     expect(row.textContent).not.toContain(m.activity_untitled());
   };
 
+  interface StoryRowExpectation {
+    readonly id: string;
+    readonly storyId: string;
+    readonly title: string;
+    readonly reason: string;
+  }
+
+  const storyRowOpensItsStory =
+    ({ id, storyId, title, reason }: StoryRowExpectation) =>
+    async ({ canvasElement }: PlayContext) => {
+      const row = await rowOf(canvasElement, id);
+
+      expect(row.tagName).toBe("BUTTON");
+      expect(textOf(row, "title")).toBe(title);
+      expect(textOf(row, "reason-text")).toBe(reason);
+      expect(row.querySelector("[data-row-icon] svg")).not.toBeNull();
+      await waitFor(
+        () =>
+          expect(
+            canvasElement.querySelector(`[data-activity-actions] a[href="/stories/${storyId}"]`),
+          ).not.toBeNull(),
+        SETTLE,
+      );
+    };
+
+  const storyMentionOpensTheStory = storyRowOpensItsStory({
+    id: STORY_MENTION_ID,
+    storyId: STORY_MENTION_STORY_ID,
+    title: STORY_MENTION_TITLE,
+    reason: m.activity_reason_mentioned({ name: STORY_MENTION_ACTOR }),
+  });
+
+  const storyUpdateOpensTheStory = storyRowOpensItsStory({
+    id: STORY_UPDATED_ID,
+    storyId: STORY_UPDATED_STORY_ID,
+    title: STORY_UPDATED_TITLE,
+    reason: m.activity_reason_story_updated({ agent: CIRCLE_AGENT_DISPLAY_NAME }),
+  });
+
   const widthOf = (canvasElement: HTMLElement, selector: string) =>
     canvasElement.querySelector<HTMLElement>(selector)?.getBoundingClientRect().width ?? 0;
 
@@ -861,6 +908,34 @@
   args={{ theme: "dark" }}
   parameters={atUrl("")}
   play={readStateIsWeightAndTone}
+/>
+
+<Story
+  name="Story, someone mentioned you"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atUrl(`?item=${STORY_MENTION_ID}`)}
+  play={storyMentionOpensTheStory}
+/>
+
+<Story
+  name="Story, someone mentioned you, light"
+  args={{ state: "subjects", theme: "light" }}
+  parameters={atUrl(`?item=${STORY_MENTION_ID}`)}
+  play={storyMentionOpensTheStory}
+/>
+
+<Story
+  name="Story, Reintersect updated what you wrote"
+  args={{ state: "subjects", theme: "dark" }}
+  parameters={atUrl(`?item=${STORY_UPDATED_ID}`)}
+  play={storyUpdateOpensTheStory}
+/>
+
+<Story
+  name="Story, Reintersect updated what you wrote, light"
+  args={{ state: "subjects", theme: "light" }}
+  parameters={atUrl(`?item=${STORY_UPDATED_ID}`)}
+  play={storyUpdateOpensTheStory}
 />
 
 <Story

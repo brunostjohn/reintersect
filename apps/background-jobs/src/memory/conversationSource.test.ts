@@ -3,7 +3,7 @@ import type { RenderedMemoryEntry } from "#memory/types";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { Effect, HashMap, Layer } from "effect";
+import { Effect, HashMap, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
 import {
   buildConversationMemorySource,
@@ -13,7 +13,14 @@ import { GithubCoding } from "#services/githubCoding";
 
 const stubs = vi.hoisted(() => ({
   buildMemoryScopeInputs: vi.fn(),
+  loadChatReaders: vi.fn(),
   memoryRepositoryCandidates: vi.fn(),
+  scopeWithinChatReaders: vi.fn<typeof import("#ai/tools/chatReaders").scopeWithinChatReaders>(),
+}));
+
+vi.mock("#ai/tools/chatReaders", () => ({
+  loadChatReaders: stubs.loadChatReaders,
+  scopeWithinChatReaders: stubs.scopeWithinChatReaders,
 }));
 
 vi.mock("#memory/scopes", () => ({ buildMemoryScopeInputs: stubs.buildMemoryScopeInputs }));
@@ -39,6 +46,17 @@ beforeEach(() => {
   stubs.memoryRepositoryCandidates.mockReturnValue(
     Effect.succeed([{ repositoryId: "904812", label: "reintersect/reintersect" }]),
   );
+  stubs.loadChatReaders.mockReset();
+  stubs.loadChatReaders.mockReturnValue(
+    Effect.succeed({
+      conversationId: CONVERSATION_ID,
+      organizationId: "org-1",
+      memberIds: [OWNER_MEMBER_ID, "member-other"],
+      circleIds: ["circle-1"],
+    }),
+  );
+  stubs.scopeWithinChatReaders.mockReset();
+  stubs.scopeWithinChatReaders.mockReturnValue(Effect.succeed(false));
 });
 
 const OWNER_MEMBER_ID = "member-owner";
@@ -194,8 +212,9 @@ describe("buildConversationMemorySource", () => {
 
   it.effect("keeps the full grant when the conversation's circle is not connected", () =>
     Effect.gen(function* () {
-      yield* build([]);
+      const built = yield* build([]);
 
+      expect(stubs.loadChatReaders).not.toHaveBeenCalled();
       expect(stubs.buildMemoryScopeInputs).toHaveBeenCalledWith(
         expect.objectContaining({
           allowed: GRANTED,
@@ -203,6 +222,54 @@ describe("buildConversationMemorySource", () => {
           repositoryCandidates: [{ repositoryId: "904812", label: "reintersect/reintersect" }],
         }),
       );
+      expect(Option.flatMap(built, ({ writableScopeKeys }) => writableScopeKeys)).toStrictEqual(
+        Option.none(),
+      );
+    }),
+  );
+
+  const buildShared = buildConversationMemorySource({
+    conversation: conversation({
+      sharedWithCircles: [{ teamId: "circle-1" }],
+      _count: { sharedWithMembers: 0, sharedWithCircles: 1 },
+    }),
+    currentDate: "2026-09-14",
+    entries: [entry(OWNER_MEMBER_ID), entry("member-other")],
+    events: [],
+    owner: OWNER,
+    priorEntries: [],
+    sensitiveValues: [],
+  }).pipe(Effect.provide(layer([])));
+
+  it.effect("writes a shared chat only to shared scopes every reader can see", () =>
+    Effect.gen(function* () {
+      stubs.scopeWithinChatReaders.mockImplementation(({ scope }: { scope: MemoryScope }) =>
+        Effect.succeed(scope.kind === "circle" && scope.teamId === "circle-1"),
+      );
+
+      const built = yield* buildShared;
+      const askedAbout = stubs.scopeWithinChatReaders.mock.calls.map(([{ scope }]) => scope.kind);
+
+      expect(stubs.loadChatReaders).toHaveBeenCalledWith({
+        conversationId: CONVERSATION_ID,
+        user: OWNER,
+      });
+      expect(askedAbout).not.toContain("member");
+      expect(stubs.buildMemoryScopeInputs).toHaveBeenCalledWith(
+        expect.objectContaining({ allowed: [circleScope("circle-1")], personalExtraction: false }),
+      );
+      expect(Option.flatMap(built, ({ writableScopeKeys }) => writableScopeKeys)).toStrictEqual(
+        Option.some(["circle:circle-1"]),
+      );
+    }),
+  );
+
+  it.effect("skips a shared chat when no shared scope fits every reader", () =>
+    Effect.gen(function* () {
+      const built = yield* buildShared;
+
+      expect(built).toStrictEqual(Option.none());
+      expect(stubs.buildMemoryScopeInputs).not.toHaveBeenCalled();
     }),
   );
 });

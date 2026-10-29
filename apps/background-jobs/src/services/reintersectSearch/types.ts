@@ -1,3 +1,4 @@
+import type { StoryPhase } from "@reintersect/effect/schema";
 import type {
   AssetPartKindSchema,
   AssetSource,
@@ -19,8 +20,11 @@ export const ReintersectSearchKind = Schema.Literal(
   "importedMessage",
   "person",
   "reply",
+  "story",
 );
 export type ReintersectSearchKind = Schema.Schema.Type<typeof ReintersectSearchKind>;
+
+export type StorySearchReach = "reader" | "ungated";
 
 export class InvalidReintersectSearchCursorError extends Schema.TaggedError<InvalidReintersectSearchCursorError>()(
   "InvalidReintersectSearchCursorError",
@@ -62,6 +66,7 @@ export interface ReintersectSearchSubject {
   readonly orgId: string;
   readonly userId: string;
   readonly grantCircleId?: string;
+  readonly grantCircleIds?: ReadonlyArray<string>;
 }
 
 export interface ReintersectSearchCircleContext {
@@ -218,6 +223,17 @@ export interface ReintersectImportedMessageSearchResult {
   readonly url: string;
 }
 
+export interface ReintersectStorySearchResult {
+  readonly kind: "story";
+  readonly storyId: string;
+  readonly emoji: string | null;
+  readonly excerpt: string;
+  readonly phase: StoryPhase;
+  readonly title: string;
+  readonly url: string;
+  readonly whereStands: string | null;
+}
+
 export type ReintersectSearchResult =
   | ReintersectAppObjectSearchResult
   | ReintersectCallSearchResult
@@ -229,7 +245,8 @@ export type ReintersectSearchResult =
   | ReintersectFileSearchResult
   | ReintersectPersonSearchResult
   | ReintersectImportedMessageSearchResult
-  | ReintersectReplySearchResult;
+  | ReintersectReplySearchResult
+  | ReintersectStorySearchResult;
 
 export interface ReintersectSearchPage {
   readonly hasMore: boolean;

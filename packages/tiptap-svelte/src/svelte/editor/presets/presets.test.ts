@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
-import type { Schema } from "@tiptap/pm/model";
+import type { Node as ProseMirrorNode, Schema } from "@tiptap/pm/model";
+import { m } from "@reintersect/copy/messages";
 import {
   getBaseExtensions,
   INTEGRATION_BLOCK,
+  STORY_NODE,
   TABLE_NODE_TYPES,
   TiptapContentTypeSchema,
 } from "@reintersect/tiptap/isomorphic";
@@ -208,5 +210,91 @@ describe("editor presets", () => {
     const schema = getSchema(getPresetExtensions("comments", new Map(), { allowUploads: false }));
 
     expect(schema.nodes.agentBlock).toBeDefined();
+  });
+
+  it("leaves undo to collaboration and installs the story editing plugins", () => {
+    const names = flattenExtensions(getPresetExtensions("story", new Map(), {})).map(
+      ({ name }) => name,
+    );
+
+    expect(names).not.toContain("undoRedo");
+    expect(names).not.toContain("trailingNode");
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "hiddenAnchors",
+        "storyGateBoundaryGuard",
+        "passageAnchors",
+        "stripLocalProvenance",
+        "globalDragHandle",
+        "storyDragGuard",
+        "storyAgentPromptKeymap",
+        "storyAgentPromptLimit",
+        "storyOffstage",
+        "storyTitleField",
+        "uniqueID",
+      ]),
+    );
+  });
+
+  it("invites writing in the story body and keeps the slash menu out of the title", () => {
+    const extensions = getPresetExtensions("story", new Map(), {});
+    const schema = getSchema(extensions);
+    const placeholder = extensions.find(({ name }) => name === "placeholder")?.options.placeholder;
+    const slash = extensions.find(({ name }) => name === "SlashCommand");
+
+    expect(placeholder({ node: schema.node("paragraph"), pos: 0, hasAnchor: true })).toBe(
+      m.editor_stories_body_placeholder(),
+    );
+    expect(slash?.options.excludedNodes).toEqual([STORY_NODE.title]);
+  });
+
+  it("drops the drag handle from a read-only story preset", () => {
+    const names = flattenExtensions(
+      getPresetExtensions("story", new Map(), { editable: false }),
+    ).map(({ name }) => name);
+
+    expect(names).not.toContain("globalDragHandle");
+    expect(names).not.toContain("storyDragGuard");
+    expect(names).toContain("hiddenAnchors");
+    expect(names).toContain("storyGateBoundaryGuard");
+    expect(names).toContain("passageAnchors");
+  });
+
+  it("gives body paragraphs a placeholder and leaves the title to its own", () => {
+    const extensions = getPresetExtensions("story", new Map(), { placeholder: "Write the story" });
+    const schema = getSchema(extensions);
+    const placeholder = extensions.find(({ name }) => name === "placeholder")?.options.placeholder;
+    const placeholderFor = (node: ProseMirrorNode) =>
+      placeholder({ node, pos: 0, hasAnchor: true });
+
+    expect(placeholderFor(schema.node(STORY_NODE.title))).toBe("");
+    expect(placeholderFor(schema.node(STORY_NODE.agentPrompt))).toBe("");
+    expect(placeholderFor(schema.node("paragraph"))).toBe("Write the story");
+  });
+
+  it("adds /agent to the story slash menu only when the story host can ask", () => {
+    const slashKeys = (contexts: Map<unknown, unknown>) =>
+      getPresetExtensions("story", contexts, {})
+        .find(({ name }) => name === "SlashCommand")
+        ?.options.items.map((item: { key?: string }) => item.key);
+    const adapter = {
+      storyId: "story-1",
+      audienceLabel: "Acme",
+      useGateLabel: () => ({ current: undefined, status: "notFound" }),
+      agentNoun: {
+        lower: "agent",
+        lowerPlural: "agents",
+        title: "Agent",
+        titlePlural: "Agents",
+        indefinite: "an agent",
+      },
+      ask: vi.fn(),
+    };
+    const contextsWith = (value: unknown) =>
+      new Map<unknown, unknown>([[Symbol.for("@reintersect/tiptap/story-editor-adapter"), value]]);
+
+    expect(slashKeys(contextsWith(adapter))).toContain("story-agent");
+    expect(slashKeys(contextsWith({ ...adapter, ask: undefined }))).not.toContain("story-agent");
+    expect(slashKeys(new Map())).not.toContain("story-agent");
   });
 });

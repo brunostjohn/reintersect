@@ -5,6 +5,7 @@ import type {
 } from "@reintersect/effect/schema";
 import type { PublicLink, PublicPostPayload } from "@reintersect/effect/types";
 import type { LiveLink } from "./liveness";
+import { StoredStoryPayloadSchema } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { PublicLinkUnavailableError } from "@reintersect/effect/errors";
 import { resolveActorAvatarUrl } from "@reintersect/effect/services";
@@ -42,6 +43,8 @@ import {
   pruneChatConversation,
   pruneChatMessage,
 } from "./readChat";
+import { honourStoryDeletes } from "./storyLiveRefs";
+import { keptTurnResources } from "./turnResources";
 
 const PublicLinkContentSchema = Schema.Union(
   Schema.Struct({ kind: Schema.Literal("post"), payload: PublicPostPayloadSchema }),
@@ -53,6 +56,7 @@ const PublicLinkContentSchema = Schema.Union(
     kind: Schema.Literal("chatConversation"),
     payload: PublicChatConversationPayloadSchema,
   }),
+  Schema.Struct({ kind: Schema.Literal("story"), payload: StoredStoryPayloadSchema }),
 );
 
 type PublicLinkContent = typeof PublicLinkContentSchema.Type;
@@ -178,7 +182,7 @@ const loadLiveEventIds = Effect.fn("publicLinks.liveEventIds")(function* (
 
 interface HonourDeletesOptions {
   readonly content: PublicLinkContent;
-  readonly link: Pick<LiveLink, "token" | "organizationId" | "post">;
+  readonly link: Pick<LiveLink, "token" | "organizationId" | "post" | "story">;
 }
 
 const honourDeletes = Effect.fn("publicLinks.honourDeletes")(function* ({
@@ -198,13 +202,14 @@ const honourDeletes = Effect.fn("publicLinks.honourDeletes")(function* ({
           payload: { ...payload, resources: hideDeletedQuotes(payload.resources, live) },
         })),
       agentChat: ({ kind, payload }) =>
-        Effect.map(loadLiveEventIds(Array.map(payload.turns, ({ id }) => id)), (live) => ({
-          kind,
-          payload: {
-            ...payload,
-            turns: Array.filter(payload.turns, ({ id }) => HashSet.has(live, id)),
-          },
-        })),
+        Effect.map(loadLiveEventIds(Array.map(payload.turns, ({ id }) => id)), (live) => {
+          const turns = Array.filter(payload.turns, ({ id }) => HashSet.has(live, id));
+
+          return {
+            kind,
+            payload: { ...payload, turns, resources: keptTurnResources(turns, payload.resources) },
+          };
+        }),
       passport: ({ kind, payload }) =>
         Effect.map(
           hideInactivePassportPeople({
@@ -237,6 +242,11 @@ const honourDeletes = Effect.fn("publicLinks.honourDeletes")(function* ({
           }),
         );
       },
+      story: ({ kind, payload }) =>
+        Effect.map(
+          honourStoryDeletes({ payload, organizationId: link.organizationId, story: link.story }),
+          (story) => ({ kind, payload: story }),
+        ),
     }),
   );
 });
@@ -279,7 +289,7 @@ const linkBase = Effect.fn("publicLinks.base")(function* (link: LiveLink) {
     },
     workspace: { name: link.organization.name, logoUrl, seed: link.organizationId },
     circle: pipe(
-      Option.fromNullable(link.post?.team ?? link.message?.team),
+      Option.fromNullable(link.post?.team ?? link.message?.team ?? link.story?.audienceTeam),
       Option.map(({ name, emoji }) => ({ name, emoji })),
       Option.getOrNull,
     ),

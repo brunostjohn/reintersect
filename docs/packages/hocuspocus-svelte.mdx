@@ -1,0 +1,175 @@
+---
+title: "Hocuspocus Svelte package"
+description: "Svelte 5 bindings for Hocuspocus: one shared socket, rooms, and reactive status, sync and awareness accessors."
+icon: "plug-zap"
+---
+
+`packages/hocuspocus-svelte` binds `@hocuspocus/provider` v4 to Svelte 5. It mirrors the API of
+`@hocuspocus/provider-react`: one `HocuspocusSocket` owns a shared `HocuspocusProviderWebsocket`,
+each `HocuspocusRoom` attaches one `HocuspocusProvider` (one Yjs document) to that socket, and
+accessors read the current room from context.
+
+The package is generic. It knows nothing about Stories, Reintersect auth, workspaces or Zero. Hosts
+pass the server URL, document names and a token callback.
+
+The bindings are client-only, like the React package: the socket connects as soon as it is created
+and rooms build providers during component setup. Render them in SSR-disabled routes (the dashboard
+already is) or behind a browser check.
+
+## Export surface
+
+Single entrypoint, consumed as source (`svelte` and `default` conditions point at `src/index.ts`):
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| `HocuspocusSocket` | Component | Creates or adopts the shared socket and provides it to rooms. |
+| `HocuspocusRoom` | Component | Creates the provider for one document on the shared socket and provides the room state. |
+| `useHocuspocusProvider()` | Accessor | `{ readonly current: HocuspocusProvider }` |
+| `useConnectionStatus()` | Accessor | `{ readonly current: ConnectionStatus }` |
+| `useSyncStatus()` | Accessor | `{ readonly current: SyncStatus }` |
+| `useAwareness<T>()` | Accessor | `{ readonly current: ReadonlyArray<AwarenessState<T>> }` |
+| `useHocuspocusEvent(name, handler)` | Accessor | Subscribes `handler` to a provider event on the current provider. |
+| `HOCUSPOCUS_SOCKET_CONTEXT_KEY`, `HOCUSPOCUS_ROOM_CONTEXT_KEY` | Context keys | `Symbol.for` keys, exported so stories and tests can provide fakes. |
+| `ConnectionStatus`, `SyncStatus`, `AwarenessState`, `HocuspocusProviderEvents`, `HocuspocusSocketProps`, `HocuspocusSocketOptions`, `HocuspocusRoomProps`, `HocuspocusToken`, `HocuspocusSocketContextValue`, `HocuspocusRoomContextValue` | Types | Public shapes. |
+
+Every accessor throws outside a `HocuspocusRoom`, and `HocuspocusRoom` throws outside a
+`HocuspocusSocket`.
+
+## Source layout
+
+| File | Purpose |
+| --- | --- |
+| `src/HocuspocusSocket.svelte` | Takes exactly one of `url` (with optional `options`) or `websocketProvider`. With `url` it creates one socket on mount and destroys it on unmount; a supplied socket is never destroyed. |
+| `src/HocuspocusRoom.svelte` | Builds the `HocuspocusProvider` as a `$derived` of `name`, `document` and the socket, attaches it in an effect and destroys it in that effect's teardown. Everything else is read without tracking. |
+| `src/roomState.svelte.ts` | `RoomState`, the room context value. Option-dependent `$derived` fields seeded from the current provider and overridden by its `status`, `synced`, `unsyncedChanges`, `close` and `awarenessChange` events. Listeners move with the provider and are removed on unmount. |
+| `src/accessors.svelte.ts` | The five accessors. |
+| `src/context.ts` | Context keys and the typed get/set helpers that throw outside a provider. |
+| `src/types.ts` | Public types. |
+| `src/__test__/` | Fake WebSocket, hand-encoded Hocuspocus wire messages, and harness components for the jsdom tests. |
+
+## Components
+
+### `HocuspocusSocket`
+
+| Prop | Type | Notes |
+| --- | --- | --- |
+| `url` | `string` | Server URL. Mutually exclusive with `websocketProvider`. |
+| `options` | `HocuspocusSocketOptions` | Socket configuration without `url` (`maxAttempts`, `delay`, `messageReconnectTimeout`, `WebSocketPolyfill`, ...). Only with `url`. |
+| `websocketProvider` | `HocuspocusProviderWebsocket` | A socket the host owns and destroys. |
+| `children` | `Snippet` | Usually one or more rooms. |
+
+`url` and `options` are read once, on mount. To point at another server, remount the socket (for
+example with `{#key url}`). A swapped `websocketProvider` flows to every room, which recreates its
+provider on the new socket.
+
+### `HocuspocusRoom`
+
+| Prop | Type | Notes |
+| --- | --- | --- |
+| `name` | `string` | Document name. A change destroys the old provider and creates a new one on the same socket, without reconnecting it. |
+| `document` | `Y.Doc` | Optional. Without it every provider gets a fresh `Y.Doc`; with it, every provider for this room reuses that instance. A change recreates the provider. |
+| `token` | `string \| (() => string \| Promise<string>)` | Read lazily each time the provider authenticates, so a new token or token function is picked up without recreating the provider. |
+| `sessionAwareness` | `boolean` | Read when the provider is created. Only for v4 servers. |
+| `flushDelay` | `false \| number` | Read when the provider is created. |
+| `onSynced`, `onAuthenticationFailed`, `onStateless`, `onStatus` | Provider event handlers | Read at call time, so they can change freely. Any other event is available through `useHocuspocusEvent`. |
+| `children` | `Snippet` | The room's consumers. |
+
+Only `name`, `document` and the socket recreate the provider. Sibling rooms on one socket need
+distinct names unless `sessionAwareness` is on: the socket refuses a second authenticated provider
+with the same name.
+
+## Accessors
+
+| Accessor | `current` |
+| --- | --- |
+| `useHocuspocusProvider()` | The room's current provider. It changes when the room recreates its provider, so read it inside reactive code. |
+| `useConnectionStatus()` | `"connecting" \| "connected" \| "disconnected"`, from the shared socket. |
+| `useSyncStatus()` | `"synced"` only after the first sync handshake and once the server has confirmed every local change; `"syncing"` otherwise, including while disconnected. |
+| `useAwareness<T>()` | Every awareness state as `{ clientId } & T`, including the local client. `T` is a caller assertion; awareness payloads are untyped on the wire. |
+| `useHocuspocusEvent(name, handler)` | Subscribes `handler` to `name` on the current provider, moves the subscription when the provider changes, and unsubscribes on destroy. The handler runs untracked; write it as a closure over props or state to always call the latest logic. |
+
+`useSyncStatus` is stricter than the React package, which reports `"synced"` whenever no local
+change is outstanding, including before the first handshake. Here a surface can gate its first
+paint on `"synced"` without rendering an empty document.
+
+## Wiring Tiptap Collaboration
+
+```svelte CollaborativeEditor.svelte
+<script lang="ts">
+  import { useHocuspocusProvider } from "@reintersect/hocuspocus-svelte";
+  import { Editor } from "@tiptap/core";
+  import Collaboration from "@tiptap/extension-collaboration";
+  import CollaborationCaret from "@tiptap/extension-collaboration-caret";
+  import StarterKit from "@tiptap/starter-kit";
+
+  interface Props {
+    user: { name: string; color: string };
+  }
+
+  const { user }: Props = $props();
+
+  const provider = useHocuspocusProvider();
+
+  let element = $state<HTMLElement>();
+
+  $effect(() => {
+    const editor = new Editor({
+      element,
+      extensions: [
+        StarterKit.configure({ undoRedo: false }),
+        Collaboration.configure({ document: provider.current.document }),
+        CollaborationCaret.configure({ provider: provider.current, user }),
+      ],
+    });
+
+    return () => editor.destroy();
+  });
+</script>
+
+<div bind:this={element}></div>
+```
+
+```svelte Page.svelte
+<HocuspocusSocket url={collabUrl}>
+  <HocuspocusRoom name={documentName} token={() => fetchCollabTicket(documentName)}>
+    <CollaborativeEditor {user} />
+  </HocuspocusRoom>
+</HocuspocusSocket>
+```
+
+The effect reads `provider.current`, so a room switch destroys the editor and builds a new one on
+the new provider's document.
+
+## Consumers
+
+The dashboard's story page is the only consumer. `StoryScreen.svelte` mounts one
+`HocuspocusSocket` on `STORY_COLLAB_URL` (the API origin's `/collab`, from
+`apps/dashboard/src/lib/stories/collab/storyCollabSession.svelte.ts`) and one `HocuspocusRoom`
+named by the room the collab ticket returned, with the ticket as its token. `StoryRoomEditor.svelte`
+reads the provider and listens for `synced`, `stateless` (the server's `story.room` message with
+reason `moved`, `epoch` or `revoked`) and `authenticationFailed`. A room change is a fresh `Y.Doc` and a new editor, never `setContent` on the
+old one. See [Story collaboration](/architecture/stories-collab#the-dashboard-client).
+
+## Faking a room in Storybook
+
+Provide a value that satisfies `HocuspocusRoomContextValue` under `HOCUSPOCUS_ROOM_CONTEXT_KEY`.
+The provider can be a real `HocuspocusProvider` on a socket created with `autoConnect: false`, never
+attached, so nothing touches the network:
+
+```ts
+const websocketProvider = new HocuspocusProviderWebsocket({ url: "ws://story", autoConnect: false });
+
+setContext(HOCUSPOCUS_ROOM_CONTEXT_KEY, {
+  awareness: [],
+  connectionStatus: "connected",
+  provider: new HocuspocusProvider({ name: "story", websocketProvider }),
+  syncStatus: "synced",
+} satisfies HocuspocusRoomContextValue);
+```
+
+## Tests
+
+`pnpm --filter @reintersect/hocuspocus-svelte test` runs jsdom tests with a fake WebSocket injected
+through the socket's `WebSocketPolyfill` option. Server traffic (sync step two, sync-status
+acknowledgements, awareness updates, stateless payloads) is hand-encoded in
+`src/__test__/protocol.ts`, because `lib0` and `y-protocols` are not dependencies of this package.

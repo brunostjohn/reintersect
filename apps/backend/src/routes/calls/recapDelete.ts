@@ -7,6 +7,7 @@ import { canEndCall, loadCallForMember, lockCallForUpdate } from "@reintersect/e
 import { CallAccessDeniedError, CallRecapNotDeletableError } from "@reintersect/effect/errors";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Clock, Effect } from "effect";
+import { StoryScheduler } from "#mutations/server/stories/scheduler";
 
 const PURGE_CALL_RECAP_JOB_OPTIONS = {
   attempts: 3,
@@ -79,6 +80,7 @@ export const deleteCallRecap = Effect.fn("calls.recap.delete")(
     const db = yield* PrismaService;
     const schedule = yield* BackgroundJobs;
     const analytics = yield* AnalyticsService;
+    const stories = yield* StoryScheduler;
 
     const { call, teamRole } = yield* loadCallForMember({
       callId,
@@ -97,6 +99,10 @@ export const deleteCallRecap = Effect.fn("calls.recap.delete")(
       eraseCallRecap({ callId, memberId: auth.member.id, now }),
     );
 
+    yield* stories.requestEvidencePurge({
+      organizationId: auth.org.id,
+      refs: [{ kind: "call", id: callId }],
+    });
     yield* schedule("purge-call-recap", { payload: { callId }, ...PURGE_CALL_RECAP_JOB_OPTIONS });
     yield* Effect.when(
       analytics

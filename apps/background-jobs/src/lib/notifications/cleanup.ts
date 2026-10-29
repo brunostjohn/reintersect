@@ -4,6 +4,7 @@ import { Array, Effect, pipe, Record } from "effect";
 import { queuePushNotificationDismissals } from "./pushDismissals";
 
 interface DeleteMatchingNotificationsOptions {
+  ids?: ReadonlyArray<string>;
   createdBefore?: Date;
   deleteKeys?: ReadonlyArray<NotificationKey>;
   memberId?: string;
@@ -12,6 +13,7 @@ interface DeleteMatchingNotificationsOptions {
 }
 
 const deleteMatchingNotifications = Effect.fn("deleteMatchingNotifications")(function* ({
+  ids,
   createdBefore,
   deleteKeys,
   memberId,
@@ -24,6 +26,7 @@ const deleteMatchingNotifications = Effect.fn("deleteMatchingNotifications")(fun
     where: {
       memberId,
       notificationType,
+      ...(ids ? { id: { in: Array.fromIterable(ids) } } : {}),
       ...(keepMemberIds ? { NOT: { memberId: { in: Array.fromIterable(keepMemberIds) } } } : {}),
       ...(createdBefore ? { createdAt: { lte: createdBefore } } : {}),
       ...(deleteKeys ? { deleteKeys: { hasSome: Array.fromIterable(deleteKeys) } } : {}),
@@ -94,6 +97,14 @@ export const deleteNotificationsByDeleteKeyForAllMembers = Effect.fn(
   if (Array.isEmptyReadonlyArray(deleteKeys)) return [];
 
   return yield* deleteMatchingNotifications({ deleteKeys });
+});
+
+export const deleteNotificationsById = Effect.fn("deleteNotificationsById")(function* (
+  ids: ReadonlyArray<string>,
+) {
+  if (Array.isEmptyReadonlyArray(ids)) return [];
+
+  return yield* deleteMatchingNotifications({ ids });
 });
 
 interface DeleteMemberNotificationsByDeleteKeyOptions {

@@ -16,6 +16,7 @@
   import CommandPalette from "./CommandPalette.svelte";
   import PaletteStoryFrame from "./PaletteStoryFrame.svelte";
   import { STORY_CALL_HITS } from "./storyFixtures";
+  import { STORY_RESULT_HITS, STORY_RESULTS_QUERY } from "./storyResultFixtures";
 
   const { Story } = defineMeta({
     title: "Dashboard/Palette/Command Palette",
@@ -339,6 +340,86 @@
     appInstalls={STORY_PALETTE_APP_INSTALLS}
     zeroRows={false}
   >
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Stories"
+  parameters={{ docs: { description: { story: "Stories found by what's in them. The second line shows where each stands, or the passage that matched; a lock marks a match in a private part." } } }}
+  play={async () => {
+    await expect(await palette().findByText("Checkout redesign")).toBeVisible();
+    await expect(palette().getByRole("radio", { name: "Stories" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(palette().getByText("Only people in Product can see this")).toBeInTheDocument();
+  }}
+>
+  <PaletteStoryFrame
+    query={STORY_RESULTS_QUERY}
+    category="stories"
+    hits={STORY_RESULT_HITS}
+    zeroRows={false}
+  >
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story asChild name="Stories, light" parameters={{ darkMode: { current: "light" } }}>
+  <PaletteStoryFrame
+    query={STORY_RESULTS_QUERY}
+    category="stories"
+    hits={STORY_RESULT_HITS}
+    zeroRows={false}
+  >
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story asChild name="Stories on a phone" globals={phoneViewport}>
+  <PaletteStoryFrame
+    query={STORY_RESULTS_QUERY}
+    category="stories"
+    hits={STORY_RESULT_HITS}
+    zeroRows={false}
+  >
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story asChild name="Stories loading">
+  <PaletteStoryFrame
+    query={STORY_RESULTS_QUERY}
+    category="stories"
+    meili="pending"
+    zeroRows={false}
+  >
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Stories with no matches"
+  play={async () => {
+    await expect(await palette().findByText(/No matches for/)).toBeVisible();
+  }}
+>
+  <PaletteStoryFrame query="quarterly okrs" category="stories" meili="empty" zeroRows={false}>
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Stories search unavailable"
+  play={async () => {
+    await expect(await palette().findByText("Search is unavailable right now")).toBeVisible();
+  }}
+>
+  <PaletteStoryFrame query={STORY_RESULTS_QUERY} category="stories" meili="error" zeroRows={false}>
     <CommandPalette />
   </PaletteStoryFrame>
 </Story>

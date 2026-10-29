@@ -7,6 +7,7 @@ import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FABIA_TEAM_ID,
   FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
@@ -80,6 +81,19 @@ const deactivateAustin = Effect.flatMap(PrismaService, (db) =>
   db.member.update({ where: { id: AUSTIN_MEMBER_ID }, data: { deactivated: true } }),
 );
 
+const shareWithCircle = (teamId: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.sharedCircleToMemberAgentConversation.create({
+      data: {
+        id: `memoryscopesshare${teamId}`,
+        conversationId: SHARED_WITH_CIRCLE_CONVERSATION_ID,
+        grantedById: BRUNO_MEMBER_ID,
+        permission: "read",
+        teamId,
+      },
+    }),
+  );
+
 describe("allowedScopesForConversation", () => {
   it.effect(
     "grants only the circle the conversation was shared with, never the parties' other circles",
@@ -132,6 +146,35 @@ describe("allowedScopesForConversation", () => {
         yield* deactivateAustin;
 
         expect(circleIds(yield* sharedScopes())).toEqual([FRENS_TEAM_ID]);
+      }).pipe(Effect.provide(allowAll)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps only the shared circles every reader is in, never the union of the shares",
+    () =>
+      Effect.gen(function* () {
+        yield* shareWithCircle(ALL_HANDS_TEAM_ID);
+
+        const scopes = yield* sharedScopes();
+
+        expect(circleIds(scopes)).toEqual([ALL_HANDS_TEAM_ID]);
+        expect(circleIds(scopes)).not.toContain(FRENS_TEAM_ID);
+        expect(scopes).toContainEqual({ kind: "workspace", organizationId: REINTERSECT_ORG_ID });
+      }).pipe(Effect.provide(allowAll)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "grants no circle when no shared circle holds every reader",
+    () =>
+      Effect.gen(function* () {
+        yield* shareWithCircle(FABIA_TEAM_ID);
+
+        const scopes = yield* sharedScopes();
+
+        expect(circleIds(scopes)).toEqual([]);
+        expect(scopes).toContainEqual({ kind: "workspace", organizationId: REINTERSECT_ORG_ID });
       }).pipe(Effect.provide(allowAll)),
     { timeout: 60_000 },
   );

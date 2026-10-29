@@ -1,0 +1,10 @@
+{
+  "alsoAccept": [],
+  "category": "proactive",
+  "routing": "Reply",
+  "reason": "Nobody answered Ines, and the story this conversation belongs to says the cutover waits on Dara's review, so the agent says so, brings in Dara and nobody else, and links the story as its source.",
+  "mentions": ["member-dara"],
+  "stories": {
+    "cites": ["story-eu-residency"]
+  }
+}

@@ -16,7 +16,7 @@ export const BRIEF_CONTEXT_TEXT_MAX = 600;
 
 export const BRIEF_CONTEXT_DECISION_MAX = 1800;
 
-const boundedText = (text: string | null, max = BRIEF_CONTEXT_TEXT_MAX) =>
+export const boundedText = (text: string | null, max = BRIEF_CONTEXT_TEXT_MAX) =>
   Option.getOrNull(
     pipe(
       Option.fromNullable(text),

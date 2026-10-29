@@ -459,6 +459,144 @@ describe("citations.citedMessage", () => {
   );
 });
 
+const CODING_SESSION_ID = "citation-coding-session";
+
+const queryCitedCodingSession = (ctx: CitationContext, ref: string) =>
+  runZQL(citationQueries.citedCodingSession.fn({ args: { ref }, ctx }));
+
+describe("citations.citedCodingSession", () => {
+  it.effect(
+    "resolves a coding session only for the member who ran it, and stops once they're deactivated",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.agentCodingSession.create({
+          data: {
+            id: CODING_SESSION_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            memberId: BRUNO_MEMBER_ID,
+            host: "claudeCode",
+            hostSessionId: CODING_SESSION_ID,
+            repositoryFullName: "reintersect/reintersect",
+            branch: "bruno/digest-fix",
+            lastEventAt: new Date("2026-10-21T15:30:00.000Z"),
+          },
+        });
+
+        const own = yield* queryCitedCodingSession(brunoContext, CODING_SESSION_ID);
+        const other = yield* queryCitedCodingSession(fabiaContext, CODING_SESSION_ID);
+
+        expect(own?.repositoryFullName).toBe("reintersect/reintersect");
+        expect(own?.branch).toBe("bruno/digest-fix");
+        expect(own?.member?.user?.id).toBe(BRUNO_USER_ID);
+        expect(other).toBeUndefined();
+
+        yield* db.member.update({ where: { id: BRUNO_MEMBER_ID }, data: { deactivated: true } });
+
+        expect(yield* queryCitedCodingSession(brunoContext, CODING_SESSION_ID)).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+const AGENT_CHAT_ID = "citation-agent-chat";
+const AGENT_ANSWER_ID = "citation-agent-answer";
+
+const queryCitedAgentMessage = (ctx: CitationContext, ref: string) =>
+  runZQL(citationQueries.citedAgentMessage.fn({ args: { ref }, ctx }));
+
+const createAgentAnswer = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.memberAgentConversation.create({
+    data: {
+      id: AGENT_CHAT_ID,
+      memberId: BRUNO_MEMBER_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      title: "Pricing questions",
+      state: { create: { eventCount: 1, messageCount: 1 } },
+    },
+  });
+  yield* db.memberAgentConversationAssistantMessage.create({
+    data: {
+      id: AGENT_ANSWER_ID,
+      conversationId: AGENT_CHAT_ID,
+      message: {
+        id: AGENT_ANSWER_ID,
+        role: "assistant",
+        parts: [],
+      } as PrismaJson.VercelAIUIMessage,
+      transcriptSummary: {
+        lastText: "Annual plans start in March.",
+      } as unknown as PrismaJson.AgentTranscriptSummary,
+      completedAt: new Date("2026-10-21T15:30:00.000Z"),
+    },
+  });
+});
+
+describe("citations.citedAgentMessage", () => {
+  it.effect(
+    "resolves an agent answer with its chat for a reader of the chat",
+    () =>
+      Effect.gen(function* () {
+        yield* createAgentAnswer;
+
+        const answer = yield* queryCitedAgentMessage(brunoContext, AGENT_ANSWER_ID);
+
+        expect(answer?.id).toBe(AGENT_ANSWER_ID);
+        expect(answer?.conversationId).toBe(AGENT_CHAT_ID);
+        expect(answer?.conversation?.id).toBe(AGENT_CHAT_ID);
+        expect(answer?.transcriptSummary).toMatchObject({
+          lastText: "Annual plans start in March.",
+        });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect("hides the answer from a member the chat isn't shared with", () =>
+    Effect.gen(function* () {
+      yield* createAgentAnswer;
+
+      expect(yield* queryCitedAgentMessage(fabiaContext, AGENT_ANSWER_ID)).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides the answer from a member of another workspace", () =>
+    Effect.gen(function* () {
+      yield* createAgentAnswer;
+
+      const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
+
+      expect(yield* queryCitedAgentMessage(sandboxContext, AGENT_ANSWER_ID)).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it.effect("hides the answer once the chat is deleted", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* createAgentAnswer;
+      yield* db.memberAgentConversation.update({
+        where: { id: AGENT_CHAT_ID },
+        data: { deletedAt: new Date() },
+      });
+
+      expect(yield* queryCitedAgentMessage(brunoContext, AGENT_ANSWER_ID)).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+
+  it("gates the answer on its chat with a plain exists, never a scalar", () => {
+    const joins = queryJoins(
+      citationQueries.citedAgentMessage.fn({ args: { ref: "ref-1" }, ctx: brunoContext }),
+    );
+
+    expect(
+      joins.find((join) => join.path === "memberAgentConversationAssistantMessage>conversation"),
+    ).toMatchObject({ scalar: undefined });
+  });
+});
+
 describe("citations.citedSource plan", () => {
   it("gates replies and resolution notes with a plain exists pinned by id, never a scalar", () => {
     const gates = [

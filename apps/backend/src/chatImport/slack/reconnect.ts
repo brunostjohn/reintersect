@@ -4,6 +4,7 @@ import { Array, Effect, Option } from "effect";
 import { connectEnabled } from "#connect/flag";
 import { createHostConnection } from "#connect/peers";
 import { DbError } from "#errors/index";
+import { StoryScheduler } from "#mutations/server/stories/scheduler";
 
 export interface ReconnectImportedCirclesOptions {
   readonly paid: Paid;
@@ -13,6 +14,7 @@ export interface ReconnectImportedCirclesOptions {
 export const reconnectImportedCircles = Effect.fn("chatImport.slack.reconnectImportedCircles")(
   function* ({ paid, importId }: ReconnectImportedCirclesOptions) {
     const db = yield* PrismaService;
+    const stories = yield* StoryScheduler;
 
     const groups = yield* db.chatImportGroup
       .findMany({
@@ -60,6 +62,11 @@ export const reconnectImportedCircles = Effect.fn("chatImport.slack.reconnectImp
               }).pipe(Effect.as(false)),
             ConnectCircleNotExternalError: (error) => Effect.die(error),
           }),
+          Effect.tap((reconnected) =>
+            stories
+              .requestRegate({ organizationId: paid.org.id, scope: { _tag: "circle", teamId } })
+              .pipe(Effect.when(() => reconnected)),
+          ),
         ),
     );
 

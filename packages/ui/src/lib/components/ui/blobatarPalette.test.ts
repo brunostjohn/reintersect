@@ -1,6 +1,6 @@
 import { DEFAULT_COLORS, getColor, stringHash } from "@reintersect/facehash";
 import { describe, expect, it } from "vitest";
-import { blobatarHue, blobatarPalette } from "./blobatarPalette";
+import { blobatarAvatarUri, blobatarHue, blobatarPalette } from "./blobatarPalette";
 
 const channel = (hex: string, at: number) => {
   const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -32,6 +32,20 @@ describe("blobatarPalette", () => {
     expect(contrastRatio(head, blobatarPalette("agent-researcher").eye)).toBeGreaterThanOrEqual(
       4.5,
     );
+  });
+});
+
+describe("blobatarAvatarUri", () => {
+  it("draws the same face as an inline SVG data URI", () => {
+    const uri = blobatarAvatarUri("agent-researcher");
+    const head = blobatarPalette("agent-researcher").head.replace("#", "%23");
+
+    expect(uri.startsWith("data:image/svg+xml,")).toBe(true);
+    expect(uri).toContain(head);
+  });
+
+  it("returns the same face for the same id", () => {
+    expect(blobatarAvatarUri("agent-triage")).toBe(blobatarAvatarUri("agent-triage"));
   });
 });
 

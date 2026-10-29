@@ -62,8 +62,11 @@ you only inferred, or anything you were told in confidence.
 
 In a private conversation what you write stays in that person's own memory, whatever scope you asked
 for, unless they said to share it: pass share when they asked for a Circle or for the whole workspace
-to see it. A shared conversation writes where you ask. On a Circle or workspace fact about the person
-you are helping, leave aboutMemberId out and the subject is filled in for you.
+to see it. A shared conversation writes where you ask, as long as everyone who would see the fact can
+read this conversation. When the person asking tells you something personal about themselves there
+and wants it kept, Remember it with scope personal: it goes to their own memory, never anyone else's.
+On a Circle or workspace fact about the person you are helping,
+leave aboutMemberId out and the subject is filled in for you.
 
 When a fact you kept in someone's own memory reads like something the team relies on, who owns what,
 who is on call, who reviews what, a decision the team made, or how the team works, Remember hands
@@ -82,7 +85,7 @@ Forget removes a fact. Use it the moment someone says they don't want something 
 you a stored fact is wrong and gives you nothing to replace it with. Forget takes the id shown beside
 a fact or returned by SearchMemories, so never guess one. Confirm in one short sentence and carry on.
 
-Facts are scoped. A personal fact belongs to one person and never leaves their own conversations. A
+Facts are scoped. A personal fact belongs to one person and lives only in their own memory. A
 Circle fact is visible to everyone in that Circle, a repository fact to everyone who works on that
 repository, and a workspace fact to everyone here, so write at those scopes only for how the team
 works: systems, vocabulary, who owns what, decisions, and the state of the work. Never put a personal
@@ -91,7 +94,8 @@ the workspace, whoever asks.
 
 This conversation may be shared. When it is, you hold the Circle, repository and workspace memory
 that everyone present can see and no personal memory at all. Don't ask for it, don't refer to it,
-and don't imply it exists.`;
+and don't imply it exists. You can still save what the person asking tells you about themselves to
+their own memory, and say that's where it went.`;
 
 export const MEMORY_CONVERSATION_SEARCH_LINES = `SearchConversations finds what was actually said, where memory holds what was learned from it. When
 a question matches one they've asked before, search for it, answer from what was said then, and

@@ -82,6 +82,56 @@ export const PROMISE_LOADING_TITLE = "Draft the scorecard for the design lead lo
 
 export const MOVE_REQUEST_TITLE = "Postgres pool sizing for the digest workers";
 
+export const STORY_MENTION_ID = "activity-story-mention";
+
+export const STORY_UPDATED_ID = "activity-story-updated";
+
+export const STORY_MENTION_STORY_ID = "story-pricing-relaunch";
+
+export const STORY_UPDATED_STORY_ID = "story-sdk-release";
+
+export const STORY_MENTION_TITLE = "Pricing page relaunch";
+
+export const STORY_UPDATED_TITLE = "SDK 0.9 release and the partner rollout";
+
+export const STORY_MENTION_ACTOR = FABIA.user.firstName;
+
+interface StoryItemSpec {
+  readonly id: string;
+  readonly storyId: string;
+  readonly title: string;
+  readonly titleByMachine: boolean;
+  readonly reason: "mentioned" | "storyUpdated";
+  readonly reasonActor: StoryPerson | null;
+  readonly at: number;
+}
+
+const storyItem = ({
+  id,
+  storyId,
+  title,
+  titleByMachine,
+  reason,
+  reasonActor,
+  at,
+}: StoryItemSpec): ActivityItemSource => ({
+  id,
+  subjectKind: "story",
+  subjectId: storyId,
+  hasOpenRequest: reason === "mentioned",
+  reason,
+  postId: null,
+  title,
+  titleByMachine,
+  primaryVerb: null,
+  target: null,
+  unread: true,
+  lastEventAt: at,
+  reasonActor,
+  circle: null,
+  card: null,
+});
+
 const SLOW_PROMISE_ID = "promise-scorecard";
 
 interface PromiseSpec {
@@ -282,6 +332,15 @@ export const SUBJECT_NEEDS_YOU: ReadonlyArray<ActivityItemSource> = [
     circle: null,
     card: null,
   },
+  storyItem({
+    id: STORY_MENTION_ID,
+    storyId: STORY_MENTION_STORY_ID,
+    title: STORY_MENTION_TITLE,
+    titleByMachine: false,
+    reason: "mentioned",
+    reasonActor: FABIA,
+    at: STORY_NOW - 3 * HOUR,
+  }),
 ];
 
 export const SUBJECT_FOLLOW_UP: ActivityItemSource = {
@@ -320,6 +379,15 @@ export const SUBJECT_WORTH_KNOWING: ReadonlyArray<ActivityItemSource> = [
     circle: null,
     card: null,
   },
+  storyItem({
+    id: STORY_UPDATED_ID,
+    storyId: STORY_UPDATED_STORY_ID,
+    title: STORY_UPDATED_TITLE,
+    titleByMachine: true,
+    reason: "storyUpdated",
+    reasonActor: null,
+    at: STORY_NOW - 5 * HOUR,
+  }),
 ];
 
 const idOf = (args: unknown) =>

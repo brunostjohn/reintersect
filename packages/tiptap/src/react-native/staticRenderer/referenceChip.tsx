@@ -6,6 +6,7 @@ import { Text } from "@reintersect/ui-react-native";
 import { Match } from "effect";
 import {
   Book,
+  BookOpenText,
   Bot,
   CircleDot,
   FileCode,
@@ -14,6 +15,8 @@ import {
   Globe,
   Link,
   MessageSquare,
+  UserRound,
+  Users,
   Video,
   Workflow,
 } from "lucide-react-native";
@@ -39,6 +42,9 @@ const REINTERSECT_KIND_ICONS: Record<string, LucideIcon> = {
   decision: Gavel,
   agent: Bot,
   call: Video,
+  story: BookOpenText,
+  person: UserRound,
+  circle: Users,
 };
 
 const reintersectIcon = ({ identifier }: ExternalReferenceAttrs) =>

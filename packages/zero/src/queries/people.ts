@@ -1,15 +1,12 @@
-import type {
-  ExpressionBuilder,
-  LiveSchema,
-  Query,
-  QueryResultType,
-} from "@reintersect/database/zero";
+import type { LiveSchema, Query, QueryResultType } from "@reintersect/database/zero";
+import { STORY_MESSAGE_RUN_MAX_MESSAGES } from "@reintersect/tiptap/isomorphic/story/attrs";
 import { Array, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import { withAppInvocationHeader } from "#helpers/circleChat";
 import {
   directHostedBlocks,
+  directMessagesWith,
   hasAccess,
   hasName,
   isActive,
@@ -17,6 +14,7 @@ import {
   isMember,
   isTeamMember,
   isUser,
+  ownDirectMessage,
   PaginationDir,
   paginate,
   publishedDirectMessage,
@@ -146,44 +144,6 @@ const withDirectMessageBody =
           .related("appInvocationResult", (invocation) => invocation.related("app")),
       );
 
-const directMessagesWith =
-  (ctx: SessionCtx, personId: string) =>
-  ({ and, cmp, exists, or }: ExpressionBuilder<"memberChatMessage", LiveSchema>) =>
-    or(
-      and(
-        cmp("fromMemberId", "=", ctx.memberId),
-        cmp("toMemberId", "=", personId),
-        exists("fromMember", isActiveMemberByUserId(ctx), { scalar: true }),
-        exists("toMember", (member) => isActive(member.where("id", "=", personId)), {
-          scalar: true,
-        }),
-      ),
-      and(
-        cmp("fromMemberId", "=", personId),
-        cmp("toMemberId", "=", ctx.memberId),
-        exists("fromMember", (member) => isActive(member.where("id", "=", personId)), {
-          scalar: true,
-        }),
-        exists("toMember", isActiveMemberByUserId(ctx), { scalar: true }),
-      ),
-    );
-
-const ownDirectMessage =
-  (ctx: SessionCtx) =>
-  ({ and, cmp, exists, or }: ExpressionBuilder<"memberChatMessage", LiveSchema>) =>
-    or(
-      and(
-        cmp("fromMemberId", "=", ctx.memberId),
-        exists("fromMember", isActiveMemberByUserId(ctx), { scalar: true }),
-        exists("toMember", (member) => isActive(member)),
-      ),
-      and(
-        cmp("toMemberId", "=", ctx.memberId),
-        exists("toMember", isActiveMemberByUserId(ctx), { scalar: true }),
-        exists("fromMember", (member) => isActive(member)),
-      ),
-    );
-
 export const personQueries = {
   ...directStagedMessageQueries,
   sharedCircles: defineQuery(
@@ -294,6 +254,22 @@ export const personQueries = {
             .where("id", "IN", [...messageIds]),
         ),
       ).orderBy("createdAt", "asc"),
+  ),
+  dmMessagesByIds: defineQuery(
+    Schema.Struct({
+      personId: Schema.String,
+      ids: Schema.Array(Schema.String).pipe(Schema.maxItems(STORY_MESSAGE_RUN_MAX_MESSAGES)),
+    }),
+    ({ args: { personId, ids }, ctx }) =>
+      withDirectMessageBody({ ctx, personId })(
+        visibleDirectMessage(ctx)(
+          builder.memberChatMessage
+            .where(directMessagesWith(ctx, personId))
+            .where("id", "IN", [...ids]),
+        ),
+      )
+        .orderBy("createdAt", "asc")
+        .orderBy("id", "asc"),
   ),
   messageWithPeople: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     visibleDirectMessage(ctx)(builder.memberChatMessage.where("id", "=", id))
@@ -432,6 +408,7 @@ export const personQueries = {
 export type PersonResult = QueryResultType<typeof personQueries.person>;
 export type SharedCirclesResult = QueryResultType<typeof personQueries.sharedCircles>;
 export type MessagesWithPersonResult = QueryResultType<typeof personQueries.messagesWithPerson>;
+export type DmMessagesByIdsResult = QueryResultType<typeof personQueries.dmMessagesByIds>;
 export type TypersMembersResult = QueryResultType<typeof personQueries.typersMembers>;
 export type MyPeopleResult = QueryResultType<typeof personQueries.myPeople>;
 export type CircleCoActivityResult = QueryResultType<typeof personQueries.circleCoActivity>;

@@ -9,7 +9,6 @@ import {
   AGENT_BLOCK,
   AgentBlock,
   decodeIntegrationBlockAttrs,
-  decodeQuoteAttrs,
   ExternalReference,
   getDecisionDetailsExtensions,
   getTableExtensions,
@@ -20,9 +19,6 @@ import {
   Poll,
   Provenance,
   QUOTABLE_CONTENT_TYPES,
-  Quote,
-  quoteAttrsToHtml,
-  quoteCaption,
   ReferenceBlock,
   Video,
   VideoMoment,
@@ -34,7 +30,9 @@ import {
 } from "#isomorphic/index.ts";
 import { createServerNode } from "#lib/server/index.ts";
 import { CustomEmoji } from "./customEmoji";
+import { MarkdownQuote } from "./markdownQuote";
 import { Mention } from "./mention";
+import { getServerStoryExtensions } from "./storyExtensions";
 
 export interface ServerExtensionOptions {
   type: TiptapContentType;
@@ -104,20 +102,6 @@ const PlaceholderNode = (name: string) =>
       return ["div", mergeAttributes(HTMLAttributes)];
     },
   });
-
-const MarkdownQuote = Quote().baseNodeCreate({
-  renderHTML({ node }) {
-    return [
-      "blockquote",
-      Either.match(decodeQuoteAttrs(node.attrs), {
-        onLeft: (): Record<string, string> => ({ "data-quote": "" }),
-        onRight: quoteAttrsToHtml,
-      }),
-      ["p", {}, quoteCaption(node.attrs)],
-      ["div", { class: "rei-quote-body" }, 0],
-    ];
-  },
-});
 
 const MarkdownAgentBlock = AgentBlock().baseNodeCreate({
   renderHTML({ node }) {
@@ -231,6 +215,8 @@ const getStarterKit = ({ type }: ServerExtensionOptions) => {
 };
 
 export const getServerExtensions = (options: ServerExtensionOptions): Extensions => {
+  if (options.type === "story") return getServerStoryExtensions();
+
   const starterKit = getStarterKit(options);
 
   if (options.type === "agentPrompt") {

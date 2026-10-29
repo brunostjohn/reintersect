@@ -188,6 +188,48 @@ describe("publicLinkItem", () => {
     expect(item).toMatchObject({ sourceHref: null, circle: null });
   });
 
+  it("maps a story to its public URL and its page in Reintersect, with its circle if it has one", () => {
+    const items = [
+      link({ id: "link-story", kind: "story", postId: null, storyId: "story-1" }),
+      link({
+        id: "link-workspace-story",
+        kind: "story",
+        title: "  ",
+        postId: null,
+        storyId: "story-2",
+        team: null,
+      }),
+    ].map((row) => publicLinkItem({ link: row, origin: ORIGIN, viewerMemberId: VIEWER }));
+
+    expect(
+      items.map(({ id, kind, title, url, sourceHref, circle }) => ({
+        id,
+        kind,
+        title,
+        url,
+        sourceHref,
+        circle,
+      })),
+    ).toEqual([
+      {
+        id: "link-story",
+        kind: "story",
+        title: "Pricing for the beta",
+        url: `${ORIGIN}/story/${TOKEN}`,
+        sourceHref: "/stories/story-1",
+        circle: { name: "Product", emoji: "🦊" },
+      },
+      {
+        id: "link-workspace-story",
+        kind: "story",
+        title: m.stories_untitled(),
+        url: `${ORIGIN}/story/${TOKEN}`,
+        sourceHref: "/stories/story-2",
+        circle: null,
+      },
+    ]);
+  });
+
   it("keeps the first share time apart from the latest snapshot", () => {
     const item = publicLinkItem({
       link: link({ id: "rotated", kind: "post", createdAt: 100, snapshotAt: 5000 }),

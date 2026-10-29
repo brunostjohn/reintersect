@@ -2,6 +2,7 @@ import type { PublicLink } from "@reintersect/database/generatedClient";
 import type { PublicLinkMedia } from "@reintersect/effect/types";
 import { Buffer } from "node:buffer";
 import { AgentMemory } from "@reintersect/agent-memory";
+import { StoredStoryPayloadSchema } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { PublicLinkTooLargeError } from "@reintersect/effect/errors";
 import {
@@ -19,6 +20,8 @@ import { PUBLIC_LINK_SNAPSHOT_MAX_BYTES } from "./constants";
 import { buildDecisionSnapshot } from "./decision";
 import { buildPassportSnapshot } from "./passport";
 import { buildPostSnapshot } from "./post";
+import { buildStorySnapshot } from "./story";
+import { publicLinkMedia } from "./viewMedia";
 
 const SNAPSHOT_WRITE_RETRY = Schedule.exponential("200 millis").pipe(
   Schedule.jittered,
@@ -33,6 +36,7 @@ export interface BuildPublicLinkSnapshotOptions {
     | "agentConversationId"
     | "passportMemberId"
     | "messageId"
+    | "storyId"
     | "organizationId"
     | "includeReplies"
     | "includePeople"
@@ -115,6 +119,19 @@ export const buildPublicLinkSnapshot = Effect.fn("publicLinks.snapshot.build")(f
             media,
             sourceCount: Option.none<number>(),
             title: Option.some(payload.card.title),
+          })),
+        ),
+      ),
+    ),
+    Match.when("story", () =>
+      Effect.flatMap(buildStorySnapshot({ link, token }), ({ payload, docRevision, title }) =>
+        Schema.encode(Schema.parseJson(StoredStoryPayloadSchema))(payload).pipe(
+          Effect.orDie,
+          Effect.map((encoded) => ({
+            json: encoded,
+            media: publicLinkMedia([payload.resources]),
+            sourceCount: Option.some(docRevision),
+            title: Option.some(title),
           })),
         ),
       ),

@@ -1,0 +1,3 @@
+export const STORY_WRITER_MAX_STEPS = 12;
+
+export const STORY_WRITER_TERMINAL_FROM_STEP = 9;

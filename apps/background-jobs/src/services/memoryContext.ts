@@ -276,8 +276,7 @@ const loadContext = Effect.fn("memoryContext.load")(function* ({
     : undefined;
   const today =
     upcoming === undefined ? undefined : { date: memberLocalDay({ now, timeZone }), ...upcoming };
-  const styleRules =
-    extrasEnabled && privateConversation ? yield* agentMemory.answerStyle.list({ subject }) : [];
+  const styleRules = extrasEnabled ? yield* agentMemory.answerStyle.list({ subject }) : [];
   const answerStyle = EffectArray.isNonEmptyReadonlyArray(styleRules)
     ? {
         firstName: member?.user.firstName ?? "",

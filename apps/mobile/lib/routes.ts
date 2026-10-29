@@ -42,10 +42,14 @@ const CHAT_ARCHIVE_PATH = /^\/circles\/([^/]+)\/(slack|discord)\/?$/;
 const WEB_ONLY_PATHS = [
   /^\/settings\/circle\/[^/]+\/connections\/?$/,
   /^\/settings\/workspace\/imports\/?$/,
+  /^\/stories\/?$/,
+  /^\/stories\/[^/]+\/?$/,
 ];
 
 const isWebOnlyPath = (pathname: string) =>
   WEB_ONLY_PATHS.some((pattern) => pattern.test(pathname));
+
+export const webHandoffRoute = (path: string): Href => ({ pathname: "/web", params: { path } });
 
 export const trustedRedirectUrl = (redirectUrl: string | null | undefined) => {
   if (!redirectUrl) return null;
@@ -159,6 +163,7 @@ const permalinkPathRoute = (url: URL): Href | null => {
   if (target.kind === "circle") return circleChatRoute(url, target.teamSlug);
   if (target.kind === "conversation") return conversationRoute(url, target.postId);
   if (target.kind === "agentConversation") return agentRoute(url, target.conversationId);
+  if (target.kind === "story") return webHandoffRoute(`${url.pathname}${url.search}`);
   return circleCallRoute(url, target);
 };
 
@@ -238,9 +243,7 @@ export const redirectUrlToRoute = (redirectUrl: string | null | undefined): Href
     };
   }
 
-  if (isWebOnlyPath(url.pathname)) {
-    return { pathname: "/web", params: { path: `${url.pathname}${url.search}` } };
-  }
+  if (isWebOnlyPath(url.pathname)) return webHandoffRoute(`${url.pathname}${url.search}`);
 
   return (
     listRoute(url) ??

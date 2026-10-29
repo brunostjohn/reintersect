@@ -3,8 +3,8 @@
   import { m } from "@reintersect/copy/messages";
   import { CIRCLE_STATUS_ICONS } from "@reintersect/effect/schema";
   import { COMPACT_MENU_CONTENT_CLASS, cn, Popover } from "@reintersect/ui";
+  import { PhaseGlyph } from "@reintersect/ui/phaseGlyph";
   import { Array, Number, Option } from "effect";
-  import PhaseGlyph from "$lib/components/circleChat/primitives/PhaseGlyph.svelte";
   import { phaseLabel } from "$lib/components/circleChat/primitives/statusLabel";
   import StatusIcon from "./StatusIcon.svelte";
   import { STATUS_ICONS, statusIconFrom } from "./statusIcons";

@@ -1,3 +1,4 @@
+import { StoryPhaseSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { OVERLAP_MENTION_CAP } from "#circleAgent/modes";
 import { MAX_REPLY_CARDS } from "#circleAgent/visualReply/tags";
@@ -87,6 +88,33 @@ export const DirectMessageFixtureSchema = Schema.Struct({
 }).annotations(STRICT);
 
 export type CircleAgentEvalDirectMessage = typeof DirectMessageFixtureSchema.Type;
+
+const EvalStoryIdSchema = Schema.String.pipe(Schema.pattern(/^story-[a-z0-9-]+$/));
+
+export const EVAL_STORY_AUDIENCES = ["workspace", "thisCircle", "privateCircle", "member"] as const;
+
+const StorySourceFixtureSchema = Schema.Struct({
+  conversation: Schema.String.pipe(Schema.pattern(/^post-[a-z0-9-]+$/)),
+  gated: Schema.optionalWith(Schema.Boolean, { default: () => false }),
+}).annotations(STRICT);
+
+export const StoryFixtureSchema = Schema.Struct({
+  id: EvalStoryIdSchema,
+  emoji: Schema.optional(Schema.NonEmptyTrimmedString),
+  title: Schema.NonEmptyTrimmedString,
+  phase: StoryPhaseSchema,
+  whereStands: Schema.optional(Schema.NonEmptyTrimmedString),
+  audience: Schema.Literal(...EVAL_STORY_AUDIENCES),
+  lastActivity: EvalInstantSchema,
+  sources: Schema.NonEmptyArray(StorySourceFixtureSchema),
+}).annotations(STRICT);
+
+export type CircleAgentEvalStory = typeof StoryFixtureSchema.Type;
+
+export const StoriesExpectationSchema = Schema.Struct({
+  cites: Schema.optional(Schema.NonEmptyArray(EvalStoryIdSchema)),
+  omits: Schema.optional(Schema.NonEmptyArray(EvalStoryIdSchema)),
+}).annotations(STRICT);
 
 export const VISUAL_KINDS = [
   "Card",

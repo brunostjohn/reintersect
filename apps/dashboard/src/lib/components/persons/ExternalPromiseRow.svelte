@@ -3,10 +3,10 @@
   import type { PersonPromiseView } from "./types";
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import { m } from "@reintersect/copy/messages";
+  import { PHASE_TONES } from "@reintersect/ui/phaseGlyph";
   import { cn } from "@reintersect/ui/utils";
   import { mutators } from "@reintersect/zero";
   import MachineText from "$lib/components/circleChat/primitives/MachineText.svelte";
-  import { PHASE_TONES } from "$lib/components/circleChat/primitives/phases";
   import { MACHINE_TITLE_TONE } from "$lib/components/circleChat/primitives/viewControls";
   import { isPromisePastDue, promiseDueLabel } from "$lib/components/dms/promises/promises";
   import { useZeroMutation } from "$lib/components/zero";

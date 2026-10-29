@@ -33,8 +33,13 @@ const providerLabel = (provider: ResourceProvider) =>
 const sharedInLabel = (kind: ResourceVia["kind"]) =>
   Match.value(kind).pipe(
     Match.when("post", () => m.editor_provenance_resource_shared_in_post()),
-    Match.when("reply", () => m.editor_provenance_resource_shared_in_reply()),
-    Match.when("resolution_note", () => m.editor_provenance_resource_shared_in_resolution_note()),
+    Match.whenOr("reply", "chat_message", "dm_message", "agent_message", () =>
+      m.editor_provenance_resource_shared_in_reply(),
+    ),
+    Match.whenOr("resolution_note", "decision", () =>
+      m.editor_provenance_resource_shared_in_resolution_note(),
+    ),
+    Match.when("coding_session", () => m.editor_provenance_resource_shared_in_coding_session()),
     Match.exhaustive,
   );
 

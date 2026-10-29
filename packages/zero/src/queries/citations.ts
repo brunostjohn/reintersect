@@ -3,8 +3,10 @@ import { Match, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import {
+  accessibleAgentConversation,
   hasAccess,
   inAccessibleTeam,
+  isMemberFull,
   visibleComment,
   type WithMemberId,
   withActorIdentity,
@@ -68,6 +70,22 @@ export const citationQueries = {
       .related("team")
       .related("post", (post) => post.related("team"))
       .related("streamEntry")
+      .one(),
+  ),
+  citedAgentMessage: defineQuery(Schema.Struct({ ref: Schema.String }), ({ args: { ref }, ctx }) =>
+    builder.memberAgentConversationAssistantMessage
+      .where("id", "=", ref)
+      .whereExists("conversation", accessibleAgentConversation(ctx))
+      .related("conversation")
+      .one(),
+  ),
+  citedCodingSession: defineQuery(Schema.Struct({ ref: Schema.String }), ({ args: { ref }, ctx }) =>
+    builder.agentCodingSession
+      .where("id", "=", ref)
+      .where("organizationId", "=", ctx.orgId)
+      .where("memberId", "=", ctx.memberId)
+      .whereExists("member", isMemberFull(ctx))
+      .related("member", (member) => member.related("user").one())
       .one(),
   ),
 };

@@ -127,6 +127,7 @@ export type ActivityFactSource =
   | "appStream"
   | "directMessage"
   | "promise"
+  | "story"
   | "none";
 
 export interface ActivityFacts {

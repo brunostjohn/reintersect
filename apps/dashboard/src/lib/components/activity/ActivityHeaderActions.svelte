@@ -142,29 +142,27 @@
   })}
 
   <DropdownContextMenu.Root bind:dropdownOpen={snoozeOpen}>
-    <DropdownContextMenu.Area class="flex" shouldOpen={() => false}>
-      <DropdownContextMenu.Button>
-        {#snippet child({ props: dropdownProps })}
-          <Tooltip.Root disabled={snoozeOpen || phone.current}>
-            <Tooltip.Trigger id={dropdownProps.id}>
-              {#snippet child({ props: tooltipProps })}
-                <Button
-                  {...mergeProps(tooltipProps, dropdownProps)}
-                  variant="ghost"
-                  size="icon"
-                  class={iconClass}
-                  aria-label={snoozeLabel(entry)}
-                  disabled={entry.deleted}
-                >
-                  <AlarmClock class="size-4" />
-                </Button>
-              {/snippet}
-            </Tooltip.Trigger>
-            {@render iconTip(snoozeLabel(entry))}
-          </Tooltip.Root>
-        {/snippet}
-      </DropdownContextMenu.Button>
-    </DropdownContextMenu.Area>
+    <DropdownContextMenu.Button>
+      {#snippet child({ props: dropdownProps })}
+        <Tooltip.Root disabled={snoozeOpen || phone.current}>
+          <Tooltip.Trigger id={dropdownProps.id}>
+            {#snippet child({ props: tooltipProps })}
+              <Button
+                {...mergeProps(tooltipProps, dropdownProps)}
+                variant="ghost"
+                size="icon"
+                class={iconClass}
+                aria-label={snoozeLabel(entry)}
+                disabled={entry.deleted}
+              >
+                <AlarmClock class="size-4" />
+              </Button>
+            {/snippet}
+          </Tooltip.Trigger>
+          {@render iconTip(snoozeLabel(entry))}
+        </Tooltip.Root>
+      {/snippet}
+    </DropdownContextMenu.Button>
     <DropdownContextMenu.Content
       mobileAccessibleLabel={snoozeLabel(entry)}
       dropdownAlign="end"

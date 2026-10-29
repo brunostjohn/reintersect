@@ -14,6 +14,7 @@ import {
   personPath,
 } from "@reintersect/effect/schema";
 import { Match, Option, pipe } from "effect";
+import { storyPath } from "$lib/components/stories/storiesPage";
 import { isOwnPromiseItem } from "./activityEntry";
 
 const RECAP_REASONS: ReadonlySet<ActivityEntry["reason"]> = new Set([
@@ -114,8 +115,12 @@ export const activityFullHref = (entry: ActivityEntry): string | null =>
         Option.getOrNull,
       ),
     ),
+    Match.when("story", () => storyPath(entry.subjectId)),
     Match.orElse(() => null),
   );
+
+export const activityPageHref = ({ subjectKind, subjectId }: ActivityEntry) =>
+  subjectKind === "story" ? storyPath(subjectId) : null;
 
 export interface ActivityOpenTarget {
   readonly href: string;
@@ -134,6 +139,7 @@ export const activityOpenLabel = (entry: ActivityEntry) =>
     Match.whenOr("integration", "modelAccount", () => m.activity_open_settings()),
     Match.when("circle", () => m.activity_open_circle()),
     Match.whenOr("appStream", "appPublishRequest", () => m.activity_open_app()),
+    Match.when("story", () => m.activity_open_story()),
     Match.orElse(() => m.activity_open_message()),
   );
 

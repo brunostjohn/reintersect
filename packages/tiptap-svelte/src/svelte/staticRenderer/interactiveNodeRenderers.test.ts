@@ -31,6 +31,13 @@ vi.mock("#svelte/nodes/externalReference/ExternalReferenceNode.svelte", () => ({
 vi.mock("#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/video/components/VideoNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/videoMoment/VideoMomentNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/story/hidden/HiddenBlockNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/story/hidden/HiddenInlineNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/story/privateSection/PrivateSectionNode.svelte", () => ({
+  default: vi.fn(),
+}));
+vi.mock("#svelte/nodes/story/storyRegion/StoryRegionNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/story/storyTitle/StoryTitleNode.svelte", () => ({ default: vi.fn() }));
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 const tiptapCss = readFileSync(join(process.cwd(), "src/svelte/staticRenderer/tiptap.css"), "utf8");

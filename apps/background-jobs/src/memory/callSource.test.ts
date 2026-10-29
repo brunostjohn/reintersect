@@ -114,6 +114,7 @@ interface SeedCallOptions {
   readonly segments: ReadonlyArray<SeedSegment>;
   readonly summary: CallSummary;
   readonly summaryTranscriptVersion?: number;
+  readonly visibility?: "public" | "private";
 }
 
 const seedCall = Effect.fn("test.seedCall")(function* ({
@@ -122,8 +123,11 @@ const seedCall = Effect.fn("test.seedCall")(function* ({
   segments,
   summary,
   summaryTranscriptVersion = TRANSCRIPT_VERSION,
+  visibility = "public",
 }: SeedCallOptions) {
   const db = yield* PrismaService;
+
+  yield* db.team.update({ where: { id: ALL_HANDS_TEAM_ID }, data: { visibility } });
 
   const postId = `${callId}-post`;
   const participantId = (speaker: Speaker) => `${callId}-${speaker}`;
@@ -279,6 +283,7 @@ describe("buildCallMemorySource", () => {
         expect(built.source.mode).toEqual({
           personalExtraction: false,
           sourceKind: "call_transcript",
+          privateSource: false,
         });
         expect(built.source.people).toEqual([
           { handle: "m1", name: "Bruno St John", isOwner: true },
@@ -665,6 +670,34 @@ describe("buildCallMemorySource", () => {
         expect(built.source.circles).toEqual([
           expect.objectContaining({ handle: "c1", name: "All Hands", isPrimary: true }),
         ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps a private circle's call to the circle and the people who spoke",
+    () =>
+      Effect.gen(function* () {
+        const call = yield* seedCall({
+          callId: "memory-call-source-private",
+          segments: CONVERSATION_SEGMENTS,
+          summary: summaryWith({}),
+          visibility: "private",
+        });
+
+        const built = yield* buildCallMemorySource({
+          call,
+          currentDate: CURRENT_DATE,
+          transcriptVersion: TRANSCRIPT_VERSION,
+        }).pipe(Effect.map(Option.getOrThrow));
+
+        expect(built.source.mode.privateSource).toBe(true);
+        expect(built.scopes).toEqual([
+          { kind: "circle", organizationId: REINTERSECT_ORG_ID, teamId: ALL_HANDS_TEAM_ID },
+          { kind: "member", organizationId: REINTERSECT_ORG_ID, memberId: BRUNO_MEMBER_ID },
+          { kind: "member", organizationId: REINTERSECT_ORG_ID, memberId: FABIA_MEMBER_ID },
+        ]);
+        expect(built.source.workspace.profile).toBeNull();
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

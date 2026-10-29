@@ -6,9 +6,14 @@ import type {
   ReferenceBlockBodyProps,
   ReferenceExcerpt,
 } from "#svelte/nodes/externalReference/providers/types.ts";
-import type { ReintersectPostData } from "#svelte/nodes/externalReference/types.ts";
+import type {
+  ReferenceDataAdapter,
+  ReintersectPersonData,
+  ReintersectPostData,
+} from "#svelte/nodes/externalReference/types.ts";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { settledQuery } from "#svelte/adapters/reactiveQuery.ts";
 import {
   LINEAR_CYCLE_DETAILS,
   LINEAR_PROJECT_DETAILS,
@@ -29,6 +34,27 @@ import {
 } from "#svelte/nodes/externalReference/GithubStoryFixtures.ts";
 import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
 import { GRANOLA_STORY_NOTE } from "#svelte/nodes/externalReference/referenceStoryFixtures.ts";
+import {
+  REINTERSECT_CIRCLE,
+  REINTERSECT_CIRCLE_DETAILS,
+  REINTERSECT_CIRCLE_EXTERNAL,
+  REINTERSECT_CIRCLE_EXTERNAL_DETAILS,
+  REINTERSECT_DANA,
+  REINTERSECT_PERSON,
+  REINTERSECT_PERSON_DETAILS,
+  REINTERSECT_SAM,
+  REINTERSECT_STORY,
+  REINTERSECT_STORY_ARCHIVED,
+  REINTERSECT_STORY_DETAILS,
+  REINTERSECT_STORY_DISMISSED,
+  REINTERSECT_STORY_MERGED,
+  REINTERSECT_STORY_MOVED_TO,
+  REINTERSECT_STORY_WAITING,
+  REINTERSECT_STORY_WAITING_MIXED,
+  REINTERSECT_STORY_WAITING_ON_YOU,
+  REINTERSECT_STORY_WAITING_OUTSIDE,
+  REINTERSECT_STORY_WAITING_PROBABLE,
+} from "#svelte/nodes/externalReference/reintersectTargetFixtures.ts";
 import { LINEAR_STORY_ISSUE } from "#svelte/nodes/externalReference/storyFixtures.ts";
 import {
   GithubBlockBody,
@@ -115,10 +141,11 @@ interface RenderOptions {
   readonly reintersect?: ReintersectFixtureData;
 }
 
-const render = (
+const renderWith = (
   Body: Component<ReferenceBlockBodyProps>,
   details: ExternalReferenceDetails,
-  { excerpt, now = Date.now(), reintersect }: RenderOptions = {},
+  adapter: ReferenceDataAdapter,
+  { excerpt, now = Date.now() }: Omit<RenderOptions, "reintersect"> = {},
 ) => {
   const target = document.createElement("div");
   document.body.append(target);
@@ -126,6 +153,33 @@ const render = (
     mount(Body, {
       target,
       props: { details, excerpt, now },
+      context: referenceDataContext(adapter),
+    }),
+  );
+  flushSync();
+
+  return target;
+};
+
+const render = (
+  Body: Component<ReferenceBlockBodyProps>,
+  details: ExternalReferenceDetails,
+  { reintersect, ...options }: RenderOptions = {},
+) =>
+  renderWith(
+    Body,
+    details,
+    referenceFixtureData(() => ({ orgId: "workspace-1", reintersect })),
+    options,
+  );
+
+const renderTitle = (details: ExternalReferenceDetails, reintersect?: ReintersectFixtureData) => {
+  const target = document.createElement("div");
+  document.body.append(target);
+  mounted.push(
+    mount(ReintersectBlockTitle, {
+      target,
+      props: { details, href: details.url ?? "", fallback: "Conversation" },
       context: referenceDataContext(
         referenceFixtureData(() => ({ orgId: "workspace-1", reintersect })),
       ),
@@ -135,6 +189,11 @@ const render = (
 
   return target;
 };
+
+const withLoadingPeople = (reintersect: ReintersectFixtureData): ReferenceDataAdapter => ({
+  ...referenceFixtureData(() => ({ orgId: "workspace-1", reintersect })),
+  useReintersectPerson: () => ({ ...settledQuery<ReintersectPersonData>(), status: "loading" }),
+});
 
 const expectNoFrameChrome = (target: HTMLElement, details: ExternalReferenceDetails) => {
   const title = referenceProviders[details.provider].detailLabel(details);
@@ -324,24 +383,274 @@ describe("ReintersectBlockBody", () => {
   });
 });
 
-describe("ReintersectBlockTitle", () => {
-  const renderTitle = (details: ExternalReferenceDetails, reintersect?: ReintersectFixtureData) => {
-    const target = document.createElement("div");
-    document.body.append(target);
-    mounted.push(
-      mount(ReintersectBlockTitle, {
-        target,
-        props: { details, href: details.url ?? "", fallback: "Conversation" },
-        context: referenceDataContext(
-          referenceFixtureData(() => ({ orgId: "workspace-1", reintersect })),
-        ),
-      }),
+describe("Reintersect story, person and circle bodies", () => {
+  it("shows a story's phase, last activity and where it stands, never its title", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      reintersect: { story: REINTERSECT_STORY },
+    });
+
+    expect(target.querySelector('[data-story-phase="doing"]')?.textContent?.trim()).toBe("Doing");
+    expect(target.textContent).toContain("Last activity 2h ago");
+    expect(target.textContent).toContain("Seat pricing is agreed at $18");
+    expectNoFrameChrome(target, REINTERSECT_STORY_DETAILS);
+  });
+
+  it("names the person a story waits on once their read settles", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      reintersect: { story: REINTERSECT_STORY_WAITING, people: [REINTERSECT_PERSON] },
+    });
+
+    expect(target.querySelector('[data-story-phase="waiting"]')?.textContent?.trim()).toBe(
+      "Waiting on Grace and 1 other",
     );
-    flushSync();
+  });
 
-    return target;
-  };
+  it("leads with an outside person and marks them external", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      reintersect: {
+        story: REINTERSECT_STORY_WAITING_OUTSIDE,
+        waitingPeople: [REINTERSECT_DANA, REINTERSECT_SAM],
+      },
+    });
+    const phase = target.querySelector('[data-story-phase="waiting"]');
 
+    expect(phase?.textContent).toContain("Waiting on Dana Whitfield and 1 other");
+    expect(phase?.querySelector("[data-story-phase-external]")).not.toBeNull();
+    expect(phase?.querySelector("[data-story-phase-probable]")).toBeNull();
+  });
+
+  it("marks a guessed outside person as probable", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      reintersect: { story: REINTERSECT_STORY_WAITING_PROBABLE, waitingPeople: [REINTERSECT_SAM] },
+    });
+    const phase = target.querySelector('[data-story-phase="waiting"]');
+
+    expect(phase?.textContent).toContain("Waiting on Sam Lee");
+    expect(phase?.querySelector("[data-story-phase-probable]")).not.toBeNull();
+  });
+
+  it("holds the story body while its outside people are still loading", () => {
+    const target = renderWith(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      ...referenceFixtureData(() => ({
+        orgId: "workspace-1",
+        reintersect: { story: REINTERSECT_STORY_WAITING_OUTSIDE },
+      })),
+      useReintersectStoryWaitingPeople: () => ({ ...settledQuery<never[]>(), status: "loading" }),
+    });
+
+    expect(target.querySelector("[data-reintersect-loading]")).not.toBeNull();
+    expect(target.querySelector("[data-reintersect-story]")).toBeNull();
+  });
+
+  it("counts outside people beside the member it names, without marks", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      reintersect: {
+        story: REINTERSECT_STORY_WAITING_MIXED,
+        people: [REINTERSECT_PERSON],
+        waitingPeople: [REINTERSECT_DANA],
+      },
+    });
+    const phase = target.querySelector('[data-story-phase="waiting"]');
+
+    expect(phase?.textContent?.trim()).toBe("Waiting on Grace and 1 other");
+    expect(phase?.querySelector("[data-story-phase-external]")).toBeNull();
+  });
+
+  it("says a story waits on the viewer", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      reintersect: { story: REINTERSECT_STORY_WAITING_ON_YOU },
+    });
+
+    expect(target.querySelector("[data-story-phase]")?.textContent?.trim()).toBe("Waiting on you");
+  });
+
+  it("holds the story body while the waiting person is still loading", () => {
+    const target = renderWith(
+      ReintersectBlockBody,
+      REINTERSECT_STORY_DETAILS,
+      withLoadingPeople({ story: REINTERSECT_STORY_WAITING }),
+    );
+
+    expect(target.querySelector("[data-reintersect-loading]")).not.toBeNull();
+    expect(target.querySelector("[data-reintersect-story]")).toBeNull();
+    expect(target.textContent).not.toContain("Waiting");
+  });
+
+  it.each([
+    { story: REINTERSECT_STORY_DISMISSED, state: "dismissed", label: "Dismissed" },
+    { story: REINTERSECT_STORY_ARCHIVED, state: "archived", label: "Archived" },
+  ])("marks a $state story instead of showing its phase", ({ story, state, label }) => {
+    const target = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      reintersect: { story },
+    });
+
+    expect(target.querySelector(`[data-story-lifecycle="${state}"]`)?.textContent?.trim()).toBe(
+      label,
+    );
+    expect(target.querySelector("[data-story-phase]")).toBeNull();
+  });
+
+  it("shows a person's face and subtitle, never their name", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_PERSON_DETAILS, {
+      reintersect: { people: [REINTERSECT_PERSON] },
+    });
+
+    expect(target.querySelector('[data-facehash-seed="member-grace"]')).not.toBeNull();
+    expect(target.textContent).toContain("Compiler lead");
+    expectNoFrameChrome(target, REINTERSECT_PERSON_DETAILS);
+  });
+
+  it("shows a circle's emoji, description and visibility, never its name", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_CIRCLE_DETAILS, {
+      reintersect: { circle: REINTERSECT_CIRCLE },
+    });
+
+    expect(target.textContent).toContain("🧭");
+    expect(target.textContent).toContain("Where the platform team plans and ships.");
+    expect(
+      target.querySelector('[data-reintersect-circle-visibility="private"]')?.textContent,
+    ).toContain("Private");
+    expect(target.querySelector("[data-reintersect-circle-external]")).toBeNull();
+    expectNoFrameChrome(target, REINTERSECT_CIRCLE_DETAILS);
+  });
+
+  it("marks an external circle the way circle lists do", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_CIRCLE_EXTERNAL_DETAILS, {
+      reintersect: { circle: REINTERSECT_CIRCLE_EXTERNAL },
+    });
+
+    expect(target.querySelector("[data-reintersect-circle-external]")?.textContent).toContain(
+      "External circle",
+    );
+    expect(
+      target.querySelector('[data-reintersect-circle-visibility="public"]')?.textContent,
+    ).toContain("Public");
+  });
+
+  it.each([
+    { details: REINTERSECT_STORY_DETAILS, label: "Private story", hidden: "Pricing launch" },
+    { details: REINTERSECT_PERSON_DETAILS, label: "Person unavailable", hidden: "Grace Hopper" },
+    { details: REINTERSECT_CIRCLE_DETAILS, label: "Private circle", hidden: "Engineering" },
+  ])(
+    "says $label and never shows the title when the reader can't see it",
+    ({ details, label, hidden }) => {
+      const body = render(ReintersectBlockBody, details);
+      const title = renderTitle(details);
+
+      expect(body.textContent?.trim()).toBe(label);
+      expect(title.textContent?.trim()).toBe(label);
+      expect(`${body.textContent}${title.textContent}`).not.toContain(hidden);
+      expect(body.querySelector("a")).toBeNull();
+      expect(title.querySelector("a")).toBeNull();
+    },
+  );
+
+  it("follows a merged story to the story it moved into", () => {
+    const reintersect = { stories: [REINTERSECT_STORY_MERGED, REINTERSECT_STORY_MOVED_TO] };
+    const body = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, { reintersect });
+    const title = renderTitle(REINTERSECT_STORY_DETAILS, reintersect);
+
+    expect(
+      body.querySelector("[data-reintersect-story]")?.getAttribute("data-reintersect-story"),
+    ).toBe("story_launch");
+    expect(body.textContent).toContain("Pricing now lives here");
+    expect(body.textContent).not.toContain("Private story");
+    expect(title.querySelector("a")?.textContent?.trim()).toBe("🛫 Self-serve launch");
+    expect(title.querySelector("a")?.getAttribute("href")).toBe("/stories/story_launch");
+  });
+
+  it("holds a merged story on the skeleton until the story it moved into loads", () => {
+    const target = renderWith(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      ...referenceFixtureData(() => ({
+        orgId: "workspace-1",
+        reintersect: { stories: [REINTERSECT_STORY_MERGED] },
+      })),
+      useReintersectStory: (args) => ({
+        ...settledQuery(
+          args()?.storyId === REINTERSECT_STORY_MERGED.id ? REINTERSECT_STORY_MERGED : undefined,
+        ),
+        status: args()?.storyId === REINTERSECT_STORY_MERGED.id ? "complete" : "loading",
+      }),
+    });
+
+    expect(target.querySelector("[data-reintersect-loading]")).not.toBeNull();
+    expect(target.textContent).not.toContain("Seat pricing");
+    expect(target.textContent).not.toContain("Private story");
+  });
+
+  it("shows the restricted shape when the reader can't open the story it moved into", () => {
+    const reintersect = { stories: [REINTERSECT_STORY_MERGED] };
+    const body = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, { reintersect });
+    const title = renderTitle(REINTERSECT_STORY_DETAILS, reintersect);
+
+    expect(body.textContent?.trim()).toBe("Private story");
+    expect(title.textContent?.trim()).toBe("Private story");
+    expect(`${body.textContent}${title.textContent}`).not.toContain("Pricing launch");
+    expect(title.querySelector("a")).toBeNull();
+  });
+
+  it("never shows another story while this one's identity is loading", () => {
+    const target = render(ReintersectBlockBody, REINTERSECT_STORY_DETAILS, {
+      reintersect: { story: { ...REINTERSECT_STORY, id: "story_previous" } },
+    });
+
+    expect(target.querySelector("[data-reintersect-story]")).toBeNull();
+    expect(target.textContent).not.toContain("Seat pricing");
+  });
+
+  it.each([
+    {
+      details: REINTERSECT_STORY_DETAILS,
+      data: { story: REINTERSECT_STORY },
+      title: "🚀 Pricing launch",
+    },
+    {
+      details: REINTERSECT_PERSON_DETAILS,
+      data: { people: [REINTERSECT_PERSON] },
+      title: "Grace Hopper",
+    },
+    {
+      details: REINTERSECT_CIRCLE_DETAILS,
+      data: { circle: REINTERSECT_CIRCLE },
+      title: "Engineering",
+    },
+  ])("titles the block $title from live data", ({ details, data, title }) => {
+    const target = renderTitle(details, data);
+
+    expect(target.querySelector("a")?.textContent?.trim()).toBe(title);
+    expect(target.querySelector("a")?.getAttribute("href")).toBe(details.url);
+  });
+
+  it("titles an untitled story with the neutral label", () => {
+    const target = renderTitle(REINTERSECT_STORY_DETAILS, {
+      story: { ...REINTERSECT_STORY, title: "  " },
+    });
+
+    expect(target.querySelector("a")?.textContent?.trim()).toBe("Story");
+  });
+});
+
+describe("Reintersect story, person and circle identities", () => {
+  it.each([
+    { details: REINTERSECT_STORY_DETAILS, label: "🚀 Pricing launch", neutral: "Story" },
+    { details: REINTERSECT_PERSON_DETAILS, label: "Grace Hopper", neutral: "Person" },
+    { details: REINTERSECT_CIRCLE_DETAILS, label: "Engineering", neutral: "Circle" },
+  ])(
+    "labels $neutral details live but persists only the neutral label",
+    ({ details, label, neutral }) => {
+      const provider = referenceProviders.reintersect;
+
+      expect(provider.detailLabel(details)).toBe(label);
+      expect(provider.detailIdentity(details)).toEqual({
+        identifier: `${details.kind}:${details.identifier}`,
+        url: details.url,
+        title: neutral,
+      });
+    },
+  );
+});
+
+describe("ReintersectBlockTitle", () => {
   it("names a private conversation without linking through", () => {
     const target = renderTitle(REINTERSECT_CONVERSATION_DETAILS);
 

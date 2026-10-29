@@ -19,8 +19,10 @@ import { loadPostBrief } from "#ai/execute/postBrief";
 import { personLabel } from "#ai/execute/text";
 import { promptContextValue } from "#ai/prompts/index";
 import { resolveSensitiveValues } from "#ai/sensitiveValues";
+import { storyContextLines } from "#ai/storiesContext";
 import { Audience } from "#ai/tools/audience";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
+import { StoryContextSource } from "#ai/types";
 import { documentVoiceMemoTexts } from "#ai/voiceMemoTexts";
 import { loadCircleAgentNotepad } from "#circleAgent/notepad/load";
 import { loadRunReportForTurn, reportsRun } from "#circleAgent/runReport/context";
@@ -285,7 +287,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     asOf,
     anchors: { postId: Option.some(turn.postId), memberIds: participantMemberIds },
   });
-  const [roster, emoji, requestImages, notepad] = yield* Effect.all(
+  const [roster, emoji, requestImages, notepad, stories] = yield* Effect.all(
     [
       loadCircleAgentRoster({ circleId: post.team.id, priorityMemberIds: participantMemberIds }),
       loadCircleAgentEmoji({
@@ -303,6 +305,11 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
       ),
       requestImagesLoad,
       notepadLoad,
+      storyContextLines({
+        reader: subject,
+        audience,
+        source: StoryContextSource.Conversation({ conversationId: turn.postId }),
+      }),
     ],
     { concurrency: "unbounded" },
   );
@@ -364,6 +371,7 @@ export const loadCircleAgentContext = Effect.fn("circleAgent.loadContext")(funct
     brief,
     thread,
     memories,
+    stories,
     audience,
     toolConversation,
     capabilities: { ...capabilities, pin },

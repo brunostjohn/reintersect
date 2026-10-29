@@ -10,6 +10,8 @@ export const NEUTRAL_LABELS = {
   agent: "a chat",
   call: "a call",
   circle: "a circle",
+  story: "a story",
+  person: "a person",
 } as const;
 
 export type Marks = JSONContent["marks"];
