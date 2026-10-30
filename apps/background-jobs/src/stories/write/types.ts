@@ -34,6 +34,7 @@ export interface StoryEvidenceEntry {
   readonly gate: StoryGate | null;
   readonly at: DateTime.Utc;
   readonly authorMemberId: string | null;
+  readonly authorName?: string;
   readonly sourceKey: string;
   readonly excerpt: string;
   readonly phase: StoryPhase | null;

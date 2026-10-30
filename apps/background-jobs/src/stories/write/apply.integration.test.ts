@@ -5,21 +5,25 @@ import type { StoryCollabRecordedRequest, StoryCollabRecordedWrite } from "#stor
 import type { StoryOp } from "#stories/write/contract";
 import type { StoryBlockView, StoryPassContext } from "#stories/write/types";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { ALL_HANDS_TEAM_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { circleStoryGate } from "@reintersect/effect/schema";
 import { paragraph, storyDocJson, text } from "@reintersect/story-doc/testing";
 import { STORY_HISTORY_AT_ATTR, STORY_NODE } from "@reintersect/tiptap/isomorphic/story/attrs";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, DateTime, Effect, Layer, Option } from "effect";
+import { seedConversation } from "#circleChat/proactive/testFixtures";
 import { ACCESS_TEST_TIMEOUT } from "#stories/access/testFixtures";
 import { StoryCollabClient } from "#stories/collab/client";
 import { makeStoryCollabClientMemory } from "#stories/collab/memory";
 import { StorySchedulingTestLayer } from "#stories/jobs/testFixtures";
+import { linkToImport } from "#stories/provenanceTestFixtures";
 import { applyWriterPass, storyWriteId } from "#stories/write/apply";
 import {
   addHistory,
   block,
   EDITED_AT,
+  evidence as evidenceEntry,
+  evidenceMap,
   foldHistory,
   insertChart,
   NOW,
@@ -31,6 +35,7 @@ import {
   sentence,
   setStatus,
   titleBlock,
+  utc,
 } from "#stories/write/testFixtures";
 import {
   seedOutsidePerson,
@@ -55,6 +60,8 @@ const SEED = storyDocJson(
 
 const nowBlock = (overrides: Partial<StoryBlockView> = {}) =>
   block("n1", { region: "now", sentences: [{ text: "Old now.", cites: [] }], ...overrides });
+
+const IMPORTED_AT = utc("2026-08-04T16:00:00.000Z");
 
 const HISTORY_IDS = Array.makeBy(10, (index) => `h${index + 1}`);
 
@@ -677,6 +684,91 @@ describe("applyWriterPass", () => {
           ).toStrictEqual([{ index: 0, reason: "duplicate" }]);
           expect(applied.revisionId).toStrictEqual(Option.none());
           expect(yield* writes(memory)).toStrictEqual([]);
+        }),
+      ),
+    ACCESS_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "lands a story made only of old imported history in Quiet without announcing it, and moves a live one as before",
+    () =>
+      withWorld(() =>
+        Effect.gen(function* () {
+          const db = yield* PrismaService;
+
+          const seedOldStory = (title: string, imported: boolean) =>
+            Effect.gen(function* () {
+              const postId = yield* seedConversation(ALL_HANDS_TEAM_ID);
+              const story = yield* db.story.create({
+                data: {
+                  organizationId: REINTERSECT_ORG_ID,
+                  audienceKind: "workspace",
+                  title,
+                  createdByKind: "agent",
+                  phase: "discussing",
+                  phaseSource: "machine",
+                  phaseChangedAt: DateTime.toDateUtc(IMPORTED_AT),
+                  lastActivityAt: DateTime.toDateUtc(IMPORTED_AT),
+                },
+                select: { id: true },
+              });
+
+              yield* db.storySource.create({
+                data: {
+                  storyId: story.id,
+                  organizationId: REINTERSECT_ORG_ID,
+                  kind: "conversation",
+                  sourceKey: `conv:${postId}`,
+                  postId,
+                  assignedBy: "machine",
+                  assignedRule: "cluster",
+                  state: "active",
+                  occurredAt: DateTime.toDateUtc(IMPORTED_AT),
+                  lastActivityAt: DateTime.toDateUtc(IMPORTED_AT),
+                },
+              });
+              yield* linkToImport({ teamId: ALL_HANDS_TEAM_ID, postIds: [postId] }).pipe(
+                Effect.when(() => imported),
+              );
+
+              return story.id;
+            });
+          const evidenceOld = evidenceMap([
+            evidenceEntry("e1", { at: IMPORTED_AT }),
+            evidenceEntry("e2", { kind: "statusChange", phase: "doing", at: IMPORTED_AT }),
+          ]);
+          const historyId = yield* seedOldStory("Imported launch", true);
+          const liveId = yield* seedOldStory("Live launch", false);
+
+          const history = yield* apply(passContext({ storyId: historyId, evidence: evidenceOld }), [
+            setStatus(),
+          ]);
+          const live = yield* apply(passContext({ storyId: liveId, evidence: evidenceOld }), [
+            setStatus(),
+          ]);
+          const stories = yield* db.story.findMany({
+            where: { id: { in: [historyId, liveId] } },
+            include: { phaseChanges: true },
+          });
+          const storyOf = (id: string) =>
+            Option.getOrThrow(Array.findFirst(stories, (story) => story.id === id));
+          const quietAt = DateTime.toDateUtc(DateTime.add(IMPORTED_AT, { days: 14 }));
+
+          expect(history.phaseMove).toStrictEqual(Option.none());
+          expect(storyOf(historyId)).toMatchObject({ phase: "quiet", phaseChangedAt: quietAt });
+          expect(
+            Array.map(storyOf(historyId).phaseChanges, ({ phase, fromPhase, why, at }) => ({
+              phase,
+              fromPhase,
+              why,
+              at,
+            })),
+          ).toStrictEqual([{ phase: "quiet", fromPhase: "discussing", why: null, at: quietAt }]);
+          expect(live.phaseMove).toStrictEqual(Option.some({ from: "discussing", to: "doing" }));
+          expect(storyOf(liveId)).toMatchObject({
+            phase: "doing",
+            phaseChangedAt: DateTime.toDateUtc(NOW),
+          });
         }),
       ),
     ACCESS_TEST_TIMEOUT,

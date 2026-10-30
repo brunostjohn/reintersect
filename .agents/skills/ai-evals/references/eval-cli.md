@@ -54,6 +54,9 @@ that answers and speaks up in circle conversations; see `circle-agent-commands-a
 (the agent app builder; see `apps/background-jobs/src/evals/appBuilder`), `connected-tools`
 (connected tool search against a stack's Meilisearch; see [Connected tools search](#connected-tools-search)),
 `structuring` (how circle chat is filed into conversations: `validate`, `assign run|tune-scorer`,
+`assign run --pipeline=frontier --backfill-batch=<n>` with `assign compare --a=<run.json>
+--b=<run.json>` (placement in the chat import backfill's request shape, on the local Codex
+subscription by default, `--route=openrouter` estimate-then-`--allow-paid`, `--dry-run` model free),
 `status run|rescore`, `settled run|rescore`, `cards run`, `irc import` and `shadow-report`; the
 promise detection eval, `promise dry-run|run|rescore`, which gates whether due promises may
 push; and the circle agent's structuring lanes, see [Structuring lane evals](#structuring-lane-evals);

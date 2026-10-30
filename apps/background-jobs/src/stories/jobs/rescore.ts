@@ -33,6 +33,7 @@ import { anchorKeysOf, loadRoomEdges } from "#stories/assign/neighborhood";
 import { whenAny } from "#stories/assign/rows";
 import { STORY_DETECTION_HORIZON } from "#stories/themes/room";
 import { STORY_ASSIGN_CHUNK } from "./contract.ts";
+import { awaitStoryRoom } from "./limits.ts";
 
 const RESCORE_ROOM_CONCURRENCY = 4;
 
@@ -73,6 +74,8 @@ const rescoreRoom = Effect.fn("stories.jobs.rescoreRoom")(function* ({
   crossRooms,
   nowMs,
 }: RescoreRoomOptions) {
+  yield* awaitStoryRoom(organizationId, roomKey);
+
   const candidates = yield* loadCandidateStories({ organizationId, roomKey });
 
   if (!Array.some(candidates, ({ storyId }) => Array.contains(storyIds, storyId)))
@@ -96,7 +99,7 @@ const rescoreRoom = Effect.fn("stories.jobs.rescoreRoom")(function* ({
       voteRoom,
     }),
   );
-});
+}, Effect.scoped);
 
 export const rescorePooledUnits = Effect.fn("stories.jobs.rescorePooledUnits")(function* ({
   organizationId,

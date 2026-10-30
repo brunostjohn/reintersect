@@ -71,6 +71,17 @@ export interface ScheduleImportStructureOptions {
   readonly restartKey?: string;
 }
 
+export interface ScheduleImportBindReferencesOptions {
+  readonly importId: string;
+  readonly source: "circle" | "dm";
+  readonly cursor?: string;
+}
+
+export interface ScheduleImportHistoryPromisesOptions {
+  readonly importId: string;
+  readonly cursor?: string;
+}
+
 export interface ScheduleImportFoldOptions {
   readonly importId: string;
   readonly channelId: string;
@@ -156,6 +167,8 @@ export interface ChatImportSchedulingService {
   readonly memberSuggestions: (options: ScheduleMemberSuggestionsOptions) => ScheduleResult;
   readonly classifyReplyChains: (options: ScheduleReplyChainsOptions) => ScheduleResult;
   readonly structure: (options: ScheduleImportStructureOptions) => ScheduleResult;
+  readonly bindReferences: (options: ScheduleImportBindReferencesOptions) => ScheduleResult;
+  readonly historyPromises: (options: ScheduleImportHistoryPromisesOptions) => ScheduleResult;
 }
 
 export type ChatImportScheduledCall =
@@ -179,7 +192,9 @@ export type ChatImportScheduledCall =
   | ({ readonly job: "materializeDmPair" } & ScheduleSlackDmPairOptions)
   | ({ readonly job: "memberSuggestions" } & ScheduleMemberSuggestionsOptions)
   | ({ readonly job: "classifyReplyChains" } & ScheduleReplyChainsOptions)
-  | ({ readonly job: "structure" } & ScheduleImportStructureOptions);
+  | ({ readonly job: "structure" } & ScheduleImportStructureOptions)
+  | ({ readonly job: "bindReferences" } & ScheduleImportBindReferencesOptions)
+  | ({ readonly job: "historyPromises" } & ScheduleImportHistoryPromisesOptions);
 
 export interface TitleVoiceReply {
   readonly from: string;

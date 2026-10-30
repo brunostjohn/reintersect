@@ -1,5 +1,6 @@
 import { Headers } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { StoryScheduling } from "@reintersect/background-jobs/services/storyScheduling";
 import { BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { type PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import {
@@ -17,6 +18,7 @@ import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reinte
 import { Array, type Context, Effect, Exit, Layer, TestClock } from "effect";
 import { vi } from "vitest";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
+import { StorySchedulerLive } from "#mutations/server/stories/scheduler";
 import { BetterAuth } from "#services/index";
 import { CHAT_IMPORT_INVITE_CHUNK_SIZE, inviteChatImportPeople } from "./people";
 
@@ -94,14 +96,20 @@ const countedPrismaClientLayer = Layer.effect(
   ),
 );
 
+const unusedRedisLayer = Layer.succeed(
+  RedisClientService,
+  {} as unknown as Context.Tag.Service<typeof RedisClientService>,
+);
+
 const testLayer = Layer.mergeAll(
   PrismaService.Default.pipe(Layer.provide(countedPrismaClientLayer)),
   AnalyticsTestLayer,
   BackgroundJobsTestLayer,
   Layer.succeed(BetterAuth, {} as unknown as Context.Tag.Service<typeof BetterAuth>),
-  Layer.succeed(
-    RedisClientService,
-    {} as unknown as Context.Tag.Service<typeof RedisClientService>,
+  unusedRedisLayer,
+  StorySchedulerLive.pipe(
+    Layer.provide(StoryScheduling.DefaultWithoutDependencies),
+    Layer.provide(Layer.merge(BackgroundJobsTestLayer, unusedRedisLayer)),
   ),
 );
 

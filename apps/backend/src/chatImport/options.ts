@@ -8,7 +8,6 @@ import { scheduleDiscordLeave, startDiscordTracks } from "#chatImport/discord/bo
 import { DbError } from "#errors/index";
 import { loadImportForAdmin } from "./access";
 import { CHAT_IMPORT_JOB_ATTEMPTS, CHAT_IMPORT_JOB_BACKOFF } from "./jobOptions";
-import { planImportWindow } from "./window";
 
 export const CHAT_IMPORT_PROPOSAL_MAX_REQUESTS = 3;
 
@@ -36,7 +35,7 @@ export const confirmChatImportOptions = Effect.fn("chatImport.confirmOptions")(f
   const db = yield* PrismaService;
   const schedule = yield* BackgroundJobs;
 
-  const { paid, chatImport } = yield* loadImportForAdmin(importId);
+  const { chatImport } = yield* loadImportForAdmin(importId);
 
   if (chatImport.status !== "active") {
     return yield* new ChatImportStateError({ expected: "active" });
@@ -47,10 +46,6 @@ export const confirmChatImportOptions = Effect.fn("chatImport.confirmOptions")(f
   const connection = yield* db.chatImportPrivate
     .findUnique({ where: { importId }, select: { tokenEnvelope: true } })
     .pipe(Effect.mapError(dbFailure("Failed to load the import connection")));
-  const plannedWindowDays = yield* planImportWindow({
-    organizationId: paid.org.id,
-    days: windowDays,
-  });
   const discordImport = chatImport.provider === "discord";
   const slackExtras = chatImport.provider === "slack";
   const wantsExtras = discordImport
@@ -62,7 +57,7 @@ export const confirmChatImportOptions = Effect.fn("chatImport.confirmOptions")(f
     .update({
       where: { id: importId },
       data: {
-        windowDays: plannedWindowDays,
+        windowDays,
         includeBookmarks: slackExtras && includeBookmarks,
         includePins: slackExtras && includePins,
         includeEmoji,

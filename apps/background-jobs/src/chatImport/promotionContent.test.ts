@@ -6,6 +6,7 @@ import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validator
 import { Effect, Exit, Option } from "effect";
 import {
   buildThreadDocuments,
+  messageDocument,
   promotedTitleText,
   replaceSlackFileLink,
   slackFileNode,
@@ -223,6 +224,49 @@ describe("buildThreadDocuments", () => {
         textDocument(promotedTitleText(message({ id: "long", plainText: "word ".repeat(30) }))),
       );
       yield* expectValid("title", titled.title);
+    }),
+  );
+});
+
+describe("messageDocument", () => {
+  it.effect("keeps a plain-text message's text when it carries files", () =>
+    Effect.gen(function* () {
+      const document = yield* messageDocument({
+        type: "comments",
+        message: message({ id: "parent", plainText: "Notes from the call\nAction items inside" }),
+        files: [
+          file({ name: "notes.pdf", status: "uploaded", fileUploadId: "upload-pdf" }),
+          file({ name: "later.zip", position: 1 }),
+        ],
+      }).pipe(Effect.map(Option.getOrThrow));
+
+      expect(document.content).toEqual([
+        ...(textDocument(["Notes from the call", "Action items inside"]).content ?? []),
+        {
+          type: "file",
+          attrs: { id: "upload-pdf", title: "notes.pdf", type: "application/pdf", size: 2048 },
+        },
+        link("later.zip", "https://acme.slack.com/files/U1/later.zip"),
+      ]);
+      yield* expectValid("comments", document);
+    }),
+  );
+
+  it.effect("keeps a file-only message as its file section", () =>
+    Effect.gen(function* () {
+      const document = yield* messageDocument({
+        type: "posts",
+        message: message({ id: "parent" }),
+        files: [file({ name: "notes.pdf", status: "uploaded", fileUploadId: "upload-pdf" })],
+      }).pipe(Effect.map(Option.getOrThrow));
+
+      expect(document.content).toEqual([
+        {
+          type: "file",
+          attrs: { id: "upload-pdf", title: "notes.pdf", type: "application/pdf", size: 2048 },
+        },
+      ]);
+      yield* expectValid("posts", document);
     }),
   );
 });

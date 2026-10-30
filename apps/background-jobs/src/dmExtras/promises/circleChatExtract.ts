@@ -1,6 +1,8 @@
 import type { People } from "@reintersect/chat-structuring/contract";
 import type { StructuringMessage } from "#circleChat/types";
 import type { PromiseCursor } from "#dmExtras/structure";
+import type { StructureTiming } from "#dmExtras/types";
+import type { HistoryClock } from "./historySettlement.ts";
 import type { PromiseTarget } from "./prompt.ts";
 import { actOver } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
@@ -17,6 +19,7 @@ import { loadCircleLookback } from "./circleLookback.ts";
 import { extractLoggedPromises } from "./extract.ts";
 import { gatePromiseLines } from "./gate.ts";
 import { writePromiseGateLog } from "./gateLog.ts";
+import { keepHistoryPromises, saidAtOf } from "./historySettlement.ts";
 import { aliasIdsOf, loadOpenPromises } from "./open.ts";
 import { settlePromiseTask } from "./taskOutcome.ts";
 import { counterpartsWithout, promiseSourceKey, writePromises } from "./write.ts";
@@ -46,6 +49,7 @@ interface CircleScope {
   readonly timeZones: Readonly<Record<string, string>>;
   readonly conversationOf: Readonly<Record<string, string | null>>;
   readonly nowMs: number;
+  readonly history: Option.Option<HistoryClock>;
 }
 
 const openCirclePromises = ({ teamId, memberIds }: Pick<CircleScope, "teamId" | "memberIds">) => {
@@ -75,7 +79,8 @@ const extractCircleChunk = Effect.fn("dmExtras.promises.circleChunk")(function* 
   chunk,
   requestKey,
 }: CircleChunkOptions) {
-  const { teamId, organizationId, memberIds, people, timeZones, conversationOf, nowMs } = scope;
+  const { teamId, organizationId, memberIds, people, timeZones, conversationOf, nowMs, history } =
+    scope;
   const { open, stored } = yield* openCirclePromises(scope);
   const { targets, openPromises } = scopedPromiseTargets({ targets: chunk, open, conversationOf });
   const extracted = yield* extractLoggedPromises({
@@ -108,8 +113,12 @@ const extractCircleChunk = Effect.fn("dmExtras.promises.circleChunk")(function* 
   if (Option.isNone(extracted)) return 0;
 
   const { logId, answer, settlement } = extracted.value;
+  const kept = Option.match(history, {
+    onNone: () => settlement,
+    onSome: (clock) => keepHistoryPromises({ settlement, clock }),
+  });
   const created = yield* writePromises(
-    Array.map(settlement.promises, (promise) => ({
+    Array.map(kept.promises, (promise) => ({
       organizationId,
       ownerMemberId: promise.ownerId,
       counterpartMemberIds: counterpartsWithout(
@@ -135,14 +144,19 @@ const extractCircleChunk = Effect.fn("dmExtras.promises.circleChunk")(function* 
       confidence: promise.confidence,
       probable: false,
       taskLogId: logId,
+      createdAt: Option.getOrUndefined(
+        Option.flatMap(history, (clock) => saidAtOf(clock, promise.messageId)),
+      ),
+      fromHistory: Option.isSome(history),
     })),
   );
   const changes = yield* applyPromiseChanges({
     source: "circleChat",
     stored,
-    settlement,
+    settlement: kept,
     postOf: conversationOf,
     taskLogId: logId,
+    fromHistory: Option.isSome(history),
   });
 
   yield* settlePromiseTask({
@@ -163,6 +177,7 @@ export interface CircleBatchOptions {
   readonly cursor: PromiseCursor;
   readonly requestKey: string;
   readonly nowMs: number;
+  readonly timing: StructureTiming;
 }
 
 export const extractCircleBatch = Effect.fn("dmExtras.promises.circleBatch")(function* ({
@@ -171,6 +186,7 @@ export const extractCircleBatch = Effect.fn("dmExtras.promises.circleBatch")(fun
   cursor,
   requestKey,
   nowMs,
+  timing,
 }: CircleBatchOptions) {
   const settings = yield* structuringSettings;
 
@@ -266,6 +282,15 @@ export const extractCircleBatch = Effect.fn("dmExtras.promises.circleBatch")(fun
     timeZones,
     conversationOf,
     nowMs,
+    history: Option.liftPredicate(
+      {
+        saidAtMs: Record.fromEntries(
+          Array.map(messages, ({ id, createdAt }) => [id, Date.parse(createdAt)] as const),
+        ),
+        nowMs,
+      },
+      () => timing === "history",
+    ),
   };
   const counts = yield* Effect.forEach(chunks, (chunk, index) =>
     extractCircleChunk({ scope, chunk, requestKey: `${requestKey}-${teamId}-${index}` }),

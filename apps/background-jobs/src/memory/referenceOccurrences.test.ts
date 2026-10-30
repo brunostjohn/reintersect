@@ -11,8 +11,12 @@ import {
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Array, Effect } from "effect";
-import { pruneReferenceContexts, replacePostOccurrences } from "#memory/referenceOccurrences";
+import { Array, Effect, HashMap, HashSet, Order } from "effect";
+import {
+  loadHistoricalOnlyRefs,
+  pruneReferenceContexts,
+  replacePostOccurrences,
+} from "#memory/referenceOccurrences";
 
 const POST_ID = "reference-occurrences-post";
 
@@ -385,6 +389,108 @@ describe("replacePostOccurrences app reference events", () => {
         yield* replace(message(postSource, [deployment, "chip"]));
 
         expect(yield* db.appDelivery.count({ where: { installId } })).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+const HISTORY_AT = new Date("2026-08-04T09:30:00.000Z");
+
+const importReply = Effect.fn("test.importReply")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.chatImport.create({
+    data: {
+      id: "reference-occurrences-import",
+      organizationId: REINTERSECT_ORG_ID,
+      provider: "slack",
+      source: "export",
+      historyMode: "chat",
+    },
+  });
+  yield* db.chatArchiveMessage.create({
+    data: {
+      id: "reference-occurrences-archive",
+      organizationId: REINTERSECT_ORG_ID,
+      importId: "reference-occurrences-import",
+      provider: "slack",
+      teamId: ALL_HANDS_TEAM_ID,
+      sourceChannelId: "C_ENG",
+      sourceChannelName: "eng",
+      sourceMessageId: "1754299800.000100",
+      kind: "message",
+      plainText: "Imported",
+      createdAt: HISTORY_AT,
+      commentId: REPLY_ID,
+      materializedAt: HISTORY_AT,
+    },
+  });
+});
+
+describe("replacePostOccurrences with imported history", () => {
+  it.effect(
+    "dates imported occurrences at their message's time and tells no app about them",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread();
+
+        const { deployment, installId } = yield* seedDeployApp;
+        const historicalAt = HashMap.fromIterable<string, Date>([[REPLY_ID, HISTORY_AT]]);
+        const deliveries = db.appDelivery.findMany({
+          where: { installId },
+          select: { type: true, payload: true },
+        });
+        const replaceWithHistory = (...messages: ReadonlyArray<MessageReferences>) =>
+          replacePostOccurrences({
+            messages,
+            organizationId: REINTERSECT_ORG_ID,
+            postId: POST_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            historicalAt,
+          });
+
+        yield* inviteToAllHands(installId);
+        yield* importReply();
+        yield* replaceWithHistory(
+          message(postSource, [ARTICLE, "link"]),
+          message(replySource, [deployment, "chip"], [PULL_REQUEST, "link"]),
+        );
+
+        const dated = yield* db.referenceOccurrence.findMany({
+          where: { postId: POST_ID },
+          select: { sourceKind: true, createdAt: true },
+        });
+
+        expect(yield* deliveries).toEqual([]);
+        expect(
+          Array.map(
+            Array.filter(dated, ({ sourceKind }) => sourceKind === "reply"),
+            ({ createdAt }) => createdAt.toISOString(),
+          ),
+        ).toEqual([HISTORY_AT.toISOString(), HISTORY_AT.toISOString()]);
+        expect(
+          Array.every(
+            Array.filter(dated, ({ sourceKind }) => sourceKind === "post"),
+            ({ createdAt }) => createdAt.getTime() !== HISTORY_AT.getTime(),
+          ),
+        ).toBe(true);
+        expect(
+          Array.sort(
+            HashSet.toValues(yield* loadHistoricalOnlyRefs({ postId: POST_ID, historicalAt })),
+            Order.string,
+          ),
+        ).toEqual(Array.sort([deployment.externalRef, PULL_REQUEST.externalRef], Order.string));
+
+        yield* replaceWithHistory(message(postSource, [deployment, "chip"]), message(replySource));
+
+        expect(yield* deliveries).toEqual([
+          { type: "reference.created", payload: referenceEvent(null) },
+        ]);
+        expect(
+          HashSet.toValues(yield* loadHistoricalOnlyRefs({ postId: POST_ID, historicalAt })),
+        ).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

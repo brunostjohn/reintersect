@@ -19,6 +19,9 @@ const ASSIGN_OUTPUT_OVERHEAD_TOKENS = 40;
 
 const ASSIGN_OUTPUT_TOKENS_PER_TARGET = 30;
 
+export const assignOutputTokens = (targets: number) =>
+  ASSIGN_OUTPUT_OVERHEAD_TOKENS + ASSIGN_OUTPUT_TOKENS_PER_TARGET * targets;
+
 interface ModelRequest {
   readonly pass: ModelPass;
   readonly request: PlacementRequest;
@@ -100,8 +103,7 @@ export const plannedCall = ({ pass, request, script }: ModelRequest): PlannedCal
     statuses: Option.none(),
     promiseActs: pass.promiseActs,
   }).prompt,
-  outputTokens:
-    ASSIGN_OUTPUT_OVERHEAD_TOKENS + ASSIGN_OUTPUT_TOKENS_PER_TARGET * request.targets.length,
+  outputTokens: assignOutputTokens(request.targets.length),
 });
 
 export interface PlannedSpecOptions {

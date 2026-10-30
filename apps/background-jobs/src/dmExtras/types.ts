@@ -49,9 +49,18 @@ export interface DmAgreement {
   readonly candidate: AgreedCandidate;
   readonly statement: string;
   readonly evidenceMessageIds: ReadonlyArray<string>;
+  readonly agreedAtMs: number;
 }
 
+export type StructureTiming = "live" | "history";
+
 export type DmStructureSkipReason = "flag_off" | "no_messages" | "missing_members";
+
+export type DmImportHistorySkipReason = DmStructureSkipReason | "shadow" | "already_structured";
+
+export type DmImportHistoryResult =
+  | { readonly _tag: "Skipped"; readonly reason: DmImportHistorySkipReason }
+  | { readonly _tag: "Structured"; readonly promises: number; readonly status: boolean };
 
 export type DmTaskScope = "dm" | "circleChat" | "call";
 

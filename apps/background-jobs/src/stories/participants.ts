@@ -2,6 +2,7 @@ import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { CONNECT_RECEIVING_PEER_STATUSES } from "@reintersect/effect/schema";
 import { Array, Effect } from "effect";
+import { IMPORTED_SHARED_CHANNEL_GROUP } from "#stories/access/gateOf";
 
 export const STORY_PARTICIPANTS_MAX = 8;
 
@@ -24,6 +25,11 @@ export const refreshStoryParticipants = Effect.fn("stories.participants.refresh"
   if (!(Array.isNonEmptyReadonlyArray(stories) || Array.isNonEmptyReadonlyArray(keys))) return 0;
 
   const receiving = [...CONNECT_RECEIVING_PEER_STATUSES];
+  const sharedCircles = yield* db.team.findMany({
+    where: { orgId: organizationId, chatImportGroups: { some: IMPORTED_SHARED_CHANNEL_GROUP } },
+    select: { id: true },
+  });
+  const sharedCircleIds = Array.map(sharedCircles, ({ id }) => id);
   const refreshed = yield* db.$executeRaw(Prisma.sql`
     WITH target AS (
       SELECT story."id" AS "storyId"
@@ -61,6 +67,7 @@ export const refreshStoryParticipants = Effect.fn("stories.participants.refresh"
                 SELECT 1 FROM "Team" circle
                 WHERE circle."id" = story."audienceTeamId"
                   AND circle."external" = false
+                  AND NOT (circle."id" = ANY(${sharedCircleIds}::text[]))
                   AND NOT EXISTS (
                     SELECT 1 FROM "TeamConnectionPeer" peer
                     WHERE peer."teamId" = circle."id"

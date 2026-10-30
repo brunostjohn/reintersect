@@ -25,6 +25,7 @@ import { vi } from "vitest";
 import { planChatImportMemory } from "#chatImport/memoryPlan";
 import {
   buildChatArchiveMemorySource,
+  chatWindowRef,
   SlackMemoryCircleRemovedError,
 } from "#memory/chatArchiveSource";
 import { MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
@@ -70,13 +71,26 @@ const seedChannelDay = ({ channel, day, texts }: SeedChannelDayOptions) =>
     });
   });
 
-const buildWindow = (window: { readonly day: string; readonly sourceChannelId: string }) =>
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const wholeDay = (day: string) => {
+  const start = Date.parse(`${day}T00:00:00.000Z`);
+
+  return { day, part: 0, from: { at: start, id: "" }, through: { at: start + DAY_MS, id: "" } };
+};
+
+interface BuildWindowOptions {
+  readonly day: string;
+  readonly sourceChannelId: string;
+}
+
+const buildWindow = ({ day, sourceChannelId }: BuildWindowOptions) =>
   buildChatArchiveMemorySource({
     currentDate: "2026-09-27",
     importId: SLACK_MEMORY_IMPORT_ID,
     organizationId: REINTERSECT_ORG_ID,
     provider: "slack",
-    window: { ...window, privateSource: false, teamId: BRUNO_TEAM_ID },
+    window: { ...wholeDay(day), sourceChannelId, privateSource: false, teamId: BRUNO_TEAM_ID },
   });
 
 const windowPrivacy = (units: ReadonlyArray<SlackMemoryUnit>) =>
@@ -112,8 +126,18 @@ const buildWindowWithPrivacy = (privateSource: boolean) =>
     importId: SLACK_MEMORY_IMPORT_ID,
     organizationId: REINTERSECT_ORG_ID,
     provider: "slack",
-    window: { day: "2026-09-10", privateSource, sourceChannelId: "C_OPS", teamId: BRUNO_TEAM_ID },
+    window: {
+      ...wholeDay("2026-09-10"),
+      privateSource,
+      sourceChannelId: "C_OPS",
+      teamId: BRUNO_TEAM_ID,
+    },
   });
+
+const HUGE_NOTE_PREFIX = 8;
+
+const hugeNote = (n: number) =>
+  `Huge ${String(n).padStart(2, "0")} ${"the rota stays the same this week ".repeat(160)}`;
 
 const longNote = (n: number) =>
   `Note ${String(n).padStart(4, "0")} ${"the rota stays the same this week ".repeat(20)}`.slice(
@@ -122,7 +146,7 @@ const longNote = (n: number) =>
   );
 
 describe("planChatImportMemory", () => {
-  it.effect("plans promoted posts and busy channel days newest first", () =>
+  it.effect("plans promoted posts and every channel day, however quiet, newest first", () =>
     Effect.gen(function* () {
       yield* seedSlackMemoryArchive;
 
@@ -130,10 +154,11 @@ describe("planChatImportMemory", () => {
 
       expect(Array.map(plan.units, ({ key }) => key)).toEqual([
         `${BRUNO_TEAM_ID}:C_RANDOM:2026-09-12`,
+        `${BRUNO_TEAM_ID}:C_OPS:2026-09-11`,
         SLACK_MEMORY_POST_ID,
         `${BRUNO_TEAM_ID}:C_OPS:2026-09-10`,
       ]);
-      expect(plan).toMatchObject({ capped: false, posts: 1, windows: 2 });
+      expect(plan).toMatchObject({ capped: false, posts: 1, windows: 3 });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -147,6 +172,7 @@ describe("planChatImportMemory", () => {
       expect(windowPrivacy(plan.units)).toStrictEqual([
         ["C_RANDOM", false],
         ["C_OPS", true],
+        ["C_OPS", true],
       ]);
     }).pipe(Effect.provide(testLayer)),
   );
@@ -159,6 +185,7 @@ describe("planChatImportMemory", () => {
 
       expect(windowPrivacy(plan.units)).toStrictEqual([
         ["C_RANDOM", true],
+        ["C_OPS", true],
         ["C_OPS", true],
       ]);
     }).pipe(Effect.provide(testLayer)),
@@ -192,9 +219,11 @@ describe("planChatImportMemory", () => {
       expect(windowPrivacy(first.units)).toStrictEqual([
         ["C_RANDOM", false],
         ["C_OPS", false],
+        ["C_OPS", false],
       ]);
       expect(windowPrivacy(retried.units)).toStrictEqual([
         ["C_RANDOM", false],
+        ["C_OPS", true],
         ["C_OPS", true],
       ]);
     }).pipe(Effect.provide(testLayer)),
@@ -213,7 +242,7 @@ describe("buildChatArchiveMemorySource", () => {
         organizationId: REINTERSECT_ORG_ID,
         provider: "slack",
         window: {
-          day: "2026-09-10",
+          ...wholeDay("2026-09-10"),
           privateSource: false,
           sourceChannelId: "C_OPS",
           teamId: BRUNO_TEAM_ID,
@@ -347,7 +376,7 @@ describe("buildChatArchiveMemorySource", () => {
         organizationId: REINTERSECT_ORG_ID,
         provider: "discord",
         window: {
-          day: "2026-09-10",
+          ...wholeDay("2026-09-10"),
           privateSource: false,
           sourceChannelId: "C_OPS",
           teamId: BRUNO_TEAM_ID,
@@ -509,6 +538,57 @@ describe("buildChatArchiveMemorySource", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("reads a planned busy day part by part, every message once and none truncated", () =>
+    Effect.gen(function* () {
+      yield* seedSlackMemoryArchive;
+      yield* seedChannelDay({
+        channel: "C_HUGE",
+        day: "2026-09-16",
+        texts: Array.makeBy(30, hugeNote),
+      });
+
+      const plan = yield* planChatImportMemory(SLACK_MEMORY_IMPORT_ID);
+      const parts = Array.filterMap(plan.units, (unit) =>
+        unit.kind === "window" && unit.window.sourceChannelId === "C_HUGE"
+          ? Option.some(unit.window)
+          : Option.none(),
+      );
+      const built = yield* Effect.forEach(Array.reverse(parts), (window) =>
+        buildChatArchiveMemorySource({
+          currentDate: "2026-09-27",
+          importId: SLACK_MEMORY_IMPORT_ID,
+          organizationId: REINTERSECT_ORG_ID,
+          provider: "slack",
+          window,
+        }),
+      );
+      const texts = Array.flatMap(built, ({ source }) =>
+        Array.map(source.newMessages, ({ text }) => text.slice(0, HUGE_NOTE_PREFIX)),
+      );
+
+      expect(Array.map(parts, ({ part }) => part)).toEqual([2, 1, 0]);
+      expect(Array.map(built, ({ truncated }) => truncated)).toEqual([false, false, false]);
+      expect(texts).toEqual(Array.makeBy(30, (n) => hugeNote(n).slice(0, HUGE_NOTE_PREFIX)));
+      expect(built[1]?.source.identities.messageIds[0]).toMatchObject({
+        externalRef: "slack:C_HUGE:2026-09-16:1",
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it("keeps the day's reference for its first part and numbers the later parts", () => {
+    const window = {
+      ...wholeDay("2026-09-10"),
+      privateSource: false,
+      sourceChannelId: "C_OPS",
+      teamId: BRUNO_TEAM_ID,
+    };
+
+    expect(chatWindowRef({ provider: "slack", window })).toBe("slack:C_OPS:2026-09-10");
+    expect(chatWindowRef({ provider: "discord", window: { ...window, part: 2 } })).toBe(
+      "discord:C_OPS:2026-09-10:2",
+    );
+  });
+
   it.effect("fails with a typed error when the window's circle no longer exists", () =>
     Effect.gen(function* () {
       yield* seedSlackMemoryArchive;
@@ -519,7 +599,7 @@ describe("buildChatArchiveMemorySource", () => {
         organizationId: REINTERSECT_ORG_ID,
         provider: "slack",
         window: {
-          day: "2026-09-10",
+          ...wholeDay("2026-09-10"),
           privateSource: false,
           sourceChannelId: "C_OPS",
           teamId: "team-removed",

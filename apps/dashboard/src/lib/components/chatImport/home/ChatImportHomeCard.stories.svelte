@@ -60,13 +60,12 @@
     dmMessagesImported: 1530,
     dmConversationsImported: 24,
   });
-  const REMEMBERING = storyImportRow({
-    ...FILES,
-    filesStatus: "completed",
-    filesDownloaded: 1830,
+  const DONE_REMEMBERING = storyImportRow({
+    ...DONE,
     memoryStatus: "running",
     memoryUnitsDone: 42,
     memoryUnitsPlanned: 180,
+    memoriesImported: 96,
   });
   const DONE_WITH_MEMORIES = storyImportRow({
     ...DONE,
@@ -169,12 +168,12 @@
   <ChatImportHomeCardStory row={FILES} />
 </Story>
 
-<Story asChild name="Remembering">
-  <ChatImportHomeCardStory row={REMEMBERING} />
-</Story>
-
 <Story asChild name="Done">
   <ChatImportHomeCardStory row={DONE} circles={CIRCLES} />
+</Story>
+
+<Story asChild name="Done, still remembering">
+  <ChatImportHomeCardStory row={DONE_REMEMBERING} circles={CIRCLES} />
 </Story>
 
 <Story asChild name="Done with memories">

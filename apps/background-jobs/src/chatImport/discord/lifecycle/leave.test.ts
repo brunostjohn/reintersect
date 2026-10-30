@@ -6,6 +6,7 @@ import { AgentEnvironmentEncryption, Slack } from "@reintersect/effect/services"
 import { makeSlackStub, S3TestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, Exit, Layer, Ref } from "effect";
+import { ChatImportServicesTest } from "#chatImport/chat/testFixtures";
 import { discordStubLayer, TEST_GUILD_ID } from "#chatImport/discord/crawl/testDiscord";
 import { leaveDiscordGuild } from "#chatImport/discord/lifecycle/leave";
 import { leaveDiscordGuildOnceHistorySettled } from "#chatImport/discord/lifecycle/settled";
@@ -42,6 +43,7 @@ const discordLayer = discordStubLayer(({ method, path }) => {
 });
 
 const testLayer = Layer.mergeAll(
+  ChatImportServicesTest,
   createAllDbsLayer({ seed: true }),
   ChatImportSchedulingTest,
   discordLayer,

@@ -20,10 +20,7 @@ import {
 } from "@reintersect/zero/test";
 import { Effect, Exit, Layer, Option, Redacted, Ref } from "effect";
 import { vi } from "vitest";
-import {
-  CHAT_IMPORT_MEMORY_MIN_MESSAGES,
-  CHAT_IMPORT_MEMORY_UNITS_PER_JOB,
-} from "#chatImport/constants";
+import { CHAT_IMPORT_MEMORY_UNITS_PER_JOB } from "#chatImport/constants";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { AddJobError } from "#exports/errors/index";
 import { SeedChatImportMemory } from "#jobs/seedChatImportMemory";
@@ -54,6 +51,7 @@ vi.mock("#memory/model", async (importOriginal) => {
     "The Lisbon offsite happens in the second week of November 2026.",
     "Bruno freezes database migrations the night before the staging cluster move.",
     "The staging database moves to the new cluster on a Friday.",
+    "The design review moved to Tuesday afternoons.",
   ];
 
   const openRouterCall = {
@@ -173,7 +171,7 @@ const resumeAtLastUnit = Effect.gen(function* () {
   yield* seedSlackMemoryArchive;
   yield* db.chatImport.update({
     where: { id: SLACK_MEMORY_IMPORT_ID },
-    data: { memoryStatus: "running", memoryUnitsPlanned: 3, memoryUnitsDone: 2 },
+    data: { memoryStatus: "running", memoryUnitsPlanned: 4, memoryUnitsDone: 3 },
   });
 });
 
@@ -192,32 +190,33 @@ const providerResponse = (status: number) =>
     response: { status, headers: {} },
   });
 
-const finalized = [
-  {
-    job: "finalize",
-    importId: SLACK_MEMORY_IMPORT_ID,
-    reason: "completed",
-    restartKey: "memory",
-  },
-];
-
 const SYNTHETIC_IMPORT_ID = "slack-import-memory-synthetic";
 const SYNTHETIC_PERSON_ID = "memory-person-synthetic";
-const SYNTHETIC_CHANNELS = 25;
+const SYNTHETIC_CHANNELS = 2 * CHAT_IMPORT_MEMORY_UNITS_PER_JOB + 5;
+const SYNTHETIC_MESSAGES_PER_CHANNEL = 3;
 const SYNTHETIC_DAY_START = new Date("2026-05-01T00:00:00.000Z");
-const SYNTHETIC_DAY_END = new Date("2026-05-02T00:00:00.000Z");
 
-const syntheticChannel = (index: number) => `C_${String(index).padStart(2, "0")}`;
+const syntheticChannel = (index: number) => `C_${String(index).padStart(3, "0")}`;
+
+const syntheticMessageAt = (n: number) => new Date(SYNTHETIC_DAY_START.getTime() + n * 60_000);
 
 const batchWindowLoads = (newestChannel: number) =>
-  Array.from({ length: CHAT_IMPORT_MEMORY_UNITS_PER_JOB }, (_, offset) => [
-    expect.objectContaining({
-      where: expect.objectContaining({
-        sourceChannelId: syntheticChannel(newestChannel - offset),
-        createdAt: { gte: SYNTHETIC_DAY_START, lt: SYNTHETIC_DAY_END },
+  Array.from({ length: CHAT_IMPORT_MEMORY_UNITS_PER_JOB }, (_, offset) => {
+    const channel = newestChannel - offset;
+    const first = channel * SYNTHETIC_MESSAGES_PER_CHANNEL;
+
+    return [
+      expect.objectContaining({
+        where: expect.objectContaining({
+          sourceChannelId: syntheticChannel(channel),
+          createdAt: {
+            gte: syntheticMessageAt(first),
+            lte: syntheticMessageAt(first + SYNTHETIC_MESSAGES_PER_CHANNEL - 1),
+          },
+        }),
       }),
-    }),
-  ]);
+    ];
+  });
 
 const seedSyntheticArchive = Effect.gen(function* () {
   const db = yield* PrismaService;
@@ -244,8 +243,8 @@ const seedSyntheticArchive = Effect.gen(function* () {
     },
   });
   yield* db.chatArchiveMessage.createMany({
-    data: Array.from({ length: SYNTHETIC_CHANNELS * CHAT_IMPORT_MEMORY_MIN_MESSAGES }, (_, n) => {
-      const channel = syntheticChannel(Math.floor(n / CHAT_IMPORT_MEMORY_MIN_MESSAGES));
+    data: Array.from({ length: SYNTHETIC_CHANNELS * SYNTHETIC_MESSAGES_PER_CHANNEL }, (_, n) => {
+      const channel = syntheticChannel(Math.floor(n / SYNTHETIC_MESSAGES_PER_CHANNEL));
 
       return {
         id: `synthetic_${n}`,
@@ -259,7 +258,7 @@ const seedSyntheticArchive = Effect.gen(function* () {
         kind: "message" as const,
         authorId: SYNTHETIC_PERSON_ID,
         plainText: `The ${channel} rota changes on day ${n}.`,
-        createdAt: new Date(SYNTHETIC_DAY_START.getTime() + n * 60_000),
+        createdAt: syntheticMessageAt(n),
       };
     }),
   });
@@ -291,27 +290,20 @@ describe("SeedChatImportMemory", () => {
 
       expect(imported).toMatchObject({
         memoryStatus: "completed",
-        memoryUnitsPlanned: 3,
-        memoryUnitsDone: 3,
+        memoryUnitsPlanned: 4,
+        memoryUnitsDone: 4,
       });
       expect(imported.memoriesImported).toBeGreaterThan(0);
       expect(modelMocks.models.length).toBeGreaterThan(0);
       expect(new Set(modelMocks.models)).toEqual(new Set(["openai/gpt-6-luna:floor"]));
       expect(continuations).toEqual([]);
-      expect(yield* Ref.get(recorder)).toEqual([
-        {
-          job: "finalize",
-          importId: SLACK_MEMORY_IMPORT_ID,
-          reason: "completed",
-          restartKey: "memory",
-        },
-      ]);
+      expect(yield* Ref.get(recorder)).toEqual([]);
       expect(events).toHaveLength(1);
       expect(events[0]?.properties).toMatchObject({
         import_id: SLACK_MEMORY_IMPORT_ID,
-        units: 3,
+        units: 4,
         posts: 1,
-        windows: 2,
+        windows: 3,
         memories_added: imported.memoriesImported,
         capped: false,
       });
@@ -319,7 +311,7 @@ describe("SeedChatImportMemory", () => {
       yield* seed();
 
       expect(yield* loadImport).toMatchObject({ memoriesImported: imported.memoriesImported });
-      expect(yield* Ref.get(recorder)).toHaveLength(1);
+      expect(yield* Ref.get(recorder)).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -340,7 +332,7 @@ describe("SeedChatImportMemory", () => {
         select: { externalRef: true },
       });
 
-      expect(yield* loadImport).toMatchObject({ memoryStatus: "completed", memoryUnitsDone: 3 });
+      expect(yield* loadImport).toMatchObject({ memoryStatus: "completed", memoryUnitsDone: 4 });
       expect(modelMocks.privacyModes.length).toBeGreaterThan(0);
       expect(new Set(modelMocks.privacyModes)).toEqual(new Set([true]));
       expect(new Set(provenance.map(({ externalRef }) => externalRef?.split(":")[0]))).toEqual(
@@ -381,7 +373,11 @@ describe("SeedChatImportMemory", () => {
         expect(
           new Set(written.map(({ externalRef, memory }) => `${externalRef} ${memory.scopeKind}`)),
         ).toEqual(
-          new Set(["slack:C_OPS:2026-09-10 circle", "slack:C_RANDOM:2026-09-12 workspace"]),
+          new Set([
+            "slack:C_OPS:2026-09-10 circle",
+            "slack:C_OPS:2026-09-11 circle",
+            "slack:C_RANDOM:2026-09-12 workspace",
+          ]),
         );
       }).pipe(Effect.provide(testLayer)),
   );
@@ -420,11 +416,11 @@ describe("SeedChatImportMemory", () => {
       yield* seedSlackMemoryArchive;
       yield* db.chatImport.update({
         where: { id: SLACK_MEMORY_IMPORT_ID },
-        data: { memoryStatus: "running", memoryUnitsPlanned: 3, memoryUnitsDone: 2 },
+        data: { memoryStatus: "running", memoryUnitsPlanned: 4, memoryUnitsDone: 3 },
       });
       yield* seed(1);
 
-      expect(yield* loadImport).toMatchObject({ memoryStatus: "completed", memoryUnitsDone: 3 });
+      expect(yield* loadImport).toMatchObject({ memoryStatus: "completed", memoryUnitsDone: 4 });
       expect(modelMocks.calls).toBe(1);
     }).pipe(Effect.provide(testLayer)),
   );
@@ -446,44 +442,49 @@ describe("SeedChatImportMemory", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
-  it.effect("loads only the channel days of the units its batch owns", () =>
-    Effect.gen(function* () {
-      const db = yield* PrismaService;
+  it.effect(
+    "loads only the channel days of the units its batch owns",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
 
-      continuations.length = 0;
-      modelMocks.calls = 0;
-      yield* seedSyntheticArchive;
+        continuations.length = 0;
+        modelMocks.calls = 0;
+        yield* seedSyntheticArchive;
 
-      const findMany = vi.spyOn(db.chatArchiveMessage, "findMany");
+        const findMany = vi.spyOn(db.chatArchiveMessage, "findMany");
 
-      yield* seedSynthetic(0);
+        yield* seedSynthetic(0);
 
-      const windowLoads = findMany.mock.calls.filter(
-        ([args]) => args.where?.createdAt !== undefined,
-      );
-      const otherLoads = findMany.mock.calls.filter(
-        ([args]) => args.where?.createdAt === undefined,
-      );
+        const windowLoads = findMany.mock.calls.filter(
+          ([args]) => args.where?.createdAt !== undefined,
+        );
+        const otherLoads = findMany.mock.calls.filter(
+          ([args]) => args.where?.createdAt === undefined,
+        );
 
-      expect(windowLoads).toHaveLength(CHAT_IMPORT_MEMORY_UNITS_PER_JOB);
-      expect(windowLoads).toEqual(expect.arrayContaining(batchWindowLoads(SYNTHETIC_CHANNELS - 1)));
-      expect(new Set(otherLoads.map(([args]) => args.where?.kind))).toEqual(
-        new Set(["threadParent"]),
-      );
-      expect(yield* loadSyntheticImport).toMatchObject({
-        memoryStatus: "running",
-        memoryUnitsPlanned: SYNTHETIC_CHANNELS,
-        memoryUnitsDone: CHAT_IMPORT_MEMORY_UNITS_PER_JOB,
-      });
-      expect(modelMocks.calls).toBe(CHAT_IMPORT_MEMORY_UNITS_PER_JOB);
-      expect(continuations).toEqual([
-        {
-          importId: SYNTHETIC_IMPORT_ID,
-          startedAtMs: 0,
-          unitsDone: CHAT_IMPORT_MEMORY_UNITS_PER_JOB,
-        },
-      ]);
-    }).pipe(Effect.provide(testLayer)),
+        expect(windowLoads).toHaveLength(CHAT_IMPORT_MEMORY_UNITS_PER_JOB);
+        expect(windowLoads).toEqual(
+          expect.arrayContaining(batchWindowLoads(SYNTHETIC_CHANNELS - 1)),
+        );
+        expect(new Set(otherLoads.map(([args]) => args.where?.kind))).toEqual(
+          new Set(["threadParent"]),
+        );
+        expect(yield* loadSyntheticImport).toMatchObject({
+          memoryStatus: "running",
+          memoryUnitsPlanned: SYNTHETIC_CHANNELS,
+          memoryUnitsDone: CHAT_IMPORT_MEMORY_UNITS_PER_JOB,
+        });
+        expect(modelMocks.calls).toBe(CHAT_IMPORT_MEMORY_UNITS_PER_JOB);
+        expect(continuations).toEqual([
+          {
+            importId: SYNTHETIC_IMPORT_ID,
+            startedAtMs: 0,
+            unitsDone: CHAT_IMPORT_MEMORY_UNITS_PER_JOB,
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    120_000,
   );
 
   it.effect(
@@ -547,15 +548,9 @@ describe("SeedChatImportMemory", () => {
           memoryUnitsDone: SYNTHETIC_CHANNELS,
         });
         expect(modelMocks.calls).toBe(SYNTHETIC_CHANNELS);
-        expect(yield* Ref.get(recorder)).toEqual([
-          {
-            job: "finalize",
-            importId: SYNTHETIC_IMPORT_ID,
-            reason: "completed",
-            restartKey: "memory",
-          },
-        ]);
+        expect(yield* Ref.get(recorder)).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
+    120_000,
   );
 
   it.effect("skips a unit whose model output is malformed and still finishes the import", () =>
@@ -578,10 +573,10 @@ describe("SeedChatImportMemory", () => {
       expect(modelMocks.calls).toBe(0);
       expect(yield* loadImport).toMatchObject({
         memoryStatus: "completed",
-        memoryUnitsDone: 3,
+        memoryUnitsDone: 4,
         memoriesImported: 0,
       });
-      expect(yield* Ref.get(recorder)).toEqual(finalized);
+      expect(yield* Ref.get(recorder)).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -597,7 +592,7 @@ describe("SeedChatImportMemory", () => {
       yield* seed(1);
 
       expect(modelMocks.failures).toEqual([]);
-      expect(yield* loadImport).toMatchObject({ memoryStatus: "completed", memoryUnitsDone: 3 });
+      expect(yield* loadImport).toMatchObject({ memoryStatus: "completed", memoryUnitsDone: 4 });
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -615,7 +610,7 @@ describe("SeedChatImportMemory", () => {
         const failed = yield* seed(1).pipe(Effect.exit);
 
         expect(failed).toStrictEqual(Exit.fail(rejected));
-        expect(yield* loadImport).toMatchObject({ memoryStatus: "running", memoryUnitsDone: 2 });
+        expect(yield* loadImport).toMatchObject({ memoryStatus: "running", memoryUnitsDone: 3 });
       }).pipe(Effect.provide(testLayer)),
   );
 
@@ -633,7 +628,7 @@ describe("SeedChatImportMemory", () => {
       const failed = yield* seed(1).pipe(Effect.exit);
 
       expect(failed).toStrictEqual(Exit.fail(unavailable));
-      expect(yield* loadImport).toMatchObject({ memoryStatus: "running", memoryUnitsDone: 2 });
+      expect(yield* loadImport).toMatchObject({ memoryStatus: "running", memoryUnitsDone: 3 });
       expect(continuations).toEqual([]);
       expect(yield* Ref.get(recorder)).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
@@ -666,7 +661,7 @@ describe("SeedChatImportMemory", () => {
       expect(failed).toStrictEqual(Exit.fail(outage));
       expect(yield* loadImport).toMatchObject({
         memoryStatus: "running",
-        memoryUnitsDone: 2,
+        memoryUnitsDone: 3,
         memoriesImported: 0,
       });
       expect(modelMocks.calls).toBe(0);
@@ -676,9 +671,9 @@ describe("SeedChatImportMemory", () => {
       provenance.mockRestore();
       yield* seed(1);
 
-      expect(yield* loadImport).toMatchObject({ memoryStatus: "completed", memoryUnitsDone: 3 });
+      expect(yield* loadImport).toMatchObject({ memoryStatus: "completed", memoryUnitsDone: 4 });
       expect(modelMocks.calls).toBe(1);
-      expect(yield* Ref.get(recorder)).toEqual(finalized);
+      expect(yield* Ref.get(recorder)).toEqual([]);
     }).pipe(Effect.provide(testLayer)),
   );
 });

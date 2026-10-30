@@ -10,8 +10,9 @@ import { Array, Clock, Duration, Effect, HashMap, HashSet, Option, pipe } from "
 import { loadCandidateStories } from "#stories/assign/candidates";
 import { roomGateOf, whenAny } from "#stories/assign/rows";
 import { loadCascadeUnits } from "#stories/assign/units";
-import { STORY_DETECTION_SEMANTIC, storyRoomGraph } from "./edges.ts";
+import { roomNeighborhoods, STORY_DETECTION_SEMANTIC, STORY_KNN_NEIGHBORS } from "./edges.ts";
 import { loadEdgeSignals } from "./features.ts";
+import { makeSlicedPause } from "./slices.ts";
 
 export const STORY_DETECTION_HORIZON = Duration.days(120);
 
@@ -51,8 +52,10 @@ export const loadDetectionRoom = Effect.fn("stories.themes.room")(function* ({
     candidates,
     Array.filter(({ state }) => state === "live"),
     Array.flatMap(({ activeUnitKeys }) => Array.fromIterable(activeUnitKeys)),
-    Array.dedupe,
+    HashSet.fromIterable,
+    Array.fromIterable,
   );
+  const pause = yield* makeSlicedPause;
 
   const rows = yield* db.storyUnit.findMany({
     where: {
@@ -79,6 +82,12 @@ export const loadDetectionRoom = Effect.fn("stories.themes.room")(function* ({
 
   const signals = yield* loadEdgeSignals({ organizationId, roomKey, unitKeys });
   const cascadeUnits = yield* loadCascadeUnits({ organizationId, roomKey, unitKeys });
+  const { graph } = yield* roomNeighborhoods({
+    signals,
+    semantic: STORY_DETECTION_SEMANTIC,
+    nearestCount: STORY_KNN_NEIGHBORS,
+    pause,
+  });
   const posts = yield* whenAny(
     postIds,
     db.teamMessageBoardPost.findMany({
@@ -156,6 +165,6 @@ export const loadDetectionRoom = Effect.fn("stories.themes.room")(function* ({
         ] as const;
       }),
     ),
-    graph: storyRoomGraph(signals, STORY_DETECTION_SEMANTIC),
+    graph,
   } satisfies DetectionRoom;
 });

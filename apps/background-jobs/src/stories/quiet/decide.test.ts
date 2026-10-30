@@ -1,7 +1,7 @@
 import type { StoryPhase } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import { Array, Duration } from "effect";
-import { goesQuiet, storyQuietCutoff, wakesUp } from "./decide.ts";
+import { goesQuiet, quietSince, storyQuietCutoff, wakesUp } from "./decide.ts";
 
 const NOW = Date.parse("2026-10-24T12:00:00.000Z");
 
@@ -76,5 +76,16 @@ describe("wakesUp", () => {
     expect(
       wakesUp({ status: status("discussing", daysAgo(5)), coveredActivityAt: daysAgo(1) }),
     ).toBe(false);
+  });
+});
+
+describe("quietSince", () => {
+  it("dates the move 14 days after the later of the last phase move and the last activity", () => {
+    expect(
+      quietSince({ phaseChangedAt: daysAgo(60), activityAt: daysAgo(40), nowMs: NOW }),
+    ).toStrictEqual(daysAgo(26));
+    expect(
+      quietSince({ phaseChangedAt: daysAgo(10), activityAt: daysAgo(40), nowMs: NOW }),
+    ).toStrictEqual(new Date(NOW));
   });
 });

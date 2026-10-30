@@ -71,6 +71,19 @@ export const fanOutStorySweep = Effect.gen(function* () {
         OR EXISTS (
           SELECT 1
           FROM seen
+          JOIN "ChatImportDirectMessage" AS imported ON imported."materializedAt" >= seen."at"
+          JOIN "ChatImport" AS origin
+            ON origin."id" = imported."importId"
+            AND origin."organizationId" = seen."organizationId"
+          JOIN "MemberChatMessage" AS dm ON dm."id" = imported."materializedMessageId"
+          WHERE seen."organizationId" = workspace."id"
+            AND seen."feed" = 'dmWindow'
+            AND dm."uploadStaged" = false
+            AND (imported."materializedAt" > seen."at" OR dm."id" > seen."id")
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM seen
           JOIN "member" AS holder ON holder."organizationId" = seen."organizationId"
           JOIN "MemberAgentConversation" AS chat ON chat."memberId" = holder."id"
           WHERE seen."organizationId" = workspace."id"

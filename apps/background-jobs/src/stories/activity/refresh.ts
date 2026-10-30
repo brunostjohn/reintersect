@@ -1,11 +1,15 @@
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { Array, Clock, Effect, Option, Schema } from "effect";
+import { PERSON_ACTOR_KINDS } from "#stories/units/authors";
 import { CODING_SESSION_SPLIT_CHARS, cleanCodingPrompt } from "#stories/units/codingPrompts";
-import { PERSON_ACTOR_KINDS } from "#stories/write/evidence/messages";
 import { storyActivitySince } from "./contract.ts";
 
 const CODING_PROMPT_HEAD_CHARS = 2000;
+
+const BOT_AUTHOR = Prisma.sql`EXISTS (
+  SELECT 1 FROM "ChatImportPerson" bot WHERE bot."actorId" = author."id" AND bot."isBot"
+)`;
 
 const RefreshedActivitySchema = Schema.Array(
   Schema.Struct({ days: Schema.Number, changed: Schema.Number, removed: Schema.Number }),
@@ -78,6 +82,7 @@ export const refreshStoryActivityDays = Effect.fn("stories.activity.refresh")(fu
       WHERE held."kind" = 'conversation'
         AND post."fromChat" = false
         AND author."kind"::text = ANY(${people}::text[])
+        AND NOT ${BOT_AUTHOR}
         AND post."createdAt" >= ${since}
       UNION ALL
       SELECT held."id", reply."createdAt"
@@ -88,6 +93,7 @@ export const refreshStoryActivityDays = Effect.fn("stories.activity.refresh")(fu
         AND reply."internal" = false
         AND reply."uploadStaged" = false
         AND author."kind"::text = ANY(${people}::text[])
+        AND NOT ${BOT_AUTHOR}
         AND reply."createdAt" >= ${since}
       UNION ALL
       SELECT held."id", COALESCE(meeting."startedAt", meeting."createdAt")

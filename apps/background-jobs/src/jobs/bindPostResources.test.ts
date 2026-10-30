@@ -1,16 +1,19 @@
 import type { JSONContent } from "@tiptap/core";
+import type { ConversationStatusEventPayload } from "#circleChat/status/schema";
 import type { ConnectorSchedulingService } from "#memory/connectorScheduling";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { normalizeLinkUrl } from "@reintersect/effect/links";
 import {
+  connectorResourceRefDetails,
   ExternalReferenceDisconnected,
   getConversationPermalink,
 } from "@reintersect/effect/schema";
 import {
   ConnectorResources,
   GranolaClient,
+  recordAppCircleInvitations,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
@@ -23,6 +26,7 @@ import {
 } from "@reintersect/zero/test";
 import { Array, Context, Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
+import { CircleChatScheduling } from "#circleChat/scheduling";
 import { BindPostResources } from "#jobs/bindPostResources";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
@@ -1031,6 +1035,247 @@ describe("BindPostResources moved messages", () => {
           }),
         ).toEqual([{ externalRef: ISSUE_REF, postId: MOVED_TO_POST_ID }]);
       }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("BindPostResources imported history", () => {
+  const HISTORY_AT = new Date("2026-08-04T09:30:00.000Z");
+
+  const IMPORT_ID = "bind-resources-import";
+
+  const IMPORTED_REPLY_ID = "bind-resources-imported-reply";
+
+  const NEXT_PULL_REQUEST_URL = "https://github.com/reintersect/reintersect/pull/13";
+
+  const NEXT_PULL_REQUEST_REF = "github:pr:reintersect/reintersect#13";
+
+  class StatusEvents extends Context.Tag("test/bindPostResources/StatusEvents")<
+    StatusEvents,
+    Ref.Ref<ReadonlyArray<ConversationStatusEventPayload>>
+  >() {}
+
+  const quiet = () => Effect.void;
+
+  const StatusEventsLayer = Layer.effect(
+    CircleChatScheduling,
+    Effect.map(StatusEvents, (events) => ({
+      statusEvent: (payload: ConversationStatusEventPayload) =>
+        Ref.update(events, Array.append(payload)),
+      callTopics: quiet,
+      agentTurn: quiet,
+      appMessageFiled: quiet,
+      appConversationUpdated: quiet,
+      appConversationAgreed: quiet,
+    })),
+  ).pipe(
+    Layer.provideMerge(
+      Layer.effect(StatusEvents, Ref.make<ReadonlyArray<ConversationStatusEventPayload>>([])),
+    ),
+  );
+
+  const historyTestLayer = Layer.merge(testLayer, StatusEventsLayer);
+
+  const startedWork = Effect.map(Effect.flatMap(StatusEvents, Ref.get), (events) =>
+    Array.map(events, ({ event }) => event),
+  );
+
+  const writtenBack = scheduledWith("scheduleResourceWriteBack");
+
+  const writeBackOf = (externalRef: string) => expect.objectContaining({ externalRef });
+
+  const openPullRequest = (reference: string) => ({
+    _tag: "PullRequest",
+    reference,
+    state: "open",
+  });
+
+  const seedImportedConversation = Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const app = yield* db.app.create({
+      data: {
+        slug: "deploys",
+        name: "Deploys",
+        organizationId: REINTERSECT_ORG_ID,
+        clientId: "deploys-client",
+      },
+      select: { id: true },
+    });
+    const version = yield* db.appVersion.create({
+      data: {
+        appId: app.id,
+        number: 1,
+        manifest: { events: ["reference.created", "reference.removed"] },
+        manifestHash: "manifest-hash",
+        accessDigest: "access-digest",
+        status: "Published",
+        createdVia: "Member",
+      },
+      select: { id: true },
+    });
+    const install = yield* db.appInstall.create({
+      data: {
+        appId: app.id,
+        organizationId: REINTERSECT_ORG_ID,
+        kind: "Workspace",
+        versionId: version.id,
+        scopes: ["conversations:read"],
+      },
+      select: { id: true },
+    });
+    const identifier = `${app.id}:deployment:dpl_1`;
+    const pullRequests = [
+      { externalRef: PULL_REQUEST_REF, url: PULL_REQUEST_URL },
+      { externalRef: NEXT_PULL_REQUEST_REF, url: NEXT_PULL_REQUEST_URL },
+    ];
+
+    yield* db.connectorResource.createMany({
+      data: [
+        ...Array.map(pullRequests, ({ externalRef, url }) => ({
+          organizationId: REINTERSECT_ORG_ID,
+          provider: "Github" as const,
+          externalRef,
+          url,
+          title: externalRef,
+          description: "",
+          details: connectorResourceRefDetails({ provider: "Github", externalRef, url }),
+          state: "open",
+          syncedAt: HISTORY_AT,
+        })),
+        {
+          organizationId: REINTERSECT_ORG_ID,
+          provider: "Integration" as const,
+          externalRef: `integration:${identifier}`,
+          url: "https://deploys.example.com/acme/web/dpl_1",
+          title: "Deploy dpl_1",
+          description: "Ready in production",
+          details: { _tag: "integration", version: 3, access: "granted", revision: 7 },
+          syncedAt: HISTORY_AT,
+        },
+      ],
+    });
+    yield* recordAppCircleInvitations([{ installId: install.id, circleId: ALL_HANDS_TEAM_ID }]);
+    yield* db.team.update({ where: { id: ALL_HANDS_TEAM_ID }, data: { kind: "chat" } });
+    yield* seedPost(paragraph(plain("Where did we land on the digest window?")));
+    yield* db.conversationCard.create({
+      data: { id: POST_ID, teamId: ALL_HANDS_TEAM_ID, titleText: "Digest window" },
+    });
+    yield* db.teamMessageBoardPostComment.create({
+      data: {
+        id: IMPORTED_REPLY_ID,
+        postId: POST_ID,
+        teamId: ALL_HANDS_TEAM_ID,
+        filing: "machine",
+        authorId: FABIA_MEMBER_ID,
+        createdAt: HISTORY_AT,
+        content: paragraph(
+          plain("Shipped "),
+          referenceNode({
+            provider: "integration",
+            identifier,
+            url: "https://deploys.example.com/acme/web/dpl_1",
+            title: null,
+          }),
+          plain(" for "),
+          linked(PULL_REQUEST_URL),
+        ),
+      },
+    });
+    yield* db.chatImport.create({
+      data: {
+        id: IMPORT_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        provider: "slack",
+        source: "export",
+        historyMode: "chat",
+      },
+    });
+    yield* db.chatArchiveMessage.create({
+      data: {
+        id: "bind-resources-archive",
+        organizationId: REINTERSECT_ORG_ID,
+        importId: IMPORT_ID,
+        provider: "slack",
+        teamId: ALL_HANDS_TEAM_ID,
+        sourceChannelId: "C_ENG",
+        sourceChannelName: "eng",
+        sourceMessageId: "1754299800.000100",
+        kind: "message",
+        plainText: "Shipped",
+        createdAt: HISTORY_AT,
+        commentId: IMPORTED_REPLY_ID,
+        materializedAt: HISTORY_AT,
+      },
+    });
+
+    return { identifier, installId: install.id };
+  });
+
+  it.effect(
+    "binds imported history silently and announces only what live replies bring in",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        flags.extras = true;
+
+        const { identifier, installId } = yield* seedImportedConversation;
+        const deliveries = db.appDelivery.count({ where: { installId } });
+
+        yield* bind;
+
+        expect(yield* boundResources()).toEqual([
+          { boundBy: "post", externalRef: PULL_REQUEST_REF, provider: "Github" },
+          { boundBy: "post", externalRef: `integration:${identifier}`, provider: "Integration" },
+        ]);
+        expect(
+          yield* db.referenceOccurrence.findMany({
+            where: { replyId: IMPORTED_REPLY_ID },
+            select: { postId: true, createdAt: true },
+          }),
+        ).toEqual([
+          { postId: POST_ID, createdAt: HISTORY_AT },
+          { postId: POST_ID, createdAt: HISTORY_AT },
+        ]);
+        expect(yield* startedWork).toEqual([]);
+        expect(yield* writtenBack).toEqual([]);
+        expect(yield* deliveries).toBe(0);
+
+        yield* seedReply("bind-resources-live-quiet", paragraph(plain("Any update on this?")));
+        yield* bind;
+
+        expect(yield* startedWork).toEqual([]);
+        expect(yield* writtenBack).toEqual([]);
+        expect(yield* deliveries).toBe(0);
+
+        yield* seedReply(
+          "bind-resources-live-next",
+          paragraph(plain("Follow-up in "), linked(NEXT_PULL_REQUEST_URL)),
+        );
+        yield* bind;
+
+        expect(yield* startedWork).toEqual([openPullRequest(NEXT_PULL_REQUEST_REF)]);
+        expect(yield* writtenBack).toEqual([writeBackOf(NEXT_PULL_REQUEST_REF)]);
+        expect(yield* deliveries).toBe(0);
+
+        yield* seedReply(
+          "bind-resources-live-again",
+          paragraph(plain("Still waiting on "), linked(PULL_REQUEST_URL)),
+        );
+        yield* bind;
+        yield* bind;
+
+        expect(yield* startedWork).toEqual([
+          openPullRequest(NEXT_PULL_REQUEST_REF),
+          openPullRequest(PULL_REQUEST_REF),
+        ]);
+        expect(yield* writtenBack).toEqual([
+          writeBackOf(NEXT_PULL_REQUEST_REF),
+          writeBackOf(PULL_REQUEST_REF),
+        ]);
+        expect(yield* deliveries).toBe(0);
+      }).pipe(Effect.provide(historyTestLayer)),
     { timeout: 60_000 },
   );
 });

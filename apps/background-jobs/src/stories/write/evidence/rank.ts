@@ -110,6 +110,7 @@ export const keyEvidence = (drafts: ReadonlyArray<EvidenceDraft>) =>
       gate: draft.gate,
       at: draft.at,
       authorMemberId: draft.authorMemberId,
+      ...(draft.authorName === undefined ? {} : { authorName: draft.authorName }),
       sourceKey: draft.sourceKey,
       excerpt: draft.excerpt,
       phase: draft.phase,

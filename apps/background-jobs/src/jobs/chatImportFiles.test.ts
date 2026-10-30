@@ -42,10 +42,12 @@ import {
   Stream,
   TestClock,
 } from "effect";
+import { ChatImportServicesTest } from "#chatImport/chat/testFixtures";
 import { discordStubLayer } from "#chatImport/discord/crawl/testDiscord";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { ChatImportFiles } from "#jobs/chatImportFiles";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 
 const IMPORT_ID = "slack-import-files";
 const NOW = Date.parse("2026-09-24T12:00:00.000Z");
@@ -156,12 +158,14 @@ const unusedDiscordLayer = Layer.mergeAll(
 
 const testLayer = (download: Parameters<typeof slackLayer>[0]) =>
   Layer.mergeAll(
+    ChatImportServicesTest,
     createAllDbsLayer({ seed: true }),
     EncryptionLayer,
     ChatImportSchedulingTest,
     S3TestLayer,
     BunFileSystem.layer,
     searchSyncLayer,
+    BackgroundJobsTestLayer,
     slackLayer(download),
     unusedDiscordLayer,
   );

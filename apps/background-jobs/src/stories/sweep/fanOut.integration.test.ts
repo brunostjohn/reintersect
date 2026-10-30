@@ -8,12 +8,15 @@ import { seedConversation } from "#circleChat/proactive/testFixtures";
 import { ASSIGN_TEST_TIMEOUT } from "#stories/assign/testFixtures";
 import { SWEEP_STORY_UNITS_JOB, SweepStoryUnitsPayload } from "#stories/jobs/contract";
 import { StorySchedulingTestLayer, scheduledStoryJobs } from "#stories/jobs/testFixtures";
+import { dmMessage, linkDmImport } from "#stories/units/dmTestFixtures";
 import { fanOutStorySweep } from "./fanOut.ts";
 import { STORY_SWEEP_FEED_VERSIONS, STORY_SWEEP_FEEDS } from "./types.ts";
 
 const MINUTE = Duration.toMillis(Duration.minutes(1));
 
 const HOUR = Duration.toMillis(Duration.hours(1));
+
+const DAY = Duration.toMillis(Duration.days(1));
 
 const FanOutTestLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), StorySchedulingTestLayer);
 
@@ -156,6 +159,30 @@ describe("fanOutStorySweep", () => {
         yield* setCodingCursor({ at: quietUntil, id: "" });
         yield* fanOutStorySweep;
 
+        expect(yield* sweepsOfReintersect).toHaveLength(1);
+      }).pipe(Effect.provide(FanOutTestLayer)),
+    ASSIGN_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "sweeps a quiet workspace once DMs sent before its cursor are imported after it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const quietUntil = Date.now() + HOUR;
+        const imported = dmMessage(1, quietUntil - 30 * DAY);
+
+        yield* seedCursors(() => ({ at: quietUntil, id: "" }));
+        yield* db.memberChatMessage.create({ data: imported });
+        yield* fanOutStorySweep;
+
+        const quiet = yield* sweepsOfReintersect;
+
+        yield* linkDmImport({ messages: [imported], materializedAt: quietUntil + MINUTE });
+        yield* fanOutStorySweep;
+
+        expect(quiet).toStrictEqual([]);
         expect(yield* sweepsOfReintersect).toHaveLength(1);
       }).pipe(Effect.provide(FanOutTestLayer)),
     ASSIGN_TEST_TIMEOUT,

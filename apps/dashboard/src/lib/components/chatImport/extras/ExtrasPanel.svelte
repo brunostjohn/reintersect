@@ -19,7 +19,7 @@
     { days: 30, label: windowLabel(30) },
   ];
 
-  const BILLING_HREF = "/settings/workspace/billing";
+  const DEFAULT_WINDOW_DAYS = 90;
 
   const parseWindow = (value: string) =>
     Array.findFirst(WINDOW_OPTIONS, (option) => String(option.days) === value);
@@ -29,7 +29,6 @@
   import type { ChatImportReviewableStepPanelProps } from "$lib/components/chatImport/types";
   import { Label, Select, Switch } from "@reintersect/ui";
   import StepActions from "$lib/components/onboarding/StepActions.svelte";
-  import { useWorkspacePlan } from "$lib/hooks";
   import CantBringList from "./CantBringList.svelte";
   import DetectedIntegrations from "./DetectedIntegrations.svelte";
   import { detectedIntegrations } from "./detectedIntegrations";
@@ -38,8 +37,6 @@
   interface Props extends ChatImportReviewableStepPanelProps {}
 
   const { importState, actions, reviewing, onBack, onContinue }: Props = $props();
-
-  const plan = useWorkspacePlan();
 
   const row = $derived(importState.current);
   const connected = $derived(Boolean(row?.connectedAt));
@@ -58,10 +55,10 @@
   const includeEmoji = $derived(emojiChoice ?? row?.includeEmoji ?? true);
   const includePins = $derived(pinsChoice ?? row?.includePins ?? true);
   const includeMemory = $derived(memoryChoice ?? row?.includeMemory ?? true);
-  const savedWindow = $derived<WindowDays>(row?.windowDays === 30 ? 30 : 90);
-  const unpaid = $derived(plan.resolved && !plan.paid);
-  const allowedWindow = $derived<WindowDays>(unpaid ? 30 : (windowChoice ?? savedWindow));
-  const windowDays = $derived<WindowDays>(reviewing ? savedWindow : allowedWindow);
+  const savedWindow = $derived<WindowDays>(row?.windowDays === 30 ? 30 : DEFAULT_WINDOW_DAYS);
+  const windowDays = $derived<WindowDays>(
+    reviewing ? savedWindow : (windowChoice ?? DEFAULT_WINDOW_DAYS),
+  );
 
   const selectWindow = (value: string) =>
     Option.match(parseWindow(value), {
@@ -145,16 +142,6 @@
           <p class="text-pretty text-xs text-muted-foreground">
             {WINDOW_DETAILS[row.provider]}
           </p>
-          {#if unpaid && !reviewing}
-            <p class="text-pretty text-xs text-muted-foreground">
-              {m.chat_import_extras_window_paid_line()}
-              <a
-                href={BILLING_HREF}
-                class="underline underline-offset-2 transition-colors hover:text-foreground"
-                >{m.chat_import_extras_window_see_plans()}</a
-              >
-            </p>
-          {/if}
         </div>
         <Select.Root
           type="single"
@@ -170,11 +157,7 @@
           </Select.Trigger>
           <Select.Content class="min-w-40">
             {#each WINDOW_OPTIONS as option (option.days)}
-              <Select.Item
-                value={String(option.days)}
-                label={option.label}
-                disabled={unpaid && option.days !== 30}
-              />
+              <Select.Item value={String(option.days)} label={option.label} />
             {/each}
           </Select.Content>
         </Select.Root>

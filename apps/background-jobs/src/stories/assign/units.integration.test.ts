@@ -3,14 +3,17 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
   ALL_HANDS_TEAM_ID,
+  AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { circleStoryGate } from "@reintersect/effect/schema";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Effect, Option, Order } from "effect";
+import { Array, Duration, Effect, Option, Order, TestClock } from "effect";
 import { seedConversation } from "#circleChat/proactive/testFixtures";
+import { linkToImport } from "#stories/provenanceTestFixtures";
 import { callUnitKey, conversationUnitKey } from "#stories/units/types";
 import {
   ASSIGN_AT,
@@ -25,6 +28,10 @@ import {
 import { loadCascadeUnits } from "./units.ts";
 
 const AFTER_LATER = new Date("2026-10-06T09:00:00.000Z");
+
+const MONTH_ON = new Date(ASSIGN_LATER.getTime() + Duration.toMillis(Duration.days(30)));
+
+const AN_HOUR_AGO = new Date(MONTH_ON.getTime() - Duration.toMillis(Duration.hours(1)));
 
 const byStoryId = Order.mapInput(Order.string, (membership: UnitMembership) => membership.storyId);
 
@@ -168,6 +175,63 @@ describe("loadCascadeUnits", () => {
           kind: "call",
           triggers: ["callSummary"],
         });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    ASSIGN_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "silences triggers on a conversation made only of imported history, at any age",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const [imported, answered, liveOld, liveFresh] = yield* Effect.all(
+          Array.makeBy(4, () => seedConversation(ALL_HANDS_TEAM_ID)),
+        );
+
+        yield* TestClock.setTime(MONTH_ON.getTime());
+        yield* linkToImport({ teamId: ALL_HANDS_TEAM_ID, postIds: [imported, answered] });
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: `${answered}-reply`,
+            postId: answered,
+            authorId: AUSTIN_MEMBER_ID,
+            content: textDocument("Picking this back up after the import."),
+            createdAt: AN_HOUR_AGO,
+          },
+        });
+        yield* Effect.forEach(
+          [
+            { id: imported, phaseChangedAt: ASSIGN_LATER },
+            { id: answered, phaseChangedAt: ASSIGN_LATER },
+            { id: liveOld, phaseChangedAt: ASSIGN_LATER },
+            { id: liveFresh, phaseChangedAt: AN_HOUR_AGO },
+          ],
+          ({ id, phaseChangedAt }) =>
+            db.conversationCard.update({ where: { id }, data: { phase: "done", phaseChangedAt } }),
+        );
+        yield* seedUnits(
+          Array.map([imported, answered, liveOld, liveFresh], (postId) => ({
+            sourceKey: conversationUnitKey(postId),
+            sourceId: postId,
+          })),
+        );
+
+        const units = yield* loadCascadeUnits({
+          organizationId: REINTERSECT_ORG_ID,
+          roomKey: "workspace",
+          unitKeys: Array.map([imported, answered, liveOld, liveFresh], conversationUnitKey),
+        });
+        const triggersOf = (postId: string) =>
+          Array.findFirst(units, (unit) => unit.sourceId === postId).pipe(
+            Option.map(({ triggers }) => triggers),
+            Option.getOrThrow,
+          );
+
+        expect(triggersOf(imported)).toStrictEqual([]);
+        expect(triggersOf(answered)).toStrictEqual(["phase"]);
+        expect(triggersOf(liveOld)).toStrictEqual(["phase"]);
+        expect(triggersOf(liveFresh)).toStrictEqual(["phase"]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     ASSIGN_TEST_TIMEOUT,
   );

@@ -1,14 +1,19 @@
+import type { CardRefreshResult } from "#circleChat/cards/types";
 import type { CircleScope } from "#circleChat/types";
 import { QUIET_AFTER } from "@reintersect/chat-structuring/status";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { Array, Clock, Duration, Effect, Option, Schema } from "effect";
+import { advanceImportedPostMemoryCursor } from "#chatImport/memoryCursor";
 import { applyCardChanges } from "#circleChat/cards/apply";
+import { runLineRetry } from "#circleChat/cards/lineRetry";
 import { loadCardState } from "#circleChat/cards/load";
 import { statusCauseOf } from "#circleChat/cards/provenance";
 import { runCardRefresh } from "#circleChat/cards/refresh";
 import { machinePhaseChange, statusChangeFor } from "#circleChat/cards/status";
 import { UNPRICED_CALL_USD } from "#circleChat/constants";
+import { SETTLED_WAKE_MARGIN } from "#circleChat/jobs/windows";
+import { CircleChatScheduling } from "#circleChat/scheduling";
 import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { CircleChatNotificationScheduling } from "#notifications/circleChat/scheduling";
 
@@ -17,10 +22,19 @@ const SILENT_NOTIFICATIONS = CircleChatNotificationScheduling.of({
   flushLoopDigest: () => Effect.void,
 });
 
+const SILENT_CIRCLE_EVENTS = CircleChatScheduling.of({
+  statusEvent: () => Effect.void,
+  callTopics: () => Effect.void,
+  agentTurn: () => Effect.void,
+  appMessageFiled: () => Effect.void,
+  appConversationUpdated: () => Effect.void,
+  appConversationAgreed: () => Effect.void,
+});
+
 const TaskCosts = Schema.Array(Schema.Struct({ costUsd: Schema.Number }));
 
 const loadRefreshCost = Effect.fn("chatImport.structure.loadRefreshCost")(function* (
-  requestKey: string,
+  requestKeys: ReadonlyArray<string>,
 ) {
   const db = yield* PrismaService;
 
@@ -29,7 +43,7 @@ const loadRefreshCost = Effect.fn("chatImport.structure.loadRefreshCost")(functi
       COALESCE("costUsd"::float8, CASE WHEN "model" IS NOT NULL AND "output" IS NOT NULL THEN ${UNPRICED_CALL_USD}::float8 ELSE 0::float8 END)
     ), 0)::float8 AS "costUsd"
     FROM "CardTaskLog"
-    WHERE "requestKey" = ${requestKey}
+    WHERE "requestKey" = ANY(${[...requestKeys]}::text[])
   `);
   const costs = yield* Schema.decodeUnknown(TaskCosts)(rows).pipe(Effect.orDie);
 
@@ -168,6 +182,41 @@ const dismissAgreedNudges = Effect.fn("chatImport.structure.dismissAgreedNudges"
   });
 });
 
+type RefreshedCard = Extract<CardRefreshResult, { _tag: "Refreshed" }>;
+
+const asRefreshed = (result: CardRefreshResult) =>
+  result._tag === "Refreshed" ? Option.some<RefreshedCard>(result) : Option.none<RefreshedCard>();
+
+interface RefreshImportedCardOptions {
+  readonly teamId: string;
+  readonly postId: string;
+  readonly requestKey: string;
+}
+
+const refreshImportedCard = Effect.fn("chatImport.structure.refreshCard")(function* ({
+  teamId,
+  postId,
+  requestKey,
+}: RefreshImportedCardOptions) {
+  const refreshed = asRefreshed(yield* runCardRefresh({ teamId, postId, requestKey }));
+  const retryKey = `${requestKey}:line-retry`;
+
+  yield* Effect.transposeMapOption(
+    Option.flatMap(refreshed, ({ revision, lineRetryAtMs }) => Option.as(lineRetryAtMs, revision)),
+    (revision) => runLineRetry({ teamId, postId, revision, requestKey: retryKey }),
+  );
+
+  return {
+    costUsd: yield* loadRefreshCost([requestKey, retryKey]),
+    wakeAtMs: Option.map(
+      Option.flatMap(refreshed, ({ deferredAskAtMs }) => deferredAskAtMs),
+      (atMs) => atMs + Duration.toMillis(SETTLED_WAKE_MARGIN),
+    ),
+  };
+});
+
+const NOT_REFRESHED = { costUsd: 0, wakeAtMs: Option.none<number>() };
+
 export interface SettleImportedCardOptions {
   readonly circle: CircleScope;
   readonly postId: string;
@@ -179,26 +228,30 @@ export const settleImportedCard = Effect.fn("chatImport.structure.settleCard")(
   function* ({ circle, postId, requestKey, refresh }: SettleImportedCardOptions) {
     const nowMs = yield* Clock.currentTimeMillis;
 
-    yield* runCardRefresh({ teamId: circle.teamId, postId, requestKey }).pipe(
-      Effect.when(() => refresh),
-    );
-
-    const costUsd = refresh ? yield* loadRefreshCost(requestKey) : 0;
+    const refreshed = yield* Effect.if(refresh, {
+      onTrue: () => refreshImportedCard({ teamId: circle.teamId, postId, requestKey }),
+      onFalse: () => Effect.succeed(NOT_REFRESHED),
+    });
     const history = yield* endsWithImportedHistory(postId);
 
+    yield* advanceImportedPostMemoryCursor(postId);
     yield* Effect.annotateCurrentSpan({
       "chat_import.structure.card_refreshed": refresh,
       "chat_import.structure.card_history": history,
+      "chat_import.structure.card_wake": Option.isSome(refreshed.wakeAtMs),
     });
 
-    if (!history) return costUsd;
+    if (!history) return refreshed;
 
     yield* quietAsOfHistory({ circle, postId, requestKey, nowMs });
     yield* backdateStatus({ postId, since: new Date(nowMs) });
     yield* dismissAgreedNudges(postId);
 
-    return costUsd;
+    return refreshed;
   },
   (effect) =>
-    effect.pipe(Effect.provideService(CircleChatNotificationScheduling, SILENT_NOTIFICATIONS)),
+    effect.pipe(
+      Effect.provideService(CircleChatNotificationScheduling, SILENT_NOTIFICATIONS),
+      Effect.provideService(CircleChatScheduling, SILENT_CIRCLE_EVENTS),
+    ),
 );

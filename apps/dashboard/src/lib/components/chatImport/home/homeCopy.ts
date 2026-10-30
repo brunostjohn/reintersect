@@ -29,7 +29,6 @@ export const HOME_CARD_TITLES = {
   inspecting: m.chat_import_home_title_inspecting(),
   importing: m.chat_import_home_title_importing(),
   files: m.chat_import_home_title_files(),
-  remembering: m.chat_import_home_title_remembering(),
   done: m.chat_import_home_title_done(),
   doneWithoutHistory: m.chat_import_home_title_done_without_history(),
   failed: m.chat_import_home_title_failed(),
@@ -42,7 +41,6 @@ export const DISCORD_HOME_CARD_TITLES: Record<keyof typeof HOME_CARD_TITLES, str
   inspecting: m.chat_import_home_title_inspecting(),
   importing: m.chat_import_home_title_importing(),
   files: m.chat_import_home_title_files(),
-  remembering: m.chat_import_home_title_remembering(),
   done: m.chat_import_home_title_done_discord(),
   doneWithoutHistory: m.chat_import_home_title_done_without_history_discord(),
   failed: m.chat_import_home_title_failed(),
@@ -54,8 +52,3 @@ export const filesProgressLine = (downloaded: number, total: number) =>
 
 export const filesEstimatedLine = (downloaded: number, total: number) =>
   m.chat_import_files_progress_estimated({ downloaded, count: total });
-
-export const rememberingProgressLine = (done: number, planned: number) =>
-  planned === 0
-    ? m.chat_import_progress_starting()
-    : m.chat_import_progress_remembering({ done, count: planned });

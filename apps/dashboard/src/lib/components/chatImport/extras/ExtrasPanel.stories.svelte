@@ -131,14 +131,6 @@
   </SlackPanelStoryProvider>
 </Story>
 
-<Story asChild name="Free plan">
-  <SlackPanelStoryProvider row={ROW} paid={false}>
-    {#snippet children(importState, actions)}
-      <ExtrasPanel {importState} {actions} reviewing={false} onBack={noop} onContinue={noop} />
-    {/snippet}
-  </SlackPanelStoryProvider>
-</Story>
-
 <Story asChild name="Memory turned off">
   <SlackPanelStoryProvider row={MEMORY_OFF_ROW}>
     {#snippet children(importState, actions)}
@@ -173,14 +165,6 @@
 
 <Story asChild name="Discord, from an export">
   <SlackPanelStoryProvider row={DISCORD_ARCHIVE_ROW}>
-    {#snippet children(importState, actions)}
-      <ExtrasPanel {importState} {actions} reviewing={false} onBack={noop} onContinue={noop} />
-    {/snippet}
-  </SlackPanelStoryProvider>
-</Story>
-
-<Story asChild name="Discord, free plan">
-  <SlackPanelStoryProvider row={DISCORD_ROW} paid={false}>
     {#snippet children(importState, actions)}
       <ExtrasPanel {importState} {actions} reviewing={false} onBack={noop} onContinue={noop} />
     {/snippet}

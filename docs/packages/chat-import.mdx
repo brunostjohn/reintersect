@@ -64,8 +64,8 @@ title when the thread is promoted.
 ## Window
 
 `CHAT_IMPORT_HISTORY_WINDOW_DAYS` is `[30, 90]`, and `ChatImportHistoryWindowDays` is one of them.
-The free plan imports 30 days and a paid plan up to 90, for the archive, the promoted
-conversations, and memory alike.
+Every plan imports 90 days by default, or 30 if the admin picks it on the options step, for the
+archive, the chat history, the promoted conversations, and memory alike.
 
 `computeWindow({ newestDate, fallbackMs, windowDays })` covers `windowDays` whole UTC days ending
 with the newest day, plus one more day so evening messages from a Slack day file named in a time
@@ -629,7 +629,10 @@ with no private source, gets everyone listed in its channels. The worker applies
 [Chat import circles](/packages/zero#chat-import-circles). Circles are created before People
 matching, so `claimChatImportPeople` (`apps/backend/src/chatImport/claim.ts`) adds each person it
 matches to the import's created circles that `importedCircleAdmits` lets them into, whether the
-match came from a Slack invite, an admin's hand match, or the Discord join link. The join link
+match came from a Slack invite, an admin's hand match, or the Discord join link. After the claim
+commits, it requests a Stories regate for each circle it added the person to, so stories in those
+circles re-check what the new member can read (see
+[Claiming imported people](/apps/backend#shared-request-side)). The join link
 also refuses an existing private circle the import did not create, and admits everyone to General
 only while General holds no unwidened private source. A public circle the claim does not join,
 General included, still gets a peek like every other workspace join (see
@@ -679,12 +682,43 @@ conversations-only circle or a private channel into a public circle.
 
 ## Memory seeding
 
-After promotion, the worker can seed agent memory from the imported history of either provider:
-promoted threads and forum posts as posts, and busy channel days (three or more human messages
-outside promoted threads) as their own extraction windows, newest first, capped at 1,500 units. The
-admin opts in on the Extras step, the window follows the plan (30 days free, up to 90 days paid),
-and finalize waits for the memory track. See
+Once the history is in place, the worker can seed agent memory from the imported history of either
+provider. The plan has three kinds of unit: promoted threads and forum posts as posts, every
+(circle, channel, UTC day) of archive messages outside promoted threads with at least one human
+message, and, for an import into chat circles, every (circle, channel, day) of imported chat
+messages. A busy day is split into parts of about 48,000 characters, so no day is cut short. Units
+run newest first, capped at 30,000. The admin opts in on the Extras step, and the window is the
+import's window (90 days by default on every plan, or 30).
+
+Every batch reads each channel's privacy from its `ChatImportChannel` row again. A private or
+unknown-visibility channel, or a private circle, keeps its memory in its circle; a public channel in
+a public circle writes circle and workspace memory, never member scope. In a chat-mode import,
+the conversations filed from imported chat get their post memory cursors moved past the imported
+messages (`advanceImportedPostMemoryCursors`), whether or not memory is on, so live extraction never
+reads that history again as new. Finalize doesn't wait for the memory track: the import completes
+and memory keeps running. In a chat-mode import, the sweep that restarts the archive search index
+waits until every confirmed circle with archive rows has finished writing its history. See
 [Seeding from a chat import](/packages/agent-memory#seeding-from-a-chat-import).
+
+## History through every pipeline
+
+These are the product rules the import follows for the history it brings in:
+
+- **90 days on every plan.** Every import starts at 90 days, on every plan. The admin can pick 30
+  on the options step; nothing clamps the window to the plan.
+- **Every pipeline runs on history.** Imported history goes through circle structuring, memory,
+  references, promises and Stories. Promises come only from messages of
+  the last 14 days whose due date hasn't passed (`historyPromiseAllowed` in
+  `apps/background-jobs/src/dmExtras/promises/history.ts`), and each is dated at its message.
+- **History is never news.** Nothing derived from history sends a notification, writes Activity,
+  fires an app event or nudges about overdue work. Status, Agreed, where it stands and Waiting on
+  are recorded silently with the history's own timestamps. A promise from history whose due date is
+  still ahead is an ordinary open commitment and gets the usual reminders when it comes due.
+- **Chat stays chat.** A chat circle gets its history as chat messages, and a posts circle keeps
+  its history as posts.
+
+[Chat import pipeline](/apps/background-jobs#chat-import-pipeline) has where each pipeline applies
+these rules.
 
 ## Testing
 

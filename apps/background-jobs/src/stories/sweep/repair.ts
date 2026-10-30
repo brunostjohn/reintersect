@@ -11,6 +11,7 @@ import { callUnits } from "#stories/units/call";
 import { codingSessionUnits } from "#stories/units/codingSession";
 import { conversationUnits } from "#stories/units/conversation";
 import { dmWindowUnits } from "#stories/units/dm";
+import { feedCursor } from "#stories/units/draft";
 import { storyUnitTextHash } from "#stories/units/text";
 import { STORY_UNIT_KINDS, StoryUnitFeedCursorSchema } from "#stories/units/types";
 import { horizonCursor, saveSweepCursor } from "./cursors.ts";
@@ -29,6 +30,7 @@ const RepairRowsSchema = Schema.Array(
     roomKey: Schema.String,
     textHash: Schema.String,
     missing: Schema.Boolean,
+    startedAt: Schema.DateFromSelf,
     lastActivityAt: Schema.DateFromSelf,
   }),
 );
@@ -75,7 +77,8 @@ export const repairUnitEmbeddings = Effect.fn("stories.sweep.repair")(function* 
     .$queryRaw(Prisma.sql`
       SELECT
         unit."sourceKey", unit."kind"::text AS "kind", unit."sourceId", unit."roomKey",
-        unit."textHash", cardinality(unit."embedding") = 0 AS "missing", unit."lastActivityAt"
+        unit."textHash", cardinality(unit."embedding") = 0 AS "missing", unit."startedAt",
+        unit."lastActivityAt"
       FROM "StoryUnit" AS unit
       WHERE unit."organizationId" = ${organizationId}
         AND unit."eligible"
@@ -123,15 +126,17 @@ export const repairUnitEmbeddings = Effect.fn("stories.sweep.repair")(function* 
     codingSessionUnits({ organizationId, ids: idsOf("codingSession") }),
     dmWindowUnits({
       organizationId,
-      pairs: Array.filterMap(rows, ({ kind, roomKey }) =>
-        Option.flatMap(
-          Option.liftPredicate(roomKey, () => kind === "dmWindow"),
-          dmPairOfRoom,
+      pairs: Array.filterMap(rows, ({ kind, roomKey, startedAt, sourceId }) =>
+        Option.map(
+          Option.flatMap(
+            Option.liftPredicate(roomKey, () => kind === "dmWindow"),
+            dmPairOfRoom,
+          ),
+          (pair) => ({ ...pair, from: feedCursor(startedAt, sourceId) }),
         ),
       ),
-      after: Option.none(),
       through: horizonCursor(horizonMs),
-    }),
+    }).pipe(Effect.map(({ units }) => units)),
   ]);
   const texts = Array.filter(Array.flatten(reloaded), ({ draft, text }) =>
     Option.exists(

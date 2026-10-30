@@ -14,7 +14,7 @@ import {
 } from "@reintersect/effect/schema";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { loadCircleAudience } from "#circleAgent/circleAudience";
-import { loadUngatedCircleIds } from "./gateOf.ts";
+import { IMPORTED_SHARED_CHANNEL_GROUP, loadUngatedCircleIds } from "./gateOf.ts";
 import { readersOfAudience, readersOfGates } from "./readers.ts";
 import { Readers } from "./types.ts";
 
@@ -43,13 +43,18 @@ export const circleSealed = Effect.fn("stories.access.circleSealed")(function* (
 
   const circle = yield* db.team.findFirst({
     where: { id: teamId, orgId: organizationId },
-    select: { external: true, connectPeer: { select: { status: true } } },
+    select: {
+      external: true,
+      connectPeer: { select: { status: true } },
+      chatImportGroups: { where: IMPORTED_SHARED_CHANNEL_GROUP, select: { id: true }, take: 1 },
+    },
   });
 
   return Option.match(Option.fromNullable(circle), {
     onNone: () => true,
-    onSome: ({ external, connectPeer }) =>
+    onSome: ({ external, connectPeer, chatImportGroups }) =>
       external ||
+      Array.isNonEmptyReadonlyArray(chatImportGroups) ||
       Option.exists(Option.fromNullable(connectPeer), ({ status }) =>
         Array.some(CONNECT_RECEIVING_PEER_STATUSES, (receiving) => receiving === status),
       ),

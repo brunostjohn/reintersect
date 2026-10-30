@@ -79,3 +79,8 @@ export interface DropConversationUnitsOptions {
 export interface DropDmWindowsOptions extends SweepWindowOptions {
   readonly messageIds: ReadonlyArray<string>;
 }
+
+export interface DropDmWindowUnitsOptions {
+  readonly organizationId: string;
+  readonly sourceKeys: ReadonlyArray<string>;
+}

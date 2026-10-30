@@ -16,6 +16,9 @@ import {
   runPaidAssign,
 } from "#evals/structuring/assign/commands";
 import { runTuneScorer } from "#evals/structuring/assign/tune";
+import { backfillWithModel, isModelBackfill } from "#evals/structuring/backfill/commands";
+import { compareBackfill } from "#evals/structuring/backfill/compare";
+import { estimateBackfill } from "#evals/structuring/backfill/run";
 import {
   estimateCardTaskFrontier,
   runCardTaskFrontier,
@@ -46,6 +49,8 @@ type CardTaskCommand = Extract<StructuringCommand, { readonly _tag: "cardTaskRun
 
 type AssignRunCommand = Extract<StructuringCommand, { readonly _tag: "assignRun" }>;
 
+type AssignBackfillCommand = Extract<StructuringCommand, { readonly _tag: "assignBackfill" }>;
+
 type PromiseRunCommand = Extract<StructuringCommand, { readonly _tag: "promiseRun" }>;
 
 type ReplayRunCommand = Extract<StructuringCommand, { readonly _tag: "cardReplay" }>;
@@ -59,6 +64,7 @@ type LaneRunCommand = Extract<StructuringCommand, { readonly _tag: "laneRun" }>;
 type PaidCommand =
   | CardTaskCommand
   | AssignRunCommand
+  | AssignBackfillCommand
   | PromiseRunCommand
   | ReplayRunCommand
   | PromiseReplayCommand
@@ -78,6 +84,7 @@ const isPaidRun = (parsed: StructuringCommand): parsed is PaidCommand => {
   ) {
     return parsed.options.allowPaid;
   }
+  if (parsed._tag === "assignBackfill") return isModelBackfill(parsed.options);
 
   return parsed._tag === "assignRun" && isPaidAssign(parsed.options) && parsed.options.allowPaid;
 };
@@ -95,6 +102,9 @@ const withModel = (parsed: PaidCommand) => {
     return runReplay(parsed.options).pipe(Effect.provide(CardTaskModel.Default));
   }
   if (parsed._tag === "laneRun") return lanePaidRun(parsed.suite, parsed.options);
+  if (parsed._tag === "assignBackfill") {
+    return backfillWithModel(parsed.options).pipe(Effect.provide(BunCommandExecutor.layer));
+  }
 
   return parsed._tag === "cardTaskRun"
     ? runCardTaskFrontier(parsed.options)
@@ -120,6 +130,8 @@ export const structuringCommandWithoutModel = (command: string, paths: readonly 
               isPaidAssign(options)
                 ? estimateAssign(options)
                 : runOfflineAssign(options).pipe(Effect.provide(BunCommandExecutor.layer)),
+            assignBackfill: ({ options }) => estimateBackfill(options),
+            assignCompare: ({ options }) => compareBackfill(options),
             tuneScorer: ({ options }) =>
               options.closedLoop ? runClosedLoopTune(options) : runTuneScorer(options),
             ircImport: ({ options }) =>

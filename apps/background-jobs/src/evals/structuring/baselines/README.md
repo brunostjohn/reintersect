@@ -59,6 +59,10 @@ pnpm evals structuring assign run --corpus=fixtures --pipeline=frontier --script
 pnpm evals structuring assign run --corpus=irc --pipeline=frontier            # estimate only
 pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals structuring assign run --corpus=irc --pipeline=frontier --allow-paid
 pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals structuring assign run --corpus=fixtures --pipeline=both --allow-paid
+pnpm evals structuring assign run --pipeline=frontier --backfill-batch=15 --dry-run     # import backfill shape, no model call
+pnpm stack exec -- ../../node_modules/.bin/infisical run --env=dev -- sh -c 'env REDIS_URL="${STACK_REDIS_URL:-$REDIS_URL}" APP_STAGE=local-dev pnpm evals structuring assign run --pipeline=frontier --backfill-batch=15'     # local Codex subscription
+pnpm evals structuring assign run --pipeline=frontier --backfill-batch=15 --route=openrouter     # estimate only
+pnpm evals structuring assign compare --a=<run.json> --b=<run.json>
 pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals structuring shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>]
 pnpm evals structuring promise dry-run
 pnpm evals structuring promise run --set=tuning|heldout [--door=cue|production]     # estimate only
@@ -235,6 +239,55 @@ pnpm evals structuring overlap rescore --artifact=<run.json>
 - A pipeline that calls a model first replays the corpus with the offline cascade standing in for
   the model, builds every production prompt it would send and prints the call count and price from
   the OpenRouter catalogue; without `--allow-paid` it stops there.
+- `--backfill-batch=<1..50>` (with `--pipeline=frontier` only) replays each script the way the chat
+  import backfill places history (`chatImport/structure/pass.ts`, `targets.ts`, `context.ts`)
+  instead of through the live windows, so the batch size `STRUCTURE_PLACE_BATCH` sets (15 in
+  production) can be measured.
+  Code: `src/evals/structuring/backfill/`.
+  - Order: one lane per circle; 7-day weeks back from the script's newest message, newest week
+    first, at most 13; inside a week the oldest `n` messages never yet targeted, plus any unplaced
+    reply parent from an older week, then a recheck of the first `n` unsettled targets that are
+    unplaced or small talk (a message filed in a conversation has a post, which
+    `loadRecheckTargets` skips), with the next 20 lines as lookahead at the recheck reasoning.
+  - Request: the stream is the 45 newest lines up to the batch's last message plus the targets
+    (`STRUCTURE_STREAM_WINDOW`, the default), so a full batch of `n` leaves about `45 - n` lines of
+    earlier chat (30 at 15, 20 at 25), and `--stream-window=<n..200>` changes the window in the
+    replay; labels only from filed lines in that window, never the targets; live cards are
+    conversations active within 2 hours before the first target and started by 48 hours after the
+    last, or named by a label, with their dates clipped to the last target; the rest go to the
+    TF-IDF dormant retrieval; `atMs` is the last target's real time. Messages carry their final
+    text and reactions, as an import does; person corrections in the scripts are not replayed.
+  - Call: the production assign prompt with promise acts off (`assignPromptVersion(false)`, as the
+    backfill sends), the production parser and inline reply prior, and one repair on unparseable or
+    invalid answers, mirrored from `runFrontier` in `backfill/call.ts`. Every answer applies (the
+    targets carry no label in their own request, so `decideMove` says place).
+  - Route: the local Codex subscription by default, `subscription:OpenAICodex:gpt-6.1-sol:low`
+    (the production assign model and effort; the recheck uses
+    `AI_STRUCTURING_ASSIGN_RECHECK_REASONING`, medium). `--route=subscription:<provider>:<model>:<effort>`
+    picks another local login and model (`low`, `medium`, `high` or `xhigh`); `--allow-paid` with a
+    subscription route is an argument error. `--route=openrouter` runs the production OpenRouter
+    route (`loadTaskRoute("assign")`) and keeps the estimate-then-`--allow-paid` rule. A
+    subscription run reads Redis and the local login, so it runs through `pnpm stack exec` and
+    Infisical as the Stories evals do, and it still sends the fixtures to OpenAI or Anthropic.
+    `--concurrency` (default 2 on a subscription, 4 on OpenRouter) runs scripts in parallel; batches
+    inside a circle are always sequential.
+  - `--dry-run` makes no model call: the offline cascade stands in for the model and the run
+    prints the place calls (exact) and recheck calls (only a guide; the cascade leaves far more
+    messages unsettled than the model) with prompt tokens.
+  - Artifact: `run.json` in `.claude/experiments/structuring-assign/<corpus>-frontier-backfill<n>-w<window>-<ms>/`
+    with the usual scorer files, plus the batch, stream window, route, calls by pass, repairs,
+    unparseable and invalid answers, messages left unplaced, recheck batches and messages, input,
+    cached, output and reasoning tokens, provider cost, per-call latency p50 and p90 by pass, mean
+    earlier chat lines and cards per place call, and wall time. A failed call or an out-of-target
+    placement fails the run after the artifact is written.
+  - `assign compare --a=<run.json> --b=<run.json>` prints both runs' quality (in-repo, and the ML
+    scorer's `frontier:final` when both have it) and calls, tokens, cost and latency with B - A
+    deltas, and warns when corpus, scripts, prompt, route, scorer authority, concurrency or stream
+    window differ.
+  - Not modelled: production's dormant search only finds imported conversations after the cards
+    phase indexes them (the TF-IDF retrieval sees every earlier conversation at once), card
+    refreshes and retitles between weeks, the import's message source (fixtures stay `native`),
+    lane retries and abandonment.
 - Every run writes `run.json`, `gold.jsonl`, one `retrieval.<pipeline>.jsonl` and one
   `predictions.<system>.jsonl` per system (`<pipeline>:final`, `:arrival`, `:recheck`, with `:`
   written as `-`) to `.claude/experiments/structuring-assign/<corpus>-<pipeline>[-offline]-<ms>/`,

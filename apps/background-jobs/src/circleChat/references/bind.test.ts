@@ -150,7 +150,12 @@ const block = (url: string): JSONContent => ({
   attrs: { provider: "web", identifier: normalizeLinkUrl(url), url, title: null },
 });
 
-const seedMessage = Effect.fn("test.seedMessage")(function* (content: JSONContent) {
+const HISTORY_AT = new Date("2026-08-04T09:30:00.000Z");
+
+const seedMessage = Effect.fn("test.seedMessage")(function* (
+  content: JSONContent,
+  createdAt?: Date,
+) {
   const db = yield* PrismaService;
 
   yield* db.teamMessageBoardPostComment.create({
@@ -161,6 +166,40 @@ const seedMessage = Effect.fn("test.seedMessage")(function* (content: JSONConten
       filing: "pending",
       authorId: BRUNO_MEMBER_ID,
       content,
+      createdAt,
+    },
+  });
+});
+
+const IMPORT_ID = "chat-references-import";
+
+const importMessage = Effect.fn("test.importMessage")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.chatImport.create({
+    data: {
+      id: IMPORT_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      provider: "slack",
+      source: "export",
+      historyMode: "chat",
+    },
+  });
+  yield* db.chatArchiveMessage.create({
+    data: {
+      id: "chat-references-archive",
+      organizationId: REINTERSECT_ORG_ID,
+      importId: IMPORT_ID,
+      provider: "slack",
+      teamId: ALL_HANDS_TEAM_ID,
+      sourceChannelId: "C_ENG",
+      sourceChannelName: "eng",
+      sourceMessageId: "1754299800.000100",
+      kind: "message",
+      plainText: "Imported",
+      createdAt: HISTORY_AT,
+      commentId: MESSAGE_ID,
+      materializedAt: HISTORY_AT,
     },
   });
 });
@@ -201,6 +240,27 @@ const occurrences = Effect.fn("test.occurrences")(function* () {
     },
     orderBy: { position: "asc" },
   });
+});
+
+const occurrenceTimes = Effect.fn("test.occurrenceTimes")(function* () {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.referenceOccurrence.findMany({
+    where: { sourceId: MESSAGE_ID },
+    select: { externalRef: true, postId: true, createdAt: true },
+  });
+
+  return Array.sort(
+    Array.map(rows, ({ externalRef, postId, createdAt }) => ({
+      externalRef,
+      postId,
+      createdAt: createdAt.toISOString(),
+    })),
+    Order.mapInput(
+      Order.string,
+      ({ externalRef }: { readonly externalRef: string }) => externalRef,
+    ),
+  );
 });
 
 const DEPLOY_URL = "https://deploys.example.com/acme/web/dpl_1";
@@ -490,6 +550,84 @@ describe("bindChatMessageReferences", () => {
           { type: "reference.created", payload: occurrence },
           { type: "reference.removed", payload: occurrence },
         ]);
+      }).pipe(Effect.provide(testLayer())),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "binds an imported message at its own time, with no app events or write-backs",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const work = yield* ScheduledWork;
+
+        flags.extras = true;
+
+        const { deployChip, installId } = yield* seedDeployApp;
+        const deployRef = `integration:${deployChip.attrs.identifier}`;
+        const atHistory = (externalRef: string) => ({
+          externalRef,
+          postId: null,
+          createdAt: HISTORY_AT.toISOString(),
+        });
+
+        yield* seedMessage(
+          paragraph(
+            plain("Shipped "),
+            deployChip,
+            plain(" for "),
+            linked(PULL_REQUEST_URL),
+            plain(", brief: "),
+            linked(ARTICLE_URL),
+            block(PRICING_URL),
+          ),
+          HISTORY_AT,
+        );
+        yield* importMessage();
+
+        expect(yield* bindChatMessageReferences(MESSAGE_ID)).toBe(4);
+        expect(yield* occurrenceTimes()).toStrictEqual(
+          Array.map(
+            Array.sort([ARTICLE_REF, PRICING_REF, PULL_REQUEST_REF, deployRef], Order.string),
+            atHistory,
+          ),
+        );
+        expect(yield* db.appDelivery.count({ where: { installId } })).toBe(0);
+
+        const firstRun = yield* Ref.get(work);
+
+        expect(firstRun.writeBacks).toStrictEqual([]);
+        expect(Array.sort(firstRun.linkSyncs, Order.string)).toStrictEqual(
+          Array.sort([ARTICLE_REF, PRICING_REF], Order.string),
+        );
+        expect(firstRun.contexts).toStrictEqual([
+          { commentId: MESSAGE_ID, externalRef: PRICING_REF, postId: null },
+        ]);
+
+        yield* Ref.set(work, NOTHING_SCHEDULED);
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: MESSAGE_ID },
+          data: { content: paragraph(linked(ARTICLE_URL)) },
+        });
+
+        expect(yield* bindChatMessageReferences(MESSAGE_ID)).toBe(1);
+        expect(yield* occurrenceTimes()).toStrictEqual([atHistory(ARTICLE_REF)]);
+        expect(yield* db.appDelivery.count({ where: { installId } })).toBe(0);
+        expect((yield* Ref.get(work)).writeBacks).toStrictEqual([]);
+      }).pipe(Effect.provide(testLayer())),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "leaves a filed imported message to its conversation's binder",
+    () =>
+      Effect.gen(function* () {
+        yield* seedMessage(paragraph(linked(PULL_REQUEST_URL)), HISTORY_AT);
+        yield* importMessage();
+        yield* fileMessage();
+
+        expect(yield* bindChatMessageReferences(MESSAGE_ID)).toBe(0);
+        expect(yield* occurrenceTimes()).toStrictEqual([]);
       }).pipe(Effect.provide(testLayer())),
     TEST_TIMEOUT,
   );

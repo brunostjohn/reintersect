@@ -1,19 +1,28 @@
-import type { DmPairMembers } from "#stories/units/types";
+import type { DmPairStart } from "#stories/units/dm";
 import { type Prisma, PrismaService } from "@reintersect/database";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, pipe } from "effect";
 import { storiesJobsEnabled } from "#stories/config";
 import { conversationUnits } from "#stories/units/conversation";
 import { dmWindowUnits } from "#stories/units/dm";
+import { feedCursor } from "#stories/units/draft";
 import { commitStoryUnits } from "./commit.ts";
 import { horizonCursor } from "./cursors.ts";
+import { dropDmWindowUnits } from "./dmWindows.ts";
 
 const MEMO_HOST_SELECT = {
   organizationId: true,
   status: true,
   comment: { select: { postId: true, uploadStaged: true } },
   memberChatMessage: {
-    select: { kind: true, fromMemberId: true, toMemberId: true, uploadStaged: true },
+    select: {
+      id: true,
+      kind: true,
+      fromMemberId: true,
+      toMemberId: true,
+      uploadStaged: true,
+      createdAt: true,
+    },
   },
 } satisfies Prisma.VoiceMemoSelect;
 
@@ -32,9 +41,10 @@ const pairsOf = ({ memberChatMessage }: MemoHostRow) =>
     Option.fromNullable(memberChatMessage),
     Option.filter(({ kind, uploadStaged }) => kind === "message" && !uploadStaged),
     Option.map(
-      ({ fromMemberId, toMemberId }): DmPairMembers => ({
+      ({ id, fromMemberId, toMemberId, createdAt }): DmPairStart => ({
         memberAId: fromMemberId,
         memberBId: toMemberId,
+        from: feedCursor(createdAt, id),
       }),
     ),
     Option.toArray,
@@ -64,14 +74,15 @@ export const refreshMemoStoryUnits = Effect.fn("stories.sweep.memoUnits")(
       dmWindowUnits({
         organizationId,
         pairs: pairsOf(memo.value),
-        after: Option.none(),
         through: horizonCursor(nowMs),
       }),
     ]);
 
+    yield* dropDmWindowUnits({ organizationId, sourceKeys: windows.superseded });
+
     const changed = yield* commitStoryUnits({
       organizationId,
-      units: Array.appendAll(conversations, windows),
+      units: Array.appendAll(conversations, windows.units),
     });
 
     yield* Effect.annotateCurrentSpan({

@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { HomeCardWorkingView } from "./importStage";
   import { m } from "@reintersect/copy/messages";
-  import { filesEstimatedLine, filesProgressLine, rememberingProgressLine } from "./homeCopy";
+  import { filesEstimatedLine, filesProgressLine } from "./homeCopy";
 
   const historyLine = (done: number, total: number) =>
     total === 0
@@ -12,7 +12,6 @@
     if (view.kind === "parsing") return m.chat_import_progress_reading_parts({ count: view.parts });
     if (view.kind === "readingHistory") return historyLine(view.done, view.total);
     if (view.kind === "downloadingFiles") return filesProgressLine(view.downloaded, view.total);
-    if (view.kind === "remembering") return rememberingProgressLine(view.done, view.planned);
     if (view.kind === "promoting") return m.chat_import_progress_promoting({ count: view.threads });
     if (view.messages === 0) return m.chat_import_progress_starting();
 
@@ -35,7 +34,6 @@
 
   const reading = $derived(view.kind === "readingHistory" ? view : null);
   const files = $derived(view.kind === "downloadingFiles" ? view : null);
-  const remembering = $derived(view.kind === "remembering" ? view : null);
   const eta = $derived(files ? etaLine(files.estimatedEndAt, Date.now()) : null);
   const line = $derived(
     files && eta ? filesEstimatedLine(files.downloaded, files.total) : workingLine(view),
@@ -71,15 +69,6 @@
       max={files.total}
       class="h-1 bg-muted"
       aria-label={m.chat_import_progress_files_label()}
-    />
-  {/if}
-
-  {#if remembering && remembering.planned > 0}
-    <Progress
-      value={remembering.done}
-      max={remembering.planned}
-      class="h-1 bg-muted"
-      aria-label={m.chat_import_progress_memory_label()}
     />
   {/if}
 

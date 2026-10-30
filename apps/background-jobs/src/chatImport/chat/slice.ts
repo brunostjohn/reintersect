@@ -14,6 +14,34 @@ const NewestRows = Schema.Array(
   Schema.Struct({ sourceChannelId: Schema.String, newestAt: Schema.DateFromSelf }),
 );
 
+const CHAT_SLICE_SELECT = {
+  id: true,
+  provider: true,
+  kind: true,
+  sourceChannelId: true,
+  sourceMessageId: true,
+  sourceThreadId: true,
+  replyToSourceMessageId: true,
+  content: true,
+  plainText: true,
+  reactions: true,
+  editedAt: true,
+  createdAt: true,
+  author: { select: PERSON_SELECT },
+} as const;
+
+type ChatSliceRecord = Prisma.ChatArchiveMessageGetPayload<{ select: typeof CHAT_SLICE_SELECT }>;
+
+const sliceRowOf = ({ author, content, ...row }: ChatSliceRecord) =>
+  Option.map(
+    Option.fromNullable(author),
+    (person): ChatSliceRow => ({
+      ...row,
+      content: content as JSONContent | null,
+      author: person,
+    }),
+  );
+
 interface EligibleChannelsOptions {
   readonly importId: string;
   readonly teamId: string;
@@ -79,6 +107,7 @@ interface LoadChatSliceOptions {
   readonly teamId: string;
   readonly sourceChannelIds: ReadonlyArray<string>;
   readonly after: Option.Option<ChatSliceCursor>;
+  readonly where?: Prisma.ChatArchiveMessageWhereInput;
 }
 
 export const loadChatSlice = Effect.fn("chatImport.chat.loadSlice")(function* ({
@@ -86,11 +115,13 @@ export const loadChatSlice = Effect.fn("chatImport.chat.loadSlice")(function* ({
   teamId,
   sourceChannelIds,
   after,
+  where = {},
 }: LoadChatSliceOptions) {
   const db = yield* PrismaService;
 
   const found = yield* db.chatArchiveMessage.findMany({
     where: {
+      AND: [where],
       importId,
       teamId,
       materializedAt: null,
@@ -109,35 +140,11 @@ export const loadChatSlice = Effect.fn("chatImport.chat.loadSlice")(function* ({
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: CHAT_SLICE_ROWS,
-    select: {
-      id: true,
-      provider: true,
-      kind: true,
-      sourceChannelId: true,
-      sourceMessageId: true,
-      sourceThreadId: true,
-      replyToSourceMessageId: true,
-      content: true,
-      plainText: true,
-      reactions: true,
-      editedAt: true,
-      createdAt: true,
-      author: { select: PERSON_SELECT },
-    },
+    select: CHAT_SLICE_SELECT,
   });
-  const rows = Array.filterMap(found, ({ author, content, ...row }) =>
-    Option.map(
-      Option.fromNullable(author),
-      (person): ChatSliceRow => ({
-        ...row,
-        content: content as JSONContent | null,
-        author: person,
-      }),
-    ),
-  );
 
   return {
-    rows,
+    rows: Array.filterMap(found, sliceRowOf),
     nextCursor: pipe(
       Array.last(found),
       Option.filter(() => found.length === CHAT_SLICE_ROWS),
@@ -149,6 +156,30 @@ export const loadChatSlice = Effect.fn("chatImport.chat.loadSlice")(function* ({
       ),
     ),
   };
+});
+
+interface LoadOpenChatRowsOptions {
+  readonly importId: string;
+  readonly where: Prisma.ChatArchiveMessageWhereInput;
+}
+
+export const loadOpenChatRows = Effect.fn("chatImport.chat.loadOpenRows")(function* ({
+  importId,
+  where,
+}: LoadOpenChatRowsOptions) {
+  const db = yield* PrismaService;
+
+  const found = yield* db.chatArchiveMessage.findMany({
+    where: {
+      AND: [where, { importId, materializedAt: null, promotedAt: null, author: { isNot: null } }],
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { teamId: true, ...CHAT_SLICE_SELECT },
+  });
+
+  return Array.filterMap(found, ({ teamId, ...record }) =>
+    Option.map(sliceRowOf(record), (row) => ({ teamId, row })),
+  );
 });
 
 const resolveActors = (people: ReadonlyArray<PromotionAuthorSource>) =>

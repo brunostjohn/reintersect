@@ -1,54 +1,25 @@
 import { PrismaService } from "@reintersect/database";
-import { Prisma } from "@reintersect/database/generatedClient";
-import { Array, Clock, Duration, Effect, HashSet, Order, Schema } from "effect";
+import { Array, Clock, Duration, Effect, HashSet, Option, Order } from "effect";
 import { isChatMode } from "#chatImport/chatMode";
 import { ChatImportScheduling } from "#chatImport/scheduling";
+import { runImportFollowUps } from "#chatImport/structure/complete";
 import { STRUCTURE_WEEK, STRUCTURE_WINDOW } from "#chatImport/structure/constants";
+import { loadStructureScope } from "#chatImport/structure/spans";
 import { encodeStructureState, initialStructureState } from "#chatImport/structure/state";
 import { structuringSettings } from "#circleChat/config";
 
-const CircleSpans = Schema.Array(
-  Schema.Struct({
-    teamId: Schema.String,
-    messages: Schema.Number,
-    newestAt: Schema.DateFromSelf,
-    oldestAt: Schema.DateFromSelf,
-  }),
+interface ActiveCircle {
+  readonly teamId: string;
+  readonly newestAt: Date;
+}
+
+const byNewest = Order.combine(
+  Order.reverse(Order.mapInput(Order.Date, ({ newestAt }: ActiveCircle) => newestAt)),
+  Order.mapInput(Order.string, ({ teamId }: ActiveCircle) => teamId),
 );
 
-const loadCircleSpans = Effect.fn("chatImport.structure.loadCircleSpans")(function* (
-  importId: string,
-) {
-  const db = yield* PrismaService;
-
-  const windowDays = Duration.toDays(STRUCTURE_WINDOW);
-  const rows = yield* db.$queryRaw(Prisma.sql`
-    WITH imported AS (
-      SELECT c."teamId" AS "teamId", c."createdAt" AS "createdAt"
-      FROM "ChatArchiveMessage" AS m
-      JOIN "TeamMessageBoardPostComment" AS c ON c."id" = m."commentId"
-      JOIN "CircleStreamEntry" AS e ON e."messageId" = c."id"
-      JOIN "Team" AS t ON t."id" = c."teamId"
-      WHERE m."importId" = ${importId}
-        AND c."postId" IS NULL
-        AND c."filing" = 'machine'
-        AND t."kind" = 'chat'
-    ),
-    anchor AS (SELECT max("createdAt") AS "at" FROM imported)
-    SELECT
-      i."teamId" AS "teamId",
-      count(*)::int AS "messages",
-      max(i."createdAt") AS "newestAt",
-      min(i."createdAt") AS "oldestAt"
-    FROM imported AS i
-    CROSS JOIN anchor AS a
-    WHERE i."createdAt" > a."at" - (${windowDays} * interval '1 day')
-    GROUP BY i."teamId"
-    ORDER BY max(i."createdAt") DESC, i."teamId" ASC
-  `);
-
-  return yield* Schema.decodeUnknown(CircleSpans)(rows).pipe(Effect.orDie);
-});
+const messagesIn = (rows: ReadonlyArray<{ readonly messages: number }>) =>
+  Array.reduce(rows, 0, (total, { messages }) => total + messages);
 
 export const startStructureBackfill = Effect.fn("chatImport.structure.start")(function* (
   importId: string,
@@ -63,17 +34,33 @@ export const startStructureBackfill = Effect.fn("chatImport.structure.start")(fu
     return false;
   }
 
-  const spans = yield* loadCircleSpans(importId);
+  const scope = Option.filter(
+    yield* loadStructureScope(importId),
+    (found) =>
+      Array.isNonEmptyReadonlyArray(found.spans) ||
+      Array.isNonEmptyReadonlyArray(found.conversations),
+  );
   const allowed =
     structuring.visibility === "visible" && HashSet.has(structuring.sources, chatImport.provider);
+  const order = Option.match(scope, {
+    onNone: () => Array.empty<string>(),
+    onSome: (found) =>
+      Array.dedupe(
+        Array.map(
+          Array.sort([...found.spans, ...found.conversations], byNewest),
+          ({ teamId }) => teamId,
+        ),
+      ),
+  });
 
   yield* Effect.annotateCurrentSpan({
     "chat_import.id": importId,
-    "chat_import.structure.circles": spans.length,
     "chat_import.structure.allowed": allowed,
+    "chat_import.structure.has_history": Option.isSome(scope),
   });
 
-  if (!(allowed && Array.isNonEmptyReadonlyArray(spans))) {
+  if (!allowed || Option.isNone(scope)) {
+    yield* runImportFollowUps({ chatImport, circles: order });
     yield* db.chatImport.updateMany({
       where: { id: importId, structureStatus: "idle" },
       data: { structureStatus: "skipped" },
@@ -82,27 +69,32 @@ export const startStructureBackfill = Effect.fn("chatImport.structure.start")(fu
     return false;
   }
 
+  const { anchorAtMs, spans, conversations } = scope.value;
   const now = new Date(yield* Clock.currentTimeMillis);
   const state = initialStructureState({
-    anchorAtMs: Array.max(
-      Array.map(spans, ({ newestAt }) => newestAt.getTime()),
-      Order.number,
+    anchorAtMs,
+    oldestAtMs: Array.reduce(spans, anchorAtMs, (oldest, { oldestAt }) =>
+      Math.min(oldest, oldestAt.getTime()),
     ),
-    oldestAtMs: Array.min(
-      Array.map(spans, ({ oldestAt }) => oldestAt.getTime()),
-      Order.number,
-    ),
-    order: Array.map(spans, ({ teamId }) => teamId),
+    order,
     maxWeeks: Math.ceil(Duration.toMillis(STRUCTURE_WINDOW) / Duration.toMillis(STRUCTURE_WEEK)),
+    cards: Array.map(conversations, ({ teamId, postId }) => ({ teamId, postId })),
   });
+  const filedMessages = messagesIn(conversations);
+
+  yield* Effect.annotateCurrentSpan({
+    "chat_import.structure.circles": order.length,
+    "chat_import.structure.filed_conversations": conversations.length,
+  });
+
   const claimed = yield* db.chatImport.updateMany({
     where: { id: importId, structureStatus: "idle" },
     data: {
       structureStatus: "queued",
       structureSpentUsd: 0,
-      structureMessagesTotal: Array.reduce(spans, 0, (total, { messages }) => total + messages),
-      structureMessagesDone: 0,
-      structureConversations: 0,
+      structureMessagesTotal: messagesIn(spans) + filedMessages,
+      structureMessagesDone: filedMessages,
+      structureConversations: conversations.length,
       structureStep: 0,
       structureStartedAt: now,
       structureCompletedAt: null,

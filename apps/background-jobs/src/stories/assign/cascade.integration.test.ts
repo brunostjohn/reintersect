@@ -15,6 +15,7 @@ import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, HashMap, Layer, Option, Order } from "effect";
 import { seedConversation } from "#circleChat/proactive/testFixtures";
 import { STORY_LIGHT_MODEL } from "#stories/model/routes";
+import { linkToImport } from "#stories/provenanceTestFixtures";
 import { makeCirclePublic } from "#stories/regate/testFixtures";
 import {
   makeStoryTaskLogMemory,
@@ -651,6 +652,77 @@ describe("runAssignCascade", () => {
         expect(outcome.assignments).toStrictEqual([]);
         expect(outcome.windowSignals).toStrictEqual([]);
         expect(HashMap.size(outcome.poolGrowth)).toBe(0);
+        expect(openRouter.requests).toHaveLength(0);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    ASSIGN_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "keeps an imported conversation's old phase move out of the urgent window and a live one in it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const [imported, live] = yield* Effect.all(
+          Array.makeBy(2, () => seedConversation(ALL_HANDS_TEAM_ID)),
+        );
+        const key = conversationUnitKey;
+
+        yield* linkToImport({ teamId: ALL_HANDS_TEAM_ID, postIds: [imported] });
+        yield* seedStory("imported-launch");
+        yield* seedStory("live-launch");
+        yield* seedUnits([
+          { sourceKey: key(imported), sourceId: imported, embedding: basisVector(0) },
+          { sourceKey: key(live), sourceId: live, embedding: basisVector(1) },
+        ]);
+        yield* db.storySource.createMany({
+          data: [
+            sourceRow({
+              storyId: "imported-launch",
+              sourceKey: key(imported),
+              postId: imported,
+              state: "active",
+            }),
+            sourceRow({
+              storyId: "live-launch",
+              sourceKey: key(live),
+              postId: live,
+              state: "active",
+            }),
+          ],
+        });
+        yield* Effect.forEach([imported, live], (id) =>
+          db.conversationCard.update({
+            where: { id },
+            data: { phase: "done", phaseChangedAt: ASSIGN_LATER },
+          }),
+        );
+
+        const log = yield* makeStoryTaskLogMemory;
+        const openRouter = scriptedOpenRouter(() =>
+          openRouterAnswer({ story: "s1", confidence: 0.9, reason: "Same launch work." }, 0.1),
+        );
+
+        const outcome = yield* runAssignCascade({
+          organizationId: REINTERSECT_ORG_ID,
+          roomKey: "workspace",
+          unitKeys: [key(imported), key(live)],
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              log.layer,
+              openRouter.layer,
+              AiObservabilityDisabled,
+              BackgroundJobsTestLayer,
+            ),
+          ),
+          Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
+        );
+
+        expect(outcome.windowSignals).toStrictEqual([
+          { storyId: "imported-launch", urgency: "normal" },
+          { storyId: "live-launch", urgency: "urgent" },
+        ]);
         expect(openRouter.requests).toHaveLength(0);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     ASSIGN_TEST_TIMEOUT,

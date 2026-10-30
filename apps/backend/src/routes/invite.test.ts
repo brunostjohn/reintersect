@@ -7,6 +7,7 @@ import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { type Context, Effect, Layer, Schema, TestClock } from "effect";
 import { vi } from "vitest";
 import { InviteApi } from "#api";
+import { StoryScheduler } from "#mutations/server/stories/scheduler";
 import { InviteApiLive, InviteRPCLive } from "#routes/invite";
 import { InviteRPC } from "#rpc";
 import { BetterAuth } from "#services/index";
@@ -52,6 +53,7 @@ const fixture = (rejectAcceptance = false, failMetadata = false) =>
       (() => Effect.void) as unknown as Context.Tag.Service<typeof BackgroundJobs>,
     ),
     Layer.succeed(RedisClientService, {} as Context.Tag.Service<typeof RedisClientService>),
+    Layer.succeed(StoryScheduler, {} as Context.Tag.Service<typeof StoryScheduler>),
     Layer.succeed(BetterAuth, {
       session: { get: () => Effect.succeed({ session: {}, user: member.user }) },
       invitation: {

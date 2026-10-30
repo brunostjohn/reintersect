@@ -188,7 +188,7 @@ export interface JudgedThemeBatch {
   readonly calls: number;
 }
 
-export const STORY_DETECTION_TRIGGERS = ["nightly", "pool", "backfill"] as const;
+export const STORY_DETECTION_TRIGGERS = ["nightly", "pool", "backfill", "import"] as const;
 
 export type StoryDetectionTrigger = (typeof STORY_DETECTION_TRIGGERS)[number];
 

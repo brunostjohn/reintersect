@@ -29,20 +29,6 @@
   });
   const CANCELLED = storyLatestRow({ status: "cancelled", wizardStep: "circles" });
   const AWAITING = storyLatestRow({ source: "export", wizardStep: "export" });
-  const REMEMBERING_ROW = storyLatestRow({
-    wizardStep: "export",
-    messagesStatus: "completed",
-    filesStatus: "completed",
-    memoryStatus: "running",
-    memoryUnitsDone: 42,
-    memoryUnitsPlanned: 180,
-    messagesImported: 5200,
-    conversationsPromoted: 88,
-  });
-  const REMEMBERING = {
-    ...REMEMBERING_ROW,
-    groups: REMEMBERING_ROW.groups.map((group) => ({ ...group, promotionCompletedAt: 1 })),
-  };
   const DONE_WITH_MEMORIES = storyLatestRow({
     status: "completed",
     wizardStep: "done",
@@ -91,14 +77,6 @@
   <ImportsStoryProvider>
     {#snippet children(actions)}
       <LatestImportPanel row={DONE} {actions} providers={SLACK} />
-    {/snippet}
-  </ImportsStoryProvider>
-</Story>
-
-<Story asChild name="Remembering what was said">
-  <ImportsStoryProvider>
-    {#snippet children(actions)}
-      <LatestImportPanel row={REMEMBERING} {actions} providers={SLACK} />
     {/snippet}
   </ImportsStoryProvider>
 </Story>

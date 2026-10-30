@@ -145,17 +145,22 @@ export interface WindowRowsOptions {
   readonly through: Date;
 }
 
+export interface LoadStreamRowsOptions extends WindowRowsOptions {
+  readonly streamWindow?: number;
+}
+
 export const loadStreamRows = Effect.fn("circleChat.load.streamRows")(function* ({
   teamId,
   through,
-}: WindowRowsOptions) {
+  streamWindow = STREAM_WINDOW,
+}: LoadStreamRowsOptions) {
   const db = yield* PrismaService;
 
   const crossable = yield* structuringInputWhere(teamId);
   const rows = yield* db.teamMessageBoardPostComment.findMany({
     where: { teamId, createdAt: { lte: through }, ...PUBLISHED_IN_STREAM, AND: [crossable] },
     orderBy: NEWEST_FIRST,
-    take: STREAM_WINDOW,
+    take: streamWindow,
     select: STRUCTURING_MESSAGE_SELECT,
   });
 

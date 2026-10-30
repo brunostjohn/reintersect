@@ -181,7 +181,7 @@ describe("confirmChatImportOptions", () => {
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));
   });
 
-  it.effect("clamps a 90 day window to 30 days for a workspace without a paid plan", () => {
+  it.effect("keeps a 90 day window for a workspace without a paid plan", () => {
     const storage = makeStorage();
 
     return Effect.gen(function* () {
@@ -211,40 +211,7 @@ describe("confirmChatImportOptions", () => {
 
       expect(
         yield* db.chatImport.findUniqueOrThrow({ where: { id: chatImport.id } }),
-      ).toMatchObject({ windowDays: 30, includeMemory: false });
-    }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));
-  });
-
-  it.effect("keeps a 90 day window for a paid workspace", () => {
-    const storage = makeStorage();
-
-    return Effect.gen(function* () {
-      const db = yield* PrismaService;
-
-      yield* db.subscription.deleteMany({ where: { referenceId: REINTERSECT_ORG_ID } });
-      yield* db.subscription.create({
-        data: {
-          id: "slack-options-paid",
-          plan: "team",
-          referenceId: REINTERSECT_ORG_ID,
-          status: "active",
-        },
-      });
-
-      const chatImport = yield* createImport();
-
-      yield* confirmChatImportOptions({
-        importId: chatImport.id,
-        windowDays: 90,
-        includeBookmarks: false,
-        includePins: false,
-        includeEmoji: false,
-        includeMemory: true,
-      });
-
-      expect(
-        yield* db.chatImport.findUniqueOrThrow({ where: { id: chatImport.id } }),
-      ).toMatchObject({ windowDays: 90, includeMemory: true });
+      ).toMatchObject({ windowDays: 90, includeMemory: false });
     }).pipe(Effect.provideService(CurrentPaid, paid), Effect.provide(testLayer(storage.layer)));
   });
 });

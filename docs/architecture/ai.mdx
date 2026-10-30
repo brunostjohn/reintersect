@@ -2097,7 +2097,11 @@ natural-language query while enforcing the current member's active circle access
 accessible circles (`services/reintersectSearch/importedMessageResults.ts`), and carries the
 `provider` (`slack` or `discord`), excerpt, channel, author, message time, reply count,
 `messageKind`, the archive url (the circle's `slack` or `discord` archive page at the message) or
-Conversation `url`, and `conversationId` when the thread was promoted, which `ReadConversation` then opens. `GetCircles` also returns Circle ids, and `GetConversations`
+Conversation `url`, and `conversationId` when the thread was promoted, which `ReadConversation` then opens. The re-read keeps only rows still in the archive
+(`materializedAt` null): a row that an import into a chat circle turned into a chat message, or
+filed into a conversation, is dropped as an imported message, because the import indexes that
+message as an ordinary circle chat message in `comments` (`chatImport/chat/run.ts`), so it is
+found there instead. `GetCircles` also returns Circle ids, and `GetConversations`
 browses recent conversations across all accessible Circles or an optional subset.
 `ListCircleBookmarks { circleId }` (`ai/tools/listCircleBookmarks.ts`) returns the links a Circle
 keeps pinned in its sidebar, each with its exact `href` and the name of its folder (`null` at the top

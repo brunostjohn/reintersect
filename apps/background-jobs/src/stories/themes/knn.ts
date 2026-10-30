@@ -8,25 +8,41 @@ export interface NearestNeighborsOptions {
   readonly minCosine: number;
 }
 
-interface UnitDirection {
+export interface UnitDirection {
   readonly unitKey: string;
   readonly direction: Float64Array;
 }
 
 type NeighborRankings = HashMap.HashMap<string, ReadonlyArray<StoryNeighbor>>;
 
-interface PairScan {
-  readonly rankings: NeighborRankings;
+export interface PairMoments {
   readonly pairs: number;
   readonly sum: number;
   readonly sumOfSquares: number;
 }
 
+export interface PairScan extends PairMoments {
+  readonly rankings: NeighborRankings;
+}
+
+export interface PairScanOptions {
+  readonly units: ReadonlyArray<UnitDirection>;
+  readonly k: number;
+  readonly minCosine: number;
+}
+
 const MIN_BASELINE_SD = 1e-6;
+
+export const EMPTY_PAIR_SCAN: PairScan = {
+  rankings: HashMap.empty(),
+  pairs: 0,
+  sum: 0,
+  sumOfSquares: 0,
+};
 
 const byUnitKey = Order.mapInput(Order.string, (unit: UnitDirection) => unit.unitKey);
 
-const byCosineThenKey = Order.combine(
+export const byCosineThenKey = Order.combine(
   Order.mapInput(Order.reverse(Order.number), (neighbor: StoryNeighbor) => neighbor.cosine),
   Order.mapInput(Order.string, (neighbor: StoryNeighbor) => neighbor.unitKey),
 );
@@ -40,7 +56,16 @@ const directionOf = ({ unitKey, vector }: StoryUnitVector) =>
     }),
   );
 
-const cosineOf = (left: UnitDirection, right: UnitDirection) =>
+export const unitDirectionsOf = (vectors: ReadonlyArray<StoryUnitVector>, dimensions: number) =>
+  pipe(
+    vectors,
+    Array.filter(({ vector }) => vector.length === dimensions),
+    Array.filterMap(directionOf),
+    Array.sort(byUnitKey),
+    Array.dedupeAdjacentWith((left, right) => left.unitKey === right.unitKey),
+  );
+
+export const cosineOf = (left: UnitDirection, right: UnitDirection) =>
   Math.min(
     1,
     left.direction.reduce((sum, value, index) => sum + value * right.direction[index], 0),
@@ -85,7 +110,7 @@ const offer =
     );
   };
 
-const baselineOf = ({ pairs, sum, sumOfSquares }: PairScan) => {
+const baselineOf = ({ pairs, sum, sumOfSquares }: PairMoments) => {
   const mean = sum / pairs;
   const sd = Math.sqrt(Math.max(0, sumOfSquares / pairs - mean * mean));
 
@@ -95,38 +120,36 @@ const baselineOf = ({ pairs, sum, sumOfSquares }: PairScan) => {
   );
 };
 
-export const nearestNeighbors = ({
-  vectors,
-  dimensions,
-  k,
-  minCosine,
-}: NearestNeighborsOptions) => {
-  const empty: PairScan = { rankings: HashMap.empty(), pairs: 0, sum: 0, sumOfSquares: 0 };
-
-  const units = pipe(
-    vectors,
-    Array.filter(({ vector }) => vector.length === dimensions),
-    Array.filterMap(directionOf),
-    Array.sort(byUnitKey),
-    Array.dedupeAdjacentWith((left, right) => left.unitKey === right.unitKey),
+export const pairBaselineOf = (moments: PairMoments) =>
+  Option.flatMap(
+    Option.liftPredicate(moments, ({ pairs }) => pairs > 1),
+    baselineOf,
   );
 
-  const scan = Array.reduce(units, empty, (scanned, left, position) =>
-    Array.reduce(Array.drop(units, position + 1), scanned, (current, right) => {
-      const similarity = cosineOf(left, right);
-      const counted = {
-        ...current,
-        pairs: current.pairs + 1,
-        sum: current.sum + similarity,
-        sumOfSquares: current.sumOfSquares + similarity * similarity,
-      };
+export const scanPairsFrom =
+  ({ units, k, minCosine }: PairScanOptions) =>
+  (scanned: PairScan, left: UnitDirection, position: number) => {
+    const rights = Array.drop(units, position + 1);
+    const similarities = Array.map(rights, (right) => cosineOf(left, right));
+    const offers =
+      k < 1
+        ? Array.empty<[UnitDirection, number]>()
+        : Array.filter(
+            Array.zip(rights, similarities),
+            ([, similarity]) => similarity >= minCosine,
+          );
 
-      if (k < 1 || similarity < minCosine) return counted;
-
-      return {
-        ...counted,
-        rankings: pipe(
-          counted.rankings,
+    return {
+      pairs: scanned.pairs + rights.length,
+      sum: Array.reduce(similarities, scanned.sum, (sum, similarity) => sum + similarity),
+      sumOfSquares: Array.reduce(
+        similarities,
+        scanned.sumOfSquares,
+        (sum, similarity) => sum + similarity * similarity,
+      ),
+      rankings: Array.reduce(offers, scanned.rankings, (rankings, [right, similarity]) =>
+        pipe(
+          rankings,
           offer({
             k,
             owner: left.unitKey,
@@ -138,15 +161,22 @@ export const nearestNeighbors = ({
             neighbor: { unitKey: left.unitKey, cosine: similarity },
           }),
         ),
-      };
-    }),
-  );
-
-  return {
-    neighbors: scan.rankings,
-    baseline: Option.flatMap(
-      Option.liftPredicate(scan, ({ pairs }) => pairs > 1),
-      baselineOf,
-    ),
+      ),
+    } satisfies PairScan;
   };
+
+export const nearestOf = (scan: PairScan) => ({
+  neighbors: scan.rankings,
+  baseline: pairBaselineOf(scan),
+});
+
+export const nearestNeighbors = ({
+  vectors,
+  dimensions,
+  k,
+  minCosine,
+}: NearestNeighborsOptions) => {
+  const units = unitDirectionsOf(vectors, dimensions);
+
+  return nearestOf(Array.reduce(units, EMPTY_PAIR_SCAN, scanPairsFrom({ units, k, minCosine })));
 };

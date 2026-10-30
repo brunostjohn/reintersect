@@ -508,3 +508,35 @@ describe("applyPromiseChanges for a promise taken back or released", () => {
     { timeout: 60_000 },
   );
 });
+
+describe("applyPromiseChanges from imported history", () => {
+  it.effect(
+    "marks a change read from imported history as from_history and leaves a live one unmarked",
+    () =>
+      Effect.gen(function* () {
+        yield* seedDmLines;
+        yield* writePromises([DM_PROMISE]);
+        yield* redate;
+
+        const { stored } = yield* openDmPromises;
+
+        yield* applyPromiseChanges({
+          taskLogId: "task-history",
+          source: "dm",
+          stored,
+          settlement: { ...NO_CHANGES, withdrawals: [closure("dm-history", FABIA_MEMBER_ID)] },
+          postOf: {},
+          fromHistory: true,
+        });
+
+        const fromHistoryOf = (name: string) =>
+          Effect.map(captured(name), (events) =>
+            Array.map(events, (properties) => properties?.from_history),
+          );
+
+        expect(yield* fromHistoryOf("promise_revised")).toStrictEqual([undefined]);
+        expect(yield* fromHistoryOf("promise_withdrawn")).toStrictEqual([true]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});

@@ -270,12 +270,8 @@ test.describe("Slack import wizard", () => {
       });
       await expect(page.getByRole("switch", { name: "Custom emoji" })).toBeChecked();
       const historyWindow = page.getByRole("combobox", { name: "History to bring" });
-      await expect(historyWindow).toContainText("Last 30 days");
+      await expect(historyWindow).toContainText("Last 90 days");
       await historyWindow.click();
-      await expect(page.getByRole("option", { name: "Last 90 days" })).toHaveAttribute(
-        "data-disabled",
-        "",
-      );
       await page.getByRole("option", { name: "Last 30 days" }).click();
       await expect(historyWindow).toContainText("Last 30 days");
       const pins = page.getByRole("switch", { name: "Pinned messages" });

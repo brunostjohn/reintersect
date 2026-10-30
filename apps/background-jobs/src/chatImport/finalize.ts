@@ -2,10 +2,16 @@ import type { ChatImportFinalizeReason, ChatImportRow } from "#chatImport/types"
 import { PrismaService } from "@reintersect/database";
 import { Slack } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Match, Option } from "effect";
+import { reconcileImportLateRows } from "#chatImport/chat/reconcile";
 import { isDiscordBotImport } from "#chatImport/discord/lifecycle/bot";
 import { leaveDiscordGuildOnceHistorySettled } from "#chatImport/discord/lifecycle/settled";
 import { deleteExportObject } from "#chatImport/exportArchive";
-import { importAnalyticsSession, importToken, transitionTrack } from "#chatImport/runState";
+import {
+  importAnalyticsSession,
+  importToken,
+  loadActiveImport,
+  transitionTrack,
+} from "#chatImport/runState";
 import { ChatImportScheduling } from "#chatImport/scheduling";
 
 const TERMINAL_TRACK_STATUSES = ["completed", "skipped", "failed"];
@@ -17,6 +23,15 @@ export const completeFileTrickle = Effect.fn("chatImport.completeFileTrickle")(f
 ) {
   const db = yield* PrismaService;
   const scheduling = yield* ChatImportScheduling;
+
+  const running = Option.filter(
+    yield* loadActiveImport(importId),
+    ({ filesStatus }) => filesStatus === "running",
+  );
+
+  if (Option.isNone(running)) return;
+
+  yield* reconcileImportLateRows(running.value);
 
   const completed = yield* transitionTrack({
     importId,
@@ -50,7 +65,7 @@ export const completeFileTrickle = Effect.fn("chatImport.completeFileTrickle")(f
 
 const tracksSettled = (row: ChatImportRow) =>
   Array.every(
-    [row.snapshotStatus, row.proposalStatus, row.extrasStatus, row.memoryStatus],
+    [row.snapshotStatus, row.proposalStatus, row.extrasStatus],
     (status) => status !== "queued" && status !== "running",
   ) &&
   Array.contains(TERMINAL_TRACK_STATUSES, row.messagesStatus) &&

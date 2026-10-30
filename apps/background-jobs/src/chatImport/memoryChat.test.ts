@@ -27,6 +27,9 @@ const DAY = "2026-08-01";
 
 const WINDOW = {
   day: DAY,
+  part: 0,
+  from: { at: 1_785_578_400_000, id: "sam_memory_1" },
+  through: { at: 1_785_578_520_000, id: "sam_memory_3" },
   privateSource: false,
   sourceChannelId: CHAT_CHANNEL,
   teamId: TEAM_ID,
@@ -110,7 +113,33 @@ describe("chat import memory for chat circles", () => {
   );
 
   it.effect(
-    "points each memory source at the imported chat message, inside the circle only",
+    "loads only the messages inside the unit's part of the day",
+    () =>
+      Effect.gen(function* () {
+        yield* history;
+
+        const firstTwo = yield* loadChatDayMessages({
+          importId: CHAT_IMPORT_ID,
+          window: { ...WINDOW, through: { at: 1_785_578_460_000, id: "sam_memory_2" } },
+        });
+        const lastOne = yield* loadChatDayMessages({
+          importId: CHAT_IMPORT_ID,
+          window: { ...WINDOW, part: 1, from: WINDOW.through },
+        });
+
+        expect(Array.map(firstTwo, ({ text }) => text)).toEqual([
+          "We deploy on Fridays after the freeze lifts",
+          "The migration lock is held by the old worker",
+        ]);
+        expect(Array.map(lastOne, ({ text }) => text)).toEqual([
+          "Rollbacks need a second approver",
+        ]);
+      }).pipe(Effect.locally(MemoryFeatureGateOverride, true), Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "points each memory source at the imported chat message, inside the private circle only",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -121,7 +150,7 @@ describe("chat import memory for chat circles", () => {
         const built = yield* buildImportedChatMemorySource({
           currentDate: "2026-10-12",
           organizationId: REINTERSECT_ORG_ID,
-          teamId: TEAM_ID,
+          window: WINDOW,
           messages,
         });
         const chatRows = yield* db.teamMessageBoardPostComment.findMany({
@@ -146,6 +175,64 @@ describe("chat import memory for chat circles", () => {
               : Option.none(),
           ),
         ).toEqual(Array.map(messages, ({ id }) => Option.some({ postId: null, replyId: id })));
+        expect(built.source.circles[0]?.bookmarks).toBeUndefined();
+        expect(built.scopeKinds).toEqual(["circle"]);
+      }).pipe(Effect.locally(MemoryFeatureGateOverride, true), Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "extracts a public channel in a public circle like live public circle chat, workspace included",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* history;
+        yield* db.team.update({ where: { id: TEAM_ID }, data: { visibility: "public" } });
+
+        const messages = yield* loadChatDayMessages({ importId: CHAT_IMPORT_ID, window: WINDOW });
+        const built = yield* buildImportedChatMemorySource({
+          currentDate: "2026-10-12",
+          organizationId: REINTERSECT_ORG_ID,
+          window: WINDOW,
+          messages,
+        });
+
+        expect(built.source.mode).toMatchObject({
+          sourceKind: "circle_conversation",
+          privateSource: false,
+        });
+        expect(built.source.circles[0]?.bookmarks?.length).toBeGreaterThan(0);
+        expect(built.source.identities.circleIds).toEqual([{ handle: "c1", teamId: TEAM_ID }]);
+        expect(built.scopeKinds).toEqual(["circle", "workspace"]);
+      }).pipe(Effect.locally(MemoryFeatureGateOverride, true), Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps a private channel inside its circle even when the circle is public",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* history;
+        yield* db.team.update({ where: { id: TEAM_ID }, data: { visibility: "public" } });
+
+        const privateWindow = { ...WINDOW, privateSource: true };
+        const messages = yield* loadChatDayMessages({
+          importId: CHAT_IMPORT_ID,
+          window: privateWindow,
+        });
+        const built = yield* buildImportedChatMemorySource({
+          currentDate: "2026-10-12",
+          organizationId: REINTERSECT_ORG_ID,
+          window: privateWindow,
+          messages,
+        });
+
+        expect(built.source.mode).toMatchObject({ privateSource: true });
+        expect(built.source.circles[0]?.bookmarks).toBeUndefined();
+        expect(built.scopeKinds).toEqual(["circle"]);
       }).pipe(Effect.locally(MemoryFeatureGateOverride, true), Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

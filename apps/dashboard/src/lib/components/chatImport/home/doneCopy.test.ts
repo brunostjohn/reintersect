@@ -1,6 +1,6 @@
 import type { DoneSummary } from "./doneCopy";
 import { describe, expect, it } from "vitest";
-import { directMessagesLine, doneSummaryLine, emojiSkippedLine } from "./doneCopy";
+import { directMessagesLine, doneSummaryLine, emojiSkippedLine, rememberingLine } from "./doneCopy";
 
 const summary = (counts: Partial<DoneSummary>): DoneSummary => ({
   historySource: "export",
@@ -94,6 +94,23 @@ describe("emojiSkippedLine", () => {
     );
     expect(emojiSkippedLine(12)).toBe(
       "12 emoji stayed behind. They were already here or their images can't be used.",
+    );
+  });
+});
+
+describe("rememberingLine", () => {
+  it("says memory is still being read before a plan exists", () => {
+    expect(rememberingLine({ done: 0, planned: 0 })).toBe(
+      "Reintersect is still reading your history for memories…",
+    );
+  });
+
+  it("counts the conversations read once memory is planned", () => {
+    expect(rememberingLine({ done: 40, planned: 1180 })).toBe(
+      "Reintersect is still reading your history for memories, 40 of 1,180 conversations so far…",
+    );
+    expect(rememberingLine({ done: 0, planned: 1 })).toBe(
+      "Reintersect is still reading your history for memories, 0 of 1 conversation so far…",
     );
   });
 });

@@ -1,5 +1,6 @@
 import type { ChatMessage } from "@reintersect/chat-structuring/contract";
 import type { Option } from "effect";
+import type { BackfillCommand } from "#evals/structuring/backfill/types";
 import type { IrcSplit } from "#evals/structuring/irc/manifest";
 import type { LaneCommand } from "#evals/structuring/lanes/types";
 import type { PromiseCommand } from "#evals/structuring/promise/types";
@@ -83,6 +84,7 @@ export type StructuringCommand =
   | { readonly _tag: "cardTaskRun"; readonly options: CardTaskRunOptions }
   | { readonly _tag: "cardTaskRescore"; readonly options: CardTaskRescoreOptions }
   | { readonly _tag: "shadowReport"; readonly options: ShadowReportOptions }
+  | BackfillCommand
   | PromiseCommand
   | LaneCommand
   | ReplayCommand;

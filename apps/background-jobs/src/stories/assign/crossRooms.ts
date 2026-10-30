@@ -3,8 +3,10 @@ import { type Prisma, PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, HashMap, Option, pipe } from "effect";
 import { storyEmbeddingModel } from "#stories/config";
 import { STORY_DETECTION_SEMANTIC } from "#stories/themes/edges";
-import { nearestNeighbors } from "#stories/themes/knn";
+import { unitDirectionsOf } from "#stories/themes/knn";
+import { cosineBaseline } from "#stories/themes/moments";
 import { STORY_DETECTION_HORIZON } from "#stories/themes/room";
+import { makeSlicedPause } from "#stories/themes/slices";
 import { STORY_EMBEDDING_DIMENSIONS } from "#stories/themes/types";
 import { audienceRoomKey } from "./rows.ts";
 
@@ -41,17 +43,18 @@ const loadRoomVectors = Effect.fn("stories.assign.roomVectors")(function* (
     where,
     select: { sourceKey: true, embedding: true, embeddingModel: true },
   });
+  const pause = yield* makeSlicedPause;
+
   const units = Array.filterMap(rows, ({ sourceKey, embedding, embeddingModel }) =>
     Option.liftPredicate(
       { unitKey: sourceKey, vector: embedding },
       () => embeddingModel === model && embedding.length === STORY_EMBEDDING_DIMENSIONS,
     ),
   );
-  const { baseline } = nearestNeighbors({
-    vectors: units,
+  const baseline = yield* cosineBaseline({
+    units: unitDirectionsOf(units, STORY_EMBEDDING_DIMENSIONS),
     dimensions: STORY_EMBEDDING_DIMENSIONS,
-    k: 0,
-    minCosine: STORY_DETECTION_SEMANTIC.knnMinCosine,
+    pause,
   });
 
   return {

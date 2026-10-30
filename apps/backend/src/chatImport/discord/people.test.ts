@@ -1,5 +1,6 @@
 import { Headers } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { StoryScheduling } from "@reintersect/background-jobs/services/storyScheduling";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -15,6 +16,7 @@ import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { Array, type Context, Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
 import { CurrentPaid } from "#middleware/paid/definition";
+import { StorySchedulerLive } from "#mutations/server/stories/scheduler";
 import { BetterAuth } from "#services/index";
 import { discordJoinUrl } from "./joinLink";
 import { allowDiscordPeople, confirmDiscordPeople } from "./people";
@@ -53,14 +55,21 @@ vi.mock("#routes/member", async () => {
   };
 });
 
-const testLayer = () =>
-  Layer.mergeAll(
+const testLayer = () => {
+  const redis = memoryRedisLayer();
+
+  return Layer.mergeAll(
     pglitePrismaLayer(),
     AnalyticsTestLayer,
     BackgroundJobsTestLayer,
-    memoryRedisLayer(),
+    redis,
     Layer.succeed(BetterAuth, {} as unknown as Context.Tag.Service<typeof BetterAuth>),
+    StorySchedulerLive.pipe(
+      Layer.provide(StoryScheduling.DefaultWithoutDependencies),
+      Layer.provide(Layer.merge(BackgroundJobsTestLayer, redis)),
+    ),
   );
+};
 
 const asAdmin = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.provideService(CurrentPaid, discordAdmin), Effect.provide(testLayer()));

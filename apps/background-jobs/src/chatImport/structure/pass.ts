@@ -1,9 +1,13 @@
 import type { LogRowsContext } from "#circleChat/place/logRows";
-import type { StructuringMessage } from "#circleChat/types";
+import type { CircleScope, PlacementPass, StructuringMessage } from "#circleChat/types";
 import { newConversationKey, SMALLTALK } from "@reintersect/chat-structuring/contract";
 import { Array, Clock, Effect, Either, HashSet, Option } from "effect";
 import { loadBackfillContext } from "#chatImport/structure/context";
-import { hasLivePending, loadBackfillTargets } from "#chatImport/structure/targets";
+import {
+  hasLivePending,
+  loadBackfillTargets,
+  loadRecheckTargets,
+} from "#chatImport/structure/targets";
 import { structuringSettings } from "#circleChat/config";
 import { UNPRICED_CALL_USD } from "#circleChat/constants";
 import { structuringCtx } from "#circleChat/place/actor";
@@ -16,7 +20,13 @@ import {
 } from "#circleChat/place/log";
 import { FINAL_FAILURE, reasonRows, runRows } from "#circleChat/place/logRows";
 import { runPlacementPipelines } from "#circleChat/place/pipelines";
-import { movesOf, planDecisions, resumedRun, titleHintsOf } from "#circleChat/place/plan";
+import {
+  movesOf,
+  planDecisions,
+  resumedRun,
+  titleHintsOf,
+  unsettledIds,
+} from "#circleChat/place/plan";
 
 export type BackfillPassResult =
   | { readonly _tag: "Busy" }
@@ -39,6 +49,8 @@ export interface BackfillPassOptions {
   readonly through: Date;
 }
 
+const recheckRequestKey = (requestKey: string) => `${requestKey}:recheck`;
+
 const logTargets = (rows: ReadonlyArray<StructuringMessage>) =>
   Array.map(rows, ({ message, filing }) => ({ messageId: message.id, filing }));
 
@@ -48,25 +60,29 @@ const postIdOf = (requestKey: string, conversation: string) =>
     onSome: (key) => Option.some(machinePostId(requestKey, key)),
   });
 
-const placeTargets = Effect.fn("chatImport.structure.placeTargets")(function* ({
-  importId,
-  teamId,
+interface PlacedBatch {
+  readonly attempted: number;
+  readonly costUsd: number;
+  readonly conversationsCreated: number;
+  readonly touchedPostIds: ReadonlyArray<string>;
+  readonly unsettledIds: ReadonlyArray<string>;
+}
+
+interface PlaceBatchOptions {
+  readonly circle: CircleScope;
+  readonly requestKey: string;
+  readonly pass: PlacementPass;
+  readonly loaded: ReadonlyArray<StructuringMessage>;
+}
+
+const placeBatch = Effect.fn("chatImport.structure.placeBatch")(function* ({
+  circle,
   requestKey,
-  after,
-  through,
-}: BackfillPassOptions) {
+  pass,
+  loaded,
+}: PlaceBatchOptions) {
   const settings = yield* structuringSettings;
-  const nowMs = yield* Clock.currentTimeMillis;
 
-  const opened = yield* openCircle(teamId);
-
-  if (Either.isLeft(opened)) return { _tag: "Closed" } satisfies BackfillPassResult;
-  if (yield* hasLivePending({ teamId, nowMs })) {
-    return { _tag: "LivePending" } satisfies BackfillPassResult;
-  }
-
-  const circle = opened.right;
-  const loaded = yield* loadBackfillTargets({ importId, teamId, requestKey, after, through });
   const logged = yield* loadLoggedDecisions(requestKey);
   const loggedIds = HashSet.fromIterable(Array.map(logged, ({ messageId }) => messageId));
   const resuming = Array.isNonEmptyReadonlyArray(logged);
@@ -80,19 +96,20 @@ const placeTargets = Effect.fn("chatImport.structure.placeTargets")(function* ({
 
   if (!Array.isNonEmptyReadonlyArray(targets)) {
     return resuming
-      ? ({
-          _tag: "Placed",
+      ? Option.some<PlacedBatch>({
           attempted: 0,
           costUsd: 0,
           conversationsCreated: 0,
           touchedPostIds: touchedBy(Array.filterMap(logged, ({ chosen }) => chosen)),
-        } satisfies BackfillPassResult)
-      : ({ _tag: "Empty" } satisfies BackfillPassResult);
+          unsettledIds: [],
+        })
+      : Option.none<PlacedBatch>();
   }
 
   const { request, people, statuses, privacy } = yield* loadBackfillContext({
     circle,
     requestKey,
+    pass,
     targets,
     sources: settings.sources,
   });
@@ -100,7 +117,7 @@ const placeTargets = Effect.fn("chatImport.structure.placeTargets")(function* ({
     ? { primary: resumedRun({ pipeline: settings.primary, decisions: logged }) }
     : yield* runPlacementPipelines({
         circle,
-        pass: "place",
+        pass,
         request,
         people,
         statuses,
@@ -111,9 +128,9 @@ const placeTargets = Effect.fn("chatImport.structure.placeTargets")(function* ({
       });
   const decisions = planDecisions({ run: primary, request, nowMs: request.atMs });
   const context: LogRowsContext = {
-    teamId,
+    teamId: circle.teamId,
     requestKey,
-    pass: "place",
+    pass,
     cards: request.cards,
     targets: logTargets(targets),
   };
@@ -126,27 +143,89 @@ const placeTargets = Effect.fn("chatImport.structure.placeTargets")(function* ({
   const ctx = yield* structuringCtx({ circle, targets });
   const applied = yield* Effect.if(Array.isNonEmptyReadonlyArray(moves), {
     onTrue: () =>
-      applyPlacements({ teamId, requestKey, moves, titleHints: titleHintsOf(primary), ctx }),
+      applyPlacements({
+        teamId: circle.teamId,
+        requestKey,
+        moves,
+        titleHints: titleHintsOf(primary),
+        ctx,
+      }),
     onFalse: () => Effect.succeed({ messages: [], createdPostIds: Array.empty<string>() }),
   });
-  const spent =
-    primary.pipeline === "frontier" && !resuming
-      ? Option.getOrElse(primary.call.costUsd, () => UNPRICED_CALL_USD)
-      : 0;
+
+  return Option.some<PlacedBatch>({
+    attempted: targets.length,
+    costUsd:
+      primary.pipeline === "frontier" && !resuming
+        ? Option.getOrElse(primary.call.costUsd, () => UNPRICED_CALL_USD)
+        : 0,
+    conversationsCreated: applied.createdPostIds.length,
+    touchedPostIds: touchedBy(Array.map(moves, ({ conversation }) => conversation)),
+    unsettledIds: unsettledIds({
+      run: primary,
+      targetIds: Array.map(targets, ({ message }) => message.id),
+    }),
+  });
+});
+
+const placeTargets = Effect.fn("chatImport.structure.placeTargets")(function* ({
+  importId,
+  teamId,
+  requestKey,
+  after,
+  through,
+}: BackfillPassOptions) {
+  const nowMs = yield* Clock.currentTimeMillis;
+
+  const opened = yield* openCircle(teamId);
+
+  if (Either.isLeft(opened)) return { _tag: "Closed" } satisfies BackfillPassResult;
+  if (yield* hasLivePending({ teamId, nowMs })) {
+    return { _tag: "LivePending" } satisfies BackfillPassResult;
+  }
+
+  const circle = opened.right;
+  const placed = yield* placeBatch({
+    circle,
+    requestKey,
+    pass: "place",
+    loaded: yield* loadBackfillTargets({ importId, teamId, requestKey, after, through }),
+  });
+
+  if (Option.isNone(placed)) return { _tag: "Empty" } satisfies BackfillPassResult;
+
+  const recheckKey = recheckRequestKey(requestKey);
+  const rechecked = yield* placeBatch({
+    circle,
+    requestKey: recheckKey,
+    pass: "recheck",
+    loaded: yield* loadRecheckTargets({
+      importId,
+      teamId,
+      requestKey: recheckKey,
+      messageIds: placed.value.unsettledIds,
+    }),
+  });
+  const batches = [placed.value, ...Option.toArray(rechecked)];
+  const total = (count: (batch: PlacedBatch) => number) =>
+    Array.reduce(batches, 0, (sum, batch) => sum + count(batch));
 
   yield* Effect.annotateCurrentSpan({
-    "chat_import.structure.targets": targets.length,
-    "chat_import.structure.moves": moves.length,
-    "chat_import.structure.conversations_created": applied.createdPostIds.length,
-    "chat_import.structure.resumed": resuming,
+    "chat_import.structure.targets": placed.value.attempted,
+    "chat_import.structure.unsettled": placed.value.unsettledIds.length,
+    "chat_import.structure.rechecked": Option.match(rechecked, {
+      onNone: () => 0,
+      onSome: ({ attempted }) => attempted,
+    }),
+    "chat_import.structure.conversations_created": total((batch) => batch.conversationsCreated),
   });
 
   return {
     _tag: "Placed",
-    attempted: targets.length,
-    costUsd: spent,
-    conversationsCreated: applied.createdPostIds.length,
-    touchedPostIds: touchedBy(Array.map(moves, ({ conversation }) => conversation)),
+    attempted: placed.value.attempted,
+    costUsd: total((batch) => batch.costUsd),
+    conversationsCreated: total((batch) => batch.conversationsCreated),
+    touchedPostIds: Array.dedupe(Array.flatMap(batches, (batch) => batch.touchedPostIds)),
   } satisfies BackfillPassResult;
 });
 
@@ -158,6 +237,20 @@ export const runBackfillPass = Effect.fn("chatImport.structure.pass")(function* 
   return Option.getOrElse(outcome, (): BackfillPassResult => ({ _tag: "Busy" }));
 });
 
+export const abandonLoggedPass = Effect.fn("chatImport.structure.abandonLoggedPass")(function* (
+  requestKey: string,
+) {
+  yield* failLoggedRequest(recheckRequestKey(requestKey));
+
+  const logged = yield* loadLoggedDecisions(requestKey);
+
+  if (!Array.isNonEmptyReadonlyArray(logged)) return false;
+
+  yield* failLoggedRequest(requestKey);
+
+  return true;
+});
+
 export const abandonBackfillPass = Effect.fn("chatImport.structure.abandonPass")(function* ({
   importId,
   teamId,
@@ -167,13 +260,13 @@ export const abandonBackfillPass = Effect.fn("chatImport.structure.abandonPass")
 }: BackfillPassOptions) {
   const settings = yield* structuringSettings;
 
-  const logged = yield* loadLoggedDecisions(requestKey);
+  const logged = yield* abandonLoggedPass(requestKey);
 
-  if (Array.isNonEmptyReadonlyArray(logged)) return yield* failLoggedRequest(requestKey);
+  if (logged) return;
 
   const targets = yield* loadBackfillTargets({ importId, teamId, requestKey, after, through });
 
-  return yield* writePlacementLogRows(
+  yield* writePlacementLogRows(
     reasonRows(
       { teamId, requestKey, pass: "place", cards: [], targets: logTargets(targets) },
       { pipeline: settings.primary, outcome: "failed", fallbackReason: FINAL_FAILURE },

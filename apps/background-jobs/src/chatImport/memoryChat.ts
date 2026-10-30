@@ -1,17 +1,25 @@
-import type { MemoryMessageIdentity } from "@reintersect/agent-memory";
+import type { MemoryMessageIdentity, MemoryScopeKind } from "@reintersect/agent-memory";
 import type { SlackMemoryWindow } from "#memory/chatArchiveWindow";
 import type { RawChatMessage } from "#memory/rawChatSource";
 import { PrismaService } from "@reintersect/database";
-import { Array, Duration, Effect, Option, pipe } from "effect";
-import { CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS } from "#chatImport/constants";
+import { Array, Effect, Option, pipe } from "effect";
+import {
+  CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS,
+  CHAT_IMPORT_MEMORY_MESSAGE_OVERHEAD_CHARS,
+  CHAT_IMPORT_MEMORY_PART_CHARS,
+} from "#chatImport/constants";
 import { SlackMemoryCircleRemovedError } from "#memory/chatArchiveSource";
+import { windowRangeWhere } from "#memory/chatArchiveWindow";
 import { buildRawChatMemorySource, safeChatText } from "#memory/rawChatSource";
 import { UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
 import { clip } from "#memory/transcript";
 
-const DAY_MS = Duration.toMillis(Duration.days(1));
+const CHAT_PART_MAX_ROWS =
+  CHAT_IMPORT_MEMORY_PART_CHARS / CHAT_IMPORT_MEMORY_MESSAGE_OVERHEAD_CHARS + 1;
 
-const CHAT_DAY_MAX_ROWS = 500;
+const PRIVATE_CHAT_SCOPE_KINDS: ReadonlyArray<MemoryScopeKind> = ["circle"];
+
+const PUBLIC_CHAT_SCOPE_KINDS: ReadonlyArray<MemoryScopeKind> = ["circle", "workspace"];
 
 export interface ChatDayOptions {
   readonly importId: string;
@@ -24,7 +32,6 @@ export const loadChatDayMessages = Effect.fn("chatImport.memory.chatDayMessages"
 }: ChatDayOptions) {
   const db = yield* PrismaService;
 
-  const dayStart = new Date(`${window.day}T00:00:00.000Z`);
   const rows = yield* db.chatArchiveMessage.findMany({
     where: {
       importId,
@@ -35,10 +42,10 @@ export const loadChatDayMessages = Effect.fn("chatImport.memory.chatDayMessages"
       plainText: { not: "" },
       author: { is: { isBot: false } },
       comment: { is: { streamEntry: { isNot: null } } },
-      createdAt: { gte: dayStart, lt: new Date(dayStart.getTime() + DAY_MS) },
+      ...windowRangeWhere(window),
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    take: CHAT_DAY_MAX_ROWS,
+    take: CHAT_PART_MAX_ROWS,
     select: {
       commentId: true,
       plainText: true,
@@ -73,20 +80,23 @@ export const loadChatDayMessages = Effect.fn("chatImport.memory.chatDayMessages"
 export interface ImportedChatMemorySourceOptions {
   readonly currentDate: string;
   readonly organizationId: string;
-  readonly teamId: string;
+  readonly window: SlackMemoryWindow;
   readonly messages: ReadonlyArray<RawChatMessage>;
 }
 
 export const buildImportedChatMemorySource = Effect.fn("chatImport.memory.chatSource")(function* ({
   currentDate,
   organizationId,
-  teamId,
+  window,
   messages,
 }: ImportedChatMemorySourceOptions) {
   const db = yield* PrismaService;
 
   const team = yield* db.team
-    .findUnique({ where: { id: teamId }, select: { name: true, org: { select: { name: true } } } })
+    .findUnique({
+      where: { id: window.teamId },
+      select: { name: true, visibility: true, org: { select: { name: true } } },
+    })
     .pipe(
       Effect.flatMap((found) =>
         Option.match(Option.fromNullable(found), {
@@ -94,20 +104,24 @@ export const buildImportedChatMemorySource = Effect.fn("chatImport.memory.chatSo
             Effect.fail(
               new SlackMemoryCircleRemovedError({
                 message: "The circle these chat messages were imported into no longer exists.",
-                teamId,
+                teamId: window.teamId,
               }),
             ),
           onSome: Effect.succeed,
         }),
       ),
     );
-
-  return yield* buildRawChatMemorySource({
-    circle: { teamId, name: team.name, workspaceName: team.org.name || UNNAMED_WORKSPACE },
+  const privateSource = window.privateSource || team.visibility === "private";
+  const built = yield* buildRawChatMemorySource({
+    circle: {
+      teamId: window.teamId,
+      name: team.name,
+      workspaceName: team.org.name || UNNAMED_WORKSPACE,
+    },
     currentDate,
     organizationId,
-    privateSource: true,
-    circleScopeOnly: true,
+    privateSource,
+    circleScopeOnly: privateSource,
     messages,
     identityFor: ({ handle, messageId, authorMemberId }): MemoryMessageIdentity => ({
       handle,
@@ -117,4 +131,9 @@ export const buildImportedChatMemorySource = Effect.fn("chatImport.memory.chatSo
       replyId: messageId,
     }),
   });
+
+  return {
+    ...built,
+    scopeKinds: privateSource ? PRIVATE_CHAT_SCOPE_KINDS : PUBLIC_CHAT_SCOPE_KINDS,
+  };
 });

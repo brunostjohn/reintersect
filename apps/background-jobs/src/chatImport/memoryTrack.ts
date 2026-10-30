@@ -1,6 +1,8 @@
 import type { ChatImportRow, ChatImportTrackStatus } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
+import { isChatMode } from "#chatImport/chatMode";
+import { advanceImportedPostMemoryCursors } from "#chatImport/memoryCursor";
 import { MemoryScheduling } from "#memory/scheduling";
 
 export const LIVE_IMPORT_STATUSES = ["active", "completed"] as const;
@@ -36,6 +38,9 @@ export const queueChatImportMemory = Effect.fn("chatImport.queueMemory")(functio
   const memoryScheduling = yield* MemoryScheduling;
 
   const importId = chatImport.id;
+
+  yield* advanceImportedPostMemoryCursors(importId).pipe(Effect.when(() => isChatMode(chatImport)));
+
   const queued = yield* moveMemoryTrack({
     importId,
     from: ["idle"],

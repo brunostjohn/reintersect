@@ -21,7 +21,9 @@ interface ChatWindowRefOptions {
 }
 
 export const chatWindowRef = ({ provider, window }: ChatWindowRefOptions) =>
-  `${provider}:${window.sourceChannelId}:${window.day}`;
+  window.part === 0
+    ? `${provider}:${window.sourceChannelId}:${window.day}`
+    : `${provider}:${window.sourceChannelId}:${window.day}:${window.part}`;
 
 export interface ChatArchiveMemorySourceOptions {
   readonly currentDate: string;

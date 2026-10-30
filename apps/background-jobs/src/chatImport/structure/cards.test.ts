@@ -1,8 +1,10 @@
+import type { CardModelRequest, CardModelResponse } from "#circleChat/cards/model";
 import type { StatusChangeNotificationRequest } from "#notifications/circleChat/types";
 import { describe, expect, it } from "@effect/vitest";
 import { QUIET_AFTER } from "@reintersect/chat-structuring/status";
 import { ALL_HANDS_TEAM_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
-import { Duration, Effect, Layer, Option, TestClock } from "effect";
+import { Array, Duration, Effect, Layer, Option, Schema, TestClock } from "effect";
+import { seedEventInstall } from "#apps/events/testFixtures";
 import { fileImportedConversation } from "#chatImport/chat/conversations";
 import {
   archiveSeed,
@@ -13,9 +15,13 @@ import {
   seedChatImport,
 } from "#chatImport/chat/testFixtures";
 import { settleImportedCard } from "#chatImport/structure/cards";
+import { applyCardChanges } from "#circleChat/cards/apply";
+import { CardTaskModel } from "#circleChat/cards/model";
+import { CircleChatSchedulingLive } from "#circleChat/schedulingLive";
 import { circleScope } from "#circleChat/testFixtures";
 import { MemoryFeatureGateOverride } from "#memory/flag";
 import { CircleChatNotificationScheduling } from "#notifications/circleChat/scheduling";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 
 const TEAM_ID = ALL_HANDS_TEAM_ID;
 
@@ -40,6 +46,45 @@ const RecordingNotifications = Layer.succeed(CircleChatNotificationScheduling, {
 });
 
 const testLayer = Layer.merge(ChatImportTestLayer, RecordingNotifications);
+
+const SHORT_LINE = "Kai has the copy";
+
+const ANSWERS: Record<string, unknown> = {
+  status: {
+    statusId: "discussing",
+    waitingOn: [],
+    waitingOnRoom: false,
+    evidenceMessageIds: [],
+    confidence: 0.6,
+    relayed: [],
+  },
+  line: { line: SHORT_LINE, show: true },
+  title: { title: "Pricing page launch day" },
+  settled: { proposals: [] },
+};
+
+const AnsweringCardModel = Layer.succeed(
+  CardTaskModel,
+  new CardTaskModel({
+    generate: <A, I extends Record<string, unknown>>(request: CardModelRequest<A, I>) =>
+      Effect.succeed<CardModelResponse<A>>({
+        value: Schema.decodeUnknownOption(request.schema)(ANSWERS[request.context.task]),
+        costUsd: Option.some(0.001),
+      }),
+  }),
+);
+
+const answeringLayer = Layer.mergeAll(
+  ChatImportTestLayer,
+  RecordingNotifications,
+  AnsweringCardModel,
+  CircleChatSchedulingLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer)),
+);
+
+const appJobs = (jobId: string) =>
+  Effect.flatMap(BackgroundJobsTest, (jobs) => jobs.getScheduledJobs).pipe(
+    Effect.map(Array.filter((job) => job.jobId === jobId)),
+  );
 
 const atWallClock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(TestClock.setTime(Date.now()), effect);
@@ -172,6 +217,33 @@ describe("settleImportedCard", () => {
   );
 
   it.effect(
+    "moves the conversation's memory cursor past its imported history as it settles",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const postId = yield* importedConversation({ firstTs: OLD_TS, secondTs: OLD_REPLY_TS });
+        const newest = yield* db.teamMessageBoardPostEvent.findFirstOrThrow({
+          where: { rootPostId: postId, kind: "reply" },
+          orderBy: [{ sortPath: "desc" }, { id: "desc" }],
+          select: { id: true, sortPath: true },
+        });
+
+        expect(
+          yield* db.agentMemoryPostCursor.findUniqueOrThrow({
+            where: { postId },
+            select: { lastExtractedEventId: true, lastExtractedSortPath: true },
+          }),
+        ).toEqual({ lastExtractedEventId: newest.id, lastExtractedSortPath: newest.sortPath });
+      }).pipe(
+        atWallClock,
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(testLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "leaves a conversation alone once someone has written in it since the import",
     () =>
       Effect.gen(function* () {
@@ -201,6 +273,100 @@ describe("settleImportedCard", () => {
         atWallClock,
         Effect.locally(MemoryFeatureGateOverride, true),
         Effect.provide(testLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "regenerates a short line once, without telling anyone",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        scheduled.length = 0;
+
+        const postId = yield* importedConversation({
+          firstTs: secondsAgo(7200),
+          secondTs: secondsAgo(3600),
+        });
+        const settled = yield* settleImportedCard({
+          circle: CIRCLE,
+          postId,
+          requestKey: "test-short-line",
+          refresh: true,
+        });
+
+        expect(
+          yield* db.cardTaskLog.findMany({
+            where: { postId, task: "line", role: "primary" },
+            orderBy: { requestKey: "asc" },
+            select: { requestKey: true, lineRetryAt: true },
+          }),
+        ).toEqual([
+          { requestKey: "test-short-line", lineRetryAt: expect.any(Date) },
+          { requestKey: "test-short-line:line-retry", lineRetryAt: null },
+        ]);
+        expect(
+          (yield* db.conversationCard.findUniqueOrThrow({ where: { id: postId } })).whereStands,
+        ).toBe(SHORT_LINE);
+        expect(settled.costUsd).toBeGreaterThan(0);
+        expect(settled.wakeAtMs).toEqual(Option.none());
+        expect(scheduled).toEqual([]);
+      }).pipe(
+        atWallClock,
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(answeringLayer),
+      ),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps imported history from every installed app, while a live card write still reaches them",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedEventInstall({
+          events: ["message.filed", "conversation.updated", "conversation.agreed"],
+          scopes: ["conversations:read"],
+        });
+
+        const postId = yield* importedConversation({ firstTs: OLD_TS, secondTs: OLD_REPLY_TS });
+
+        yield* settleImportedCard({
+          circle: CIRCLE,
+          postId,
+          requestKey: "test-settle-apps",
+          refresh: true,
+        });
+
+        const card = yield* db.conversationCard.findUniqueOrThrow({ where: { id: postId } });
+
+        expect(card.whereStands).toBe(SHORT_LINE);
+        expect(yield* appJobs("emit-app-conversation-updated-events")).toEqual([]);
+        expect(yield* appJobs("emit-app-conversation-agreed-events")).toEqual([]);
+        expect(yield* appJobs("emit-app-message-filed-events")).toEqual([]);
+
+        yield* applyCardChanges({
+          circle: CIRCLE,
+          requestKey: "test-live-write",
+          authors: [],
+          cardUpdates: [
+            {
+              postId,
+              revision: card.revision + 1,
+              whereStands: "Kai shipped the pricing page copy on Friday",
+              lineShown: true,
+            },
+          ],
+          phaseChange: Option.none(),
+        });
+
+        expect(yield* appJobs("emit-app-conversation-updated-events")).toHaveLength(1);
+      }).pipe(
+        atWallClock,
+        Effect.locally(MemoryFeatureGateOverride, true),
+        Effect.provide(answeringLayer),
       ),
     { timeout: 60_000 },
   );

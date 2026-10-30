@@ -1,4 +1,5 @@
 import type {
+  AssignRunOptions,
   CardTask,
   RescoredCardTask,
   StructuringCommand,
@@ -8,6 +9,12 @@ import { CORPUS_IDS } from "@reintersect/chat-structuring/corpus";
 import { Array, Either, Match, Option, ParseResult, Record, Schema } from "effect";
 import { parseEvalFlags } from "#evals/flags";
 import { ML_SCORER_DIRECTORY } from "#evals/structuring/assign/mlScorer";
+import {
+  BACKFILL_USAGE,
+  BackfillFlagFields,
+  backfillOptionsOf,
+  hasBackfillFlags,
+} from "#evals/structuring/backfill/args";
 import { IRC_SPLITS } from "#evals/structuring/irc/manifest";
 import { LANE_EVAL_USAGE, laneSuiteOf, parseLaneCommand } from "#evals/structuring/lanes/args";
 import { PROMISE_EVAL_USAGE, parsePromiseCommand } from "#evals/structuring/promise/args";
@@ -16,7 +23,7 @@ import { parseReplayCommand, REPLAY_EVAL_USAGE } from "#evals/structuring/replay
 const STRUCTURING_CORE_USAGE =
   "structuring: validate |status run|settled run|cards run|relay run [--pipeline=rules|frontier] [--allow-paid] [--out=<dir>] | status rescore|settled rescore <run.json> | assign run [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--pipeline=frontier|cascade|both] [--offline] [--allow-paid] [--weights=<tune.json>] [--out=<dir>] [--scorer-dir=<dir>] [--parity] [--scripts=<id,id>] | assign tune-scorer [--corpus=fixtures|interleave|irc] [--split=train|dev|test] [--max-escalation=<0..1>] [--out=<file>] [--closed-loop [--train-files=<n>] [--sweeps=<n>]] | irc import [--splits=train,dev,test] [--force] | shadow-report [--since=YYYY-MM-DD] [--until=YYYY-MM-DD] [--team=<circle id>] [--org=<organization id>] [--out=<dir>]";
 
-export const STRUCTURING_EVAL_USAGE = `${STRUCTURING_CORE_USAGE} | ${PROMISE_EVAL_USAGE} | ${REPLAY_EVAL_USAGE} | ${LANE_EVAL_USAGE}`;
+export const STRUCTURING_EVAL_USAGE = `${STRUCTURING_CORE_USAGE} | ${BACKFILL_USAGE} | ${PROMISE_EVAL_USAGE} | ${REPLAY_EVAL_USAGE} | ${LANE_EVAL_USAGE}`;
 
 export class StructuringArgsError extends Schema.TaggedError<StructuringArgsError>()(
   "StructuringArgsError",
@@ -47,6 +54,12 @@ const RunFlagsSchema = Schema.Struct({
   weights: Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
   out: Schema.optionalWith(Schema.NonEmptyTrimmedString, { as: "Option" }),
   scripts: Schema.optionalWith(Schema.String, { default: () => "" }),
+  ...BackfillFlagFields,
+});
+
+const CompareFlagsSchema = Schema.Struct({
+  a: Schema.NonEmptyTrimmedString,
+  b: Schema.NonEmptyTrimmedString,
 });
 
 const TuneFlagsSchema = Schema.Struct({
@@ -150,11 +163,17 @@ const parseRun = (tokens: ReadonlyArray<string>) =>
       return Either.left(argsError(`Unknown fixture scripts ${Array.join(unknown, ", ")}`));
     }
 
-    return Either.map(
+    const backfill = {
+      streamWindow: flags["stream-window"],
+      route: flags.route,
+      dryRun: flags["dry-run"],
+      concurrency: flags.concurrency,
+    };
+
+    return Either.flatMap(
       corpusOf(flags.corpus),
-      (corpus): StructuringCommand => ({
-        _tag: "assignRun",
-        options: {
+      (corpus): Either.Either<StructuringCommand, StructuringArgsError> => {
+        const options: AssignRunOptions = {
           corpus,
           split: flags.split,
           pipeline: flags.pipeline,
@@ -165,10 +184,35 @@ const parseRun = (tokens: ReadonlyArray<string>) =>
           scorerDirectory: flags["scorer-dir"],
           parity: flags.parity,
           scripts,
-        },
-      }),
+        };
+
+        return Option.match(flags["backfill-batch"], {
+          onNone: () =>
+            hasBackfillFlags(backfill)
+              ? Either.left(
+                  argsError(
+                    "--stream-window, --route, --dry-run and --concurrency need --backfill-batch",
+                  ),
+                )
+              : Either.right<StructuringCommand>({ _tag: "assignRun", options }),
+          onSome: (batch) =>
+            Either.mapBoth(backfillOptionsOf({ batch, run: options, ...backfill }), {
+              onLeft: argsError,
+              onRight: (backfillOptions): StructuringCommand => ({
+                _tag: "assignBackfill",
+                options: backfillOptions,
+              }),
+            }),
+        });
+      },
     );
   });
+
+const parseCompare = (tokens: ReadonlyArray<string>) =>
+  Either.map(
+    decodeFlags(CompareFlagsSchema, tokens),
+    ({ a, b }): StructuringCommand => ({ _tag: "assignCompare", options: { a, b } }),
+  );
 
 const parseTune = (tokens: ReadonlyArray<string>) =>
   Either.flatMap(decodeFlags(TuneFlagsSchema, tokens), (flags) =>
@@ -266,12 +310,21 @@ const parseOwnArgs = (command: string, paths: ReadonlyArray<string>) =>
     ),
   );
 
+const parseAssign = (subcommand: string, tokens: ReadonlyArray<string>) =>
+  Match.value(subcommand).pipe(
+    Match.when("run", () => parseRun(tokens)),
+    Match.when("tune-scorer", () => parseTune(tokens)),
+    Match.when("compare", () => parseCompare(tokens)),
+    Match.option,
+  );
+
 export const parseStructuringCommand = (
   command: string,
   paths: ReadonlyArray<string>,
 ): Either.Either<StructuringCommand, StructuringArgsError> => {
   const [subcommand = "", ...tokens] = paths;
   const ownArgs = parseOwnArgs(command, paths);
+  const assign = command === "assign" ? parseAssign(subcommand, tokens) : Option.none();
 
   if (command === "validate") {
     return Array.isNonEmptyReadonlyArray(paths)
@@ -280,8 +333,7 @@ export const parseStructuringCommand = (
   }
   if (command === "shadow-report") return parseShadowReport(paths);
   if (Option.isSome(ownArgs)) return Either.mapLeft(ownArgs.value, argsError);
-  if (command === "assign" && subcommand === "run") return parseRun(tokens);
-  if (command === "assign" && subcommand === "tune-scorer") return parseTune(tokens);
+  if (Option.isSome(assign)) return assign.value;
   if (command === "irc" && subcommand === "import") return parseImport(tokens);
   const cardTask = cardTaskOf(command);
   const rescoredTask = Array.findFirst(RESCORED_TASKS, (task) => task === command);

@@ -123,6 +123,7 @@ const readCircleLane = Effect.fn("dmExtras.promises.circleLane.read")(function* 
     cursor: { at, id: cursor.id },
     requestKey: `${requestKey}-${last.value.id}`,
     nowMs,
+    timing: "live",
   });
 
   yield* writeTeamCursor(teamId, { atMs: last.value.createdAt.getTime(), id: last.value.id });

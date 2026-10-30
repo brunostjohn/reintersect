@@ -18,9 +18,11 @@ const CANONICAL_LINK_CONCURRENCY = 2;
 
 const CHAT_MESSAGE_SELECT = {
   content: true,
+  createdAt: true,
   postId: true,
   teamId: true,
   author: { select: { memberId: true } },
+  chatArchiveMessage: { select: { id: true } },
   team: { select: { orgId: true } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
@@ -28,11 +30,21 @@ type ChatMessageRow = Prisma.TeamMessageBoardPostCommentGetPayload<{
   select: typeof CHAT_MESSAGE_SELECT;
 }>;
 
-const unfiledChatMessage = ({ author, content, postId, team, teamId }: ChatMessageRow) =>
+const unfiledChatMessage = ({
+  author,
+  chatArchiveMessage,
+  content,
+  createdAt,
+  postId,
+  team,
+  teamId,
+}: ChatMessageRow) =>
   postId === null && team !== null && teamId !== null
     ? Option.some({
         authorMemberId: author.memberId,
         content,
+        createdAt,
+        imported: chatArchiveMessage !== null,
         organizationId: team.orgId,
         teamId,
       })
@@ -82,7 +94,7 @@ export const bindChatMessageReferences = Effect.fn("circleChat.references.bind")
 
   if (Option.isNone(message)) return 0;
 
-  const { authorMemberId, content, organizationId, teamId } = message.value;
+  const { authorMemberId, content, createdAt, imported, organizationId, teamId } = message.value;
   const extracted = extractReferences({ appOrigins: [appUrl], documents: [content] });
   const canonical = yield* Effect.forEach(
     extracted,
@@ -94,6 +106,7 @@ export const bindChatMessageReferences = Effect.fn("circleChat.references.bind")
   ).pipe(Effect.map(Array.getSomes), Effect.provide(FetchHttpClient.layer));
   const references = settleReferences(canonical);
   const kept = HashSet.fromIterable(Array.map(references, ({ link }) => link.externalRef));
+  const dated = imported ? { createdAt } : {};
 
   const { added, gone } = yield* db.$transaction(
     Effect.gen(function* () {
@@ -124,8 +137,9 @@ export const bindChatMessageReferences = Effect.fn("circleChat.references.bind")
               authorMemberId,
               form,
               position,
+              ...dated,
             },
-            update: { provider: link.provider, teamId, authorMemberId, form, position },
+            update: { provider: link.provider, teamId, authorMemberId, form, position, ...dated },
           }),
         { discard: true },
       );
@@ -149,7 +163,7 @@ export const bindChatMessageReferences = Effect.fn("circleChat.references.bind")
         conversationId: null,
         created: integrationOccurrences(messageId, fresh),
         removed: integrationOccurrences(messageId, removed),
-      });
+      }).pipe(Effect.unless(() => imported));
 
       return { added: fresh, gone: removed };
     }),
@@ -162,6 +176,7 @@ export const bindChatMessageReferences = Effect.fn("circleChat.references.bind")
 
   yield* Effect.annotateCurrentSpan({
     "circle_chat.team_id": teamId,
+    "reference.imported": imported,
     "reference.occurrences": references.length,
     "reference.occurrences.changed": changed.length,
   });
@@ -175,9 +190,12 @@ export const bindChatMessageReferences = Effect.fn("circleChat.references.bind")
     organizationId,
   });
 
-  const extrasOn = yield* memoryExtrasOn({ job: CHAT_MESSAGE_REFERENCES_JOB, organizationId });
+  if (!imported) {
+    const extrasOn = yield* memoryExtrasOn({ job: CHAT_MESSAGE_REFERENCES_JOB, organizationId });
 
-  yield* scheduleMentionWriteBacks({ changed, organizationId }).pipe(Effect.when(() => extrasOn));
+    yield* scheduleMentionWriteBacks({ changed, organizationId }).pipe(Effect.when(() => extrasOn));
+  }
+
   yield* syncMessageContexts({
     messageId,
     blockRefs: pipe(

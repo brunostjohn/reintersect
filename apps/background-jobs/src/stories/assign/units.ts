@@ -3,6 +3,7 @@ import type { CascadeTrigger, CascadeUnit, RoomUnitsOptions } from "./types.ts";
 import { type Prisma, PrismaService } from "@reintersect/database";
 import { Array, Effect, HashMap, HashSet, Match, Option, Order, Record } from "effect";
 import { storyEmbeddingModel } from "#stories/config";
+import { loadImportedConversations } from "#stories/provenance";
 import { STORY_EMBEDDING_DIMENSIONS } from "#stories/themes/types";
 import { centroidOf, roomGateOf, storyStanding, whenAny } from "./rows.ts";
 
@@ -99,6 +100,7 @@ export const loadCascadeUnits = Effect.fn("stories.assign.units")(function* ({
       select: CARD_TRIGGER_SELECT,
     }),
   );
+  const imported = yield* loadImportedConversations(postIds);
   const calls = yield* whenAny(
     callIds,
     db.call.findMany({
@@ -155,7 +157,8 @@ export const loadCascadeUnits = Effect.fn("stories.assign.units")(function* ({
         Match.when("conversation", () =>
           Option.match(HashMap.get(cardsById, row.sourceId), {
             onNone: () => [],
-            onSome: (card) => conversationTriggers(card, isNew),
+            onSome: (card) =>
+              HashSet.has(imported, card.id) ? [] : conversationTriggers(card, isNew),
           }),
         ),
         Match.when("call", () =>

@@ -13,6 +13,11 @@ export interface DoneSummary {
   readonly windowDays: number;
 }
 
+export interface RememberingProgress {
+  readonly done: number;
+  readonly planned: number;
+}
+
 interface DirectMessagesSummary {
   readonly dmMessages: number;
   readonly dmConversations: number;
@@ -113,3 +118,8 @@ export const doneSummaryLine = (summary: DoneSummary) =>
 export const emojiSkippedLine = (count: number) => m.chat_import_done_emoji_skipped({ count });
 
 export const memoriesLine = (count: number) => m.chat_import_done_memories({ count });
+
+export const rememberingLine = ({ done, planned }: RememberingProgress) =>
+  planned === 0
+    ? m.chat_import_done_remembering()
+    : m.chat_import_done_remembering_progress({ done, count: planned });

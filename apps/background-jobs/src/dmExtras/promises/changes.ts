@@ -256,6 +256,7 @@ export interface ApplyPromiseChangesOptions {
   readonly settlement: Pick<PromiseSettlement, "revisions" | "withdrawals" | "releases">;
   readonly postOf: Readonly<Record<string, string | null>>;
   readonly taskLogId: string | null;
+  readonly fromHistory?: boolean;
 }
 
 export const applyPromiseChanges = Effect.fn("dmExtras.promises.applyChanges")(function* ({
@@ -264,6 +265,7 @@ export const applyPromiseChanges = Effect.fn("dmExtras.promises.applyChanges")(f
   settlement,
   postOf,
   taskLogId,
+  fromHistory = false,
 }: ApplyPromiseChangesOptions) {
   const analytics = yield* AnalyticsService;
 
@@ -301,6 +303,7 @@ export const applyPromiseChanges = Effect.fn("dmExtras.promises.applyChanges")(f
     Option.map(HashMap.get(users, ownerMemberId), (userId) =>
       analytics.forSubject({ memberId: ownerMemberId, orgId: organizationId, userId }),
     );
+  const historyMark = fromHistory ? { from_history: true } : {};
   const captureClosed = (promises: ReadonlyArray<StoredPromise>, by: "owner" | "counterpart") =>
     Effect.forEach(
       promises,
@@ -308,7 +311,12 @@ export const applyPromiseChanges = Effect.fn("dmExtras.promises.applyChanges")(f
         pipe(
           subjectOf(promise),
           Effect.transposeMapOption((subject) =>
-            subject.capture("promise_withdrawn", { promise_id: promise.id, source, by }),
+            subject.capture("promise_withdrawn", {
+              promise_id: promise.id,
+              source,
+              by,
+              ...historyMark,
+            }),
           ),
         ),
       { discard: true },
@@ -325,6 +333,7 @@ export const applyPromiseChanges = Effect.fn("dmExtras.promises.applyChanges")(f
             source,
             due_changed: promise.dueChanged,
             has_due: promise.hasDue,
+            ...historyMark,
           }),
         ),
       ),

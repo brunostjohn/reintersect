@@ -156,6 +156,7 @@ describe("importStage", () => {
       dmConversations: 6,
       channelsFolded: 0,
       memories: 0,
+      remembering: null,
       windowDays: 90,
     };
 
@@ -168,24 +169,22 @@ describe("importStage", () => {
     expect(importStage({ ...row, status: "completed" })).toStrictEqual(done);
   });
 
-  it("remembers what was said once files settle and before the import is done", () => {
+  it("finishes instead of waiting on memory once files settle", () => {
     const row = exportRow({
       messagesStatus: "completed",
       filesStatus: "completed",
       memoryStatus: "running",
       memoryUnitsDone: 40,
       memoryUnitsPlanned: 180,
+      messagesImported: 12,
     });
 
     expect(importStage({ ...row, groups: promotedGroups(row) })).toStrictEqual({
-      kind: "remembering",
+      kind: "promoting",
       provider: "slack",
-      done: 40,
-      planned: 180,
+      messages: 12,
+      threads: 0,
     });
-    expect(homeCardTitle({ kind: "remembering", provider: "slack", done: 40, planned: 180 })).toBe(
-      "Remembering what was said",
-    );
     expect(
       importStage({
         ...row,
@@ -196,6 +195,42 @@ describe("importStage", () => {
       }),
     ).toMatchObject({ kind: "done", provider: "slack", historySource: "export", memories: 212 });
   });
+
+  it("keeps reading for memories after the import is done", () => {
+    const row = exportRow({
+      status: "completed",
+      messagesStatus: "completed",
+      filesStatus: "completed",
+      memoryStatus: "running",
+      memoryUnitsDone: 40,
+      memoryUnitsPlanned: 180,
+      memoriesImported: 96,
+    });
+
+    expect(importStage(row)).toMatchObject({
+      kind: "done",
+      provider: "slack",
+      memories: 96,
+      remembering: { done: 40, planned: 180 },
+    });
+    expect(
+      importStage({ ...row, memoryStatus: "queued", memoryUnitsDone: 0, memoryUnitsPlanned: 0 }),
+    ).toMatchObject({ kind: "done", remembering: { done: 0, planned: 0 } });
+  });
+
+  it.each(["completed", "skipped", "failed", "idle"] as const)(
+    "says nothing more about memory once it is %s",
+    (memoryStatus) => {
+      const row = exportRow({
+        status: "completed",
+        memoryStatus,
+        memoryUnitsDone: 180,
+        memoryUnitsPlanned: 180,
+      });
+
+      expect(importStage(row)).toMatchObject({ kind: "done", remembering: null });
+    },
+  );
 
   it("counts the channels that became single conversations", () => {
     const row = exportRow({ status: "completed", messagesImported: 640, channelsFolded: 3 });
@@ -293,6 +328,7 @@ describe("homeCardTitle", () => {
       dmConversations: 0,
       channelsFolded: 0,
       memories: 0,
+      remembering: null,
       windowDays: 90,
     } as const;
 
@@ -320,6 +356,7 @@ describe("homeCardTitle", () => {
         dmConversations: 0,
         channelsFolded: 0,
         memories: 0,
+        remembering: null,
         windowDays: 90,
       }),
     ).toBe(true);
@@ -357,7 +394,7 @@ describe("importStage for a Discord server", () => {
     });
   });
 
-  it("downloads files, then promotes, then remembers", () => {
+  it("downloads files, then promotes, then is done while memory keeps going", () => {
     const crawled = discordRow({
       messagesStatus: "completed",
       filesStatus: "running",
@@ -375,10 +412,23 @@ describe("importStage for a Discord server", () => {
     });
     expect(
       importStage({ ...crawled, ...promoted, filesStatus: "completed", memoryStatus: "running" }),
-    ).toMatchObject({ kind: "remembering" });
+    ).toMatchObject({ kind: "promoting", threads: 12 });
     expect(
-      importStage({ ...crawled, ...promoted, filesStatus: "completed", status: "completed" }),
-    ).toMatchObject({ kind: "done", provider: "discord", historySource: "server" });
+      importStage({
+        ...crawled,
+        ...promoted,
+        filesStatus: "completed",
+        status: "completed",
+        memoryStatus: "running",
+        memoryUnitsDone: 3,
+        memoryUnitsPlanned: 20,
+      }),
+    ).toMatchObject({
+      kind: "done",
+      provider: "discord",
+      historySource: "server",
+      remembering: { done: 3, planned: 20 },
+    });
   });
 
   it("treats a Discord archive like an export", () => {

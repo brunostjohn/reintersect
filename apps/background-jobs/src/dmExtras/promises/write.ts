@@ -22,6 +22,8 @@ export interface PromiseRow {
   readonly confidence: number;
   readonly probable: boolean;
   readonly taskLogId: string | null;
+  readonly createdAt?: Date;
+  readonly fromHistory?: boolean;
 }
 
 export const promiseLineKey = (source: PromiseSource, sourceId: string) => `${source}:${sourceId}`;
@@ -93,6 +95,7 @@ export const writePromises = Effect.fn("dmExtras.promises.write")(function* (
           confidence: row.confidence,
           probable: row.probable,
           extractorVersion: PROMISE_PROMPT_VERSION,
+          createdAt: row.createdAt,
         })),
         skipDuplicates: true,
         select: {
@@ -131,6 +134,7 @@ export const writePromises = Effect.fn("dmExtras.promises.write")(function* (
           confidence: row.confidence,
           extractorVersion: PROMISE_PROMPT_VERSION,
           taskLogId: row.taskLogId,
+          createdAt: row.createdAt,
         })),
       });
 
@@ -145,17 +149,18 @@ export const writePromises = Effect.fn("dmExtras.promises.write")(function* (
       Option.match(
         Option.all({
           userId: HashMap.get(users, ownerMemberId),
-          source: Option.map(HashMap.get(byKey, sourceKey), ({ source }) => source),
+          row: HashMap.get(byKey, sourceKey),
         }),
         {
           onNone: () => Effect.void,
-          onSome: ({ userId, source }) =>
+          onSome: ({ userId, row }) =>
             analytics
               .forSubject({ memberId: ownerMemberId, orgId: organizationId, userId })
               .capture("promise_detected", {
                 promise_id: id,
-                source,
+                source: row.source,
                 has_due: dueAt !== null,
+                ...(row.fromHistory ? { from_history: true } : {}),
               }),
         },
       ),

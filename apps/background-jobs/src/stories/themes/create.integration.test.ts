@@ -25,6 +25,7 @@ import {
 } from "#stories/access/testFixtures";
 import { decisionRow, publishDecision, seedStory, sourceRow } from "#stories/assign/testFixtures";
 import { scheduledStoryJobs } from "#stories/jobs/testFixtures";
+import { linkToImport } from "#stories/provenanceTestFixtures";
 import { goesQuiet } from "#stories/quiet/decide";
 import { REGATE_STORY_SOURCES_JOB, RegateStorySourcesPayload } from "#stories/regate/contract";
 import { conversationUnitKey, dmWindowUnitKey } from "#stories/units/types";
@@ -514,6 +515,40 @@ describe("createDetectedStory", () => {
         expect(Exit.isFailure(exit)).toBe(true);
         expect(left).toBe(0);
         expect(yield* analytics.captured).toStrictEqual([]);
+      }).pipe(Effect.provide(CreateTestLayer)),
+    ACCESS_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "opens a normal first write for a story made only of imported history and an urgent one otherwise",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW.getTime());
+
+        const analytics = yield* analyticsFake();
+        const [imported, live] = yield* Effect.all(
+          Array.makeBy(2, () => seedConversation(ALL_HANDS_TEAM_ID)),
+        );
+
+        yield* linkToImport({ teamId: ALL_HANDS_TEAM_ID, postIds: [imported] });
+
+        const unitOf = (postId: string) =>
+          conversationUnit({ postId, startedAt: EARLY, lastActivityAt: EARLY });
+        const create = (first: string, ...rest: ReadonlyArray<string>) =>
+          createDetectedStory({
+            organizationId: REINTERSECT_ORG_ID,
+            room: Option.none(),
+            title: "Digest windows",
+            emoji: "📬",
+            units: [unitOf(first), ...Array.map(rest, unitOf)],
+            confidence: 0.9,
+          }).pipe(Effect.provide(analytics.layer));
+
+        const history = yield* create(imported);
+        const mixed = yield* create(imported, live);
+
+        expect(history.urgency).toBe("normal");
+        expect(mixed.urgency).toBe("urgent");
       }).pipe(Effect.provide(CreateTestLayer)),
     ACCESS_TEST_TIMEOUT,
   );

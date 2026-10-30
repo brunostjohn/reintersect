@@ -4,4 +4,5 @@ import { ASSIGN_STORY_UNITS_JOB, AssignStoryUnitsPayload } from "#stories/jobs/c
 export const AssignStoryUnitsDefinition = defineJob({
   id: ASSIGN_STORY_UNITS_JOB,
   payload: AssignStoryUnitsPayload,
+  concurrency: 2,
 });

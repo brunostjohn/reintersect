@@ -22,6 +22,11 @@ export interface ChatSliceRow {
   readonly author: PromotionAuthorSource;
 }
 
+export interface OpenChatRow {
+  readonly teamId: string;
+  readonly row: ChatSliceRow;
+}
+
 export interface ChatSliceCursor {
   readonly afterCreatedAt: string;
   readonly afterId: string;

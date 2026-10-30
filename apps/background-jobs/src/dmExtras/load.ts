@@ -2,7 +2,9 @@ import type { ChatMessage, People } from "@reintersect/chat-structuring/contract
 import type { TimedReaction } from "@reintersect/chat-structuring/status";
 import type { Prisma } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
+import type { PromiseCursor } from "./structure.ts";
 import type { DmPair } from "./types.ts";
+import { PROMISE_CONTEXT_MAX } from "@reintersect/chat-structuring/contract";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option, Order, pipe, Record } from "effect";
 import { VOICE_MEMO_TEXT_SELECT } from "#ai/voiceMemoTexts";
@@ -25,6 +27,16 @@ export const DM_MESSAGE_SELECT = {
 } satisfies Prisma.MemberChatMessageSelect;
 
 export type DmMessageRow = Prisma.MemberChatMessageGetPayload<{ select: typeof DM_MESSAGE_SELECT }>;
+
+export const DM_WINDOW_SELECT = {
+  ...DM_MESSAGE_SELECT,
+  chatImportDirectMessage: { select: { id: true } },
+} satisfies Prisma.MemberChatMessageSelect;
+
+export type DmWindowRow = Prisma.MemberChatMessageGetPayload<{ select: typeof DM_WINDOW_SELECT }>;
+
+export const isImportedRow = ({ chatImportDirectMessage }: DmWindowRow) =>
+  chatImportDirectMessage !== null;
 
 export const pairWhere = ({ memberAId, memberBId }: Pick<DmPair, "memberAId" | "memberBId">) =>
   ({
@@ -87,17 +99,62 @@ const chronological = Order.combine(
   Order.mapInput(Order.string, ({ id }: DmMessageRow) => id),
 );
 
-export const loadPairWindow = Effect.fn("dmExtras.load.pairWindow")(function* (pair: DmPair) {
+const throughWhere = (through: Option.Option<PromiseCursor>) =>
+  Option.match(through, {
+    onNone: () => ({}),
+    onSome: ({ at, id }) => ({
+      AND: [{ OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lte: id } }] }],
+    }),
+  }) satisfies Prisma.MemberChatMessageWhereInput;
+
+export const loadPairWindow = Effect.fn("dmExtras.load.pairWindow")(function* (
+  pair: DmPair,
+  through: Option.Option<PromiseCursor>,
+) {
   const db = yield* PrismaService;
 
   const rows = yield* db.memberChatMessage.findMany({
-    where: { kind: "message", ...pairWhere(pair) },
+    where: { kind: "message", ...pairWhere(pair), ...throughWhere(through) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: DM_STRUCTURE_WINDOW_MESSAGES,
-    select: DM_MESSAGE_SELECT,
+    select: DM_WINDOW_SELECT,
   });
 
   return Array.sort(rows, chronological);
+});
+
+export interface LoadPairHistoryOptions {
+  readonly pair: DmPair;
+  readonly since: Date;
+  readonly through: PromiseCursor;
+}
+
+export const loadPairHistory = Effect.fn("dmExtras.load.pairHistory")(function* ({
+  pair,
+  since,
+  through,
+}: LoadPairHistoryOptions) {
+  const db = yield* PrismaService;
+
+  const where = {
+    kind: "message",
+    ...pairWhere(pair),
+  } satisfies Prisma.MemberChatMessageWhereInput;
+  const [earlier, recent] = yield* Effect.all([
+    db.memberChatMessage.findMany({
+      where: { ...where, createdAt: { lt: since } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: PROMISE_CONTEXT_MAX,
+      select: DM_WINDOW_SELECT,
+    }),
+    db.memberChatMessage.findMany({
+      where: { ...where, createdAt: { gte: since }, ...throughWhere(Option.some(through)) },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: DM_WINDOW_SELECT,
+    }),
+  ]);
+
+  return { context: Array.sort(earlier, chronological), recent };
 });
 
 export interface PairPerson {

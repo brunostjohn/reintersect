@@ -1,10 +1,16 @@
-import type { ActorKind } from "@reintersect/database/generatedClient";
 import type { JSONContent } from "@tiptap/core";
+import type { StoryAuthorRow } from "#stories/units/authors";
 import type { StoryMemoRow } from "#stories/voice/memoSpeakers";
 import type { EvidenceLoadOptions, EvidenceSource, MessageCandidate } from "./types.ts";
 import { type Prisma, PrismaService } from "@reintersect/database";
-import { Array, DateTime, Effect, HashMap, HashSet, Option, String } from "effect";
+import { Array, DateTime, Effect, HashMap, Option, String } from "effect";
 import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
+import {
+  authorNameOf,
+  isStoryPersonAuthor,
+  STORY_AUTHOR_SELECT,
+  STORY_PERSON_AUTHOR,
+} from "#stories/units/authors";
 import { memoEvidenceTexts } from "#stories/units/memos";
 import { memoMessageSpeakers, STORY_MEMO_SELECT } from "#stories/voice/memoSpeakers";
 import { commentProvenanceKind, isAfterSince, keysOf, provenanceGate, sourcesBy } from "./draft.ts";
@@ -12,19 +18,11 @@ import { contentExcerpt } from "./excerpt.ts";
 
 export const MESSAGE_CANDIDATES_PER_SOURCE = 60;
 
-export const PERSON_ACTOR_KINDS = [
-  "member",
-  "imported",
-  "external",
-] as const satisfies ReadonlyArray<ActorKind>;
-
-const PERSON_KINDS = HashSet.fromIterable<ActorKind>(PERSON_ACTOR_KINDS);
-
 const MESSAGE_SELECT = {
   id: true,
   content: true,
   createdAt: true,
-  author: { select: { memberId: true } },
+  author: { select: STORY_AUTHOR_SELECT },
   streamEntry: { select: { id: true } },
   voiceMemos: { select: STORY_MEMO_SELECT },
   _count: { select: { replies: true, inlineReplies: true, reactions: true } },
@@ -60,7 +58,7 @@ interface CandidateInput {
   readonly content: JSONContent | null;
   readonly voiceMemos: ReadonlyArray<StoryMemoRow>;
   readonly createdAt: Date;
-  readonly authorMemberId: string | null;
+  readonly author: StoryAuthorRow;
   readonly replyCount: number;
   readonly reactionCount: number;
 }
@@ -74,7 +72,7 @@ const candidateOf = ({
   content,
   voiceMemos,
   createdAt,
-  authorMemberId,
+  author,
   replyCount,
   reactionCount,
 }: CandidateInput) =>
@@ -99,7 +97,8 @@ const candidateOf = ({
         },
         gate: source.gate,
         at: DateTime.unsafeFromDate(createdAt),
-        authorMemberId,
+        authorMemberId: author.memberId,
+        ...authorNameOf(author),
         sourceKey: source.sourceKey,
         excerpt,
         phase: null,
@@ -132,13 +131,13 @@ export const loadMessageCandidates = Effect.fn("stories.write.evidence.messages"
       content: true,
       createdAt: true,
       fromChat: true,
-      author: { select: { kind: true, memberId: true } },
+      author: { select: STORY_AUTHOR_SELECT },
       _count: { select: { reactions: true } },
       comments: {
         where: {
           ...PUBLISHED_COMMENT,
           internal: false,
-          author: { kind: { in: [...PERSON_ACTOR_KINDS] } },
+          author: STORY_PERSON_AUTHOR,
           ...changedSince(since),
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -155,7 +154,7 @@ export const loadMessageCandidates = Effect.fn("stories.write.evidence.messages"
         const opener = Option.liftPredicate(
           post,
           ({ fromChat, author, createdAt }) =>
-            !fromChat && HashSet.has(PERSON_KINDS, author.kind) && isAfterSince(since, createdAt),
+            !fromChat && isStoryPersonAuthor(author) && isAfterSince(since, createdAt),
         );
 
         return Array.getSomes([
@@ -169,7 +168,7 @@ export const loadMessageCandidates = Effect.fn("stories.write.evidence.messages"
               content,
               voiceMemos: [],
               createdAt,
-              authorMemberId: author.memberId,
+              author,
               replyCount: 0,
               reactionCount: _count.reactions,
             }),
@@ -184,7 +183,7 @@ export const loadMessageCandidates = Effect.fn("stories.write.evidence.messages"
               content: comment.content,
               voiceMemos: comment.voiceMemos,
               createdAt: comment.createdAt,
-              authorMemberId: comment.author.memberId,
+              author: comment.author,
               replyCount: comment._count.replies + comment._count.inlineReplies,
               reactionCount: comment._count.reactions,
             }),

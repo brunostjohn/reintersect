@@ -5,7 +5,10 @@ import type { StoryWaitingPeople } from "#stories/write/waitingPeople";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { STORY_PHASE_RANK, StoryPhaseSchema } from "@reintersect/effect/schema";
-import { Array, Data, DateTime, Effect, Equivalence, Option, Schema } from "effect";
+import { Array, Data, DateTime, Effect, Equivalence, Match, Option, Schema } from "effect";
+import { isImportedHistoryStory } from "#stories/provenance";
+import { STORY_OPEN_PHASES } from "#stories/quiet/contract";
+import { isQuietActivity, quietSince } from "#stories/quiet/decide";
 import { citationRefs } from "#stories/write/nodes";
 import { storyOpCites } from "#stories/write/ops";
 import { factProblems } from "#stories/write/validate/facts";
@@ -19,6 +22,7 @@ export type StoryStatusDecision = Data.TaggedEnum<{
     readonly row: StoryStatusRow;
     readonly next: StoryStatusRow;
     readonly whereStands: StoryWhereStands;
+    readonly history: boolean;
   };
   Hold: { readonly reason: "personHolds" | "unsupported" };
 }>;
@@ -26,6 +30,11 @@ export type StoryStatusDecision = Data.TaggedEnum<{
 export const StoryStatusDecision = Data.taggedEnum<StoryStatusDecision>();
 
 export const STORY_WHERE_STANDS_MAX_SOURCES = 8;
+
+export interface LockedStoryStatus extends StoryStatusRow {
+  readonly activityAt: Date;
+  readonly importedHistory: boolean;
+}
 
 const LockedStatusSchema = Schema.Array(
   Schema.Struct({
@@ -36,16 +45,52 @@ const LockedStatusSchema = Schema.Array(
     waitingOnPersonIds: Schema.Array(Schema.String),
     waitingOnProbablePersonIds: Schema.Array(Schema.String),
     waitingOnLabel: Schema.NullOr(Schema.String),
+    activityAt: Schema.DateFromSelf,
   }),
 );
 
 const sameIds = Array.getEquivalence(Equivalence.string);
 
+const latestCitedAt = (ctx: StoryPassContext, op: SetStatus) =>
+  DateTime.toDateUtc(
+    Array.match(
+      Array.filterMap(storyOpCites(op), (key) =>
+        Option.map(Option.fromNullable(ctx.evidence.get(key)), ({ at }) => at),
+      ),
+      {
+        onEmpty: () => ctx.now,
+        onNonEmpty: (ats) => DateTime.min(Array.max(ats, DateTime.Order), ctx.now),
+      },
+    ),
+  );
+
+const laterOf = (left: Date, right: Date) => new Date(Math.max(left.getTime(), right.getTime()));
+
+interface MovedAtOptions {
+  readonly row: LockedStoryStatus;
+  readonly citedAt: Date;
+  readonly quiet: boolean;
+  readonly now: DateTime.Utc;
+}
+
+const movedAt = ({ row, citedAt, quiet, now }: MovedAtOptions) =>
+  Match.value({ history: row.importedHistory, quiet }).pipe(
+    Match.when({ history: false }, () => DateTime.toDateUtc(now)),
+    Match.when({ quiet: true }, () =>
+      quietSince({
+        phaseChangedAt: row.phaseChangedAt,
+        activityAt: laterOf(row.activityAt, citedAt),
+        nowMs: DateTime.toEpochMillis(now),
+      }),
+    ),
+    Match.orElse(() => laterOf(row.phaseChangedAt, citedAt)),
+  );
+
 export interface DecideStatusOptions {
   readonly ctx: StoryPassContext;
   readonly index: number;
   readonly op: SetStatus;
-  readonly row: StoryStatusRow;
+  readonly row: LockedStoryStatus;
   readonly outside: StoryWaitingPeople;
 }
 
@@ -67,20 +112,27 @@ export const decideStatus = ({ ctx, index, op, row, outside }: DecideStatusOptio
     return StoryStatusDecision.Hold({ reason: "unsupported" });
   }
 
-  const waiting = op.phase === "waiting";
+  const citedAt = latestCitedAt(ctx, op);
+  const quiet =
+    row.importedHistory &&
+    Array.contains(STORY_OPEN_PHASES, op.phase) &&
+    isQuietActivity(laterOf(row.activityAt, citedAt), DateTime.toEpochMillis(ctx.now));
+  const phase = quiet ? "quiet" : op.phase;
+  const waiting = phase === "waiting";
   const waitingOnMemberIds = waiting ? Array.dedupe(op.waitingOn) : [];
   const people = waiting ? outside : NO_WAITING_PEOPLE;
   const moved =
-    row.phase !== op.phase ||
+    row.phase !== phase ||
     !sameIds(row.waitingOnMemberIds, waitingOnMemberIds) ||
     !sameIds(row.waitingOnPersonIds, people.personIds);
 
   return StoryStatusDecision.Apply({
     row,
     next: {
-      phase: op.phase,
+      phase,
       phaseSource: "machine",
-      phaseChangedAt: row.phase === op.phase ? row.phaseChangedAt : DateTime.toDateUtc(ctx.now),
+      phaseChangedAt:
+        row.phase === phase ? row.phaseChangedAt : movedAt({ row, citedAt, quiet, now: ctx.now }),
       waitingOnMemberIds,
       waitingOnPersonIds: people.personIds,
       waitingOnProbablePersonIds: people.probablePersonIds,
@@ -93,6 +145,7 @@ export const decideStatus = ({ ctx, index, op, row, outside }: DecideStatusOptio
         sources: Array.take(citationRefs(ctx, cite), STORY_WHERE_STANDS_MAX_SOURCES),
       }),
     }),
+    history: row.importedHistory,
   });
 };
 
@@ -101,20 +154,33 @@ export const lockStoryStatus = Effect.fn("stories.write.lockStatus")(function* (
 
   const locked = yield* db.$queryRaw(Prisma.sql`
     SELECT
-      "phase",
-      "phaseSource",
-      "phaseChangedAt",
-      COALESCE("waitingOnMemberIds", ARRAY[]::text[]) AS "waitingOnMemberIds",
-      COALESCE("waitingOnPersonIds", ARRAY[]::text[]) AS "waitingOnPersonIds",
-      COALESCE("waitingOnProbablePersonIds", ARRAY[]::text[]) AS "waitingOnProbablePersonIds",
-      "waitingOnLabel"
-    FROM "Story"
-    WHERE "id" = ${storyId}
-    FOR UPDATE
+      story."phase",
+      story."phaseSource",
+      story."phaseChangedAt",
+      COALESCE(story."waitingOnMemberIds", ARRAY[]::text[]) AS "waitingOnMemberIds",
+      COALESCE(story."waitingOnPersonIds", ARRAY[]::text[]) AS "waitingOnPersonIds",
+      COALESCE(story."waitingOnProbablePersonIds", ARRAY[]::text[]) AS "waitingOnProbablePersonIds",
+      story."waitingOnLabel",
+      GREATEST(
+        story."lastActivityAt",
+        (
+          SELECT max(held."lastActivityAt")
+          FROM "StorySource" held
+          WHERE held."storyId" = story."id" AND held."state" = 'active'
+        )
+      ) AS "activityAt"
+    FROM "Story" story
+    WHERE story."id" = ${storyId}
+    FOR UPDATE OF story
   `);
   const rows = yield* Schema.decodeUnknown(LockedStatusSchema)(locked).pipe(Effect.orDie);
 
-  return Array.head(rows);
+  return yield* Effect.transposeMapOption(Array.head(rows), (row) =>
+    Effect.map(
+      isImportedHistoryStory(storyId),
+      (importedHistory): LockedStoryStatus => ({ ...row, importedHistory }),
+    ),
+  );
 });
 
 export interface WriteStatusOptions {
@@ -126,7 +192,7 @@ export interface WriteStatusOptions {
 export const writeStatus = Effect.fn("stories.write.status")(function* ({
   ctx,
   op,
-  decision: { row, next, whereStands },
+  decision: { row, next, whereStands, history },
 }: WriteStatusOptions) {
   const db = yield* PrismaService;
 
@@ -159,12 +225,12 @@ export const writeStatus = Effect.fn("stories.write.status")(function* ({
         fromPhase: from,
         source: "machine",
         memberId: null,
-        why: op.why,
+        why: to === op.phase ? op.why : null,
         evidence: [...citationRefs(ctx, storyOpCites(op))],
         at: next.phaseChangedAt,
       },
     }),
   );
 
-  return move;
+  return Option.filter(move, () => !history);
 });

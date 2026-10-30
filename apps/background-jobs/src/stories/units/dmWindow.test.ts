@@ -7,6 +7,7 @@ import {
   DM_WINDOW_MAX_SPAN,
   nonGreetingWordCount,
   sessionizeDmMessages,
+  sessionMessagesFrom,
 } from "./dmWindow.ts";
 
 const START = Date.parse("2026-10-01T09:00:00.000Z");
@@ -89,6 +90,33 @@ describe("sessionizeDmMessages", () => {
       "m003",
     ]);
     expect(windows[0]?.firstMessageId).toBe("m001");
+  });
+});
+
+describe("sessionMessagesFrom", () => {
+  const messages = [
+    messageAt(1, START),
+    messageAt(2, START + GAP),
+    messageAt(3, START + GAP + 10 * MINUTE),
+    messageAt(4, START + GAP + 20 * MINUTE),
+  ];
+  const idsFrom = (atMs: number, id: string) =>
+    Array.map(sessionMessagesFrom(Array.reverse(messages), { atMs, id }), (message) => message.id);
+
+  it("walks back to the message that opened the session holding the start", () => {
+    expect(idsFrom(START + GAP + 10 * MINUTE, "m003")).toStrictEqual(["m002", "m003", "m004"]);
+  });
+
+  it("starts at the first message after a deleted one when the gap before it opens a session", () => {
+    expect(idsFrom(START + 1, "")).toStrictEqual(["m002", "m003", "m004"]);
+  });
+
+  it("keeps a start that already opens a session", () => {
+    expect(idsFrom(START, "m001")).toStrictEqual(["m001", "m002", "m003", "m004"]);
+  });
+
+  it("returns nothing when no message sits at or after the start", () => {
+    expect(idsFrom(START + 2 * GAP, "")).toStrictEqual([]);
   });
 });
 

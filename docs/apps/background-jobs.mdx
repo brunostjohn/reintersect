@@ -143,8 +143,10 @@ continuations, which run on the same job, plus `run-repository-setup`, `watch-co
 pause in renewal from a busy event loop while still letting a dead worker's job be reclaimed in
 minutes. `maxStalledCount: 1` stays on that class because a stalled generation is the heartbeat
 reaper's job rather than BullMQ's, and because replaying a model turn costs more than failing it
-once. The notification worker in `src/services/notificationWorker.ts` still runs on BullMQ's
-defaults.
+once. `chat-import-structure` takes the long class's lock and stall interval, because one step runs
+up to 16 circle lanes and lasts as long as the slowest, but keeps `maxStalledCount: 3`: a replayed
+step resumes every lane from its placement log, so a replay is cheap. The notification worker in
+`src/services/notificationWorker.ts` still runs on BullMQ's defaults.
 
 ## Waitlist RPCs
 
@@ -1907,10 +1909,11 @@ The jobs behind [web and Reintersect references](/architecture/references) and t
 | --- | --- | --- |
 | `crawl-web-page` | `{ normalizedUrl, trigger, requestedBy?, force? }` | The only egress to the open web. Concurrency 4, two attempts with a 30 second backoff, deduplicated per url. Reuses a fresh, terminal, or exhausted page; otherwise fetches through `LinkFetcher`, reads the body through Firecrawl or Readability (PDFs through `assets/pdfText.ts`), stores the image and the host's favicon and schedules their transforms, records the crawl or its closed failure, fans the page out to every workspace record, then schedules the `links` sync and a context refresh for each. When the content hash changed it derives the page's sections (`webPages/deriveWebPageParts.ts`) and queues `summarize-web-page`; a failure there is logged and left to the nightly sweep. Captures `web_reference_resolved`. `WebPageCrawlSchedulerLive` in `src/services/webPageCrawlScheduler.ts` enqueues it for the backend and the worker. |
 | `transform-image` (`link`, `favicon`) | `{ target: { _tag: "link", webPageId } }` or `{ _tag: "favicon", faviconId }` | Renders the page image and favicon ladders; see [Image transforms](#image-transforms). |
-| `bind-post-resources` | `{ postId }` | Per message of the conversation: collects chips, blocks, and link marks, classifies them, keeps the strongest form per ref, caps at 20 in document order, ensures a record for each (web records stay placeholders here), upserts `PostResource` only for chips, blocks, and provider link marks, replaces the message's `ReferenceOccurrence` set (every row stamped with the conversation's `teamId`), schedules `write-reference-context` for every block and prunes the context rows of blocks that are gone (only on the hosts this run loaded, so a message filed in mid-run keeps its line), and schedules the `links` sync for web refs whose occurrences changed. Runs for every workspace; only `scheduleMentionWriteBacks` (`memory/mentionWriteBacks.ts`, shared with `bind-chat-message-references`) stays behind `memoryExtras`. Runs outside the decision and agent memory switches, like `bind-post-links`, so a filed message's links reach the Links tab and reference shares with memory processing off. |
+| `bind-post-resources` | `{ postId }` | Per message of the conversation: collects chips, blocks, and link marks, classifies them, keeps the strongest form per ref, caps at 20 in document order, ensures a record for each (web records stay placeholders here), upserts `PostResource` only for chips, blocks, and provider link marks, replaces the message's `ReferenceOccurrence` set (every row stamped with the conversation's `teamId`), schedules `write-reference-context` for every block and prunes the context rows of blocks that are gone (only on the hosts this run loaded, so a message filed in mid-run keeps its line), and schedules the `links` sync for web refs whose occurrences changed. Runs for every workspace; only `scheduleMentionWriteBacks` (`memory/mentionWriteBacks.ts`, shared with `bind-chat-message-references`) stays behind `memoryExtras`. Runs outside the decision and agent memory switches, like `bind-post-links`, so a filed message's links reach the Links tab and reference shares with memory processing off. A message or opening post that came from a chat import (it has a `ChatArchiveMessage` row) is history: its occurrences keep that message's own `createdAt`, and its occurrences fire no app reference events (`enqueueIntegrationReferenceEvents`). The work-started status event (`scheduleBoundWorkStarted`) and the mention write-back only see live changes: refs a live message adds, refs a live message carries that only history held before (`loadHistoricalOnlyRefs` in `memory/referenceOccurrences.ts`), and removed refs that history didn't hold alone. The span carries `reference.historical_sources` and `reference.post_resources.live_changes`. |
 | `bind-agent-message-references` | `{ conversationId, assistantMessageId }` | Scheduled from `ai/finalizeAssistantResponse.ts` once the assistant message is persisted, deduplicated per message, three attempts. Reads the `<Cite url>` tags and the rendered web search sources (`agentCitedUrls` in `exports/ai/webSearch.ts`), keeps allowed web urls up to 20, seeds each page with the search's title and date, resolves it with `trigger: "agent"`, writes the record, replaces the message's `agent_message` occurrences with form `cite` or `search_source`, and schedules the `links` sync. |
-| `bind-direct-message-references` | `{ messageId }` | Scheduled from `apps/backend/src/dmExtras/hooks.ts` when a direct message carrying a link, chip, or block is sent and on every direct message edit, three attempts. The DM agent turn also runs the same function for the asking message before the model starts, so a link in the question is readable in that turn. Collects chips, blocks, and link marks with the conversation extractor, keeps the strongest form per ref, caps at 20, ensures a record for each, and upserts `direct_message` occurrences carrying `directMessageId`, removing the ones the message no longer holds. It writes no `PostResource`, reference context, or provider write-back and schedules no `links` sync: Reintersect can open the page only for those two people (`sharedWithPair` in `ai/tools/linkAccess.ts`), and the link never enters link search. Runs outside the decision and agent memory switches. |
-| `bind-chat-message-references` | `{ messageId }` | Scheduled through `chatMessageReferencesJob` (`circleChat/references/job.ts`, exported as `CHAT_MESSAGE_REFERENCES_JOB`) from the backend's `deferMessageSent` when an unfiled chat message holding a link, chip, or block is sent, from `editUnfiledChatMessage`, and from a Connect mirror's unfiled `MessageCreated` and `ReplyEdited`; 2 s delay, debounced per message, three attempts. Binds an unfiled circle chat message the way `bind-post-resources` binds a conversation's messages: extracts, ensures a record for each ref, and replaces the message's `reply` occurrences, carrying the circle's `teamId` and no `postId`. Queues the `links` sync for web refs whose occurrences changed and, behind `memoryExtras`, the mention write-back for added or removed provider refs. Last, it schedules `write-reference-context { commentId, externalRef, postId: null }` for every block under its canonical ref (the backend's send-time scheduling in `circleChat/referenceContexts.ts` uses the raw ref and shares the `reference-context:comment:<id>:<ref>` deduplication id, so a block whose ref didn't change runs once) and deletes the message's context rows for refs it no longer holds as a block. A filed message, a reply outside a circle chat, or a missing message is left alone, since `bind-post-resources` owns it and upserts the same row. Runs outside the decision and agent memory switches. |
+| `bind-direct-message-references` | `{ messageId }` | Scheduled from `apps/backend/src/dmExtras/hooks.ts` when a direct message carrying a link, chip, or block is sent and on every direct message edit, three attempts. The DM agent turn also runs the same function for the asking message before the model starts, so a link in the question is readable in that turn. Collects chips, blocks, and link marks with the conversation extractor, keeps the strongest form per ref, caps at 20, ensures a record for each, and upserts `direct_message` occurrences carrying `directMessageId`, removing the ones the message no longer holds. It writes no `PostResource`, reference context, or provider write-back and schedules no `links` sync: Reintersect can open the page only for those two people (`sharedWithPair` in `ai/tools/linkAccess.ts`), and the link never enters link search. Runs outside the decision and agent memory switches. An imported direct message (it has a `ChatImportDirectMessage` row) keeps its own `createdAt` on its occurrences; `chat-import-bind-references` runs this function for imported DMs. |
+| `bind-chat-message-references` | `{ messageId }` | Scheduled through `chatMessageReferencesJob` (`circleChat/references/job.ts`, exported as `CHAT_MESSAGE_REFERENCES_JOB`) from the backend's `deferMessageSent` when an unfiled chat message holding a link, chip, or block is sent, from `editUnfiledChatMessage`, and from a Connect mirror's unfiled `MessageCreated` and `ReplyEdited`; 2 s delay, debounced per message, three attempts. Binds an unfiled circle chat message the way `bind-post-resources` binds a conversation's messages: extracts, ensures a record for each ref, and replaces the message's `reply` occurrences, carrying the circle's `teamId` and no `postId`. Queues the `links` sync for web refs whose occurrences changed and, behind `memoryExtras`, the mention write-back for added or removed provider refs. Last, it schedules `write-reference-context { commentId, externalRef, postId: null }` for every block under its canonical ref (the backend's send-time scheduling in `circleChat/referenceContexts.ts` uses the raw ref and shares the `reference-context:comment:<id>:<ref>` deduplication id, so a block whose ref didn't change runs once) and deletes the message's context rows for refs it no longer holds as a block. A filed message, a reply outside a circle chat, or a missing message is left alone, since `bind-post-resources` owns it and upserts the same row. Runs outside the decision and agent memory switches. An imported chat message (it has a `ChatArchiveMessage` row) is history: its occurrences keep the message's own `createdAt`, and it fires no app reference events and no mention write-back, while the `links` sync and its reference contexts still run. `chat-import-bind-references` runs this function for imported chat. |
+| `chat-import-bind-references` | `{ importId, source: "circle" \| "dm", cursor? }` | Binds the references in a chat import's history (`chatImport/references/`), 200 rows a page in id order. Concurrency 2, `CHAT_IMPORT_JOB_ATTEMPTS` (3). `source: "circle"` pages the import's archive rows that became a published message: an unfiled chat message goes through `bindChatMessageReferences`, and each conversation the page touches goes through the `bind-post-resources` run and then `bindPostLinks`. `source: "dm"` pages the import's staged DMs that became a published message and runs `bindDirectMessageReferences` on each. A full page schedules the next with its last row id as the cursor. The structure backfill's completion queues the circle run, and the DM import queues the DM run once no pair of matched members has DMs left to write. A start without a cursor is keyed per 5-minute bucket (`<import>-bind-references-<source>-start-<bucket>`), so a later request, such as after a claim brings in more pairs, binds again; a page is keyed by its cursor. After the last attempt `onFinalFailure` logs the page and schedules the next one, so one bad page never stops the run. |
 | `write-reference-context` | `{ postId, commentId, externalRef }` | `postId` is `null` for an unfiled chat message. Scheduled by `bind-post-resources` for every block, by `refresh-reference-contexts`, and by the backend when a circle chat message carrying a block is sent (`apps/backend/src/circleChat/referenceContexts.ts`, through the exported `referenceContextJob` and `referenceBlockRefs`). Concurrency 4, three attempts, a ten second delay, deduplicated for 30 seconds per post and ref for a post body and per message and ref for a message (`reference-context:comment:<commentId>:<ref>`), so filing a message keeps its key. The job resolves the host from the database rather than the payload: a message's current conversation wins, and an unfiled message reads the chat window instead of a conversation transcript. Upserts the `ReferenceContext` row (keyed on `commentId` and `externalRef` for a message, `postId`, `hostKey`, and `externalRef` for a post body), runs `decideReferenceContext` (gates, one generation, invariants, quote grounding), and writes the status and reason, plus the line, quote, model, prompt version, revision, and time when the model ran. In a connected circle it reads only shared material and sets `crossable` on the line it writes, and when the line a host message shows changes (or a web page's row is first decided) it queues a coalesced Slack edit through `refreshSlackReferenceCards` in the same transaction as the row write; see [the why-line firewall](/architecture/external-references#the-block). Captures `reference_context_written` or `reference_context_failed`. |
 | `refresh-reference-contexts` | `{ organizationId, externalRef }` | Delayed and deduplicated per ref. Re-queues up to 50 context rows of the ref that are pending or at an older record revision. Scheduled from `memory/connectorResourceResolve.ts`, `connectorResourceFetch.ts`, the backend's `resolveAndPersist`, and the crawl's fan-out. |
 | `sync-link-to-meilisearch` | `{ organizationId, externalRef }` | Concurrency 2. Builds the record's `links` document from `jobs/meilisearch/linkDocuments.ts`, retries once without the thumbnail after an embedding failure, and deletes the document when nothing readable shares the link, the crawl failed, or the record is gone. |
@@ -3436,7 +3439,7 @@ circle or asks for a new one (`chatImport.confirmCircles`, which stores the fina
 
 | Circle | What the chain writes |
 | --- | --- |
-| Chat circle | `chatImport/chat/`: archive rows become chat messages 200 at a time (`writeChatChunk`), with the original author or stand-in, original time, inline replies for Slack thread replies and Discord replies, attachments, Slack reactions and edits. Then Discord threads and folded channels inside the window are filed as conversations through `applyStructuring` |
+| Chat circle | `chatImport/chat/`: archive rows become chat messages 200 at a time (`writeChatChunk`), with the original author or stand-in, original time, inline replies for Slack thread replies and Discord replies, attachments, Slack reactions and edits. Then Discord threads, Slack threads with at least one reply (a `threadReply` or `broadcast` row), and folded channels inside the window are filed as conversations through `applyStructuring` |
 | Conversations-only circle | The existing promotion: threads become conversations, and in a conversations-like channel every top-level message does. `chat-import-fold` still folds channels here |
 
 `writeChatChunk` locks the circle and refuses unless it is a chat circle, so no import path can put
@@ -3448,36 +3451,179 @@ search index and the archive memory windows. Imported entries never move a circl
 `latestStreamEntryId` or a member's read position; a circle with no chat yet gets both set to its
 newest imported entry, so it sorts by its real history and shows nothing as unread.
 
-**Age.** The window is unchanged (30 or 90 days by plan, counted from the newest message). Inside
+A message with no text whose files have no permalink (an image-only Discord message) has nothing to
+show until a file downloads, so the run passes it without writing it. When the file trickle commits
+that file, `materializeLateFileRows` (`chat/late.ts`) writes the message through the same
+`materializeChatRows` plan and write, then files it into the conversation its thread or folded
+channel already became; with none yet, it stays a chat message for the run's threads phase to file.
+It leaves a message the run can still write, one with text or a reply whose parent is not written
+yet, to the run. A late write also relinks replies: one set-based `UPDATE` points every
+already-written reply of the import whose `replyToMessageId` is still empty at the parent that was
+just written (the parent resolves as in `replySourceOf`: `replyToSourceMessageId`, or the thread
+root for a Slack `threadReply` or `broadcast`), so a reply written before its image-only parent gets
+its inline reply once the parent lands.
+
+The hook runs after the file is already terminal, so it never fails the transfer:
+`materializeLateFileRows` logs any failure, defects included, as a warning with the import id and
+source file id (`Cause.pretty`) and returns. `attachDirectMessageFile`, `syncCommittedFile` and the
+sibling Discord transfers carry on. What a failed or conflicting hook left unwritten, and a reply
+whose image landed while the run was still writing its parent (the hook leaves it to the run, and
+the run had already planned that chunk), is picked up by `reconcileLateRows`
+(`chat/reconcile.ts`). It applies the same late selection to every open row of a circle that has an
+uploaded, failed or skipped file, in eligible channels, 200 rows a page (`CHAT_SLICE_ROWS`, keyset
+on `createdAt` and `id`) until a short page. It runs at the end of each circle's messages phase,
+before the threads phase files what it wrote, and `completeFileTrickle` (`finalize.ts`) runs it for
+every chat circle of the import (`reconcileImportLateRows`) before it marks the files track
+completed, so a failed pass fails the files step and runs again on its retry.
+
+When every file of such a message failed or was skipped, the message becomes a placeholder: one
+italic line by the original author at the original time, "This file couldn't be brought over from
+Slack." (`chat_import_files_unavailable_placeholder`, which names Discord for a Discord import and
+says "These files" for several; built by `chatMessageDocument` in `chat/document.ts`). The run
+writes the placeholder when the files have already settled. Otherwise `settleFile` (`fileQueue.ts`)
+runs `materializeLateFileRows` after each failed or skipped file, which writes it once the last file
+settles and does nothing while another file is still pending. A message with text keeps its text
+and gets no file node.
+
+A folded channel whose only messages are still waiting on files has nothing written when the
+threads phase reaches it. `foldIntoChat` leaves its fold decision open instead of skipping it as
+`noMessages` while one of its open rows still has a `pending` or `downloading` file and the files
+track has not settled (`completed`, `skipped` or `failed`); once the files track has settled, the
+channel is skipped as before. An open fold keeps the circle's promotion from completing
+(`completeCirclePromotion` counts it as pending), and late rows written into it stay loose chat
+messages until a threads phase folds them. When the file trickle completes,
+`reconcileImportLateRows` writes what is left and, once follow-ups have been scheduled, restarts the
+`promote-chat-import-threads` chain (restart key `files-settled`) of every chat circle whose
+promotion has not completed and that still has an open fold. The restarted chain folds the channel,
+or skips it as `noMessages` now that its files are terminal, and completes the circle. The promotion
+stall sweep restarts the chain too if that restart is lost.
+
+**Age.** The window is unchanged (30 or 90 days as chosen, 90 by default on every plan, counted
+from the newest message). Inside
 it, a chat circle gets live chat, memory and structure. A thread starter older than the window with
 a reply inside it becomes a chat message without memory. A folded channel whose newest message is
 inside the window becomes one conversation with its whole history; one that is older stays in the
 archive. Nothing else older than the window is imported, as before.
 
 **Memory.** `planChatImportMemory` adds a `chat` unit per circle, source channel and day of chat
-history. It is extracted with the raw chat source, in the circle scope only, with provenance on the
-imported messages (`chatImport/memoryChat.ts`).
+history, split into parts on busy days. It is extracted with the raw chat source, with provenance
+on the imported messages (`chatImport/memoryChat.ts`): in the circle scope only when the channel is
+private or unknown or the circle is private, otherwise in the circle and workspace scopes, and
+never in member scope. The conversations filed from imported chat get their post memory cursors
+moved past the imported messages (`advanceImportedPostMemoryCursors`), so live extraction doesn't
+read that history again (see
+[Seeding from a chat import](/packages/agent-memory#seeding-from-a-chat-import)).
 
 **Structure backfill.** When every circle's history is written, `startStructureBackfill` queues
-`chat-import-structure`, a chain of short steps (`chatImport/structure/`):
+`chat-import-structure`, a chain of steps (`chatImport/structure/`) that structures the circles in
+parallel lanes:
 
-- Order: the newest week of every circle first, most recently active circle first, then the week
-  before, back to 90 days. Inside a week, oldest message first.
-- A step takes the circle lock, steps aside when the circle has live messages waiting, places ten
-  imported messages with the primary placement pipeline only, logs before it applies, and resumes
-  from the log after a crash. Conversations from up to 48 hours after the batch stay candidates, so
-  a conversation that crosses a week boundary continues backwards instead of splitting.
-- After each week the conversations it touched get one card refresh. Statuses follow history: a
-  conversation idle for five days is Quiet as of that day, status rows carry their evidence time,
-  and participants of an imported Agreed conversation get the nudge dismissed. Notification
-  scheduling is replaced with a no-op for all of it. The refreshed conversations and their messages
-  are then written to the search index (`chatImport/chat/search.ts`, best effort), as are Discord
-  threads and folded channels when they are filed.
+- Lanes: a step loads the state once and runs up to 16 circles at the same time
+  (`STRUCTURE_CIRCLE_LANES`), the first unfinished circles in priority order, most recently active
+  first. Each circle keeps its own cursor in `ChatImportPrivate.structureState` (`circles`: week,
+  phase, batch and failures) and walks its own weeks newest first, back to 90 days, so a small
+  circle moves on to its older weeks while a busy circle is still on its newest. A circle that has
+  finished its weeks drops out and the next circle takes the free lane at the next step. Inside a
+  week, oldest message first.
+- A lane does one unit of work for its circle: place one batch, or refresh the circle's pending
+  conversations. Placement inside one circle stays sequential across steps, because each batch
+  reads the placements before it; the parallelism is only across circles.
+- A placement lane takes the circle lock and steps aside when the circle is locked, has live
+  messages waiting (`STRUCTURE_LIVE_PENDING_WINDOW`), or its placement model route is unavailable
+  (`isRouteUnavailable`: not configured, cold start or overloaded). Stepping aside never counts as a
+  failure. A circle that stepped aside moves behind the others, so past 16 circles a busy live
+  circle doesn't hold a lane. Otherwise the lane places fifteen imported messages
+  (`STRUCTURE_PLACE_BATCH`, where live circle chat places ten) with the primary placement pipeline
+  only, logs before it applies, and resumes from the log after a crash. Each request shows the 45
+  newest chat lines up to the batch's last message (`STRUCTURE_STREAM_WINDOW`, where live circle
+  chat shows 40), so a full batch still leaves about 30 lines of earlier chat. Both numbers came from
+  the import backfill replay on the gold fixtures. Conversations from up to 48 hours after the batch
+  stay candidates, so a conversation that crosses a week boundary continues backwards instead of
+  splitting. In the same lane, the messages placement left unsettled get one recheck pass
+  (`pass: "recheck"`, request key `<lane key>:recheck`, `loadRecheckTargets`, up to fifteen) with
+  the messages that follow them as lookahead. The lane key is
+  `chat-import-structure:<import>:<circle>:<batch>` (`structureLaneKey` in `structure/lanes.ts`): it
+  stays the same while a batch is retried and changes once the batch is placed or given up, so every
+  circle has its own placement log and its own new conversation ids.
+- After each week of a circle, the conversations the week touched get one card refresh, up to eight
+  at once (`STRUCTURE_CARDS_PER_STEP`). Each refresh runs to its own result: the ones that worked
+  are done, with their wakes, even when another card in the same lane failed, and only the cards
+  that failed stay for the lane's next attempt. The threads and folded channels filed before the
+  backfill started, with a message inside the 90 days, join the first card pass of their circle. A
+  short where-it-stands line is regenerated at once (`runLineRetry`) instead of 3 minutes later.
+  When a refresh deferred its settled ask for the cooldown, the card is kept as a wake at the
+  cooldown's end plus `SETTLED_WAKE_MARGIN`; after every circle has finished its weeks the chain
+  waits for each wake to come due and refreshes the due wakes, up to eight at once, before it
+  completes.
+- Statuses follow history: a conversation idle for five days is Quiet as of that day, status rows
+  carry their evidence time, and participants of an imported Agreed conversation get the nudge
+  dismissed. Notification scheduling is replaced with a no-op for all of it, and so is every circle
+  chat event a card change would send: status events, call topics, agent turns, and the apps events
+  for a filed message, an updated conversation and an Agreed conversation (`SILENT_CIRCLE_EVENTS`
+  in `structure/cards.ts`). The refreshed conversations and their messages are then written to the
+  search index (`chatImport/chat/search.ts`, best effort), as are Discord threads, Slack threads
+  and folded channels when they are filed.
 - No spend bound: the chain sorts the whole history window and never pauses. `structureSpentUsd`
-  sums what its model calls cost, and `import_structure_completed` reports it as `spent_usd`.
+  sums what its model calls cost, including line retries, and `import_structure_completed` reports
+  it as `spent_usd`. The counts include the filed threads and folds: `structureMessagesTotal` adds
+  their messages inside the 90 days to the messages left to place, and `structureMessagesDone` and
+  `structureConversations` start at the filed messages and conversations. A step adds up the spend,
+  messages and conversations of all its lanes and saves the state and the counts once, guarded on
+  `structureStep`.
+- Every lane runs to its own result, so one lane's error or defect never interrupts the others
+  (`runLane` in `structure/lanes.ts`). A lane that fails, with an expected error or a defect, keeps
+  its circle on the same batch and key and retries it at the next step; after three failed
+  attempts (`STRUCTURE_LANE_ATTEMPTS`) it gives up: a placement batch is logged as tried
+  (`abandonBackfillPass`), the failed cards are dropped, and the circle moves to its next batch. If
+  giving up fails, the lane counts another failure and tries again later. A defect is logged at
+  error level with the full cause, and the step still saves every lane's progress and queues the
+  next step before it raises the defect again, so the job shows as failed; BullMQ's retry of that
+  job then finds the step already taken and stops without running anything.
+- Outages don't burn batches: when two or more lanes tried to place or refresh in a step
+  (`STRUCTURE_OUTAGE_LANES`) and every one of them failed, no lane counts the failure. A lane that
+  fails on its own counts it as usual. The hold is capped: the state counts outage-held steps in a
+  row (`outageHolds`, back to 0 whenever a lane places, refreshes or finishes a week), and after 12
+  (`STRUCTURE_OUTAGE_MAX_HOLDS`, about an hour at the five-minute delay) the step logs a warning
+  once and failing lanes count their failures again, so a failure that repeats in several circles
+  can't stall the import.
+- A step lasts as long as its slowest lane. A placement lane makes two placement calls (place and
+  recheck) and a card lane runs up to eight refreshes of several tasks each, and every model call
+  can spend up to 45 seconds retrying (`withStructuringModelRetry`), so a step usually takes tens
+  of seconds and can take several minutes. The job runs on the long stall class with three stall
+  recoveries (see [Shutdown and stalls](#shutdown-and-stalls)), and its lock renews while the step
+  runs. The next step is queued at once when any lane placed, refreshed or finished a week, five
+  minutes later (`STRUCTURE_FAILED_STEP_DELAY`) when none did and a lane failed, gave up or was
+  held for an outage, and 10 seconds later (`STRUCTURE_BACKOFF`) when every lane stepped aside.
+- Once every circle has finished its weeks and the wakes are settled, `runImportFollowUps`
+  (`structure/complete.ts`) runs the follow-ups, each logged and skipped when it fails:
+  `propose-circle-statuses` for every imported circle that is still open (key
+  `<team>-chat-import-<import>`), `chat-import-bind-references` for the circles,
+  `chat-import-history-promises`, the post memory cursor advance, and a Story detection 15 minutes
+  later (`requestImportStoryDetection`, see [Story
+  intelligence](/architecture/stories-intelligence#communities)). Only then does
+  `markStructureCompleted` flip the status and capture `import_structure_completed`, so a crash in
+  between retries the step and runs the follow-ups again. That is harmless: the jobs are keyed, and
+  reference binding and the cursor advance are idempotent. An import with nothing to structure skips
+  the chain at `startStructureBackfill` and runs the same follow-ups there.
 - The run finishes after the import is marked completed; finalize does not wait for it. The hourly
-  sweep restarts a stalled chain. A step that fails all its attempts marks its batch as tried and
-  moves on five minutes later.
+  sweep restarts a stalled chain. A step that fails all its attempts outside its lanes (loading or
+  saving the state, or the wake pass) counts one failure against every lane it was running and
+  moves on five minutes later; a lane that has used its attempts gives up only what it logged
+  (`abandonLoggedPass`), so messages it never placed are never marked tried. With no lane left, it
+  drops the next wakes instead.
+
+**Promises from history.** `chat-import-history-promises` (`{ importId, cursor? }`,
+`dmExtras/promises/importHistory.ts`) walks the import's chat circles in id order, 100 published
+imported messages a page (`HISTORY_PROMISE_PAGE`) from the last 14 days
+(`HISTORY_PROMISE_LOOKBACK`), and runs the circle promise extraction on each page with
+`timing: "history"`. That keeps only the promises and revisions whose message is inside the 14 days
+and whose due date hasn't passed (`historyPromiseAllowed` in `dmExtras/promises/history.ts`), and
+writes each promise with its message's time as `createdAt`. Its `promise_detected`,
+`promise_revised` and `promise_withdrawn` events carry `from_history: true`. A promise from history
+that is still due later is an ordinary open promise and gets the usual reminders when it comes due.
+The cursor is
+`{ teamId, atMs, id }` as JSON, and a page that fails all its attempts is skipped and the next one
+scheduled.
 
 The proactive sweep skips a conversation whose newest message is imported history.
 
@@ -3506,7 +3652,9 @@ job id has its own BullMQ queue, and each job ends in a known state once its att
 | `chat-import-extras` | 2 | Extras track `failed` |
 | `chat-import-files` | 2 | Logged; the sweep restarts the chain while files are pending, otherwise the files track settles |
 | `promote-chat-import-threads` | 2 | Logged; the sweep restarts stalled promotions (see [Locks and transaction failures](#locks-and-transaction-failures)) |
-| `chat-import-structure` | 2 | The batch is logged as tried and the next step runs five minutes later |
+| `chat-import-structure` | 2 | Lane failures are handled inside the step: a failed lane retries at the next step and gives up its own batch after three attempts while the other lanes keep their progress, and a lane's defect is raised only after the step is saved and the next one queued, so the job's retry is a no-op. When the step itself fails all its attempts (state load or save, or the wake pass), every lane it was running counts one failure and gives up only logged placements once it is out of attempts, or the next wakes are dropped, and the next step runs five minutes later |
+| `chat-import-bind-references` | 2 | Logged; the page is skipped and the next page scheduled |
+| `chat-import-history-promises` | 2 | Logged; the page is skipped and the next page scheduled |
 | `chat-import-fold` | 2 | `releaseFailedFold` sets the channel back to `keep` and reschedules promotion |
 | `chat-import-materialize-dms` | 2 | None; it only fans out pair jobs |
 | `chat-import-materialize-dm-pair` | 2 | Logged; the sweep restarts stalled pairs |
@@ -3725,8 +3873,8 @@ import then author their messages as the matched member. No analytics event cove
 A `rateLimited` or `unavailable` answer fails the attempt so BullMQ retries it. A `forbidden` or
 `notFound` answer fails the import with `botRemoved` (the bot was kicked or lost its access), and a
 missing credential with `internal`. The window the snapshot measures against comes from
-`ChatImport.windowDays`, which is still the schema default (90) at this point: the plan's clamp to
-30 days happens when the options are confirmed, after the proposal.
+`ChatImport.windowDays`, which is still 90 at this point: the admin's chosen window, 30 or 90,
+replaces it when the options are confirmed, after the proposal.
 
 #### History crawl
 
@@ -4191,11 +4339,12 @@ single bulk statements (`createMany`, `INSERT … ON CONFLICT`, or `UPDATE … F
   `chat-import-materialize-dms` only lists the pending member pairs and queues one
   `chat-import-materialize-dm-pair` per pair. Each pair job
   writes `DM_MATERIALIZE_CHUNK` messages per transaction with bulk inserts and one
-  `UPDATE … FROM unnest`, until the pair is done. A pair job that wrote messages then checks whether
-  any pair of distinct matched members still has unmaterialized DMs; the one that finds none
-  captures `import_dms_imported` (`conversations` and `messages` from the import's DM
-  counters) with `$insert_id` per import, so the event lands once per import even when the last
-  pairs finish together.
+  `UPDATE … FROM unnest`, until the pair is done. Every pair job then checks whether any pair of
+  distinct matched members still has unmaterialized DMs; the one that finds none queues
+  `chat-import-bind-references` for the DMs and, when it wrote messages, captures
+  `import_dms_imported` (`conversations` and `messages` from the import's DM counters) with
+  `$insert_id` per import, so the event lands once per import even when the last pairs finish
+  together. See [Imported direct messages](#imported-direct-messages) for files and history.
 - **Extras** (`slack/extras.ts`): a rate limit reschedules the job after Slack's `Retry-After`, and
   `extrasCursor` lets it resume at the next channel. While confirmed circles are `queued`,
   `running`, or `failed` (`CIRCLES_BLOCKING_EXTRAS`), the job exits without touching its track,
@@ -4210,11 +4359,50 @@ single bulk statements (`createMany`, `INSERT … ON CONFLICT`, or `UPDATE … F
   `archiveIndexAfterId`, `archiveIndexProgressAt`, and `archiveIndexCompletedAt` once a short page
   ends the chain) before it queues the next page. A run whose payload cursor does not match the saved
   one, or that finds the chain completed, is a stale or duplicate slice and stops without indexing.
-- **Memory seed** (`memoryPlan.ts`, `memorySeed.ts`): the unit plan is one SQL query, newest first
-  and capped. A unit the provider rejects with HTTP 400, 403, 413, or 422 is logged and skipped, like
+  Materialized messages are left out of the documents, and the search hydrator drops a hit whose
+  message has since materialized. A chat-mode import starts the chain once every circle's history
+  is written, not with the message follow-ups.
+- **Memory seed** (`memoryPlan.ts`, `memoryPlanCache.ts`, `memorySeed.ts`): the unit plan is one
+  SQL query, newest first and capped, cached in Redis so each run reads only its slice. A unit the
+  provider rejects with HTTP 400, 403, 413, or 422 is logged and skipped, like
   malformed input or output and a removed circle; see
   [Seeding from a chat import](/packages/agent-memory#seeding-from-a-chat-import) for the rest of
   the chain.
+
+### Imported direct messages
+
+Slack DMs between two matched members become direct messages (`slack/dmPair.ts`), with the original
+time on each message and on its reactions. A DM edited in Slack keeps its edit time as the message's
+`editedAt`.
+
+- **Files.** Staging a DM day file queues its files as `ChatImportFile` rows
+  (`slack/dmFileQueue.ts`) whose `firstMessageId` is the staged `ChatImportDirectMessage` row id
+  (`sdm_…`), deduplicated by Slack file id. Each chunk locks its rows' files with
+  `FOR NO KEY UPDATE` before it reads their status (`lockChunkFiles` in `slack/dmFiles.ts`): an
+  uploaded file goes into the message as a file node and its `FileUpload` moves to the message,
+  owned by the DM's sender; a pending one is raised to priority 0 so the file trickle fetches it
+  next, and the message keeps the Slack link meanwhile. When the trickle commits a file whose message
+  already exists, `attachDirectMessageFile` swaps the Slack link for the file node under the
+  message's row lock, which needs the file's permalink.
+- **Search.** Every written message queues `sync-direct-message-to-meilisearch`, and so does a
+  message that gets a file later.
+- **History mode.** While a pair's chunks are written, `holdDmHistoryCursor`
+  (`dmExtras/importHistory.ts`) moves the pair's `DmPairState` promise cursor and settled-ask times
+  up to the newest imported message, never backwards, so the live DM lanes never read the history
+  as new. After the pair job, `runImportedDmHistory` runs once per import state of the pair (request
+  key `dm-import-history:<pair>:<newest id>:<count>`). It extracts promises from the pair's imported
+  messages of the last 14 days, with older messages as context, keeping only promises whose due
+  date hasn't passed and dating each at its message (`extractDmHistoryPromises`); their promise
+  events carry `from_history: true`. Unless a live run
+  is already past the imported history, it then structures the pair with `timing: "history"`:
+  Waiting on and Agreed are stored with historical times (Waiting on from its earliest evidence,
+  Agreed at the time it was reached), Waiting on evidence whose latest message is imported and
+  older than five days (`QUIET_AFTER`) is dropped, and no settled ask is recorded. It writes no
+  Waiting on Activity and runs no no-reply follow-up or live promise pass, and a later live run
+  never marks Waiting on Activity from imported evidence (`liveMarks` in `dmExtras/timing.ts`). It
+  skips the pair while structuring is in shadow mode.
+- **References.** Once no pair is left, `chat-import-bind-references` with `source: "dm"` binds the
+  imported messages, each occurrence dated at its message.
 
 ### Matching thread replies
 
@@ -4275,7 +4463,7 @@ restart is `CHAT_IMPORT_TRACK_STALL_GRACE` (30 minutes). It covers both provider
 | Probes (`restartStalledProbes`) | A Slack import's probe track `queued` or `running` and `updatedAt` older than the grace | Requeues the probe while circles are open; completes the track once they are confirmed |
 | Owed follow-ups (`retryOwedFollowUps`) | An imported part, the messages track unsettled or `completed` without `followUpsScheduledAt`, and `updatedAt` older than the grace | Reruns `completeMessagesIfDone` |
 | Promotion (`sweepPromotions.ts`) | Messages `completed`, follow-ups scheduled before `CHAT_IMPORT_PROMOTION_STALL_GRACE`, a confirmed circle without `promotionCompletedAt`, and no archive message promoted since then | Requeues promotion for up to `PROMOTION_RESTART_BUDGET` (100) circles and stamps their groups |
-| Archive index (`sweepArchiveIndex.ts`) | Index not completed and the last progress (`archiveIndexProgressAt`, else `followUpsScheduledAt`) older than the grace but newer than `CHAT_IMPORT_ARCHIVE_INDEX_GIVE_UP_AFTER` (one day) | Restarts `index-chat-archive` from the saved cursor; after a day without progress the sweep gives up |
+| Archive index (`sweepArchiveIndex.ts`) | Index not completed and the last progress (`archiveIndexProgressAt`; before the first page, the latest `promotionCompletedAt` for a chat-mode import, else `followUpsScheduledAt`) older than the grace but newer than `CHAT_IMPORT_ARCHIVE_INDEX_GIVE_UP_AFTER` (one day). A chat-mode import is left alone while any confirmed circle holding its archive rows hasn't finished writing its history | Restarts `index-chat-archive` from the saved cursor; after a day without progress the sweep gives up |
 | DM pairs (`restartStalledDmPairs`) | Follow-ups scheduled before the grace, a pair of distinct active matched members with DMs imported before then still unmaterialized, and no DM of the import materialized since | Requeues up to `DM_PAIR_RESTART_BUDGET` (200) pairs |
 | Memory seed | Memory track `queued` or `running` and `updatedAt` older than `CHAT_IMPORT_MEMORY_STALL_GRACE` | Reschedules the chain, or after `CHAT_IMPORT_MEMORY_GIVE_UP_AFTER` fails the track and schedules finalize |
 | Settled or idle imports | An active import with messages and files settled, or idle for 30 days | Finalizes as `completed` when ready, otherwise as `idle` |
@@ -5678,8 +5866,8 @@ Concurrency is the worker default of 10 unless the definition sets it.
 | Job | Concurrency, attempts | Trigger | Gated | Idempotency key |
 | --- | --- | --- | --- | --- |
 | `sweep-story-units` | 2; 3 from 5 s | Cron `sweep-story-units-frequent` every 5 minutes (deployed only), which fans out per workspace and moves up to 100 idle stories to Quiet; a continuation 5 seconds later while a feed has more | Yes | `<org>-<5 minute bucket>`, continuations `<org>-more-<now>` |
-| `assign-story-units` | 10; 3 from 5 s | Each sweep page and the embedding repair, per room, up to 50 units | Yes | None |
-| `detect-story-themes` | 2, long stall; 3 from 30 s | Cron `detect-story-themes-nightly` at 23:25 (6 attempts), which fans out workspace rooms; each workspace run chains its private rooms; 3 pooled units in a room | Yes | `<org>-<roomKey>-<trigger>-<bucket>` (a day for nightly, 30 minutes for pool) |
+| `assign-story-units` | 2; 3 from 5 s | Each sweep page and the embedding repair, per room, up to 50 units. It takes the room mutex `stories-detect:<org>:<room>` or re-queues itself 60 to 90 seconds later, and fails with `StoryRoomJobTimeoutError` after 10 minutes (`stories/jobs/limits.ts`) | Yes | None |
+| `detect-story-themes` | 2, long stall; 3 from 30 s | Cron `detect-story-themes-nightly` at 23:25 (6 attempts), which fans out workspace rooms; each workspace run chains its private rooms; 3 pooled units in a room; a chat import's structure backfill completing, which queues a workspace run with trigger `import` 15 minutes later (`requestImportStoryDetection` in `stories/jobs/importDetection.ts`). A run that finds its room mutex held re-queues itself 60 to 90 seconds later, and a room detection fails with `StoryRoomJobTimeoutError` after 30 minutes | Yes | `<org>-<roomKey>-<trigger>-<bucket>` (a day for nightly, 30 minutes for pool, 15 minutes for import), and `<org>-workspace-import-<importId>` for the import request itself; a run re-queued for a busy room has none |
 | `write-story` | 4; 3 from 10 s | Quiet windows from `markStoryDirty` (assignment, detection, purge, regate, an audience move, sweep deletions, merges, story creation, source changes); "Update now" (`manual`); distill's Now refresh, the rewrite of a story that outgrew its audience, and a voice relabel or call speaker refine that changed the speakers a story cites (`correction`, with its `refreshCause`); floor and busy deferrals; conflict requeues | Yes | Window `story-write:<id>-<deadlineAt>`, deferral `<window key>-<reason>-at-<runAt>`, manual or correction `<id>-<reason>[-<refreshCause>]-<1 minute bucket>`, where a `speakersRelabeled` cause keys as `speakersRelabeled-<source kind>-<source id>-<16 hex of the changes' SHA-256>` |
 | `distill-stories` | 10; 6 from 60 s | Cron `distill-stories-nightly` at 23:55 | Yes | Scheduler |
 | `distill-story` | 4; 3 from 60 s | The nightly fan-out; 5 undistilled steers, 10 minutes later; a 2 minute retry when the writer holds the story | Yes | `<id>-nightly-<UTC day>`, `<id>-steers-<30 minute bucket>`, `<id>-<trigger>-busy-<now>` |
@@ -5692,7 +5880,7 @@ Concurrency is the worker default of 10 unless the definition sets it.
 | `find-story-thread` | 4; 3 from 10 s | The backend's `findThread` and `retryCompose` overrides (Find a thread); a final failure fails the story as `model_failed` | Yes; off fails the story as `stories_off` | `<storyId>-<requestedAt>`, one per request |
 | `purge-story-evidence` | 10; 5 from 5 s | Backend delete paths (conversations, replies, chat messages, DM messages, circles, Decisions, agent chats, regenerated and edited agent messages, call recaps, and a staged message dropped before it finished uploading), the sweep's deletion feeds, the citation sweep, Connect retractions; chunks of 200 refs. A chunk that fails all 5 attempts is queued again from its final failure 30 minutes, then 2 hours, then 8 hours later (`STORY_PURGE_REQUEUE_DELAYS`); after the third round it is only logged, and the citation sweep is the backstop | No | `<org>-<SHA-256 of the refs>[-<restartKey>][-requeue-<n>]` |
 | `sweep-story-citations` | 10; 3 from 5 s | Cron `sweep-story-citations-frequent` every 15 minutes (deployed only) | No | Scheduler |
-| `regate-story-sources` | 10; 3 from 2 s | Circle scope: a circle going private or changing kind, membership changes (add, batch add, remove, leave), a new Connect connection and a Slack reconnect. Agent chat scope: a member or circle share removed, or someone leaving a shared chat. Story scope: an audience move, the writer finding a cited gate changed while it wrote, and the nightly coverage check. Assignment and detection request circle or agent chat regates when a held source's gate narrowed, and the nightly check when a source row's gate no longer matches | No | `<org>-circle-<teamId>-<ulid>`, `<org>-agentChat-<id>-<ulid>` or `<org>-story-<storyId>-<ulid>`, one per request |
+| `regate-story-sources` | 10; 3 from 2 s | Circle scope: a circle going private or changing kind, membership changes (add, batch add, remove, leave), a member joining the workspace (each circle the join inserted or reactivated them in) or claiming imported people (each circle the claim added them to), a new Connect connection and a Slack reconnect. Agent chat scope: a member or circle share removed, or someone leaving a shared chat. Story scope: an audience move, the writer finding a cited gate changed while it wrote, and the nightly coverage check. Assignment and detection request circle or agent chat regates when a held source's gate narrowed, and the nightly check when a source row's gate no longer matches | No | `<org>-circle-<teamId>-<ulid>`, `<org>-agentChat-<id>-<ulid>` or `<org>-story-<storyId>-<ulid>`, one per request |
 | `check-story-source-gates` | 10; 6 from 60 s | Cron `check-story-source-gates-nightly` at 23:35. It pages every source row (500 a page, 40 pages a run, cursor in Redis) and requests a regate for each place whose gate narrowed, then pages every gated-audience story (200 a page, 20 pages a run) and requests a story regate for each holding a source its audience no longer covers | No | Scheduler |
 | `refilter-story-briefs` | 10; 3 from 2 s | The backend, after a member is removed from or leaves a private circle, loses a member share of an agent chat or leaves a shared one; drops that member's brief sentences they can no longer read and deletes a brief left empty | No | `<memberId>-<cuid>`, one per request |
 

@@ -3,7 +3,7 @@ import type { MessageReferences } from "#memory/referenceExtraction";
 import { PrismaService } from "@reintersect/database";
 import { enqueueIntegrationReferenceEvents } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Data, Effect, HashSet, Option, pipe } from "effect";
+import { Array, Data, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { referenceContextHostKey } from "#exports/memorySync";
 import { SearchSyncScheduler } from "#services/searchSync";
 
@@ -34,11 +34,20 @@ export interface BlockOccurrence {
   readonly provider: ConnectorResourceProviderValue;
 }
 
+export type HistoricalSources = HashMap.HashMap<string, Date>;
+
+const datedAt = (historicalAt: HistoricalSources, sourceId: string) =>
+  Option.match(HashMap.get(historicalAt, sourceId), {
+    onNone: () => ({}),
+    onSome: (createdAt) => ({ createdAt }),
+  });
+
 export interface ReplacePostOccurrencesOptions {
   readonly messages: ReadonlyArray<MessageReferences>;
   readonly organizationId: string;
   readonly postId: string;
   readonly teamId: string;
+  readonly historicalAt?: HistoricalSources;
 }
 
 export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.replace")(function* ({
@@ -46,6 +55,7 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
   organizationId,
   postId,
   teamId,
+  historicalAt = HashMap.empty<string, Date>(),
 }: ReplacePostOccurrencesOptions) {
   const db = yield* PrismaService;
 
@@ -62,6 +72,8 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
     })),
   );
   const currentKeys = HashSet.fromIterable(Array.map(current, occurrenceKey));
+  const live = ({ sourceId }: Pick<OccurrenceKeyFields, "sourceId">) =>
+    !HashMap.has(historicalAt, sourceId);
 
   const { added, removed } = yield* db.$transaction(
     Effect.gen(function* () {
@@ -103,8 +115,18 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
               authorMemberId,
               form,
               position,
+              ...datedAt(historicalAt, sourceId),
             },
-            update: { provider, postId, replyId, teamId, authorMemberId, form, position },
+            update: {
+              provider,
+              postId,
+              replyId,
+              teamId,
+              authorMemberId,
+              form,
+              position,
+              ...datedAt(historicalAt, sourceId),
+            },
           }),
         { discard: true },
       );
@@ -128,8 +150,8 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
       yield* enqueueIntegrationReferenceEvents({
         organizationId,
         conversationId: postId,
-        created: integrationOccurrences(fresh),
-        removed: integrationOccurrences(gone),
+        created: integrationOccurrences(Array.filter(fresh, live)),
+        removed: integrationOccurrences(Array.filter(gone, live)),
       });
 
       return { added: fresh, removed: gone };
@@ -149,6 +171,7 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
   );
 
   yield* Effect.annotateCurrentSpan({
+    "reference.historical_sources": HashMap.size(historicalAt),
     "reference.occurrences": current.length,
     "reference.occurrences.added": added.length,
     "reference.occurrences.removed": removed.length,
@@ -158,6 +181,36 @@ export const replacePostOccurrences = Effect.fn("memory.referenceOccurrences.rep
 
   return { blocks, changedWebRefs };
 });
+
+export interface HistoricalOnlyRefsOptions {
+  readonly postId: string;
+  readonly historicalAt: HistoricalSources;
+}
+
+export const loadHistoricalOnlyRefs = Effect.fn("memory.referenceOccurrences.historicalOnly")(
+  function* ({ postId, historicalAt }: HistoricalOnlyRefsOptions) {
+    const db = yield* PrismaService;
+
+    const stored = yield* db.referenceOccurrence.findMany({
+      where: { postId, sourceKind: { in: ["post", "reply"] } },
+      select: {
+        externalRef: true,
+        sourceId: true,
+        sourceKind: true,
+        reply: { select: { chatArchiveMessage: { select: { id: true } } } },
+      },
+    });
+    const [live, historical] = Array.partition(stored, ({ reply, sourceId, sourceKind }) =>
+      sourceKind === "post"
+        ? HashMap.has(historicalAt, sourceId)
+        : Option.isSome(Option.fromNullable(reply?.chatArchiveMessage)),
+    );
+    const refsOf = (rows: ReadonlyArray<{ readonly externalRef: string }>) =>
+      HashSet.fromIterable(Array.map(rows, ({ externalRef }) => externalRef));
+
+    return HashSet.difference(refsOf(historical), refsOf(live));
+  },
+);
 
 export interface PruneReferenceContextsOptions {
   readonly blocks: ReadonlyArray<BlockOccurrence>;

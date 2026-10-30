@@ -1,5 +1,5 @@
 import type { ChatImportProvider, ChatImportRow } from "$lib/components/chatImport/types";
-import type { HistorySource } from "./doneCopy";
+import type { HistorySource, RememberingProgress } from "./doneCopy";
 import { m } from "@reintersect/copy/messages";
 import { Array } from "effect";
 import { sameExportPart } from "$lib/components/chatImport/upload/validateExportFile";
@@ -36,7 +36,6 @@ type HomeCardStage =
       readonly total: number;
       readonly estimatedEndAt: number | null;
     }
-  | { readonly kind: "remembering"; readonly done: number; readonly planned: number }
   | {
       readonly kind: "done";
       readonly historySource: HistorySource;
@@ -49,6 +48,7 @@ type HomeCardStage =
       readonly dmConversations: number;
       readonly channelsFolded: number;
       readonly memories: number;
+      readonly remembering: RememberingProgress | null;
       readonly windowDays: number;
     }
   | {
@@ -65,13 +65,7 @@ export type HomeCardKind = HomeCardView["kind"];
 export type HomeCardWorkingView = Extract<
   HomeCardView,
   {
-    readonly kind:
-      | "parsing"
-      | "readingHistory"
-      | "importing"
-      | "promoting"
-      | "downloadingFiles"
-      | "remembering";
+    readonly kind: "parsing" | "readingHistory" | "importing" | "promoting" | "downloadingFiles";
   }
 >;
 
@@ -91,7 +85,6 @@ const TITLE_KEYS: Record<HomeCardKind, keyof typeof HOME_CARD_TITLES> = {
   importing: "importing",
   promoting: "importing",
   downloadingFiles: "files",
-  remembering: "remembering",
   done: "done",
   failed: "failed",
 };
@@ -140,6 +133,9 @@ const doneView = (row: StageRow): HomeCardStage => ({
   dmConversations: row.dmConversationsImported,
   channelsFolded: row.channelsFolded,
   memories: row.memoriesImported,
+  remembering: Array.contains(WORKING_TRACK_STATUSES, row.memoryStatus)
+    ? { done: row.memoryUnitsDone, planned: row.memoryUnitsPlanned }
+    : null,
   windowDays: row.windowDays,
 });
 
@@ -156,29 +152,19 @@ const promotingStage = (row: StageRow): HomeCardStage => ({
   threads: row.threadsImported,
 });
 
-const remembering = (row: StageRow): HomeCardStage => ({
-  kind: "remembering",
-  done: row.memoryUnitsDone,
-  planned: row.memoryUnitsPlanned,
-});
-
 const afterMessagesStage = (row: StageRow): HomeCardStage => {
   if (Array.contains(WORKING_TRACK_STATUSES, row.filesStatus)) return downloadingFiles(row);
   if (!Array.contains(TERMINAL_TRACK_STATUSES, row.filesStatus)) {
     return { kind: "importing", messages: row.messagesImported, threads: row.threadsImported };
   }
-  if (Array.contains(WORKING_TRACK_STATUSES, row.memoryStatus)) return remembering(row);
 
   return row.status === "completed" ? doneView(row) : promotingStage(row);
 };
 
-const afterCrawlStage = (row: StageRow, promoting: boolean): HomeCardStage => {
-  if (Array.contains(WORKING_TRACK_STATUSES, row.filesStatus)) return downloadingFiles(row);
-  if (promoting) return promotingStage(row);
-  if (Array.contains(WORKING_TRACK_STATUSES, row.memoryStatus)) return remembering(row);
-
-  return promotingStage(row);
-};
+const afterCrawlStage = (row: StageRow): HomeCardStage =>
+  Array.contains(WORKING_TRACK_STATUSES, row.filesStatus)
+    ? downloadingFiles(row)
+    : promotingStage(row);
 
 const exportStage = (row: StageRow): HomeCardStage => {
   const parts = Array.filter(row.exportParts, (part) => part.status !== "failed");
@@ -216,7 +202,7 @@ const stageOf = (row: StageRow): HomeCardStage => {
     };
   }
   if (row.status === "completed") return doneView(row);
-  if (row.messagesStatus === "completed" && crawled) return afterCrawlStage(row, promoting);
+  if (row.messagesStatus === "completed" && crawled) return afterCrawlStage(row);
   if (row.messagesStatus === "completed") {
     return promoting ? promotingStage(row) : afterMessagesStage(row);
   }

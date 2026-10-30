@@ -61,6 +61,8 @@ export const PROMISE_OVERDUE_AFTER = Duration.hours(1);
 
 export const PROMISE_SCAN_BATCH = 200;
 
+export const HISTORY_PROMISE_PAGE = 100;
+
 export const CIRCLE_CHAT_PROMISE_CURSOR_KEY =
   "reintersect::dm-extras::circle-chat-promises::cursor";
 

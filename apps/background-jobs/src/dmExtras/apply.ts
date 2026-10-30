@@ -26,6 +26,7 @@ export interface WritePairStateOptions {
   readonly agreement: Option.Option<DmAgreement>;
   readonly settledAsk: Option.Option<SettledAskWrite>;
   readonly run: PairStateRunWrite;
+  readonly waitingFromMs: number;
   readonly nowMs: number;
 }
 
@@ -36,6 +37,7 @@ export const writePairState = Effect.fn("dmExtras.apply.writePairState")(functio
   agreement,
   settledAsk,
   run,
+  waitingFromMs,
   nowMs,
 }: WritePairStateOptions) {
   const db = yield* PrismaService;
@@ -43,7 +45,7 @@ export const writePairState = Effect.fn("dmExtras.apply.writePairState")(functio
   const now = new Date(nowMs);
   const waitingOnMemberIds = Array.map(evidence, ({ personId }) => personId);
   const waitingSince = Array.isNonEmptyReadonlyArray(waitingOnMemberIds)
-    ? new Date(Option.getOrElse(previous.waitingSince, () => nowMs))
+    ? new Date(Option.getOrElse(previous.waitingSince, () => waitingFromMs))
     : null;
   const fields = {
     waitingOnMemberIds,
@@ -52,11 +54,11 @@ export const writePairState = Effect.fn("dmExtras.apply.writePairState")(functio
     structuredAt: now,
     ...Option.match(agreement, {
       onNone: () => ({}),
-      onSome: ({ candidate, statement, evidenceMessageIds }) => ({
+      onSome: ({ candidate, statement, evidenceMessageIds, agreedAtMs }) => ({
         agreedMessageId: candidate.proposalId,
         agreedStatement: statement,
         agreedEvidenceMessageIds: [...evidenceMessageIds],
-        agreedAt: now,
+        agreedAt: new Date(agreedAtMs),
         agreedClearedAt: null,
       }),
     }),

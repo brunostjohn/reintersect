@@ -5,12 +5,14 @@ import type {
 } from "#chatImport/discord/crawl/types";
 import type {
   ScheduleChatArchiveIndexOptions,
+  ScheduleImportBindReferencesOptions,
   ScheduleImportCreateCirclesOptions,
   ScheduleImportExtrasOptions,
   ScheduleImportedPostSummaryOptions,
   ScheduleImportFilesOptions,
   ScheduleImportFinalizeOptions,
   ScheduleImportFoldOptions,
+  ScheduleImportHistoryPromisesOptions,
   ScheduleImportMessagesOptions,
   ScheduleImportPromotionOptions,
   ScheduleImportProposalOptions,
@@ -37,6 +39,8 @@ const TOP_COMMENTERS_DELAY_MS = 60_000;
 const MESSAGES_WAIT_KEY_BUCKET = Duration.minutes(1);
 
 const REPLY_CHAINS_KEY_BUCKET = Duration.hours(1);
+
+const REFERENCES_START_KEY_BUCKET = Duration.minutes(5);
 
 const promotionKey = ({
   importId,
@@ -439,6 +443,34 @@ export const ChatImportSchedulerLive = Layer.effect(
           attempts: CHAT_IMPORT_JOB_ATTEMPTS,
           backoff: CHAT_IMPORT_JOB_BACKOFF,
           ...delayOption(delayMs),
+        });
+      }),
+      bindReferences: Effect.fn("chatImport.scheduleBindReferences")(function* ({
+        importId,
+        source,
+        cursor,
+      }: ScheduleImportBindReferencesOptions) {
+        const now = yield* Clock.currentTimeMillis;
+
+        const position =
+          cursor ?? `start-${Math.floor(now / Duration.toMillis(REFERENCES_START_KEY_BUCKET))}`;
+
+        yield* schedule("chat-import-bind-references", {
+          payload: { importId, source, ...(cursor === undefined ? {} : { cursor }) },
+          idempotencyKey: `${importId}-bind-references-${source}-${position}`,
+          attempts: CHAT_IMPORT_JOB_ATTEMPTS,
+          backoff: CHAT_IMPORT_JOB_BACKOFF,
+        });
+      }),
+      historyPromises: Effect.fn("chatImport.scheduleHistoryPromises")(function* ({
+        importId,
+        cursor,
+      }: ScheduleImportHistoryPromisesOptions) {
+        yield* schedule("chat-import-history-promises", {
+          payload: { importId, ...(cursor === undefined ? {} : { cursor }) },
+          idempotencyKey: `${importId}-history-promises-${cursor ?? "start"}`,
+          attempts: CHAT_IMPORT_JOB_ATTEMPTS,
+          backoff: CHAT_IMPORT_JOB_BACKOFF,
         });
       }),
     };

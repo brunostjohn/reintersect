@@ -1459,13 +1459,24 @@ subject rather than by identity.
 | `ChatImportFile`, `ChatArchiveMessageFile` | Files to download and their link to archive messages |
 | `ChatImportBookmark` | Slack channel bookmarks |
 | `ChatArchiveMessage` | One archive row per imported message |
-| `ChatImportDirectMessage` | Staged Slack DMs |
+| `ChatImportDirectMessage` | Staged Slack DMs, with the Slack edit time (`editedAt`) that the materialized direct message keeps |
 
 `activeOrganizationId` is unique, so a workspace has at most one active import whichever the
 provider. `ChatImport.slackBotConnected` (default false) is the Zero-visible side of
 `ChatImportPrivate.botTokenEnvelope`: true while a Slack import holds the app's bot token, so the
 Announce step knows whether it can post or must ask for a reconnect. `ChatImportPrivate`, `ChatImportFile`, `ChatImportBookmark`, and
 `ChatImportDirectMessage` are excluded from Zero.
+
+`20261226100000_chat_import_dm_edited_at` adds the nullable `ChatImportDirectMessage.editedAt`.
+Large imports page and lock through plain composite indexes, each built concurrently in its own
+folder after it:
+
+| Migration | Index | Serves |
+| --- | --- | --- |
+| `20261226100100_chat_import_file_first_message_index` | `ChatImportFile_importId_firstMessageId_idx` on `(importId, firstMessageId)` | The DM chunk file lock (`lockChunkFiles`) |
+| `20261226100200_chat_archive_message_import_id_index` | `ChatArchiveMessage_importId_id_idx` on `(importId, id)` | The circle reference-binding pages |
+| `20261226100300_chat_import_direct_message_import_id_index` | `ChatImportDirectMessage_importId_id_idx` on `(importId, id)` | The DM reference-binding pages |
+| `20261226100400_chat_import_direct_message_materialized_index` | `ChatImportDirectMessage_importId_materializedAt_idx` on `(importId, materializedAt)` | The Stories DM feed's imported arrivals and the sweep fan-out over them, the stalled-pair restart sweep, and the pending-pair checks (`materializedAt IS NULL`) |
 
 The Discord import added these columns and values; every column is nullable or has a default:
 

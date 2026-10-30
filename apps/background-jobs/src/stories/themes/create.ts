@@ -1,4 +1,4 @@
-import type { CascadeUnit } from "#stories/assign/types";
+import type { CascadeUnit, WindowUrgency } from "#stories/assign/types";
 import { PrismaService } from "@reintersect/database";
 import {
   ParsedStoryGate,
@@ -10,6 +10,7 @@ import {
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Cause, Clock, Effect, Option, Order } from "effect";
 import { writeCascade } from "#stories/assign/apply";
+import { isImportedOnly, unitProvenance } from "#stories/provenance";
 import { requestRegateQuietly } from "#stories/regate/requests";
 import { roomAudience, roomCircleId } from "./room.ts";
 
@@ -141,5 +142,8 @@ export const createDetectedStory = Effect.fn("stories.themes.createStory")(funct
   });
   yield* captureStoryCreated({ organizationId, room, storyId, units, sourceCount });
 
-  return { storyId, urgency: "urgent" as const };
+  const imported = yield* isImportedOnly(unitProvenance(units));
+  const urgency: WindowUrgency = imported ? "normal" : "urgent";
+
+  return { storyId, urgency };
 });

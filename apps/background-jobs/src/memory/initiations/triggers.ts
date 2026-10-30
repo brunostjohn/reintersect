@@ -4,7 +4,8 @@ import type {
   ConsolidationCandidateGroup,
 } from "#memory/consolidation/types";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { Array, Duration, Effect, Option, Order, pipe } from "effect";
+import { Prisma } from "@reintersect/database/generatedClient";
+import { Array, Duration, Effect, HashSet, Option, Order, pipe, Schema } from "effect";
 import { logMemoryExtrasOff, memoryExtrasEnabled } from "#memory/extrasFlag";
 import {
   AGENT_INITIATIONS_WEEKENDS_ENABLED,
@@ -177,6 +178,45 @@ const conflictMemories = (group: ConsolidationCandidateGroup) =>
     Option.liftPredicate((memories) => memories.length === CONFLICT_MEMORY_COUNT),
   );
 
+const ImportedOnlyRows = Schema.Array(Schema.Struct({ memoryId: Schema.String }));
+
+const importedOnlyMemoryIds = Effect.fn("memory.initiations.importedOnly")(function* (
+  memoryIds: ReadonlyArray<string>,
+) {
+  const db = yield* PrismaService;
+
+  const rows = yield* db
+    .$queryRaw(
+      Prisma.sql`
+        WITH "sources" AS (
+          SELECT p."memoryId",
+            (
+              (p."replyId" IS NOT NULL AND EXISTS (
+                SELECT 1 FROM "ChatArchiveMessage" a WHERE a."commentId" = p."replyId"
+              ))
+              OR (p."replyId" IS NULL AND p."sourceKind" = 'post' AND (
+                EXISTS (SELECT 1 FROM "ChatArchiveMessage" a WHERE a."postId" = p."postId")
+                OR EXISTS (SELECT 1 FROM "ChatImportChannel" c WHERE c."foldedPostId" = p."postId")
+              ))
+              OR (p."sourceKind" = 'connector' AND EXISTS (
+                SELECT 1 FROM "ChatArchiveMessage" a WHERE a."id" = p."eventId"
+              ))
+              OR (p."memberChatMessageId" IS NOT NULL AND EXISTS (
+                SELECT 1 FROM "ChatImportDirectMessage" d
+                WHERE d."materializedMessageId" = p."memberChatMessageId"
+              ))
+            ) AS "imported"
+          FROM "AgentMemoryProvenance" p
+          WHERE p."memoryId" = ANY(${memoryIds}::text[])
+        )
+        SELECT "memoryId" FROM "sources" GROUP BY "memoryId" HAVING bool_and("imported")
+      `,
+    )
+    .pipe(Effect.flatMap((raw) => Schema.decodeUnknown(ImportedOnlyRows)(raw).pipe(Effect.orDie)));
+
+  return HashSet.fromIterable(Array.map(rows, ({ memoryId }) => memoryId));
+});
+
 export interface RecordConflictInitiationsOptions {
   readonly groups: ReadonlyArray<ConsolidationCandidateGroup>;
   readonly now: Date;
@@ -190,11 +230,26 @@ export const recordConflictInitiations = Effect.fn("memory.initiations.conflicts
 }: RecordConflictInitiationsOptions) {
   const db = yield* PrismaService;
 
-  const conflicts = pipe(
+  const candidates = pipe(
     groups,
     Array.filter(({ scope }) => CONFLICT_SCOPE_KINDS.includes(scope.kind)),
     Array.filterMap(conflictMemories),
   );
+
+  if (candidates.length === 0) return;
+
+  const importedOnly = yield* importedOnlyMemoryIds(
+    Array.map(Array.flatten(candidates), ({ id }) => id),
+  );
+  const conflicts = Array.filter(
+    candidates,
+    (memories) => !Array.every(memories, ({ id }) => HashSet.has(importedOnly, id)),
+  );
+
+  yield* Effect.annotateCurrentSpan({
+    "memory.initiations.conflicts": candidates.length,
+    "memory.initiations.imported_conflicts": candidates.length - conflicts.length,
+  });
 
   if (conflicts.length === 0) return;
 

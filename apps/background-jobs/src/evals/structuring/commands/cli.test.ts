@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Either, Option } from "effect";
+import { STRUCTURE_STREAM_WINDOW } from "#chatImport/structure/constants";
 import { parseStructuringCommand } from "#evals/structuring/args";
 import {
   structuringCommandWithModel,
@@ -98,6 +99,67 @@ describe("structuring eval arguments", () => {
     expect(withModel(["run", "--pipeline=cascade", "--allow-paid"])).toBe(true);
     expect(withoutModel(["run", "--pipeline=cascade", "--offline", "--allow-paid"])).toBe(true);
     expect(withModel(["run", "--pipeline=cascade", "--offline", "--allow-paid"])).toBe(false);
+  });
+});
+
+describe("assign backfill arguments", () => {
+  const backfill = ["run", "--pipeline=frontier", "--backfill-batch=25"];
+
+  it("parses a backfill run on the Codex subscription by default and a compare", () => {
+    expect(Either.getOrThrow(parsed("assign", backfill))).toMatchObject({
+      _tag: "assignBackfill",
+      options: {
+        batch: 25,
+        streamWindow: STRUCTURE_STREAM_WINDOW,
+        route: { _tag: "Subscription", provider: "OpenAICodex", model: "gpt-6.1-sol" },
+        dryRun: false,
+        allowPaid: false,
+        concurrency: 2,
+      },
+    });
+    expect(
+      Either.getOrThrow(
+        parsed("assign", [
+          ...backfill,
+          "--route=subscription:AnthropicClaudeCode:claude-opus-5-5:medium",
+        ]),
+      ),
+    ).toMatchObject({
+      options: { route: { provider: "AnthropicClaudeCode", reasoning: "medium" } },
+    });
+    expect(Either.getOrThrow(parsed("assign", [...backfill, "--route=openrouter"]))).toMatchObject({
+      options: { route: { _tag: "OpenRouter" }, concurrency: 4 },
+    });
+    expect(Either.getOrThrow(parsed("assign", ["compare", "--a=a.json", "--b=b.json"]))).toEqual({
+      _tag: "assignCompare",
+      options: { a: "a.json", b: "b.json" },
+    });
+  });
+
+  it("refuses backfill flags outside a frontier backfill run and paid flags on a subscription", () => {
+    expect(messageOf("assign", ["run", "--backfill-batch=10"])).toContain("--pipeline=frontier");
+    expect(messageOf("assign", ["run", "--pipeline=frontier", "--route=openrouter"])).toContain(
+      "need --backfill-batch",
+    );
+    expect(messageOf("assign", [...backfill, "--allow-paid"])).toContain("--route=openrouter");
+    expect(
+      messageOf("assign", [...backfill, "--route=subscription:OpenAICodex:gpt-6.1-sol:none"]),
+    ).toContain("unknown reasoning effort");
+    expect(messageOf("assign", [...backfill, "--backfill-batch=0"])).toContain("Invalid flags");
+  });
+
+  it("runs a subscription backfill and a paid OpenRouter one with a model, and dry runs without", () => {
+    const withoutModel = (paths: ReadonlyArray<string>) =>
+      Option.isSome<unknown>(structuringCommandWithoutModel("assign", paths));
+    const withModel = (paths: ReadonlyArray<string>) =>
+      Option.isSome<unknown>(structuringCommandWithModel("assign", paths));
+
+    expect(withModel(backfill)).toBe(true);
+    expect(withoutModel([...backfill, "--dry-run"])).toBe(true);
+    expect(withModel([...backfill, "--dry-run"])).toBe(false);
+    expect(withoutModel([...backfill, "--route=openrouter"])).toBe(true);
+    expect(withModel([...backfill, "--route=openrouter", "--allow-paid"])).toBe(true);
+    expect(withoutModel(["compare", "--a=a.json", "--b=b.json"])).toBe(true);
   });
 });
 

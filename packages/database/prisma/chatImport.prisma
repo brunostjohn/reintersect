@@ -509,6 +509,7 @@ model ChatImportFile {
 
   @@unique([importId, sourceFileId])
   @@index([importId, status, priority, messageAt(sort: Desc)])
+  @@index([importId, firstMessageId])
 }
 
 model ChatImportBookmark {
@@ -573,6 +574,7 @@ model ChatArchiveMessage {
   @@index([importId, sourceChannelId, replyToSourceMessageId], map: "ChatArchiveMessage_replyTo_idx")
   @@index([importId, sourceChannelId, chainThreadId], map: "ChatArchiveMessage_chainThread_idx")
   @@index([authorId])
+  @@index([importId, id])
 }
 
 model ChatArchiveMessageFile {
@@ -612,6 +614,7 @@ model ChatImportDirectMessage {
   plainText             String
   /// [ChatArchiveReactions]
   reactions             Json
+  editedAt              DateTime?
   createdAt             DateTime
   importedAt            DateTime           @default(now())
   materializedMessageId String?            @unique
@@ -620,4 +623,6 @@ model ChatImportDirectMessage {
 
   @@unique([importId, sourceDmId, sourceMessageId])
   @@index([importId, fromSourceUserId, toSourceUserId, createdAt])
+  @@index([importId, id])
+  @@index([importId, materializedAt])
 }

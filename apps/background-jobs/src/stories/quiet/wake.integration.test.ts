@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { circleStoryGate, STORY_PHASE_RANK } from "@reintersect/effect/schema";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Effect, Layer, Option, TestClock } from "effect";
+import { Array, Effect, Layer, Option, TestClock } from "effect";
 import {
   ACCESS_TEST_TIMEOUT,
   PRIVATE_CIRCLE_ID,
@@ -13,6 +13,7 @@ import {
   phaseAnalyticsFake,
   QUIET_NOW,
   quietDaysAgo,
+  seedImportedQuietPost,
   seedQuietSource,
   seedQuietStory,
 } from "./testFixtures.ts";
@@ -145,6 +146,76 @@ describe("wakeQuietStory", () => {
         expect(moves).toStrictEqual([Option.none(), Option.none()]);
         expect(asleep.phase).toBe("quiet");
         expect(changes).toBe(0);
+        expect(yield* analytics.captured).toStrictEqual([]);
+      }).pipe(Effect.provide(WakeTestLayer)),
+    ACCESS_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "keeps a story made only of imported history quiet on activity older than 14 days and wakes it silently on newer imported activity",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const analytics = yield* phaseAnalyticsFake;
+
+        yield* seedAccessWorld;
+        yield* TestClock.setTime(QUIET_NOW);
+
+        const [stalePost, recentPost] = yield* Effect.all([
+          seedImportedQuietPost,
+          seedImportedQuietPost,
+        ]);
+        const stale = yield* seedQuietStory({
+          title: "Old import",
+          phase: "quiet",
+          phaseChangedAt: quietDaysAgo(40),
+          lastActivityAt: quietDaysAgo(54),
+        });
+        const recent = yield* seedQuietStory({
+          title: "Recent import",
+          phase: "quiet",
+          phaseChangedAt: quietDaysAgo(40),
+          lastActivityAt: quietDaysAgo(54),
+        });
+
+        yield* seedQuietSource({
+          storyId: stale.id,
+          key: "stale-import",
+          lastActivityAt: quietDaysAgo(20),
+          gate: null,
+          postId: stalePost,
+        });
+        yield* seedQuietSource({
+          storyId: recent.id,
+          key: "recent-import",
+          lastActivityAt: quietDaysAgo(10),
+          gate: null,
+          postId: recentPost,
+        });
+
+        const moves = yield* Effect.all([
+          wakeQuietStory(subjectOf(stale.id)),
+          wakeQuietStory(subjectOf(recent.id)),
+        ]).pipe(Effect.provide(analytics.layer));
+        const stories = yield* db.story.findMany({
+          where: { id: { in: [stale.id, recent.id] } },
+          select: { id: true, phase: true, phaseChangedAt: true },
+        });
+        const phaseOf = (id: string) =>
+          Option.getOrUndefined(Array.findFirst(stories, (story) => story.id === id));
+
+        expect(Option.isNone(moves[0])).toBe(true);
+        expect(Option.map(moves[1], ({ to, at }) => ({ to, at }))).toStrictEqual(
+          Option.some({ to: "discussing", at: quietDaysAgo(10) }),
+        );
+        expect(phaseOf(stale.id)).toMatchObject({
+          phase: "quiet",
+          phaseChangedAt: quietDaysAgo(40),
+        });
+        expect(phaseOf(recent.id)).toMatchObject({
+          phase: "discussing",
+          phaseChangedAt: quietDaysAgo(10),
+        });
         expect(yield* analytics.captured).toStrictEqual([]);
       }).pipe(Effect.provide(WakeTestLayer)),
     ACCESS_TEST_TIMEOUT,

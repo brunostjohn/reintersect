@@ -460,33 +460,58 @@ the consolidation pass it rides on stands either way.
 
 A chat import feeds its history into the ordinary extraction pipeline, so a workspace that moves
 over from Slack or Discord starts with memory of what was already said. Seeding reads only the
-provider-neutral archive (`ChatArchiveMessage` rows and promoted posts), so both providers seed the
-same way, with the same plan, model, caps, and window. The admin chooses it on the Extras step
-("Remember what was said", saved as `ChatImport.includeMemory`, on by default). The window is the
-import window: 30 days for a workspace without a paid plan, 30 or 90 days on a paid plan
-(`ConfirmChatImportOptions` clamps `windowDays` with `clampImportWindow` against
-`BILLABLE_SUBSCRIPTION_STATUSES`; a trial counts as unpaid).
+provider-neutral archive (`ChatArchiveMessage` rows, promoted posts and, in a chat-mode import, the
+chat messages the archive rows became), so both providers seed the same way, with the same plan,
+model, caps, and window. The admin chooses it on the Extras step ("Remember what was said", saved
+as `ChatImport.includeMemory`, on by default). The window is the import window the admin chose on
+the options step: 90 days by default on every plan, or 30.
 
-When the last circle of the import finishes promotion, `promote-chat-import-threads` calls
-`queueChatImportMemory` (`chatImport/memoryTrack.ts`): `memoryStatus` moves from `idle` to `queued`
-and `MemoryScheduling.scheduleChatImportMemory` enqueues `seed-chat-import-memory`, or to `skipped`
-when memory was turned off. The job plans its units with `planChatImportMemory`
-(`chatImport/memoryPlan.ts`), one SQL query that groups and orders the archive in Postgres:
+Once the history is in place, `queueChatImportMemory` (`chatImport/memoryTrack.ts`) moves
+`memoryStatus` from `idle` to `queued` and `MemoryScheduling.scheduleChatImportMemory` enqueues
+`seed-chat-import-memory`, or moves it to `skipped` when memory was turned off. An archive-mode import
+queues it with the message follow-ups (`scheduleImportFollowUps`); a chat-mode import queues it when
+the last circle's `promote-chat-import-threads` chain has written its history. For a chat-mode
+import it first runs `advanceImportedPostMemoryCursors` (`chatImport/memoryCursor.ts`), whether or
+not memory is on: one `INSERT … ON CONFLICT` moves the `AgentMemoryPostCursor` of every conversation
+holding imported chat messages (other than a promoted import post) to its newest imported reply
+event, never backwards, so `extract-post-memories` never reads that history again as new. The
+structure backfill runs it again when it completes, for the conversations it filed. The job plans
+its units with `planChatImportMemory` (`chatImport/memoryPlan.ts`), one SQL query that groups and
+orders the import in Postgres:
 
 - every promoted thread or forum post, extracted as a post through `extractPostMemoriesOnce`
   (`memory/postExtraction.ts`, the same code the `extract-post-memories` job runs, with its cursor,
   mutex and follow-ups);
-- every (circle, channel, UTC day) with at least `CHAT_IMPORT_MEMORY_MIN_MESSAGES` (3) human messages that
-  are not part of a promoted thread. Bots, messages marked `outsideWindow`, empty messages, promoted
-  messages and replies of promoted threads are left out.
+- every (circle, channel, UTC day) of archive messages (`window` units) with at least one human
+  message that is not part of a promoted thread and did not become a chat message. Bots, messages
+  marked `outsideWindow`, empty messages, promoted and materialized messages and replies of
+  promoted threads are left out;
+- in a chat-mode import, every (circle, channel, UTC day) of imported chat (`chat` units): archive
+  rows that became chat messages with a stream entry, under the same exclusions.
 
-Units run newest first and stop at `CHAT_IMPORT_MEMORY_MAX_UNITS` (1,500); the query reads one unit
-past the cap to tell whether the plan was capped. A channel day becomes a source through
+A day is cut into parts by cost: each message costs its plain text length, at most
+`CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS` (4,000), plus `CHAT_IMPORT_MEMORY_MESSAGE_OVERHEAD_CHARS`
+(96), and a new part starts every `CHAT_IMPORT_MEMORY_PART_CHARS` (48,000) in (createdAt, id)
+order. Each part is its own unit with its first and last message as bounds, so a busy day is read
+in full across several units. A unit's key is `<circle>:<channel>:<day>` (prefixed `chat:` for a
+chat unit) with `:<part>` added for every part after the first.
+
+Units run newest first and stop at `CHAT_IMPORT_MEMORY_MAX_UNITS` (30,000); the query reads one unit
+past the cap to tell whether the plan was capped. The first run caches the plan in Redis
+(`chatImport/memoryPlanCache.ts`): a header at `chat-import:memory-plan:v2:<import>` with the
+planned count and the cap flag, and the units in chunks of `CHAT_IMPORT_MEMORY_PLAN_CHUNK_UNITS`
+(1,000), all with a `CHAT_IMPORT_MEMORY_PLAN_TTL` of 7 days. Later runs read only the slice from
+`memoryUnitsDone`; a missing or unreadable cache plans again, and a cache write that fails only
+logs. Every batch re-reads its channels' `isPrivate` from `ChatImportChannel` (a channel without a
+row counts as private), so a privacy change after planning still applies. The completing run drops
+the cache.
+
+A channel day part becomes a source through
 `buildChatArchiveMemorySource` (`memory/chatArchiveSource.ts`). It fails with
 `SlackMemoryCircleRemovedError` when the circle the day was imported into no longer exists. The
 messages come from `loadSlackWindowMessages` (`memory/chatArchiveWindow.ts`), which pages through the
-channel day in (createdAt, id) order and stops as soon as the kept text passes
-`MEMORY_WINDOW_MAX_CHARS`, so a very busy day is never read in full. Each page checks its thread
+part's range in (createdAt, id) order and stops as soon as the kept text passes
+`MEMORY_WINDOW_MAX_CHARS`. Each page checks its thread
 replies against promoted thread parents with one query scoped to that channel and that page's
 thread ids, instead of loading every promoted thread in the import. Each message is scrubbed
 of secrets and clipped to `CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS` (4,000). The source has mode
@@ -495,12 +520,23 @@ window capped to `MEMORY_WINDOW_MAX_CHARS` with `capMemoryWindow`. An imported a
 named in the message text (`Author: <name>`), the way connector sources do it. Times use the
 member's time zone, else the imported profile's (Slack profiles carry one; Discord's do not).
 Provenance is a `connector` identity with `externalRef` from `chatWindowRef` (the import's provider,
-then `:<channel>:<day>`, so `slack:` or `discord:`), the archive message id as `eventId` and the
+then `:<channel>:<day>`, plus `:<part>` after the first part, so `slack:` or `discord:`), the
+archive message id as `eventId` and the
 circle's archive page for that provider (`/circles/<slug>/slack` or `/circles/<slug>/discord`) as
 `externalUrl` (`memory/chatArchiveSource.ts`). `runMemoryExtraction` runs unchanged, with the
-importing admin as the analytics owner and `trigger: "backfill"`. For a Discord import every unit
+importing admin as the analytics owner and `trigger: "backfill"`.
+
+A `chat` unit reads its part's imported chat messages with `loadChatDayMessages`
+(`chatImport/memoryChat.ts`): human, non-empty archive rows of the channel that became chat
+messages with a stream entry, clipped and scrubbed the same way. `buildImportedChatMemorySource`
+builds a raw chat source over them with `reply` provenance on each imported message. The unit is
+private when its channel is private or unknown, or its circle is private: then it extracts into the
+circle scope only. Otherwise it may write circle and workspace memory. Member scope is never
+written. It fails with `SlackMemoryCircleRemovedError` when the circle is gone, like a channel day.
+
+For a Discord import every unit
 runs in AI privacy mode, so its traces carry no prompts or outputs (see
-[Discord import](/apps/background-jobs#discord-import)). Both unit kinds use the OpenRouter route from `chatImportMemoryRoute`
+[Discord import](/apps/background-jobs#discord-import)). Every unit kind uses the OpenRouter route from `chatImportMemoryRoute`
 (`AI_SLACK_IMPORT_MEMORY_MODEL`) instead of the live extraction model (`AI_MEMORY_EXTRACTION_MODEL`).
 Both default to `openai/gpt-6-luna:floor`, so the split only matters when one is overridden; only the
 model id changes, the reasoning effort and retry schedule stay shared. `extractPostMemoriesOnce({ postId, route })` takes the route as an
@@ -509,14 +545,16 @@ than one window are rescheduled through `extract-post-memories` and use the live
 
 A channel day has no cursor, so it is idempotent through its provenance instead: before extracting,
 the unit looks for any `AgentMemoryProvenance` in the organization with its `externalRef`
-(`slack:<channel>:<day>` or `discord:<channel>:<day>`, indexed) and skips the unit when one exists.
-Slack keeps the `slack:` prefix its earlier imports wrote, so their days still match. A retried batch or a reset
-`memoryUnitsDone` therefore extracts only the channel days that produced nothing before. The ref
-carries no import id on purpose: a later import that covers the same channel day finds the memory
-already there.
+(`slack:<channel>:<day>` or `discord:<channel>:<day>`, with `:<part>` after the first part,
+indexed) and skips the unit when one exists. The first part keeps the bare day ref, so Slack days
+written by earlier imports still match. A retried batch or a reset
+`memoryUnitsDone` therefore extracts only the channel day parts that produced nothing before. The
+ref carries no import id on purpose: a later import that covers the same channel day finds the
+memory already there. A `chat` unit is skipped the same way when any of its messages already has
+provenance (`replyId`).
 
-Each job run handles `CHAT_IMPORT_MEMORY_UNITS_PER_JOB` (10) units at a concurrency of
-`CHAT_IMPORT_MEMORY_CONCURRENCY` (2), then
+Each job run handles `CHAT_IMPORT_MEMORY_UNITS_PER_JOB` (48) units at a concurrency of
+`CHAT_IMPORT_MEMORY_CONCURRENCY` (12), then
 advances `memoryUnitsDone` and adds the recorded `added` count to `memoriesImported` with a
 compare-and-set on the previous `memoryUnitsDone`, so a duplicate delivery never counts twice. The next
 run is keyed `slack-import-memory-<import>-<unitsDone>`. A unit is logged and skipped only when it
@@ -526,16 +564,20 @@ removed (`SlackMemoryCircleRemovedError`, named for Slack but raised for either 
 database error, fails the job without advancing `memoryUnitsDone`, so BullMQ retries the same batch
 and, once its attempts are spent, the import sweep resumes the chain from the same unit. Units that
 already produced memories are skipped on the rerun through their provenance (channel days) or the
-post cursor (threads). The last run sets `memoryStatus` to `completed`, captures `import_memory_completed` (`units`, `posts`,
-`windows`, `memories_added`, `capped`, `duration_ms`) and schedules finalize. Finalize treats a
-`queued` or `running` memory track like the extras track and waits for it. The chat import sweep
-reschedules a memory chain that has not moved for `CHAT_IMPORT_MEMORY_STALL_GRACE` (30 minutes) and
-marks it `failed` after `CHAT_IMPORT_MEMORY_GIVE_UP_AFTER` (6 hours), which lets the import finish.
-A workspace with the `agent-memory` flag off moves the track to `skipped`.
+post cursor (threads). The last run sets `memoryStatus` to `completed`, drops the cached plan and
+captures `import_memory_completed` (`units`, `posts`, `windows`, `memories_added`, `capped`,
+`duration_ms`), where `windows` counts channel day and chat parts. Finalize doesn't wait for the
+memory track: an import
+completes while memory is still running, and the chain keeps going on an `active` or `completed`
+import (`LIVE_IMPORT_STATUSES`). The chat import sweep reschedules a memory chain that has not
+moved for `CHAT_IMPORT_MEMORY_STALL_GRACE` (30 minutes) and marks it `failed` after
+`CHAT_IMPORT_MEMORY_GIVE_UP_AFTER` (6 hours). A workspace with the `agent-memory` flag off moves
+the track to `skipped`.
 
-Volume, measured on a dev import: about 12k input and 1.5k output tokens per unit. A 30-day import
-of a 10 to 20 person workspace is roughly 180 units, and the 1,500 unit cap bounds a large 90-day
-import.
+Volume, measured on a dev import when only days with three or more human messages counted and a
+day was one unit: about 12k input and 1.5k output tokens per unit, and roughly 180 units for a
+30-day import of a 10 to 20 person workspace. Every day with a human message is a unit now, so a
+current plan has at least as many. The 30,000 unit cap bounds a large 90-day import.
 
 ## The `memories` index and retrieval
 

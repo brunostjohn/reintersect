@@ -7,10 +7,13 @@ export const DM_WINDOW_MAX_SPAN = Duration.days(3);
 
 export const DM_WINDOW_MAX_MESSAGES = 40;
 
-export interface DmWindowMessage {
+export interface DmWindowPosition {
   readonly id: string;
-  readonly authorId: string;
   readonly atMs: number;
+}
+
+export interface DmWindowMessage extends DmWindowPosition {
+  readonly authorId: string;
   readonly text: string;
 }
 
@@ -34,9 +37,11 @@ const LEADING_NOISE = /^[^\p{L}\p{N}]+/u;
 const WORD = /[\p{L}\p{N}]/u;
 
 const chronological = Order.combine(
-  Order.mapInput(Order.number, ({ atMs }: DmWindowMessage) => atMs),
-  Order.mapInput(Order.string, ({ id }: DmWindowMessage) => id),
+  Order.mapInput(Order.number, ({ atMs }: DmWindowPosition) => atMs),
+  Order.mapInput(Order.string, ({ id }: DmWindowPosition) => id),
 );
+
+const atOrAfter = Order.greaterThanOrEqualTo(chronological);
 
 const openWindow = (message: DmWindowMessage): DmWindow => ({
   firstMessageId: message.id,
@@ -66,6 +71,33 @@ export const sessionizeDmMessages = (messages: ReadonlyArray<DmWindowMessage>) =
           : Array.append(Array.dropRight(windows, 1), extendWindow(current, message)),
     }),
   );
+
+export const sessionMessagesFrom = (
+  messages: ReadonlyArray<DmWindowMessage>,
+  from: DmWindowPosition,
+) => {
+  const sorted = Array.sort(messages, chronological);
+  const opensSession = (message: DmWindowMessage, index: number) =>
+    !Option.exists(
+      Array.get(sorted, index - 1),
+      (previous) => message.atMs - previous.atMs < GAP_MS,
+    );
+
+  return Option.match(
+    Array.findFirstIndex(sorted, (message) => atOrAfter(message, from)),
+    {
+      onNone: () => Array.empty<DmWindowMessage>(),
+      onSome: (first) =>
+        Array.drop(
+          sorted,
+          Option.getOrElse(
+            Array.findLastIndex(Array.take(sorted, first + 1), opensSession),
+            () => 0,
+          ),
+        ),
+    },
+  );
+};
 
 const withoutOpener = (text: string) =>
   pipe(

@@ -51,18 +51,6 @@
   </div>
 </Story>
 
-<Story asChild name="Remembering">
-  <div class="w-[560px]">
-    <HomeCardProgress view={{ kind: "remembering", provider: "slack", done: 42, planned: 180 }} />
-  </div>
-</Story>
-
-<Story asChild name="Remembering, planning">
-  <div class="w-[343px]">
-    <HomeCardProgress view={{ kind: "remembering", provider: "slack", done: 0, planned: 0 }} />
-  </div>
-</Story>
-
 <Story asChild name="Discord, reading history">
   <div class="w-[560px]">
     <HomeCardProgress

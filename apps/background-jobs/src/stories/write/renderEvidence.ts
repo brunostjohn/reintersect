@@ -68,16 +68,21 @@ const speakersLabel = ({ speakers }: StoryEvidenceEntry) =>
     Array.join(Array.map(spoke, speakerLabel), ", "),
   );
 
+const authorLabel = (
+  labels: StoryPromptLabels,
+  { authorMemberId, authorName }: StoryEvidenceEntry,
+) =>
+  Option.orElse(
+    Option.map(Option.fromNullable(authorMemberId), (memberId) => personName(labels, memberId)),
+    () => Option.fromNullable(authorName),
+  );
+
 const entryLine = (labels: StoryPromptLabels, entry: StoryEvidenceEntry) =>
   Array.join(
     [
       entry.key,
       kindLabel(entry),
-      ...Option.toArray(
-        Option.map(Option.fromNullable(entry.authorMemberId), (memberId) =>
-          personName(labels, memberId),
-        ),
-      ),
+      ...Option.toArray(authorLabel(labels, entry)),
       ...Option.toArray(speakersLabel(entry)),
       DateTime.format(entry.at, EVIDENCE_DATE),
       ...Option.toArray(

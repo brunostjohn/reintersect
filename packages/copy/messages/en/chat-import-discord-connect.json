@@ -9,7 +9,7 @@
   "chat_import_discord_connect_scope_read_label": "Reads every channel, forum and thread",
   "chat_import_discord_connect_scope_read_detail": "Private ones too",
   "chat_import_discord_connect_scope_window_label": "Reads the last 90 days of messages",
-  "chat_import_discord_connect_scope_window_detail": "Or the last 30, until you're on a paid plan",
+  "chat_import_discord_connect_scope_window_detail": "Or the last 30, if you'd rather",
   "chat_import_discord_connect_scope_post_label": "Posts one message, only when you send it",
   "chat_import_discord_connect_scope_post_detail": "You write it and choose the channel",
   "chat_import_discord_connect_scope_leave_label": "Leaves your server when the import is done",

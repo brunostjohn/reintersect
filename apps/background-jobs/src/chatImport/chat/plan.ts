@@ -9,8 +9,8 @@ import type { PromotionFile } from "#chatImport/promotionContent";
 import { customReactionKey } from "@reintersect/effect/schema";
 import { normalizeSlackEmojiName } from "@reintersect/slack-export/emoji";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
+import { chatMessageDocument } from "#chatImport/chat/document";
 import { importedCommentId, importedEntryId, importedReactionId } from "#chatImport/chat/ids";
-import { messageDocument } from "#chatImport/promotionContent";
 
 const THREAD_REPLY_KINDS: ReadonlyArray<string> = ["threadReply", "broadcast"];
 
@@ -37,7 +37,7 @@ export const commentIdOf = (target: ChatCircleTarget, row: ChatSliceRow) =>
     sourceMessageId: row.sourceMessageId,
   });
 
-export const replyTargetOf = (target: ChatCircleTarget, row: ChatSliceRow) =>
+export const replySourceOf = (row: ChatSliceRow) =>
   pipe(
     Option.fromNullable(row.replyToSourceMessageId),
     Option.orElse(() =>
@@ -47,14 +47,16 @@ export const replyTargetOf = (target: ChatCircleTarget, row: ChatSliceRow) =>
       ),
     ),
     Option.filter((sourceMessageId) => sourceMessageId !== row.sourceMessageId),
-    Option.map((sourceMessageId) =>
-      importedCommentId({
-        scope: target.scope,
-        teamId: target.teamId,
-        sourceChannelId: row.sourceChannelId,
-        sourceMessageId,
-      }),
-    ),
+  );
+
+export const replyTargetOf = (target: ChatCircleTarget, row: ChatSliceRow) =>
+  Option.map(replySourceOf(row), (sourceMessageId) =>
+    importedCommentId({
+      scope: target.scope,
+      teamId: target.teamId,
+      sourceChannelId: row.sourceChannelId,
+      sourceMessageId,
+    }),
   );
 
 export const chunkCommentIds = (target: ChatCircleTarget, rows: ReadonlyArray<ChatSliceRow>) =>
@@ -149,9 +151,7 @@ export const planChatChunk = Effect.fn("chatImport.chat.planChunk")(function* ({
       HashSet.has(mirrored, mirrorKey(row.sourceChannelId, row.sourceMessageId)),
   );
   const documents = yield* Effect.forEach(fresh, (row) =>
-    messageDocument({ type: "comments", message: row, files }).pipe(
-      Effect.map((content) => ({ row, content })),
-    ),
+    chatMessageDocument({ message: row, files }).pipe(Effect.map((content) => ({ row, content }))),
   );
   const [unreadable, readable] = Array.partition(documents, ({ content }) =>
     Option.isSome(content),

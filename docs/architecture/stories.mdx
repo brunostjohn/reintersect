@@ -114,8 +114,12 @@ member:<memberId>
 
 Every source gets its gate from `stories/access/gateOf.ts`. A conversation, call or Decision in a
 public, non-external circle of either kind (chat or posts) with no active or paused Connect peer is
-ungated, so it is workspace material; otherwise it is gated by its circle. This is the stories rule
-(`loadUngatedCircleIds`), not the circle agent's reach: the agent's reader in
+ungated, so it is workspace material; otherwise it is gated by its circle. A circle imported from a
+shared channel is never ungated either: when any chat import group that went into the circle holds
+a channel with `sharedWithTeamIds` (a Slack Connect channel, `IMPORTED_SHARED_CHANNEL_GROUP`), its
+material is gated by the circle, whether the import created the circle or matched an existing one,
+and whether or not Connect was set up for it. This is
+the stories rule (`loadUngatedCircleIds`), not the circle agent's reach: the agent's reader in
 `packages/database/src/accessPolicies.ts` still reads public chat circles only. A DM window or a DM call is gated by the pair. An agent chat is ungated when it
 is shared with such a circle, otherwise gated by the circle it is shared with that has the most
 active members, otherwise by the chat itself. A coding session is gated by its member.
@@ -123,9 +127,11 @@ active members, otherwise by the chat itself. A coding session is gated by its m
 One question backs every decision about what may go where: does audience A cover gate g, meaning can
 every reader of A read g (`covers` and `filterCovered` in `stories/access/covers.ts`)? The workspace
 audience covers only ungated material. A circle audience covers circles every one of its members is
-in (`loadCircleAudience`). An audience in an external or connected circle is sealed: it covers
-private material all of its readers can read, but never ungated material. Writer passes, tool
-scoping, citations, briefs, sharing, merges and writes to the document all use it.
+in (`loadCircleAudience`). An audience in an external or connected circle, or in a circle imported
+from a shared channel, is sealed: it covers private material all of its readers can read, but never
+ungated material, and its story's participants come only from sources gated like its audience.
+Writer passes, tool scoping, citations, briefs, sharing, merges and writes to the document all use
+it.
 
 Zero-synced rows that record anything about gated material (`StorySource`, `StoryRevision`,
 `StoryReaction`, `StoryAgentRun`, `StoryGuidance`, `StoryActivityDay`, `StoryMemoryFact`) carry its
@@ -358,7 +364,8 @@ pair's DM text ungated, or leaves a circle a story's audience relied on. So ever
 citations of the stories in its scope (`regate/coverage.ts`): each cited ref's current gate
 (`regate/refGates.ts`) is checked against the story's audience, and any uncovered citation goes
 through the same doc pass, whether or not a source row changed. Membership changes (circle add,
-batch add, remove, leave; agent chat unshare and leave) queue a regate for that circle or chat, and
+batch add, remove, leave; a member joining the workspace or claiming imported people, for each
+circle that added them; agent chat unshare and leave) queue a regate for that circle or chat, and
 the nightly check also requests a `story`-scoped regate for every gated-audience story holding a
 source its audience no longer covers. An audience move and a writer pass whose citations narrowed
 while it wrote (`write/applyDrift.ts`) request `story`-scoped regates too. A circle or agent chat

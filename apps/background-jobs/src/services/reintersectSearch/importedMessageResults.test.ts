@@ -56,6 +56,7 @@ describe("makeImportedMessageResultHydrator", () => {
             id: { in: ["sam_1", "sam_2"] },
             organizationId: "org-1",
             teamId: { in: ["circle-1"] },
+            materializedAt: null,
           },
         }),
       );

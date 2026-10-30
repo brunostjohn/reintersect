@@ -17,6 +17,8 @@ import {
   CONNECTED_CIRCLE_ID,
   EXTERNAL_CIRCLE_ID,
   PRIVATE_CIRCLE_ID,
+  PUBLIC_CIRCLE_ID,
+  PUBLIC_POSTS_CIRCLE_ID,
   seedAccessWorld,
 } from "#stories/access/testFixtures";
 import { refreshStoryParticipants, STORY_PARTICIPANTS_MAX } from "#stories/participants";
@@ -288,6 +290,81 @@ describe("refreshStoryParticipants", () => {
 
         expect(touched.participantMemberIds).toStrictEqual([AUSTIN_MEMBER_ID]);
         expect(other.participantMemberIds).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    ACCESS_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "treats a circle holding an imported Slack shared channel like an external circle",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedAccessWorld;
+
+        const chatImport = yield* db.chatImport.create({
+          data: { organizationId: REINTERSECT_ORG_ID, provider: "slack", source: "oauth" },
+          select: { id: true },
+        });
+        const circles = [
+          { circleId: PUBLIC_CIRCLE_ID, sharedWithTeamIds: ["T_PARTNER"] },
+          { circleId: PUBLIC_POSTS_CIRCLE_ID, sharedWithTeamIds: [] },
+        ];
+
+        yield* Effect.forEach(circles, ({ circleId, sharedWithTeamIds }, position) =>
+          db.chatImportGroup.create({
+            data: {
+              importId: chatImport.id,
+              name: circleId,
+              emoji: "🧪",
+              position,
+              confirmed: true,
+              teamId: circleId,
+              channels: {
+                create: {
+                  importId: chatImport.id,
+                  sourceChannelId: `C_${circleId}`,
+                  name: circleId,
+                  sharedWithTeamIds,
+                },
+              },
+            },
+          }),
+        );
+
+        const storyIds = yield* Effect.forEach(circles, ({ circleId }) =>
+          Effect.gen(function* () {
+            const story = yield* seedStory({ circleId });
+
+            yield* seedSource({
+              storyId: story.id,
+              key: `${circleId}-public`,
+              people: [AUSTIN_MEMBER_ID],
+              lastActivityAt: at(20),
+            });
+            yield* seedSource({
+              storyId: story.id,
+              key: `${circleId}-own`,
+              people: [FABIA_MEMBER_ID],
+              lastActivityAt: at(10),
+              gate: circleStoryGate(circleId),
+            });
+
+            return story.id;
+          }),
+        );
+
+        yield* refreshStoryParticipants({
+          organizationId: REINTERSECT_ORG_ID,
+          storyIds,
+          sourceKeys: [],
+        });
+
+        const after = yield* Effect.forEach(storyIds, (storyId) =>
+          Effect.map(participantsOf(storyId), ({ participantMemberIds }) => participantMemberIds),
+        );
+
+        expect(after).toStrictEqual([[FABIA_MEMBER_ID], [AUSTIN_MEMBER_ID, FABIA_MEMBER_ID]]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     ACCESS_TEST_TIMEOUT,
   );

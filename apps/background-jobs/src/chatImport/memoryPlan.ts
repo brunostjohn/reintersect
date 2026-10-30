@@ -4,40 +4,87 @@ import { Prisma } from "@reintersect/database/generatedClient";
 import { Array, Effect, Match, Schema } from "effect";
 import {
   CHAT_IMPORT_MEMORY_MAX_UNITS,
-  CHAT_IMPORT_MEMORY_MIN_MESSAGES,
+  CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS,
+  CHAT_IMPORT_MEMORY_MESSAGE_OVERHEAD_CHARS,
+  CHAT_IMPORT_MEMORY_PART_CHARS,
 } from "#chatImport/constants";
 
-export type SlackMemoryUnit =
-  | { readonly kind: "post"; readonly key: string; readonly at: number; readonly postId: string }
-  | {
-      readonly kind: "window";
-      readonly key: string;
-      readonly at: number;
-      readonly window: SlackMemoryWindow;
-    }
-  | {
-      readonly kind: "chat";
-      readonly key: string;
-      readonly at: number;
-      readonly window: SlackMemoryWindow;
-    };
+const WindowBoundSchema = Schema.Struct({ at: Schema.Number, id: Schema.String });
 
-const DAY_UNIT_FIELDS = {
-  key: Schema.String,
-  at: Schema.Number,
+const SlackMemoryWindowSchema = Schema.Struct({
   day: Schema.String,
+  part: Schema.Number,
+  from: WindowBoundSchema,
+  through: WindowBoundSchema,
   privateSource: Schema.Boolean,
   sourceChannelId: Schema.String,
   teamId: Schema.String,
+});
+
+const UNIT_FIELDS = { key: Schema.String, at: Schema.Number };
+
+export const SlackMemoryUnitSchema = Schema.Union(
+  Schema.Struct({ kind: Schema.Literal("post"), ...UNIT_FIELDS, postId: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("window"),
+    ...UNIT_FIELDS,
+    window: SlackMemoryWindowSchema,
+  }),
+  Schema.Struct({ kind: Schema.Literal("chat"), ...UNIT_FIELDS, window: SlackMemoryWindowSchema }),
+);
+
+export type SlackMemoryUnit = typeof SlackMemoryUnitSchema.Type;
+
+const DAY_UNIT_FIELDS = {
+  ...UNIT_FIELDS,
+  day: Schema.String,
+  part: Schema.Number,
+  privateSource: Schema.Boolean,
+  sourceChannelId: Schema.String,
+  teamId: Schema.String,
+  fromAt: Schema.Number,
+  fromId: Schema.String,
+  throughAt: Schema.Number,
+  throughId: Schema.String,
 };
 
 const PlannedUnitRows = Schema.Array(
   Schema.Union(
-    Schema.Struct({ kind: Schema.Literal("post"), key: Schema.String, at: Schema.Number }),
+    Schema.Struct({ kind: Schema.Literal("post"), ...UNIT_FIELDS }),
     Schema.Struct({ kind: Schema.Literal("window"), ...DAY_UNIT_FIELDS }),
     Schema.Struct({ kind: Schema.Literal("chat"), ...DAY_UNIT_FIELDS }),
   ),
 );
+
+type PlannedDayRow = Schema.Struct.Type<typeof DAY_UNIT_FIELDS>;
+
+const dayWindow = (row: PlannedDayRow): SlackMemoryWindow => ({
+  day: row.day,
+  part: row.part,
+  from: { at: row.fromAt, id: row.fromId },
+  through: { at: row.throughAt, id: row.throughId },
+  privateSource: row.privateSource,
+  sourceChannelId: row.sourceChannelId,
+  teamId: row.teamId,
+});
+
+const MESSAGE_COST = Prisma.sql`
+  least(char_length(m."plainText"), ${CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS}::int)
+    + ${CHAT_IMPORT_MEMORY_MESSAGE_OVERHEAD_CHARS}::int
+`;
+
+const PART_OF_DAY = Prisma.sql`
+  ((sum("cost") OVER "inDay" - "cost") / ${CHAT_IMPORT_MEMORY_PART_CHARS}::int)::int
+`;
+
+const DAY_UNIT_COLUMNS = Prisma.sql`
+  "teamId", "sourceChannelId", "day", "part",
+  max("createdAt") AS "at", bool_or("privateSource") AS "privateSource",
+  (array_agg("createdAt" ORDER BY "createdAt", "id"))[1] AS "fromAt",
+  (array_agg("id" ORDER BY "createdAt", "id"))[1] AS "fromId",
+  (array_agg("createdAt" ORDER BY "createdAt" DESC, "id" DESC))[1] AS "throughAt",
+  (array_agg("id" ORDER BY "createdAt" DESC, "id" DESC))[1] AS "throughId"
+`;
 
 export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function* (
   importId: string,
@@ -48,9 +95,10 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
     .$queryRaw(
       Prisma.sql`
         WITH "loose" AS (
-          SELECT m."teamId", m."sourceChannelId", m."createdAt",
+          SELECT m."id", m."teamId", m."sourceChannelId", m."createdAt",
             to_char(m."createdAt", 'YYYY-MM-DD') AS "day",
-            COALESCE(channel."isPrivate", true) AS "privateSource"
+            COALESCE(channel."isPrivate", true) AS "privateSource",
+            ${MESSAGE_COST} AS "cost"
           FROM "ChatArchiveMessage" m
           JOIN "ChatImportPerson" author ON author."id" = m."authorId"
           LEFT JOIN "ChatImportChannel" channel
@@ -71,9 +119,10 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
             )
         ),
         "chat" AS (
-          SELECT m."teamId", m."sourceChannelId", m."createdAt",
+          SELECT m."id", m."teamId", m."sourceChannelId", m."createdAt",
             to_char(m."createdAt", 'YYYY-MM-DD') AS "day",
-            COALESCE(channel."isPrivate", true) AS "privateSource"
+            COALESCE(channel."isPrivate", true) AS "privateSource",
+            ${MESSAGE_COST} AS "cost"
           FROM "ChatArchiveMessage" m
           JOIN "ChatImportPerson" author ON author."id" = m."authorId"
           JOIN "CircleStreamEntry" entry ON entry."messageId" = m."commentId"
@@ -85,28 +134,46 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
             AND m."plainText" <> ''
             AND NOT author."isBot"
         ),
-        "units" AS (
-          SELECT 'window' AS "kind",
-            "teamId" || ':' || "sourceChannelId" || ':' || "day" AS "key",
-            max("createdAt") AS "at", "day", bool_or("privateSource") AS "privateSource",
-            "sourceChannelId", "teamId"
+        "looseParts" AS (
+          SELECT *, ${PART_OF_DAY} AS "part"
           FROM "loose"
-          GROUP BY "teamId", "sourceChannelId", "day"
-          HAVING count(*) >= ${CHAT_IMPORT_MEMORY_MIN_MESSAGES}
-          UNION ALL
-          SELECT 'chat',
-            'chat:' || "teamId" || ':' || "sourceChannelId" || ':' || "day",
-            max("createdAt"), "day", bool_or("privateSource"), "sourceChannelId", "teamId"
+          WINDOW "inDay" AS (
+            PARTITION BY "teamId", "sourceChannelId", "day" ORDER BY "createdAt", "id"
+          )
+        ),
+        "chatParts" AS (
+          SELECT *, ${PART_OF_DAY} AS "part"
           FROM "chat"
-          GROUP BY "teamId", "sourceChannelId", "day"
-          HAVING count(*) >= ${CHAT_IMPORT_MEMORY_MIN_MESSAGES}
+          WINDOW "inDay" AS (
+            PARTITION BY "teamId", "sourceChannelId", "day" ORDER BY "createdAt", "id"
+          )
+        ),
+        "dayUnits" AS (
+          SELECT 'window' AS "kind", ${DAY_UNIT_COLUMNS}
+          FROM "looseParts"
+          GROUP BY "teamId", "sourceChannelId", "day", "part"
           UNION ALL
-          SELECT 'post', "postId", "createdAt", NULL, NULL, NULL, NULL
+          SELECT 'chat', ${DAY_UNIT_COLUMNS}
+          FROM "chatParts"
+          GROUP BY "teamId", "sourceChannelId", "day", "part"
+        ),
+        "units" AS (
+          SELECT "kind",
+            CASE WHEN "kind" = 'chat' THEN 'chat:' ELSE '' END
+              || "teamId" || ':' || "sourceChannelId" || ':' || "day"
+              || CASE WHEN "part" = 0 THEN '' ELSE ':' || "part" END AS "key",
+            "at", "day", "part", "privateSource", "sourceChannelId", "teamId",
+            "fromAt", "fromId", "throughAt", "throughId"
+          FROM "dayUnits"
+          UNION ALL
+          SELECT 'post', "postId", "createdAt", NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
           FROM "ChatArchiveMessage"
           WHERE "importId" = ${importId} AND "postId" IS NOT NULL
         )
         SELECT "kind", "key", round(extract(epoch FROM "at") * 1000)::float8 AS "at", "day",
-          "privateSource", "sourceChannelId", "teamId"
+          "part", "privateSource", "sourceChannelId", "teamId",
+          round(extract(epoch FROM "fromAt") * 1000)::float8 AS "fromAt", "fromId",
+          round(extract(epoch FROM "throughAt") * 1000)::float8 AS "throughAt", "throughId"
         FROM "units"
         ORDER BY "at" DESC, "key" COLLATE "C"
         LIMIT ${CHAT_IMPORT_MEMORY_MAX_UNITS + 1}
@@ -116,23 +183,18 @@ export const planChatImportMemory = Effect.fn("chatImport.planMemory")(function*
   const units = Array.map(Array.take(rows, CHAT_IMPORT_MEMORY_MAX_UNITS), (row) =>
     Match.value(row).pipe(
       Match.discriminatorsExhaustive("kind")({
-        post: ({ at, key }): SlackMemoryUnit => ({
-          kind: "post",
-          key,
-          at,
-          postId: key,
-        }),
-        window: ({ at, day, key, privateSource, sourceChannelId, teamId }): SlackMemoryUnit => ({
+        post: ({ at, key }): SlackMemoryUnit => ({ kind: "post", key, at, postId: key }),
+        window: (day): SlackMemoryUnit => ({
           kind: "window",
-          key,
-          at,
-          window: { day, privateSource, sourceChannelId, teamId },
+          key: day.key,
+          at: day.at,
+          window: dayWindow(day),
         }),
-        chat: ({ at, day, key, privateSource, sourceChannelId, teamId }): SlackMemoryUnit => ({
+        chat: (day): SlackMemoryUnit => ({
           kind: "chat",
-          key,
-          at,
-          window: { day, privateSource, sourceChannelId, teamId },
+          key: day.key,
+          at: day.at,
+          window: dayWindow(day),
         }),
       }),
     ),

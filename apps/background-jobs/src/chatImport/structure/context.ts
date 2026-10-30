@@ -1,11 +1,12 @@
 import type { ChatMessage, MessageSource } from "@reintersect/chat-structuring/contract";
 import type { PlacementRequest } from "@reintersect/chat-structuring/simulate";
 import type { LoadedCard } from "#circleChat/load/cards";
-import type { CircleScope, StructuringMessage } from "#circleChat/types";
+import type { DescribableMessageRow } from "#circleChat/load/messages";
+import type { CircleScope, PlacementPass, StructuringMessage } from "#circleChat/types";
 import { byCreatedAt, SMALLTALK } from "@reintersect/chat-structuring/contract";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, HashSet, Order, pipe } from "effect";
-import { STRUCTURE_CARD_LOOKAHEAD } from "#chatImport/structure/constants";
+import { STRUCTURE_CARD_LOOKAHEAD, STRUCTURE_STREAM_WINDOW } from "#chatImport/structure/constants";
 import { CARD_LAST_MESSAGES, DORMANT_SEARCH_LIMIT, LIVE_CARD_WINDOW } from "#circleChat/constants";
 import { candidateCards, withCardExtras } from "#circleChat/load/candidates";
 import {
@@ -18,7 +19,7 @@ import { anchorsOf, labelsOf, loadLoggedConfidence } from "#circleChat/load/labe
 import { STRUCTURING_MESSAGE_SELECT, toStructuringMessage } from "#circleChat/load/messages";
 import { loadPeople, loadStatusSet, referencedPeople } from "#circleChat/load/people";
 import { DormantCardSearch, dormantQueries } from "#circleChat/load/retrieval";
-import { loadStreamRows } from "#circleChat/load/rows";
+import { loadLookaheadRows, loadStreamRows } from "#circleChat/load/rows";
 import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 
 const rowsByCreatedAt = Order.mapInput(byCreatedAt, ({ message }: StructuringMessage) => message);
@@ -102,6 +103,7 @@ const loadCardMessagesBy = Effect.fn("chatImport.structure.loadCardMessagesBy")(
 export interface LoadBackfillContextOptions {
   readonly circle: CircleScope;
   readonly requestKey: string;
+  readonly pass: PlacementPass;
   readonly targets: Array.NonEmptyReadonlyArray<StructuringMessage>;
   readonly sources: HashSet.HashSet<MessageSource>;
 }
@@ -109,6 +111,7 @@ export interface LoadBackfillContextOptions {
 export const loadBackfillContext = Effect.fn("chatImport.structure.loadContext")(function* ({
   circle: { teamId },
   requestKey,
+  pass,
   targets,
   sources,
 }: LoadBackfillContextOptions) {
@@ -118,20 +121,28 @@ export const loadBackfillContext = Effect.fn("chatImport.structure.loadContext")
   const firstAtMs = Date.parse(Array.headNonEmpty(targets).message.createdAt);
   const lastAtMs = Date.parse(Array.lastNonEmpty(targets).message.createdAt);
   const lookahead = new Date(lastAtMs + Duration.toMillis(STRUCTURE_CARD_LOOKAHEAD));
-  const streamRows = yield* loadStreamRows({ teamId, through: new Date(lastAtMs) });
+  const through = new Date(lastAtMs);
+  const loadFollowing = Effect.if(pass === "recheck", {
+    onTrue: () => loadLookaheadRows({ teamId, through }),
+    onFalse: () => Effect.succeed(Array.empty<DescribableMessageRow>()),
+  });
+  const [streamRows, followingRows] = yield* Effect.all(
+    [loadStreamRows({ teamId, through, streamWindow: STRUCTURE_STREAM_WINDOW }), loadFollowing],
+    { concurrency: 2 },
+  );
+  const following = Array.filter(Array.map(followingRows, toStructuringMessage), allowed);
   const stream = Array.sort(
     dedupeById([...Array.filter(Array.map(streamRows, toStructuringMessage), allowed), ...targets]),
     rowsByCreatedAt,
   );
-  const logged = yield* loadLoggedConfidence(Array.map(stream, ({ message }) => message.id));
+  const windowRows = [...stream, ...following];
+  const logged = yield* loadLoggedConfidence(Array.map(windowRows, ({ message }) => message.id));
   const targetIds = HashSet.fromIterable(Array.map(targets, ({ message }) => message.id));
-  const structured = Array.filter(
-    stream,
-    ({ message, filing, postId }) =>
-      !HashSet.has(targetIds, message.id) &&
-      (filing !== "machine" || postId !== null || logged.has(message.id)),
-  );
-  const labels = labelsOf(structured, logged);
+  const isStructured = ({ message, filing, postId }: StructuringMessage) =>
+    !HashSet.has(targetIds, message.id) &&
+    (filing !== "machine" || postId !== null || logged.has(message.id));
+  const structured = Array.filter(stream, isStructured);
+  const labels = labelsOf([...structured, ...Array.filter(following, isStructured)], logged);
   const targetMessages = Array.map(targets, ({ message }) => message);
   const labelled = pipe(
     Array.fromIterable(labels.values()),
@@ -183,9 +194,9 @@ export const loadBackfillContext = Effect.fn("chatImport.structure.loadContext")
   const [people, statuses] = yield* Effect.all(
     [
       loadPeople({
-        rows: [...stream, ...lastMessageRows],
+        rows: [...windowRows, ...lastMessageRows],
         ids: referencedPeople({
-          messages: Array.map(stream, ({ message }) => message),
+          messages: Array.map(windowRows, ({ message }) => message),
           cards: candidates,
         }),
       }),
@@ -197,18 +208,18 @@ export const loadBackfillContext = Effect.fn("chatImport.structure.loadContext")
     scriptId: teamId,
     circleId: teamId,
     batchId: requestKey,
-    pass: "place",
+    pass,
     atMs: lastAtMs,
     targets: targetMessages,
     stream: Array.map(stream, ({ message }) => message),
-    lookahead: [],
+    lookahead: Array.map(following, ({ message }) => message),
     cards: candidates,
     labels,
     anchors: anchorsOf(structured),
   };
   const privacy = Array.some(
     [
-      ...Array.map(stream, ({ message }) => message),
+      ...Array.map(windowRows, ({ message }) => message),
       ...Array.flatMap(candidates, ({ lastMessages: recent }) => recent),
     ],
     ({ source }) => source !== "native",

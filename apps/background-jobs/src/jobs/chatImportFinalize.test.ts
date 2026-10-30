@@ -200,7 +200,7 @@ describe("ChatImportFinalize", () => {
     }).pipe(Effect.provide(testLayer())),
   );
 
-  it.effect("waits for the memory seed before completing the import", () =>
+  it.effect("completes the import while the memory seed keeps running in the background", () =>
     Effect.gen(function* () {
       const db = yield* PrismaService;
 
@@ -209,18 +209,18 @@ describe("ChatImportFinalize", () => {
         where: { id: "finalize-group" },
         data: { promotionCompletedAt: new Date() },
       });
-      yield* db.chatImport.update({ where: { id: IMPORT_ID }, data: { memoryStatus: "running" } });
-      yield* finalize("completed");
-
-      expect((yield* loadImport).status).toBe("active");
-
       yield* db.chatImport.update({
         where: { id: IMPORT_ID },
-        data: { memoryStatus: "completed" },
+        data: { memoryStatus: "running", memoryUnitsPlanned: 27_000, memoryUnitsDone: 96 },
       });
       yield* finalize("completed");
 
-      expect((yield* loadImport).status).toBe("completed");
+      expect(yield* loadImport).toMatchObject({
+        status: "completed",
+        wizardStep: "done",
+        memoryStatus: "running",
+        memoryUnitsDone: 96,
+      });
     }).pipe(Effect.provide(testLayer())),
   );
 

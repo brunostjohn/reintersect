@@ -5,7 +5,13 @@
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
   import { chatArchivePath, PROVIDER_GLYPHS } from "$lib/components/chatArchive/archiveProvider";
-  import { directMessagesLine, doneSummaryLine, emojiSkippedLine, memoriesLine } from "./doneCopy";
+  import {
+    directMessagesLine,
+    doneSummaryLine,
+    emojiSkippedLine,
+    memoriesLine,
+    rememberingLine,
+  } from "./doneCopy";
   import { HOME_CARD_LABELS } from "./homeCopy";
 
   interface Props {
@@ -39,6 +45,9 @@
     {/if}
     {#if view.memories > 0}
       <p class="text-muted-foreground">{memoriesLine(view.memories)}</p>
+    {/if}
+    {#if view.remembering}
+      <p class="text-muted-foreground">{rememberingLine(view.remembering)}</p>
     {/if}
     {#if view.customEmojiSkipped > 0}
       <p class="text-muted-foreground">{emojiSkippedLine(view.customEmojiSkipped)}</p>

@@ -5,7 +5,8 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
 import { DbError } from "#errors/index";
-import { CHAT_IMPORT_DEFAULT_WINDOW_DAYS, planImportWindow } from "./window";
+
+const CHAT_IMPORT_DEFAULT_WINDOW_DAYS = 90;
 
 export const sameOriginReturnTo = (returnTo: string | null | undefined) =>
   Option.fromNullable(returnTo).pipe(
@@ -39,10 +40,6 @@ export const ensureActiveImport = Effect.fn("chatImport.ensureActive")(function*
 
   if (Option.isSome(existing)) return existing.value;
 
-  const windowDays = yield* planImportWindow({
-    organizationId: paid.org.id,
-    days: CHAT_IMPORT_DEFAULT_WINDOW_DAYS,
-  });
   const created = yield* db.chatImport
     .create({
       data: {
@@ -51,7 +48,7 @@ export const ensureActiveImport = Effect.fn("chatImport.ensureActive")(function*
         createdByMemberId: paid.member.id,
         provider,
         source,
-        windowDays,
+        windowDays: CHAT_IMPORT_DEFAULT_WINDOW_DAYS,
         wizardStep: "connect",
         snapshotStatus: "idle",
       },

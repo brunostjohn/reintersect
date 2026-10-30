@@ -1,7 +1,12 @@
 import type { ChatImportRow } from "#chatImport/types";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
-import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
+import {
+  BRUNO_MEMBER_ID,
+  BRUNO_TEAM_ID,
+  createAllDbsLayer,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/zero/test";
 import { Effect, Layer, Option, Ref } from "effect";
 import { ChatImportSchedulingRecorder, ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { restartStalledArchiveIndexes } from "#chatImport/sweepArchiveIndex";
@@ -23,6 +28,7 @@ interface ArchiveIndexState {
 interface SeedImportOptions {
   readonly id: string;
   readonly status?: ChatImportRow["status"];
+  readonly historyMode?: ChatImportRow["historyMode"];
   readonly followUpsScheduledAt?: Date;
   readonly index?: ArchiveIndexState;
 }
@@ -30,6 +36,7 @@ interface SeedImportOptions {
 const seedImport = Effect.fn("test.seedArchiveIndexImport")(function* ({
   id,
   status,
+  historyMode,
   followUpsScheduledAt,
   index,
 }: SeedImportOptions) {
@@ -39,6 +46,7 @@ const seedImport = Effect.fn("test.seedArchiveIndexImport")(function* ({
     data: {
       id,
       status,
+      historyMode,
       followUpsScheduledAt,
       organizationId: REINTERSECT_ORG_ID,
       createdByMemberId: BRUNO_MEMBER_ID,
@@ -59,6 +67,46 @@ const seedImport = Effect.fn("test.seedArchiveIndexImport")(function* ({
           },
         }),
       }),
+    },
+  });
+});
+
+interface SeedChatCircleOptions {
+  readonly importId: string;
+  readonly promotionCompletedAt?: Date;
+}
+
+const seedChatCircle = Effect.fn("test.seedArchiveIndexChatCircle")(function* ({
+  importId,
+  promotionCompletedAt,
+}: SeedChatCircleOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.chatImportGroup.create({
+    data: {
+      importId,
+      name: "Engineering",
+      emoji: "🛠️",
+      position: 0,
+      confirmed: true,
+      teamId: BRUNO_TEAM_ID,
+      kind: "chat",
+      promotionCompletedAt,
+    },
+  });
+  yield* db.chatArchiveMessage.create({
+    data: {
+      id: `${importId}-message`,
+      organizationId: REINTERSECT_ORG_ID,
+      importId,
+      provider: "slack",
+      teamId: BRUNO_TEAM_ID,
+      sourceChannelId: "C_ENG",
+      sourceChannelName: "eng",
+      sourceMessageId: "1785578400.000100",
+      kind: "message",
+      plainText: "The deploy is waiting on the migration",
+      createdAt: new Date("2026-08-01T10:00:00.000Z"),
     },
   });
 });
@@ -118,5 +166,45 @@ describe("restartStalledArchiveIndexes", () => {
         },
       ]);
     }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "leaves a chat import alone until every chat circle is materialized, then times it from there",
+    () =>
+      Effect.gen(function* () {
+        const recorder = yield* ChatImportSchedulingRecorder;
+
+        yield* seedImport({
+          id: "chat-materializing",
+          historyMode: "chat",
+          followUpsScheduledAt: minutesAgo(300),
+        });
+        yield* seedChatCircle({ importId: "chat-materializing" });
+        yield* seedImport({
+          id: "chat-just-materialized",
+          historyMode: "chat",
+          followUpsScheduledAt: minutesAgo(300),
+        });
+        yield* seedChatCircle({
+          importId: "chat-just-materialized",
+          promotionCompletedAt: minutesAgo(5),
+        });
+        yield* seedImport({
+          id: "chat-materialized",
+          historyMode: "chat",
+          followUpsScheduledAt: minutesAgo(300),
+        });
+        yield* seedChatCircle({
+          importId: "chat-materialized",
+          promotionCompletedAt: minutesAgo(45),
+        });
+        yield* seedImport({ id: "archive-stalled", followUpsScheduledAt: minutesAgo(60) });
+
+        expect(yield* restartStalledArchiveIndexes(TICK)).toBe(2);
+        expect(yield* Ref.get(recorder)).toEqual([
+          { job: "indexArchive", importId: "archive-stalled", restartKey: TICK.restartKey },
+          { job: "indexArchive", importId: "chat-materialized", restartKey: TICK.restartKey },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
   );
 });

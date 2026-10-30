@@ -1,10 +1,10 @@
-import type { ActorKind } from "@reintersect/database/generatedClient";
 import type { StoryUnitPageOptions, StoryUnitSourceOptions } from "./types.ts";
 import { type Prisma, PrismaService } from "@reintersect/database";
-import { Array, Effect, HashMap, HashSet, Option } from "effect";
+import { Array, Effect, HashMap, Option } from "effect";
 import { VOICE_MEMO_TEXT_SELECT } from "#ai/voiceMemoTexts";
 import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { loadConversationGates } from "#stories/access/gateOf";
+import { isStoryPersonAuthor, STORY_AUTHOR_SELECT, STORY_PERSON_AUTHOR } from "./authors.ts";
 import { feedCursor, storyUnitOf, storyUnitPageOf } from "./draft.ts";
 import { conversationEligibility } from "./eligibility.ts";
 import { loadUnitEntityKeys, loadUnitResourceKeys, unitKeysOf } from "./featureKeys.ts";
@@ -12,18 +12,10 @@ import { memoMessageText, memoUnitTexts, NO_STORY_MEMOS } from "./memos.ts";
 import { CONVERSATION_TEXT_MESSAGES, conversationUnitText } from "./text.ts";
 import { conversationUnitKey } from "./types.ts";
 
-const PERSON_ACTOR_KINDS = [
-  "member",
-  "imported",
-  "external",
-] as const satisfies ReadonlyArray<ActorKind>;
-
-const PERSON_KINDS = HashSet.fromIterable<ActorKind>(PERSON_ACTOR_KINDS);
-
 const PERSON_MESSAGE = {
   ...PUBLISHED_COMMENT,
   internal: false,
-  author: { kind: { in: [...PERSON_ACTOR_KINDS] } },
+  author: STORY_PERSON_AUTHOR,
 } satisfies Prisma.TeamMessageBoardPostCommentWhereInput;
 
 const CONVERSATION_UNIT_SELECT = {
@@ -39,7 +31,7 @@ const CONVERSATION_UNIT_SELECT = {
       content: true,
       fromChat: true,
       mergedIntoPostId: true,
-      author: { select: { kind: true } },
+      author: { select: STORY_AUTHOR_SELECT },
       currentDecision: { select: { titleText: true } },
       comments: {
         where: PERSON_MESSAGE,
@@ -80,7 +72,7 @@ export const conversationUnits = Effect.fn("stories.units.conversations")(functi
     Option.map(HashMap.get(gates, row.id), (gate) => {
       const opener = Option.liftPredicate(
         row.post,
-        (post) => !post.fromChat && HashSet.has(PERSON_KINDS, post.author.kind),
+        (post) => !post.fromChat && isStoryPersonAuthor(post.author),
       );
       const openerText = Option.toArray(
         Option.map(opener, ({ content }) => memoMessageText({ content, memos: NO_STORY_MEMOS })),

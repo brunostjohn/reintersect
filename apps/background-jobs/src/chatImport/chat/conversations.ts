@@ -1,5 +1,5 @@
 import type { ChatCircleTarget } from "#chatImport/chat/types";
-import type { ChatImportRow } from "#chatImport/types";
+import type { ChatImportRow, ChatImportTrackStatus } from "#chatImport/types";
 import type { CircleScope } from "#circleChat/types";
 import { foldedTitleText } from "@reintersect/chat-import/fold";
 import { newConversationRef } from "@reintersect/chat-structuring/contract";
@@ -13,11 +13,17 @@ import { captureFoldEvent, loadFoldSignals, markFoldSkipped } from "#chatImport/
 import { foldOutcome } from "#chatImport/foldPlan";
 import { settleImportedCard } from "#chatImport/structure/cards";
 import { structuringCtx } from "#circleChat/place/actor";
-import { applyPlacements } from "#circleChat/place/apply";
+import { applyPlacements, machinePostId } from "#circleChat/place/apply";
 
 export const THREADS_PER_STEP = 20;
 
 const CONVERSATION_KEY = "imported";
+
+const SETTLED_FILES_TRACK: ReadonlyArray<ChatImportTrackStatus> = [
+  "completed",
+  "skipped",
+  "failed",
+];
 
 const ThreadUnits = Schema.Array(
   Schema.Struct({ sourceChannelId: Schema.String, sourceThreadId: Schema.String }),
@@ -27,6 +33,25 @@ export interface ThreadCursor {
   readonly sourceChannelId: string;
   readonly sourceThreadId: string;
 }
+
+export const threadRequestKey = (target: ChatCircleTarget, unit: ThreadCursor) =>
+  importedConversationRequestKey({
+    scope: target.scope,
+    teamId: target.teamId,
+    sourceChannelId: unit.sourceChannelId,
+    conversation: `thread:${unit.sourceThreadId}`,
+  });
+
+export const foldRequestKey = (target: ChatCircleTarget, sourceChannelId: string) =>
+  importedConversationRequestKey({
+    scope: target.scope,
+    teamId: target.teamId,
+    sourceChannelId,
+    conversation: "fold",
+  });
+
+export const importedConversationPostId = (requestKey: string) =>
+  machinePostId(requestKey, CONVERSATION_KEY);
 
 interface FileImportedConversationOptions {
   readonly circle: CircleScope;
@@ -93,11 +118,11 @@ const loadThreadUnits = Effect.fn("chatImport.chat.loadThreadUnits")(function* (
     FROM "ChatArchiveMessage" AS m
     WHERE m."importId" = ${target.importId}
       AND m."teamId" = ${target.teamId}
-      AND m."provider" = 'discord'
       AND m."sourceThreadId" IS NOT NULL
       AND m."commentId" IS NOT NULL
       ${cursor}
     GROUP BY m."sourceChannelId", m."sourceThreadId"
+    HAVING bool_or(m."provider" = 'discord' OR m."kind" IN ('threadReply', 'broadcast'))
     ORDER BY m."sourceChannelId", m."sourceThreadId"
     LIMIT ${THREADS_PER_STEP}
   `);
@@ -113,7 +138,7 @@ interface FileThreadOptions {
   readonly unit: ThreadCursor;
 }
 
-const fileThread = Effect.fn("chatImport.chat.fileThread")(function* ({
+export const fileThread = Effect.fn("chatImport.chat.fileThread")(function* ({
   target,
   circle,
   unit,
@@ -143,12 +168,7 @@ const fileThread = Effect.fn("chatImport.chat.fileThread")(function* ({
 
   return yield* fileImportedConversation({
     circle,
-    requestKey: importedConversationRequestKey({
-      scope: target.scope,
-      teamId: target.teamId,
-      sourceChannelId: unit.sourceChannelId,
-      conversation: `thread:${unit.sourceThreadId}`,
-    }),
+    requestKey: threadRequestKey(target, unit),
     title,
     commentIds,
   });
@@ -190,6 +210,39 @@ export interface FoldChatChannel {
   readonly newestMessageAt: Date | null;
   readonly foldedPostId: string | null;
 }
+
+interface FoldAwaitsFilesOptions {
+  readonly chatImport: ChatImportRow;
+  readonly target: ChatCircleTarget;
+  readonly sourceChannelId: string;
+}
+
+const foldAwaitsFiles = Effect.fn("chatImport.chat.foldAwaitsFiles")(function* ({
+  chatImport,
+  target,
+  sourceChannelId,
+}: FoldAwaitsFilesOptions) {
+  const db = yield* PrismaService;
+
+  if (Array.contains(SETTLED_FILES_TRACK, chatImport.filesStatus)) return false;
+
+  const waiting = yield* db.chatArchiveMessage.findFirst({
+    where: {
+      importId: target.importId,
+      teamId: target.teamId,
+      sourceChannelId,
+      materializedAt: null,
+      promotedAt: null,
+      author: { isNot: null },
+      files: { some: { status: { in: ["pending", "downloading"] } } },
+    },
+    select: { id: true },
+  });
+
+  yield* Effect.annotateCurrentSpan({ "chat_import.chat.fold_awaits_files": waiting !== null });
+
+  return waiting !== null;
+});
 
 interface FoldIntoChatOptions {
   readonly chatImport: ChatImportRow;
@@ -245,19 +298,22 @@ export const foldIntoChat = Effect.fn("chatImport.chat.foldIntoChat")(function* 
   const commentIds = Array.filterMap(rows, ({ commentId }) => Option.fromNullable(commentId));
 
   if (!Array.isNonEmptyReadonlyArray(commentIds)) {
-    yield* markFoldSkipped({ chatImport, channel, reason: "noMessages" });
+    const awaiting = yield* foldAwaitsFiles({
+      chatImport,
+      target,
+      sourceChannelId: channel.sourceChannelId,
+    });
+
+    yield* markFoldSkipped({ chatImport, channel, reason: "noMessages" }).pipe(
+      Effect.unless(() => awaiting),
+    );
 
     return false;
   }
 
   const { postId, filed } = yield* fileImportedConversation({
     circle,
-    requestKey: importedConversationRequestKey({
-      scope: target.scope,
-      teamId: target.teamId,
-      sourceChannelId: channel.sourceChannelId,
-      conversation: "fold",
-    }),
+    requestKey: foldRequestKey(target, channel.sourceChannelId),
     title: foldedTitleText({ name: channel.name, purpose: channel.purpose }),
     commentIds,
   });

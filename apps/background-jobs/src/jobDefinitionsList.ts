@@ -21,6 +21,7 @@ import { CancelActivityRequestsDefinition } from "#jobDefinitions/cancelActivity
 import { CaptionCustomEmojiDefinition } from "#jobDefinitions/captionCustomEmoji";
 import { CaptureCodingReviewSnapshotDefinition } from "#jobDefinitions/captureCodingReviewSnapshot";
 import { ChatImportAvatarsDefinition } from "#jobDefinitions/chatImportAvatars";
+import { ChatImportBindReferencesDefinition } from "#jobDefinitions/chatImportBindReferences";
 import { ChatImportClassifyReplyChainsDefinition } from "#jobDefinitions/chatImportClassifyReplyChains";
 import { ChatImportCreateCirclesDefinition } from "#jobDefinitions/chatImportCreateCircles";
 import { ChatImportDiscordCrawlChannelDefinition } from "#jobDefinitions/chatImportDiscordCrawlChannel";
@@ -31,6 +32,7 @@ import { ChatImportExportInspectDefinition } from "#jobDefinitions/chatImportExp
 import { ChatImportExtrasDefinition } from "#jobDefinitions/chatImportExtras";
 import { ChatImportFilesDefinition } from "#jobDefinitions/chatImportFiles";
 import { ChatImportFinalizeDefinition } from "#jobDefinitions/chatImportFinalize";
+import { ChatImportHistoryPromisesDefinition } from "#jobDefinitions/chatImportHistoryPromises";
 import { ChatImportMessagesDefinition } from "#jobDefinitions/chatImportMessages";
 import { ChatImportProposeCirclesDefinition } from "#jobDefinitions/chatImportProposeCircles";
 import { ChatImportScopeEmojiDefinition } from "#jobDefinitions/chatImportScopeEmoji";
@@ -316,6 +318,7 @@ export const jobDefinitions = [
   CaptionCustomEmojiDefinition,
   CaptureCodingReviewSnapshotDefinition,
   ChatImportAvatarsDefinition,
+  ChatImportBindReferencesDefinition,
   ChatImportClassifyReplyChainsDefinition,
   ChatImportCreateCirclesDefinition,
   ChatImportDiscordCrawlChannelDefinition,
@@ -326,6 +329,7 @@ export const jobDefinitions = [
   ChatImportExtrasDefinition,
   ChatImportFilesDefinition,
   ChatImportFinalizeDefinition,
+  ChatImportHistoryPromisesDefinition,
   ChatImportMessagesDefinition,
   ChatImportProposeCirclesDefinition,
   ChatImportScopeEmojiDefinition,

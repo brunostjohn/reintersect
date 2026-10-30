@@ -15,6 +15,7 @@ import {
   phaseAnalyticsFake,
   QUIET_NOW,
   quietDaysAgo,
+  seedImportedQuietPost,
   seedQuietSource,
   seedQuietStory,
 } from "./testFixtures.ts";
@@ -229,6 +230,49 @@ describe("sweepQuietStories", () => {
         expect(Option.getOrNull(repeated)).toBeNull();
         expect(row).toStrictEqual({ phase: "quiet", phaseChangedAt: new Date(QUIET_NOW) });
         expect(changes).toStrictEqual([{ id: "raced-current" }]);
+      }).pipe(Effect.provide(QuietSweepTestLayer)),
+    ACCESS_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "quiets a story made only of imported history silently, dated when it would have gone quiet",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const analytics = yield* phaseAnalyticsFake;
+
+        yield* seedAccessWorld;
+        yield* TestClock.setTime(QUIET_NOW);
+
+        const postId = yield* seedImportedQuietPost;
+        const imported = yield* seedQuietStory({
+          title: "Imported",
+          phase: "discussing",
+          phaseChangedAt: quietDaysAgo(40),
+          lastActivityAt: quietDaysAgo(30),
+        });
+
+        yield* seedQuietSource({
+          storyId: imported.id,
+          key: "imported",
+          lastActivityAt: quietDaysAgo(30),
+          gate: null,
+          postId,
+        });
+        yield* sweepQuietStories.pipe(Effect.provide(analytics.layer));
+
+        const story = yield* db.story.findUniqueOrThrow({
+          where: { id: imported.id },
+          select: { phase: true, phaseChangedAt: true },
+        });
+        const changes = yield* db.storyPhaseChange.findMany({
+          where: { storyId: imported.id },
+          select: { phase: true, at: true },
+        });
+
+        expect(story).toStrictEqual({ phase: "quiet", phaseChangedAt: quietDaysAgo(16) });
+        expect(changes).toStrictEqual([{ phase: "quiet", at: quietDaysAgo(16) }]);
+        expect(yield* analytics.captured).toStrictEqual([]);
       }).pipe(Effect.provide(QuietSweepTestLayer)),
     ACCESS_TEST_TIMEOUT,
   );

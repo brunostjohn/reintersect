@@ -50,6 +50,7 @@ export const makeImportedMessageResultHydrator = (db: PrismaService) =>
         id: { in: Array.map(importedHits, ({ id }) => id) },
         organizationId: subject.orgId,
         teamId: { in: Array.map(circles, ({ id }) => id) },
+        materializedAt: null,
       },
       select: {
         id: true,

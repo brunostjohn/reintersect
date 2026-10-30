@@ -16,6 +16,7 @@ const NIGHTLY_PASS = new Date("2026-09-17T05:45:00.000Z");
 interface CandidateFixtureOptions {
   readonly commitments?: ReadonlyArray<Record<string, unknown>>;
   readonly expiring?: ReadonlyArray<Record<string, unknown>>;
+  readonly importedOnly?: ReadonlyArray<string>;
   readonly members?: ReadonlyArray<Record<string, unknown>>;
 }
 
@@ -24,9 +25,11 @@ const created: Array<ReadonlyArray<Record<string, unknown>>> = [];
 const prismaFixture = ({
   commitments = [],
   expiring = [],
+  importedOnly = [],
   members = [],
 }: CandidateFixtureOptions) =>
   Layer.succeed(PrismaService, {
+    $queryRaw: () => Effect.succeed(importedOnly.map((memoryId) => ({ memoryId }))),
     agentMemory: {
       findMany: (request: { readonly where: { readonly kind?: string } }) =>
         Effect.succeed(request.where.kind === "commitment" ? commitments : expiring),
@@ -354,5 +357,38 @@ describe("recordConflictInitiations", () => {
 
       expect(created).toStrictEqual([]);
     }).pipe(Effect.provide(fixture({ members: MEMBERS }))),
+  );
+
+  it.effect("stays quiet about a conflict that only imported history holds", () =>
+    Effect.gen(function* () {
+      created.length = 0;
+
+      yield* recordConflictInitiations({
+        groups: [conflictGroup("circle")],
+        now: NIGHTLY_PASS,
+        organizationId: ORGANIZATION_ID,
+      });
+
+      expect(created).toStrictEqual([]);
+    }).pipe(
+      Effect.provide(fixture({ importedOnly: ["memory-older", "memory-newer"], members: MEMBERS })),
+    ),
+  );
+
+  it.effect("still files a conflict when one side of it was said live", () =>
+    Effect.gen(function* () {
+      created.length = 0;
+
+      yield* recordConflictInitiations({
+        groups: [conflictGroup("circle")],
+        now: NIGHTLY_PASS,
+        organizationId: ORGANIZATION_ID,
+      });
+
+      expect(created.flat().map(({ memberId, memoryIds }) => ({ memberId, memoryIds }))).toEqual([
+        { memberId: "member-pacific", memoryIds: ["memory-older", "memory-newer"] },
+        { memberId: "member-warsaw", memoryIds: ["memory-older", "memory-newer"] },
+      ]);
+    }).pipe(Effect.provide(fixture({ importedOnly: ["memory-older"], members: MEMBERS }))),
   );
 });

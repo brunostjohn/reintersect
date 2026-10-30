@@ -1,18 +1,23 @@
-import type { StoryStatusRow } from "#stories/write/applyTypes";
+import type { LockedStoryStatus } from "#stories/write/phase";
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime } from "effect";
 import { decideStatus, StoryStatusDecision } from "#stories/write/phase";
 import {
   EDITED_AT,
+  evidence,
+  evidenceMap,
   NOW,
   passContext,
   STARTED,
   sentence,
   setStatus,
+  utc,
 } from "#stories/write/testFixtures";
 import { NO_WAITING_PEOPLE } from "#stories/write/waitingPeople";
 
-const row = (overrides: Partial<StoryStatusRow> = {}): StoryStatusRow => ({
+const OLD_AT = utc("2026-08-04T16:00:00.000Z");
+
+const row = (overrides: Partial<LockedStoryStatus> = {}): LockedStoryStatus => ({
   phase: "discussing",
   phaseSource: "machine",
   phaseChangedAt: DateTime.toDateUtc(STARTED),
@@ -20,8 +25,30 @@ const row = (overrides: Partial<StoryStatusRow> = {}): StoryStatusRow => ({
   waitingOnPersonIds: [],
   waitingOnProbablePersonIds: [],
   waitingOnLabel: null,
+  activityAt: DateTime.toDateUtc(NOW),
+  importedHistory: false,
   ...overrides,
 });
+
+const importedRow = (overrides: Partial<LockedStoryStatus> = {}) =>
+  row({
+    phaseChangedAt: DateTime.toDateUtc(OLD_AT),
+    activityAt: DateTime.toDateUtc(OLD_AT),
+    importedHistory: true,
+    ...overrides,
+  });
+
+const OLD_HISTORY = passContext({
+  sourcePhases: ["doing"],
+  evidence: evidenceMap([
+    evidence("e1", { at: utc("2026-08-02T10:00:00.000Z") }),
+    evidence("e2", { kind: "statusChange", phase: "doing", at: OLD_AT }),
+    evidence("e5", { kind: "statusChange", phase: "done", at: OLD_AT }),
+  ]),
+});
+
+const fromOldHistory = (op: ReturnType<typeof setStatus>, current: LockedStoryStatus) =>
+  decideStatus({ ctx: OLD_HISTORY, index: 0, op, row: current, outside: NO_WAITING_PEOPLE });
 
 const personRow = row({
   phase: "waiting",
@@ -46,11 +73,11 @@ const waitOn = (...waitingOn: ReadonlyArray<string>) =>
 
 const decide = (
   op: ReturnType<typeof setStatus>,
-  current: StoryStatusRow,
+  current: LockedStoryStatus,
   outside = NO_WAITING_PEOPLE,
 ) => decideStatus({ ctx: passContext(), index: 0, op, row: current, outside });
 
-const decideWaiting = (op: ReturnType<typeof setStatus>, current: StoryStatusRow) =>
+const decideWaiting = (op: ReturnType<typeof setStatus>, current: LockedStoryStatus) =>
   decideStatus({ ctx: WAITING_CTX, index: 0, op, row: current, outside: OUTSIDE });
 
 describe("decideStatus", () => {
@@ -71,6 +98,7 @@ describe("decideStatus", () => {
           text: "The team is building the Friday release.",
           sources: [{ kind: "conversation", id: "post_e2" }],
         },
+        history: false,
       }),
     );
   });
@@ -89,6 +117,7 @@ describe("decideStatus", () => {
           waitingOnLabel: null,
         },
         whereStands: { text: null, sources: [] },
+        history: false,
       }),
     );
   });
@@ -241,6 +270,69 @@ describe("decideStatus", () => {
     expect(decideWaiting(waitOn(), current)).toMatchObject({
       _tag: "Apply",
       next: { waitingOnPersonIds: ["person_dana", "person_eve"], waitingOnLabel: null },
+    });
+  });
+
+  it("dates a live move from old evidence at the pass, as before", () => {
+    expect(fromOldHistory(setStatus(), row())).toMatchObject({
+      _tag: "Apply",
+      next: { phase: "doing", phaseChangedAt: DateTime.toDateUtc(NOW) },
+      history: false,
+    });
+  });
+
+  it("lands an open story from old imported history in Quiet, dated 14 days after its activity", () => {
+    expect(fromOldHistory(setStatus(), importedRow())).toMatchObject({
+      _tag: "Apply",
+      next: {
+        phase: "quiet",
+        phaseSource: "machine",
+        phaseChangedAt: DateTime.toDateUtc(utc("2026-08-18T16:00:00.000Z")),
+        waitingOnMemberIds: [],
+      },
+      history: true,
+    });
+  });
+
+  it("keeps a quiet story from imported history quiet when the writer picks an open phase", () => {
+    expect(
+      fromOldHistory(
+        setStatus(),
+        importedRow({ phase: "quiet", phaseChangedAt: DateTime.toDateUtc(NOW) }),
+      ),
+    ).toMatchObject({
+      _tag: "Apply",
+      next: { phase: "quiet", phaseChangedAt: DateTime.toDateUtc(NOW) },
+      history: true,
+    });
+  });
+
+  it("takes Done from imported history at the cited time", () => {
+    expect(
+      fromOldHistory(
+        setStatus({ phase: "done", evidence: ["e5"], whereStands: null }),
+        importedRow(),
+      ),
+    ).toMatchObject({
+      _tag: "Apply",
+      next: { phase: "done", phaseChangedAt: DateTime.toDateUtc(OLD_AT) },
+      history: true,
+    });
+  });
+
+  it("never dates an imported move before the story's last phase change", () => {
+    expect(
+      fromOldHistory(
+        setStatus(),
+        importedRow({
+          phaseChangedAt: DateTime.toDateUtc(EDITED_AT),
+          activityAt: DateTime.toDateUtc(NOW),
+        }),
+      ),
+    ).toMatchObject({
+      _tag: "Apply",
+      next: { phase: "doing", phaseChangedAt: DateTime.toDateUtc(EDITED_AT) },
+      history: true,
     });
   });
 });

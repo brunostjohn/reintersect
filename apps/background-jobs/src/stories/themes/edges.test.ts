@@ -3,12 +3,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { Array, HashMap, Option } from "effect";
 import {
   STORY_DETECTION_SEMANTIC,
-  STORY_EDGE_MIN_WEIGHT,
   STORY_SEMANTIC_ROOM_FLOOR_SD,
   STORY_SEMANTIC_ROOM_SPAN_SD,
   storyRoomGraph,
   storyRoomNeighborhoods,
 } from "./edges.ts";
+import { STORY_EDGE_MIN_WEIGHT } from "./pairEdges.ts";
 import { STORY_EMBEDDING_DIMENSIONS } from "./types.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

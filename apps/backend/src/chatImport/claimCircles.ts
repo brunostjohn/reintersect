@@ -52,7 +52,7 @@ export const addClaimedPeopleToCircles = Effect.fn("chatImport.addClaimedPeopleT
       ),
     );
 
-    if (!Array.isNonEmptyReadonlyArray(teams)) return 0;
+    if (!Array.isNonEmptyReadonlyArray(teams)) return Array.empty<string>();
 
     const latestActivityByTeam = new Map(
       Array.map(teams, (team) => [team.id, teamHead(team).latestActivityId] as const),
@@ -81,6 +81,6 @@ export const addClaimedPeopleToCircles = Effect.fn("chatImport.addClaimedPeopleT
     });
     yield* Effect.annotateCurrentSpan({ "chat_import.claimed_circles": joined.length });
 
-    return joined.length;
+    return Array.map(joined, ({ teamId }) => teamId);
   },
 );

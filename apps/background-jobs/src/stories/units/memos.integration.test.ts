@@ -9,7 +9,7 @@ import {
 } from "@reintersect/database";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
-import { Array, Effect, Option } from "effect";
+import { Array, Effect } from "effect";
 import { seedConversation } from "#circleChat/proactive/testFixtures";
 import { conversationUnits } from "./conversation.ts";
 import { dmWindowUnits } from "./dm.ts";
@@ -144,10 +144,15 @@ describe("story units read voice memos", () => {
         memberChatMessageId: memoId,
       });
 
-      const units = yield* dmWindowUnits({
+      const { units } = yield* dmWindowUnits({
         organizationId: REINTERSECT_ORG_ID,
-        pairs: [{ memberAId: BRUNO_MEMBER_ID, memberBId: AUSTIN_MEMBER_ID }],
-        after: Option.some({ at: BASE - 1, id: "" }),
+        pairs: [
+          {
+            memberAId: BRUNO_MEMBER_ID,
+            memberBId: AUSTIN_MEMBER_ID,
+            from: { at: at(0).getTime(), id: askId },
+          },
+        ],
         through: { at: BASE + 60 * 60_000, id: "" },
       });
       const text = textsOf(units);

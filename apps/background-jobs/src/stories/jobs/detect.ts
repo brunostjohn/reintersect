@@ -82,7 +82,7 @@ export const detectStoryRoom = Effect.fn("stories.jobs.detect.room")(function* (
 }: RequestDetectionOptions) {
   const scheduling = yield* StoryScheduling;
 
-  const waiting = yield* Effect.if(trigger === "pool", {
+  const waiting = yield* Effect.if(trigger === "pool" || trigger === "import", {
     onTrue: () => Effect.map(sweepBackfilled(organizationId), (backfilled) => !backfilled),
     onFalse: () => Effect.succeed(false),
   });

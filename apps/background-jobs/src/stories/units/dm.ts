@@ -7,12 +7,13 @@ import type {
 } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
 import { dmPairOf } from "@reintersect/zero/mutations";
-import { Array, Duration, Effect, HashSet, Option, pipe, Record } from "effect";
+import { Array, Duration, Effect, HashSet, Option, Order, pipe, Record } from "effect";
 import { VOICE_MEMO_TEXT_SELECT } from "#ai/voiceMemoTexts";
 import { pairWhere } from "#dmExtras/load";
 import { PUBLISHED_DM } from "#lib/publishedMessages";
 import { gateOfDmWindow } from "#stories/access/gateOf";
-import { DM_WINDOW_MAX_SPAN, sessionizeDmMessages } from "./dmWindow.ts";
+import { dmArrivalPage } from "./dmArrivals.ts";
+import { DM_WINDOW_MAX_SPAN, sessionizeDmMessages, sessionMessagesFrom } from "./dmWindow.ts";
 import { feedCursor, storyUnitOf, storyUnitPageOf } from "./draft.ts";
 import { dmWindowEligibility } from "./eligibility.ts";
 import {
@@ -25,9 +26,11 @@ import { memoMessageText, memoUnitTexts } from "./memos.ts";
 import { dmWindowUnitText } from "./text.ts";
 import { dmPairUnitKeyPrefix, dmWindowUnitKey } from "./types.ts";
 
-interface DmWindowAnchor {
-  readonly startedAt: Date;
+interface StoredDmWindow {
+  readonly sourceKey: string;
   readonly sourceId: string;
+  readonly startedAt: Date;
+  readonly lastActivityAt: Date;
 }
 
 interface DmPairAgreement {
@@ -36,40 +39,71 @@ interface DmPairAgreement {
   readonly agreedClearedAt: Date | null;
 }
 
+export interface DmPairStart extends DmPairMembers {
+  readonly from: StoryUnitFeedCursor;
+}
+
 export interface DmWindowUnitsOptions {
   readonly organizationId: string;
-  readonly pairs: ReadonlyArray<DmPairMembers>;
-  readonly after: Option.Option<StoryUnitFeedCursor>;
+  readonly pairs: ReadonlyArray<DmPairStart>;
   readonly through: StoryUnitFeedCursor;
+}
+
+export interface DmWindowRebuild {
+  readonly units: ReadonlyArray<LoadedStoryUnit>;
+  readonly superseded: ReadonlyArray<string>;
 }
 
 const SPAN_MS = Duration.toMillis(DM_WINDOW_MAX_SPAN);
 
+const STORED_LOOKBACK_MS = 2 * SPAN_MS;
+
+const NOTHING_REBUILT: DmWindowRebuild = { units: [], superseded: [] };
+
+const byPosition = Order.combine(
+  Order.mapInput(Order.number, ({ at }: StoryUnitFeedCursor) => at),
+  Order.mapInput(Order.string, ({ id }: StoryUnitFeedCursor) => id),
+);
+
+const atOrBefore = Order.lessThanOrEqualTo(byPosition);
+
 const pairPrefix = ({ memberAId, memberBId }: DmPairMembers) =>
   dmPairUnitKeyPrefix(memberAId, memberBId);
 
-const distinctPairs = (pairs: ReadonlyArray<DmPairMembers>) =>
-  pipe(
-    pairs,
-    Array.map(({ memberAId, memberBId }) => dmPairOf(memberAId, memberBId)),
-    Array.dedupeWith((left, right) => pairPrefix(left) === pairPrefix(right)),
-  );
+const pairStarts = (pairs: ReadonlyArray<DmPairStart>) =>
+  Array.map(Record.values(Array.groupBy(pairs, pairPrefix)), (group) => {
+    const { memberAId, memberBId } = Array.headNonEmpty(group);
 
-const afterCursorWhere = (after: Option.Option<StoryUnitFeedCursor>) =>
-  Option.match(after, {
-    onNone: () => ({}),
-    onSome: ({ at, id }) => ({
-      OR: [{ createdAt: { gt: new Date(at) } }, { createdAt: new Date(at), id: { gt: id } }],
-    }),
+    return {
+      ...dmPairOf(memberAId, memberBId),
+      from: Array.min(
+        Array.map(group, ({ from }) => from),
+        byPosition,
+      ),
+    };
   });
 
-const fromAnchorWhere = ({ startedAt, sourceId }: DmWindowAnchor) => ({
-  OR: [{ createdAt: { gt: startedAt } }, { createdAt: startedAt, id: { gte: sourceId } }],
+const positionOf = ({ startedAt, sourceId }: StoredDmWindow) => feedCursor(startedAt, sourceId);
+
+const fromWhere = ({ at, id }: StoryUnitFeedCursor) => ({
+  OR: [{ createdAt: { gt: new Date(at) } }, { createdAt: new Date(at), id: { gte: id } }],
 });
 
-const throughCursorWhere = ({ at, id }: StoryUnitFeedCursor) => ({
-  OR: [{ createdAt: { lt: new Date(at) } }, { createdAt: new Date(at), id: { lte: id } }],
+const lookbackWhere = (from: StoryUnitFeedCursor, earlier: Option.Option<StoredDmWindow>) => ({
+  createdAt: {
+    gt: new Date(
+      Math.max(
+        from.at - SPAN_MS,
+        ...Option.toArray(Option.map(earlier, ({ lastActivityAt }) => lastActivityAt.getTime())),
+      ),
+    ),
+  },
 });
+
+const throughWhere = ({ at, id }: StoryUnitFeedCursor) => [
+  { OR: [{ createdAt: { lt: new Date(at) } }, { createdAt: new Date(at), id: { lte: id } }] },
+  { NOT: { chatImportDirectMessage: { is: { materializedAt: { gt: new Date(at) } } } } },
+];
 
 const windowKeys = (keys: UnitKeys, window: DmWindow) =>
   Array.flatMap(window.messages, ({ id }) => unitKeysOf(keys, id));
@@ -88,30 +122,41 @@ const agreedLines = (state: Option.Option<DmPairAgreement>, window: DmWindow) =>
 export const dmWindowUnits = Effect.fn("stories.units.dmWindows")(function* ({
   organizationId,
   pairs,
-  after,
   through,
 }: DmWindowUnitsOptions) {
   const db = yield* PrismaService;
 
-  const members = distinctPairs(pairs);
+  const starts = pairStarts(pairs);
 
-  if (!Array.isNonEmptyReadonlyArray(members)) return Array.empty<LoadedStoryUnit>();
+  if (!Array.isNonEmptyReadonlyArray(starts)) return NOTHING_REBUILT;
 
-  const anchors = yield* db.storyUnit.findMany({
+  const stored = yield* db.storyUnit.findMany({
     where: {
       organizationId,
       kind: "dmWindow",
-      OR: Array.map(members, (pair) => ({ sourceKey: { startsWith: pairPrefix(pair) } })),
-      ...Option.match(after, {
-        onNone: () => ({}),
-        onSome: ({ at }) => ({ startedAt: { gt: new Date(at - SPAN_MS) } }),
-      }),
+      OR: Array.map(starts, ({ from, ...pair }) => ({
+        sourceKey: { startsWith: pairPrefix(pair) },
+        startedAt: { gt: new Date(from.at - STORED_LOOKBACK_MS), lte: new Date(through.at) },
+      })),
     },
-    orderBy: [{ startedAt: "desc" }, { id: "desc" }],
-    select: { sourceKey: true, sourceId: true, startedAt: true },
+    orderBy: [{ startedAt: "desc" }, { sourceId: "desc" }],
+    select: { sourceKey: true, sourceId: true, startedAt: true, lastActivityAt: true },
   });
-  const anchorOf = (pair: DmPairMembers) =>
-    Array.findFirst(anchors, ({ sourceKey }) => sourceKey.startsWith(pairPrefix(pair)));
+  const rangeOf = (pair: DmPairStart) => {
+    const earlier = Array.findFirst(
+      stored,
+      (window) =>
+        window.sourceKey.startsWith(pairPrefix(pair)) && atOrBefore(positionOf(window), pair.from),
+    );
+
+    return Option.match(
+      Option.filter(earlier, ({ startedAt }) => startedAt.getTime() > pair.from.at - SPAN_MS),
+      {
+        onSome: (anchor) => fromWhere(positionOf(anchor)),
+        onNone: () => lookbackWhere(pair.from, earlier),
+      },
+    );
+  };
   const rows = yield* db.memberChatMessage.findMany({
     where: {
       ...PUBLISHED_DM,
@@ -119,17 +164,11 @@ export const dmWindowUnits = Effect.fn("stories.units.dmWindows")(function* ({
       fromMember: { organizationId },
       AND: [
         {
-          OR: Array.map(members, (pair) => ({
-            AND: [
-              pairWhere(pair),
-              Option.match(anchorOf(pair), {
-                onNone: () => afterCursorWhere(after),
-                onSome: fromAnchorWhere,
-              }),
-            ],
+          OR: Array.map(starts, (pair) => ({
+            AND: [pairWhere(pair), rangeOf(pair)],
           })),
         },
-        throughCursorWhere(through),
+        ...throughWhere(through),
       ],
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -150,7 +189,7 @@ export const dmWindowUnits = Effect.fn("stories.units.dmWindows")(function* ({
   const states = yield* db.dmPairState.findMany({
     where: {
       organizationId,
-      OR: Array.map(members, ({ memberAId, memberBId }) => ({ memberAId, memberBId })),
+      OR: Array.map(starts, ({ memberAId, memberBId }) => ({ memberAId, memberBId })),
     },
     select: {
       memberAId: true,
@@ -171,27 +210,33 @@ export const dmWindowUnits = Effect.fn("stories.units.dmWindows")(function* ({
   });
 
   const gone = HashSet.fromIterable(Array.map(tombstones, ({ entityId }) => entityId));
-  const messagesByPair = pipe(
-    rows,
-    Array.filter(({ id }) => !HashSet.has(gone, id)),
-    Array.groupBy(({ fromMemberId, toMemberId }) => dmPairUnitKeyPrefix(fromMemberId, toMemberId)),
+  const live = Array.filter(rows, ({ id }) => !HashSet.has(gone, id));
+  const messagesByPair = Array.groupBy(live, ({ fromMemberId, toMemberId }) =>
+    dmPairUnitKeyPrefix(fromMemberId, toMemberId),
   );
 
-  return Array.flatMap(members, (pair) => {
+  const sessions = Array.map(starts, (pair) => ({
+    pair,
+    windows: sessionizeDmMessages(
+      sessionMessagesFrom(
+        Array.map(
+          Option.getOrElse(Record.get(messagesByPair, pairPrefix(pair)), () => []),
+          ({ id, fromMemberId, createdAt, content, voiceMemos }) => ({
+            id,
+            authorId: fromMemberId,
+            atMs: createdAt.getTime(),
+            text: memoMessageText({ content, memos: memoUnitTexts(voiceMemos) }),
+          }),
+        ),
+        { atMs: pair.from.at, id: pair.from.id },
+      ),
+    ),
+  }));
+
+  const units = Array.flatMap(sessions, ({ pair, windows }) => {
     const state = Array.findFirst(
       states,
       ({ memberAId, memberBId }) => memberAId === pair.memberAId && memberBId === pair.memberBId,
-    );
-    const windows = sessionizeDmMessages(
-      Array.map(
-        Option.getOrElse(Record.get(messagesByPair, pairPrefix(pair)), () => []),
-        ({ id, fromMemberId, createdAt, content, voiceMemos }) => ({
-          id,
-          authorId: fromMemberId,
-          atMs: createdAt.getTime(),
-          text: memoMessageText({ content, memos: memoUnitTexts(voiceMemos) }),
-        }),
-      ),
     );
 
     return Array.map(windows, (window) =>
@@ -218,6 +263,22 @@ export const dmWindowUnits = Effect.fn("stories.units.dmWindows")(function* ({
       }),
     );
   });
+  const liveIds = HashSet.fromIterable(
+    Array.flatMap(sessions, ({ windows }) =>
+      Array.flatMap(windows, ({ messages }) => Array.map(messages, ({ id }) => id)),
+    ),
+  );
+  const built = HashSet.fromIterable(Array.map(units, ({ draft }) => draft.sourceKey));
+
+  return {
+    units,
+    superseded: Array.filterMap(stored, ({ sourceKey, sourceId }) =>
+      Option.liftPredicate(
+        sourceKey,
+        () => HashSet.has(liveIds, sourceId) && !HashSet.has(built, sourceKey),
+      ),
+    ),
+  };
 });
 
 export const dmWindowUnitPage = Effect.fn("stories.units.dmWindowPage")(function* ({
@@ -225,38 +286,29 @@ export const dmWindowUnitPage = Effect.fn("stories.units.dmWindowPage")(function
   after,
   limit,
 }: StoryUnitPageOptions) {
-  const db = yield* PrismaService;
-
-  const rows = yield* db.memberChatMessage.findMany({
-    where: {
-      ...PUBLISHED_DM,
-      kind: "message",
-      fromMember: { organizationId },
-      ...afterCursorWhere(after),
-    },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    take: limit,
-    select: { id: true, createdAt: true, fromMemberId: true, toMemberId: true },
-  });
-  const units = yield* Option.match(Array.last(rows), {
-    onNone: () => Effect.succeed(Array.empty<LoadedStoryUnit>()),
+  const rows = yield* dmArrivalPage({ organizationId, after, limit });
+  const rebuilt = yield* Option.match(Array.last(rows), {
+    onNone: () => Effect.succeed(NOTHING_REBUILT),
     onSome: (last) =>
       dmWindowUnits({
         organizationId,
-        pairs: Array.map(rows, ({ fromMemberId, toMemberId }) => ({
+        pairs: Array.map(rows, ({ id, fromMemberId, toMemberId, createdAt }) => ({
           memberAId: fromMemberId,
           memberBId: toMemberId,
+          from: feedCursor(createdAt, id),
         })),
-        after,
-        through: feedCursor(last.createdAt, last.id),
+        through: feedCursor(last.arrivedAt, last.id),
       }),
   });
 
-  return storyUnitPageOf({
-    after,
-    limit,
-    rows,
-    units,
-    cursorOf: ({ id, createdAt }) => feedCursor(createdAt, id),
-  });
+  return {
+    ...storyUnitPageOf({
+      after,
+      limit,
+      rows,
+      units: rebuilt.units,
+      cursorOf: ({ id, arrivedAt }) => feedCursor(arrivedAt, id),
+    }),
+    superseded: rebuilt.superseded,
+  };
 });

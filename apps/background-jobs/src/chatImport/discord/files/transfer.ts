@@ -3,6 +3,7 @@ import type { ChatImportFileRow, ChatImportFileSkipReason } from "#chatImport/fi
 import type { ChatImportRow, ChatImportTrackStatus } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Duration, Effect, Either, Match, Option, Order } from "effect";
+import { materializeLateFileRows } from "#chatImport/chat/late";
 import {
   ARCHIVE_MEDIA_SCHEME,
   archiveMediaPartPrefix,
@@ -49,12 +50,15 @@ const transferDiscordFile = Effect.fn("chatImport.discord.transferFile")(functio
   const db = yield* PrismaService;
 
   const skipped = (reason: ChatImportFileSkipReason) =>
-    settleFile({ file, status: "skipped", skipReason: reason }).pipe(Effect.as(Option.some(0)));
-  const attemptFailed = (code: string) => chargeAttempt(file, code).pipe(Effect.as(Option.some(0)));
+    settleFile({ imported, file, status: "skipped", skipReason: reason }).pipe(
+      Effect.as(Option.some(0)),
+    );
+  const attemptFailed = (code: string) =>
+    chargeAttempt({ imported, file, lastErrorCode: code }).pipe(Effect.as(Option.some(0)));
   const rateLimited = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
 
-    yield* settleFile({ file, status: "pending" });
+    yield* settleFile({ imported, file, status: "pending" });
     yield* db.chatImport.update({
       where: { id: imported.id },
       data: { rateLimitedUntil: new Date(now + RATE_LIMIT_WAIT_MS) },
@@ -81,6 +85,7 @@ const transferDiscordFile = Effect.fn("chatImport.discord.transferFile")(functio
     });
     const postIds = yield* commitDownloadedFile({ file: claimed, fileUploadId, sizeBytes });
 
+    yield* materializeLateFileRows({ chatImport: imported, sourceFileId: claimed.sourceFileId });
     yield* syncCommittedFile({ postIds, fileUploadId });
 
     return Option.some(0);
@@ -134,7 +139,9 @@ const transferArchiveBatch = Effect.fn("chatImport.discord.transferArchiveBatch"
       return yield* Either.match(opened, {
         onLeft: (error) =>
           Effect.forEach(files, (file) =>
-            chargeAttempt(file, `archive_${error._tag}`).pipe(Effect.as(Option.some(0))),
+            chargeAttempt({ imported, file, lastErrorCode: `archive_${error._tag}` }).pipe(
+              Effect.as(Option.some(0)),
+            ),
           ),
         onRight: (archive) =>
           Effect.forEach(files, (file) =>

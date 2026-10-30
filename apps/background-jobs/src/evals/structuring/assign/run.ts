@@ -11,18 +11,10 @@ import { SCORER_VERSION } from "@reintersect/chat-structuring/scorer";
 import { simulate } from "@reintersect/chat-structuring/simulate";
 import { Array, Console, DateTime, Effect, Option, Ref, Schema } from "effect";
 import { makeEvalProgress } from "#evals/progress";
-import {
-  predictionFileName,
-  suiteDirectory,
-  timestampedName,
-  writeJsonlFiles,
-  writeRunArtifact,
-} from "#evals/structuring/artifacts";
+import { suiteDirectory, timestampedName, writeRunArtifact } from "#evals/structuring/artifacts";
 import { renderAssignHeadline } from "#evals/structuring/assign/headline";
 import { meterSummary } from "#evals/structuring/assign/meter";
-import { scoreWithMl } from "#evals/structuring/assign/mlScorer";
-import { retrievalFileName, scorePipelineRuns } from "#evals/structuring/assign/scoreRuns";
-import { goldStreams } from "#evals/structuring/assign/streams";
+import { artifactMetrics, scorePipeline, writeGold } from "#evals/structuring/assign/scoreFiles";
 
 export class StructuringIntegrityError extends Schema.TaggedError<StructuringIntegrityError>()(
   "StructuringIntegrityError",
@@ -94,7 +86,6 @@ export const runAssign = Effect.fn("evals.structuring.assign.run")(function* <E,
 
   const selection = { corpus: options.corpus, split: options.split };
   const simulated = yield* Effect.forEach(specs, (spec) => simulateSpec(corpus, spec));
-  const reports = Array.map(simulated, (runs) => scorePipelineRuns(runs, selection));
   const name = yield* timestampedName(`${options.corpus}-${runLabel(options)}`);
   const directory = path.resolve(
     Option.getOrElse(options.out, () => `${suiteDirectory("assign")}/${name}`),
@@ -104,35 +95,12 @@ export const runAssign = Effect.fn("evals.structuring.assign.run")(function* <E,
     onSome: Ref.get,
   });
 
-  yield* writeJsonlFiles({
-    directory,
-    files: [
-      {
-        name: "gold.jsonl",
-        rows: Array.flatMap(corpus.scripts, (script) => goldStreams({ selection, script })),
-      },
-      ...Array.flatMap(reports, (report) => [
-        { name: retrievalFileName(report.pipeline), rows: report.retrieval },
-        ...Array.map(report.predictions, ({ system, rows }) => ({
-          name: predictionFileName(system),
-          rows,
-        })),
-      ]),
-    ],
-  });
+  yield* writeGold({ directory, selection, scripts: corpus.scripts });
 
-  const scored = yield* Effect.forEach(Array.zip(reports, specs), ([report, spec]) =>
-    scoreWithMl({
-      directory: path.resolve(options.scorerDirectory),
-      gold: path.join(directory, "gold.jsonl"),
-      retrieval: path.join(directory, retrievalFileName(report.pipeline)),
-      predictions: Array.map(report.predictions, ({ system }) => ({
-        system,
-        path: path.join(directory, predictionFileName(system)),
-      })),
-    }).pipe(
+  const scored = yield* Effect.forEach(Array.zip(simulated, specs), ([runs, spec]) =>
+    scorePipeline({ directory, selection, scorerDirectory: options.scorerDirectory, runs }).pipe(
       Effect.map(
-        (ml): ScoredPipeline => ({
+        ({ report, ml }): ScoredPipeline => ({
           report,
           ml,
           paid: spec.paid,
@@ -166,10 +134,7 @@ export const runAssign = Effect.fn("evals.structuring.assign.run")(function* <E,
       pipelines: Array.map(scored, ({ report, ml, usage }) => ({
         pipeline: report.pipeline,
         integrity: { violations: report.violations, usage },
-        metrics:
-          ml._tag === "Scored"
-            ? { authority: "ml-scorer", uv: ml.uv, systems: ml.systems }
-            : { authority: "provisional", reason: ml.reason },
+        metrics: artifactMetrics(ml),
         provisional: { pooled: report.pooled, perScript: report.perScript },
       })),
     },

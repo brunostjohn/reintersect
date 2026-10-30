@@ -8,7 +8,7 @@ import type {
   GateLoadOptions,
   UnitGate,
 } from "./types.ts";
-import { PrismaService, READABLE_SHARE_PERMISSIONS } from "@reintersect/database";
+import { type Prisma, PrismaService, READABLE_SHARE_PERMISSIONS } from "@reintersect/database";
 import {
   agentChatStoryGate,
   CONNECT_RECEIVING_PEER_STATUSES,
@@ -28,6 +28,10 @@ const WIDEST_SHARE_FIRST = Order.combine(
   ),
   Order.mapInput(Order.string, ({ teamId }: AgentChatShare) => teamId),
 );
+
+export const IMPORTED_SHARED_CHANNEL_GROUP = {
+  channels: { some: { sharedWithTeamIds: { isEmpty: false } } },
+} satisfies Prisma.ChatImportGroupWhereInput;
 
 export const gateOfConversation = (
   { teamId }: ConversationGateFacts,
@@ -83,6 +87,7 @@ export const loadUngatedCircleIds = Effect.fn("stories.access.loadUngatedCircleI
       id: { in: Array.dedupe(teamIds) },
       visibility: "public",
       external: false,
+      chatImportGroups: { none: IMPORTED_SHARED_CHANNEL_GROUP },
       OR: [
         { connectPeer: { is: null } },
         { connectPeer: { is: { status: { notIn: [...CONNECT_RECEIVING_PEER_STATUSES] } } } },

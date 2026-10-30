@@ -18,6 +18,7 @@ import { gateColumns } from "@reintersect/zero/helpers";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, TestClock } from "effect";
 import { ACCESS_TEST_TIMEOUT } from "#stories/access/testFixtures";
+import { seedImportedAuthors, seedImportedThread } from "#stories/units/authorTestFixtures";
 import { CODING_SESSION_SPLIT_CHARS } from "#stories/units/codingPrompts";
 import { STORY_ACTIVITY_DAYS, storyActivitySince } from "./contract.ts";
 import { refreshStoryActivityDays } from "./refresh.ts";
@@ -312,6 +313,45 @@ describe("refreshStoryActivityDays", () => {
           })),
         ).toStrictEqual([
           { day: new Date("2026-10-21T00:00:00.000Z"), gateKey: BRUNO_GATE, count: 2 },
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    ACCESS_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "counts imported people's messages and never an imported bot's",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* TestClock.setTime(NOW);
+
+        const authors = yield* seedImportedAuthors;
+        const postId = yield* seedImportedThread({ ...authors, at: MONDAY });
+        const story = yield* db.story.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            audienceKind: "workspace",
+            title: "Deploys",
+            createdByKind: "agent",
+          },
+          select: { id: true },
+        });
+
+        yield* seedSource({
+          storyId: story.id,
+          kind: "conversation",
+          sourceKey: conversationSourceKey(postId),
+          columns: { postId },
+          gate: null,
+        });
+
+        const counted = yield* refreshStoryActivityDays(story.id);
+        const rows = yield* activityRows(story.id);
+
+        expect(counted).toStrictEqual({ days: 1, changed: 1, removed: 0 });
+        expect(Array.map(rows, ({ day, count }) => ({ day, count }))).toStrictEqual([
+          { day: new Date("2026-10-20T00:00:00.000Z"), count: 1 },
         ]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     ACCESS_TEST_TIMEOUT,

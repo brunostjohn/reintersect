@@ -1,12 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { initialChatReadEntryId } from "@reintersect/database/circleChat";
 import { teamMemberReadState, teamMemberReadStateSelect } from "@reintersect/database/turnState";
 import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
-import { Clock, Effect, Exit, Option } from "effect";
+import { observeRedisPublications } from "@reintersect/effect/test/redis";
+import { Array, Clock, Effect, Exit, Option } from "effect";
 import { vi } from "vitest";
 import { createServerTestLayer } from "#__test__/index";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
 import { completeMemberJoin } from "#workspaceDomains/memberJoin";
 
 const seedJoiningWorkspace = Effect.fn("test.seedJoiningWorkspace")(function* () {
@@ -127,6 +130,29 @@ const joinedAtByTeam = Effect.fn("test.joinedAtByTeam")(function* (memberId: str
 
   return new Map(teamMembers.map(({ teamId, joinedAt }) => [teamId, joinedAt !== null]));
 });
+
+const regatePayloads = Effect.flatMap(BackgroundJobsTest, ({ getScheduledJobs }) =>
+  Effect.map(getScheduledJobs, (jobs) =>
+    Array.map(
+      Array.filter(jobs, ({ jobId }) => jobId === "regate-story-sources"),
+      ({ payload }) => payload,
+    ),
+  ),
+);
+
+interface RegateOfOptions {
+  readonly organizationId: string;
+  readonly teamId: string;
+}
+
+const regateOf = ({ organizationId, teamId }: RegateOfOptions) =>
+  expect.objectContaining({ organizationId, scope: { _tag: "circle", teamId } });
+
+const storyAccessChanges = (publications: ReadonlyArray<{ channel: string; message: string }>) =>
+  Array.map(
+    Array.filter(publications, ({ channel }) => channel === STORY_ACCESS_CHANNEL),
+    ({ message }) => JSON.parse(message),
+  );
 
 describe("completeMemberJoin", () => {
   it.effect(
@@ -439,6 +465,53 @@ describe("completeMemberJoin", () => {
         expect(joined.get(everyoneTeamId)).toBe(true);
         expect(joined.get(oldest)).toBe(false);
         expect(joined.get(newer)).toBe(false);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "regates each circle the join adds and publishes one story access change, once",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const { memberId, organizationId, publicTeamId, userEmail, userId } =
+          yield* seedJoiningWorkspace();
+        const leadsTeamId = createId();
+
+        yield* db.team.create({
+          data: {
+            id: leadsTeamId,
+            name: "Leads",
+            slug: "leads",
+            emoji: "🔒",
+            visibility: "private",
+            joinPolicy: "default",
+            orgId: organizationId,
+          },
+        });
+
+        const join = completeMemberJoin({ memberId, userId, userEmail, organizationId });
+
+        const first = yield* observeRedisPublications({ operation: join });
+
+        expect(yield* regatePayloads).toHaveLength(2);
+        expect(yield* regatePayloads).toEqual(
+          expect.arrayContaining([
+            regateOf({ organizationId, teamId: leadsTeamId }),
+            regateOf({ organizationId, teamId: publicTeamId }),
+          ]),
+        );
+        expect(storyAccessChanges(first.publications)).toStrictEqual([
+          { _tag: "member", memberId },
+        ]);
+
+        const repeated = yield* observeRedisPublications({ operation: join });
+
+        expect(yield* regatePayloads).toHaveLength(2);
+        expect(storyAccessChanges(repeated.publications)).toStrictEqual([]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
     ),

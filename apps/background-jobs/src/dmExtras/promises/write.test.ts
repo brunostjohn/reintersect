@@ -257,6 +257,22 @@ describe("writePromises", () => {
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
+
+  it.effect(
+    "marks only a promise read from imported history as from_history",
+    () =>
+      Effect.gen(function* () {
+        yield* writePromises([{ ...CIRCLE_PROMISE, fromHistory: true }]);
+        yield* writePromises([
+          { ...CIRCLE_PROMISE, sourceKey: promiseSourceKey("circleChat", "chat-live", 0) },
+        ]);
+
+        expect(
+          Array.map(yield* detectedEvents, ({ properties }) => properties?.from_history),
+        ).toStrictEqual([true, undefined]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
 });
 
 describe("counterpartsWithout", () => {

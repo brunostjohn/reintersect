@@ -2,6 +2,7 @@ import type { Prisma } from "@reintersect/database";
 import type { ChatImportRow } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Data, Duration, Effect, Match, Option, type Record } from "effect";
+import { materializeLateFileRows } from "#chatImport/chat/late";
 import {
   CHAT_IMPORT_FILE_ATTEMPT_BACKOFF,
   CHAT_IMPORT_FILE_MAX_ATTEMPTS,
@@ -33,6 +34,7 @@ const PACE_MS = Duration.toMillis(SLACK_FILE_PACE);
 const CLAIM_ORDER = [{ priority: "asc" }, { messageAt: "desc" }, { id: "asc" }] as const;
 
 interface SettleFileOptions {
+  readonly imported: ChatImportRow;
   readonly file: ChatImportFileRow;
   readonly status: "pending" | "skipped" | "failed";
   readonly skipReason?: ChatImportFileSkipReason;
@@ -42,6 +44,7 @@ interface SettleFileOptions {
 }
 
 export const settleFile = Effect.fn("chatImport.settleFile")(function* ({
+  imported,
   file,
   status,
   skipReason,
@@ -80,12 +83,23 @@ export const settleFile = Effect.fn("chatImport.settleFile")(function* ({
         .pipe(Effect.when(() => status !== "pending"));
     }),
   );
+
+  yield* materializeLateFileRows({ chatImport: imported, sourceFileId: file.sourceFileId }).pipe(
+    Effect.when(() => status !== "pending"),
+  );
 });
 
-export const chargeAttempt = Effect.fn("chatImport.chargeFileAttempt")(function* (
-  file: ChatImportFileRow,
-  lastErrorCode: string,
-) {
+interface ChargeAttemptOptions {
+  readonly imported: ChatImportRow;
+  readonly file: ChatImportFileRow;
+  readonly lastErrorCode: string;
+}
+
+export const chargeAttempt = Effect.fn("chatImport.chargeFileAttempt")(function* ({
+  imported,
+  file,
+  lastErrorCode,
+}: ChargeAttemptOptions) {
   const now = yield* Clock.currentTimeMillis;
 
   const attempts = file.attempts + 1;
@@ -93,9 +107,10 @@ export const chargeAttempt = Effect.fn("chatImport.chargeFileAttempt")(function*
     CHAT_IMPORT_FILE_ATTEMPT_BACKOFF[attempts - 1] ?? CHAT_IMPORT_FILE_ATTEMPT_BACKOFF[2];
 
   yield* Effect.if(attempts >= CHAT_IMPORT_FILE_MAX_ATTEMPTS, {
-    onTrue: () => settleFile({ file, status: "failed", attempts, lastErrorCode }),
+    onTrue: () => settleFile({ imported, file, status: "failed", attempts, lastErrorCode }),
     onFalse: () =>
       settleFile({
+        imported,
         file,
         status: "pending",
         attempts,

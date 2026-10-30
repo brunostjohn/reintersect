@@ -1,4 +1,3 @@
-import type { MemoryScopeKind } from "@reintersect/agent-memory";
 import type { SlackMemoryUnit } from "#chatImport/memoryPlan";
 import type { ChatImportProvider } from "#chatImport/types";
 import type { SlackMemoryWindow } from "#memory/chatArchiveWindow";
@@ -6,15 +5,11 @@ import type { MemoryConversationOwner, MemoryModelRoute } from "#memory/types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Match, Option } from "effect";
 import { withImportAiPrivacy } from "#chatImport/aiPrivacy";
-import {
-  CHAT_IMPORT_MEMORY_CONCURRENCY,
-  CHAT_IMPORT_MEMORY_UNITS_PER_JOB,
-} from "#chatImport/constants";
+import { CHAT_IMPORT_MEMORY_CONCURRENCY } from "#chatImport/constants";
 import { buildImportedChatMemorySource, loadChatDayMessages } from "#chatImport/memoryChat";
-import { planChatImportMemory } from "#chatImport/memoryPlan";
+import { chatImportMemoryBatch, dropChatImportMemoryPlan } from "#chatImport/memoryPlanCache";
 import { LIVE_IMPORT_STATUSES, moveMemoryTrack } from "#chatImport/memoryTrack";
 import { importAnalyticsSession } from "#chatImport/runState";
-import { ChatImportScheduling } from "#chatImport/scheduling";
 import { buildChatArchiveMemorySource, chatWindowRef } from "#memory/chatArchiveSource";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { chatImportMemoryRoute } from "#memory/model";
@@ -25,8 +20,6 @@ import { MemoryScheduling } from "#memory/scheduling";
 const SEED_JOB = "seed-chat-import-memory";
 
 const UNIT_REJECTED_STATUSES = [400, 403, 413, 422];
-
-const IMPORTED_CHAT_SCOPE_KINDS: ReadonlyArray<MemoryScopeKind> = ["circle"];
 
 interface SkipSlackMemoryUnitOptions {
   readonly error: { readonly _tag: string };
@@ -76,7 +69,7 @@ const extractImportedChatDay = Effect.fn("chatImport.extractChatDayMemory")(func
   const built = yield* buildImportedChatMemorySource({
     currentDate: now.toISOString().slice(0, 10),
     organizationId,
-    teamId: window.teamId,
+    window,
     messages,
   });
 
@@ -86,7 +79,7 @@ const extractImportedChatDay = Effect.fn("chatImport.extractChatDayMemory")(func
     advanceCursor: Effect.void,
     analytics: {
       codingConversation: false,
-      insertId: `memory-extracted-import-chat-${importId}-${window.teamId}-${window.sourceChannelId}-${window.day}`,
+      insertId: `memory-extracted-import-chat-${importId}-${window.teamId}-${window.sourceChannelId}-${window.day}-${window.part}`,
       sourceKind: "reply",
       toolEvidenceChars: 0,
       toolEvidenceParts: 0,
@@ -97,7 +90,7 @@ const extractImportedChatDay = Effect.fn("chatImport.extractChatDayMemory")(func
     organizationId,
     owner,
     route,
-    scopeKinds: IMPORTED_CHAT_SCOPE_KINDS,
+    scopeKinds: built.scopeKinds,
     source: built.source,
   });
 
@@ -154,7 +147,7 @@ const extractSlackMemoryUnit = ({
           advanceCursor: Effect.void,
           analytics: {
             codingConversation: false,
-            insertId: `memory-extracted-slack-${importId}-${window.sourceChannelId}-${window.day}`,
+            insertId: `memory-extracted-slack-${importId}-${window.sourceChannelId}-${window.day}-${window.part}`,
             sourceKind: "connector",
             toolEvidenceChars: 0,
             toolEvidenceParts: 0,
@@ -203,11 +196,19 @@ const completeChatImportMemory = Effect.fn("chatImport.completeMemory")(function
   windows,
 }: CompleteChatImportMemoryOptions) {
   const db = yield* PrismaService;
-  const scheduling = yield* ChatImportScheduling;
 
   const completed = yield* moveMemoryTrack({ importId, from: ["running"], to: "completed" });
 
   if (!completed) return;
+
+  yield* dropChatImportMemoryPlan(importId).pipe(
+    Effect.catchTags({
+      ParseError: (error) =>
+        Effect.logWarning("Could not drop the cached chat import memory plan", { cause: error }),
+      RedisError: (error) =>
+        Effect.logWarning("Could not drop the cached chat import memory plan", { cause: error }),
+    }),
+  );
 
   const row = yield* db.chatImport.findUniqueOrThrow({ where: { id: importId } });
   const session = yield* importAnalyticsSession(row);
@@ -228,7 +229,6 @@ const completeChatImportMemory = Effect.fn("chatImport.completeMemory")(function
         $insert_id: `chat-import-memory-completed-${importId}`,
       }),
   });
-  yield* scheduling.finalize({ importId, reason: "completed", restartKey: "memory" });
 });
 
 export interface SeedChatImportMemoryOptions {
@@ -242,7 +242,6 @@ export const seedChatImportMemory = Effect.fn("chatImport.seedMemory")(function*
 }: SeedChatImportMemoryOptions) {
   const db = yield* PrismaService;
   const memoryScheduling = yield* MemoryScheduling;
-  const scheduling = yield* ChatImportScheduling;
 
   const found = yield* db.chatImport
     .findUnique({ where: { id: importId } })
@@ -276,20 +275,19 @@ export const seedChatImportMemory = Effect.fn("chatImport.seedMemory")(function*
     yield* logMemoryOff({ job: SEED_JOB, organizationId: row.organizationId });
     yield* moveMemoryTrack({ importId, from: ["queued", "running"], to: "skipped" });
 
-    return yield* scheduling.finalize({ importId, reason: "completed", restartKey: "memory" });
+    return;
   }
 
   const started = startedAtMs ?? (yield* Clock.currentTimeMillis);
-  const plan = yield* planChatImportMemory(importId);
+  const done = row.memoryUnitsDone;
+  const plan = yield* chatImportMemoryBatch({ importId, unitsDone: done });
   const route = yield* chatImportMemoryRoute;
 
   yield* db.chatImport.updateMany({
     where: { id: importId, memoryStatus: "queued" },
-    data: { memoryStatus: "running", memoryUnitsPlanned: plan.units.length },
+    data: { memoryStatus: "running", memoryUnitsPlanned: plan.planned },
   });
 
-  const done = row.memoryUnitsDone;
-  const batch = Array.take(Array.drop(plan.units, done), CHAT_IMPORT_MEMORY_UNITS_PER_JOB);
   const owner = Option.map(
     importer,
     ({ id, userId }): MemoryConversationOwner => ({
@@ -299,7 +297,7 @@ export const seedChatImportMemory = Effect.fn("chatImport.seedMemory")(function*
     }),
   );
   const added = yield* Effect.forEach(
-    batch,
+    plan.units,
     (unit) =>
       extractSlackMemoryUnit({
         importId,
@@ -311,7 +309,7 @@ export const seedChatImportMemory = Effect.fn("chatImport.seedMemory")(function*
       }).pipe(withImportAiPrivacy(row.provider)),
     { concurrency: CHAT_IMPORT_MEMORY_CONCURRENCY },
   );
-  const next = done + batch.length;
+  const next = done + plan.units.length;
   const advanced = yield* db.chatImport.updateMany({
     where: { id: importId, memoryStatus: "running", memoryUnitsDone: done },
     data: {
@@ -322,12 +320,12 @@ export const seedChatImportMemory = Effect.fn("chatImport.seedMemory")(function*
 
   yield* Effect.annotateCurrentSpan({
     "slack_import.memory_units_done": next,
-    "slack_import.memory_units_planned": plan.units.length,
+    "slack_import.memory_units_planned": plan.planned,
   });
 
   if (advanced.count === 0) return;
 
-  if (next < plan.units.length) {
+  if (next < plan.planned) {
     return yield* memoryScheduling.scheduleChatImportMemory({
       importId,
       startedAtMs: started,

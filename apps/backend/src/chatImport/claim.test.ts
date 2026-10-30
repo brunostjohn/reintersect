@@ -1,17 +1,22 @@
 import { describe, expect, it } from "@effect/vitest";
+import { StoryScheduling } from "@reintersect/background-jobs/services/storyScheduling";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { type PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import {
   ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
   REINTERSECT_ORG_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
-import { RedisTestLayer } from "@reintersect/effect/test/redis";
+import { observeRedisPublications, RedisTestLayer } from "@reintersect/effect/test/redis";
 import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "@reintersect/zero/test";
 import { Array, Cause, Effect, Exit, Layer } from "effect";
+import { recordClaimedParticipants } from "#chatImport/claimParticipants";
+import { STORY_ACCESS_CHANNEL } from "#collab/auth/publish";
+import { StorySchedulerLive } from "#mutations/server/stories/scheduler";
 import { CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE, claimChatImportPerson } from "./claim";
 
 const SCALE_POSTS = 10_000;
@@ -56,7 +61,26 @@ const testLayer = Layer.mergeAll(
   PrismaService.Default.pipe(Layer.provide(countedPrismaClientLayer)),
   BackgroundJobsTestLayer,
   RedisTestLayer,
+  StorySchedulerLive.pipe(
+    Layer.provide(StoryScheduling.DefaultWithoutDependencies),
+    Layer.provide(Layer.merge(BackgroundJobsTestLayer, RedisTestLayer)),
+  ),
 );
+
+const regatePayloads = Effect.flatMap(BackgroundJobsTest, ({ getScheduledJobs }) =>
+  Effect.map(getScheduledJobs, (jobs) =>
+    Array.map(
+      Array.filter(jobs, ({ jobId }) => jobId === "regate-story-sources"),
+      ({ payload }) => payload,
+    ),
+  ),
+);
+
+const regateOf = (teamId: string) =>
+  expect.objectContaining({
+    organizationId: REINTERSECT_ORG_ID,
+    scope: { _tag: "circle", teamId },
+  });
 
 const textDocument = (text: string) => ({
   type: "doc",
@@ -211,12 +235,13 @@ describe("claimChatImportPerson", () => {
       const open = yield* circle("open", "public", "open");
       const elsewhere = yield* circle("elsewhere", "private", "elsewhere");
       const existing = yield* circle("existing", "private", null);
-
-      yield* claimChatImportPerson({
+      const claim = claimChatImportPerson({
         memberId: FABIA_MEMBER_ID,
         userId: FABIA_USER_ID,
         email: "fabia@acme.test",
       });
+
+      const { publications } = yield* observeRedisPublications({ operation: claim });
 
       const joined = yield* db.teamMember.findMany({
         where: {
@@ -229,6 +254,173 @@ describe("claimChatImportPerson", () => {
       expect(new Set(Array.map(joined, ({ teamId }) => teamId))).toStrictEqual(
         new Set([leads.id, open.id]),
       );
+      expect(yield* regatePayloads).toHaveLength(2);
+      expect(yield* regatePayloads).toEqual(
+        expect.arrayContaining([regateOf(leads.id), regateOf(open.id)]),
+      );
+      expect(
+        publications
+          .filter(({ channel }) => channel === STORY_ACCESS_CHANNEL)
+          .map(({ message }) => JSON.parse(message)),
+      ).toStrictEqual([{ _tag: "member", memberId: FABIA_MEMBER_ID }]);
+
+      const repeated = yield* observeRedisPublications({ operation: claim });
+
+      expect(yield* regatePayloads).toHaveLength(2);
+      expect(
+        repeated.publications.filter(({ channel }) => channel === STORY_ACCESS_CHANNEL),
+      ).toStrictEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("counts the joining member into the conversations they're handed", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const person = yield* seedImportedPerson({
+        organizationId: REINTERSECT_ORG_ID,
+        email: "fabia@acme.test",
+      });
+      const actorId = person.actorId ?? "";
+      const sweptAt = new Date("2026-01-01T00:00:00.000Z");
+      const opened = yield* db.teamMessageBoardPost.create({
+        data: {
+          title: textDocument("Launch plan"),
+          content: textDocument("Kickoff"),
+          teamId: ALL_HANDS_TEAM_ID,
+          authorId: actorId,
+          createdAt: new Date("2026-09-01T00:00:00.000Z"),
+        },
+      });
+      const repliedTo = yield* db.teamMessageBoardPost.create({
+        data: {
+          title: textDocument("Retro"),
+          content: textDocument("Notes"),
+          teamId: ALL_HANDS_TEAM_ID,
+          authorId: BRUNO_MEMBER_ID,
+          createdAt: new Date("2026-09-01T00:00:00.000Z"),
+        },
+      });
+      const uncarded = yield* db.teamMessageBoardPost.create({
+        data: {
+          title: textDocument("Draft"),
+          content: textDocument("Not surfaced yet"),
+          teamId: ALL_HANDS_TEAM_ID,
+          authorId: actorId,
+        },
+      });
+
+      yield* db.conversationCard.createMany({
+        data: Array.map([opened, repliedTo], ({ id }) => ({
+          id,
+          teamId: ALL_HANDS_TEAM_ID,
+          titleText: "Imported",
+          updatedAt: sweptAt,
+        })),
+      });
+      yield* db.teamMessageBoardPostComment.createMany({
+        data: [
+          {
+            content: textDocument("First"),
+            postId: repliedTo.id,
+            authorId: actorId,
+            createdAt: new Date("2026-09-02T00:00:00.000Z"),
+          },
+          {
+            content: textDocument("Second"),
+            postId: repliedTo.id,
+            authorId: actorId,
+            createdAt: new Date("2026-09-03T00:00:00.000Z"),
+          },
+          {
+            content: textDocument("Note to self"),
+            postId: repliedTo.id,
+            authorId: actorId,
+            internal: true,
+            createdAt: new Date("2026-09-04T00:00:00.000Z"),
+          },
+          {
+            content: textDocument("Following up"),
+            postId: opened.id,
+            authorId: FABIA_MEMBER_ID,
+            createdAt: new Date("2026-09-05T00:00:00.000Z"),
+          },
+        ],
+      });
+      yield* db.conversationMember.createMany({
+        data: [
+          {
+            teamId: ALL_HANDS_TEAM_ID,
+            postId: opened.id,
+            memberId: FABIA_MEMBER_ID,
+            participant: true,
+            messageCount: 1,
+            lastMessageAt: new Date("2026-09-05T00:00:00.000Z"),
+          },
+          {
+            teamId: ALL_HANDS_TEAM_ID,
+            postId: repliedTo.id,
+            memberId: FABIA_MEMBER_ID,
+            waitingOn: true,
+            waitingSince: new Date("2026-09-02T00:00:00.000Z"),
+          },
+        ],
+      });
+
+      const participantIn = (postId: string) =>
+        db.conversationMember.findUnique({
+          where: { postId_memberId: { postId, memberId: FABIA_MEMBER_ID } },
+          select: { participant: true, waitingOn: true, messageCount: true, lastMessageAt: true },
+        });
+      const participants = Effect.all([
+        participantIn(opened.id),
+        participantIn(repliedTo.id),
+        participantIn(uncarded.id),
+      ]);
+      const counted = [
+        {
+          participant: true,
+          waitingOn: false,
+          messageCount: 2,
+          lastMessageAt: new Date("2026-09-05T00:00:00.000Z"),
+        },
+        {
+          participant: true,
+          waitingOn: true,
+          messageCount: 2,
+          lastMessageAt: new Date("2026-09-03T00:00:00.000Z"),
+        },
+        null,
+      ];
+
+      const claim = claimChatImportPerson({
+        memberId: FABIA_MEMBER_ID,
+        userId: FABIA_USER_ID,
+        email: "fabia@acme.test",
+      });
+
+      yield* claim;
+
+      expect(yield* participants).toStrictEqual(counted);
+
+      const cards = yield* db.conversationCard.findMany({
+        where: { id: { in: [opened.id, repliedTo.id] } },
+        select: { updatedAt: true },
+      });
+
+      expect(cards).toHaveLength(2);
+      expect(Array.every(cards, ({ updatedAt }) => updatedAt > sweptAt)).toBe(true);
+
+      yield* claim;
+
+      expect(yield* participants).toStrictEqual(counted);
+
+      yield* recordClaimedParticipants({
+        memberId: FABIA_MEMBER_ID,
+        postIds: [opened.id, repliedTo.id, uncarded.id, opened.id],
+      });
+
+      expect(yield* participants).toStrictEqual(counted);
     }).pipe(Effect.provide(testLayer)),
   );
 
@@ -458,6 +650,8 @@ describe("claimChatImportPerson", () => {
         "Actor.upsert",
         "TeamMessageBoardPost.updateManyAndReturn",
         "TeamMessageBoardPostComment.updateManyAndReturn",
+        "$raw.$executeRaw",
+        "$raw.$executeRaw",
         "ChatImportPerson.updateMany",
         "ChatImportGroup.findMany",
         "ChatImportDirectMessage.count",

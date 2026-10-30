@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { Array, Option, pipe } from "effect";
 
 export const STORY_UNIT_VERSIONS = {
-  conversation: 2,
+  conversation: 3,
   call: 2,
   dmWindow: 2,
   agentChat: 2,

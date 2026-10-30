@@ -9,11 +9,12 @@ import {
   directMessageId,
   prepareDayFile,
 } from "@reintersect/slack-export";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
 import {
   CHAT_IMPORT_ARCHIVE_BATCH_SIZE,
   SLACK_EXPORT_DAY_FILE_MAX_BYTES,
 } from "#chatImport/constants";
+import { queueDirectMessageFiles } from "#chatImport/slack/dmFileQueue";
 
 interface DirectMessageRowOptions {
   readonly importId: string;
@@ -47,6 +48,7 @@ const directMessageRow = ({ importId, directMessage, draft }: DirectMessageRowOp
       content: draft.content ?? Prisma.DbNull,
       plainText: draft.plainText,
       reactions: [...draft.reactions],
+      editedAt: draft.editedAt,
       createdAt: draft.createdAt,
     })),
   );
@@ -90,7 +92,7 @@ const stageConversation = Effect.fn("chatImport.stageDirectMessageConversation")
         maxBytes: SLACK_EXPORT_DAY_FILE_MAX_BYTES,
       });
       const { messages } = yield* decodeDayFile({ entryName: dayFile.entryName, bytes });
-      const { drafts } = yield* prepareDayFile({
+      const { drafts, files } = yield* prepareDayFile({
         importId,
         channel: { sourceChannelId: sourceDmId, name: sourceDmId },
         messages,
@@ -98,12 +100,26 @@ const stageConversation = Effect.fn("chatImport.stageDirectMessageConversation")
         ctx,
       });
       const rows = Array.filterMap(drafts, (draft) =>
-        directMessageRow({ importId, directMessage, draft }),
+        Option.map(directMessageRow({ importId, directMessage, draft }), (row) => ({
+          draftId: draft.id,
+          row,
+        })),
       );
       const written = yield* Effect.forEach(
-        Array.chunksOf(rows, CHAT_IMPORT_ARCHIVE_BATCH_SIZE),
+        Array.chunksOf(
+          Array.map(rows, ({ row }) => row),
+          CHAT_IMPORT_ARCHIVE_BATCH_SIZE,
+        ),
         (batch) => db.chatImportDirectMessage.createMany({ data: batch, skipDuplicates: true }),
       );
+
+      yield* queueDirectMessageFiles({
+        importId,
+        files,
+        rowIdsByDraftId: HashMap.fromIterable(
+          Array.map(rows, ({ draftId, row }) => [draftId, row.id] as const),
+        ),
+      });
 
       return Array.reduce(written, 0, (total, { count }) => total + count);
     }).pipe(

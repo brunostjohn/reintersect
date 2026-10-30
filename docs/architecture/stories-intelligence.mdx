@@ -16,7 +16,7 @@ flowchart LR
   Feeds["Cards, calls, DMs, agent chats, coding sessions"] --> Sweep["sweep-story-units (every 5 min)"]
   Sweep --> Units["StoryUnit rows + embeddings"]
   Units --> Assign["assign-story-units (cascade)"]
-  Units --> Detect["detect-story-themes (nightly, pool, backfill)"]
+  Units --> Detect["detect-story-themes (nightly, pool, backfill, import)"]
   Detect --> Judge["Leiden communities + theme judge"]
   Judge --> Create["New story, join, dismissed sink or promotion"]
   Assign --> Sources["StorySource rows"]
@@ -35,9 +35,9 @@ flowchart LR
 | Area | Code |
 | --- | --- |
 | Gates, coverage and readers | `stories/access/` (`gateOf.ts`, `covers.ts`, `readers.ts`, `merge.ts`), exported as `@reintersect/background-jobs/stories/access` |
-| Units | `stories/units/` (one loader per kind, `eligibility.ts`, `text.ts`, `codingPrompts.ts`, `dmWindow.ts`, `upsert.ts`) |
-| Sweep | `stories/sweep/` (`fanOut.ts`, `run.ts`, `feed.ts`, `cursors.ts`, `deletions.ts`, `repair.ts`) |
-| Themes | `stories/themes/` (`room.ts`, `features.ts`, `edges.ts`, `knn.ts`, `communities.ts`, `clusters.ts`, `match.ts`, `judge*.ts`, `verdicts.ts`, `proposals.ts`, `creations.ts`, `create.ts`, `promoteRoom.ts`, `promote.ts`, `detect.ts`), and `stories/jobs/rescore.ts` for the pool re-score after a run creates or joins stories |
+| Units | `stories/units/` (one loader per kind, `eligibility.ts`, `text.ts`, `codingPrompts.ts`, `dmWindow.ts`, `authors.ts`, `upsert.ts`) |
+| Sweep | `stories/sweep/` (`fanOut.ts`, `run.ts`, `feed.ts`, `cursors.ts`, `dmWindows.ts`, `deletions.ts`, `repair.ts`) |
+| Themes | `stories/themes/` (`room.ts`, `features.ts`, `edges.ts`, `pairEdges.ts`, `knn.ts`, `ownerKnn.ts`, `ownerNeighborhoods.ts`, `moments.ts`, `slices.ts`, `communities.ts`, `clusters.ts`, `match.ts`, `judge*.ts`, `verdicts.ts`, `proposals.ts`, `creations.ts`, `create.ts`, `promoteRoom.ts`, `promote.ts`, `detect.ts`), and `stories/jobs/rescore.ts` for the pool re-score after a run creates or joins stories |
 | Assignment | `stories/assign/` (`candidates.ts`, `cascade.ts`, `neighborhood.ts`, `crossRooms.ts`, `vote.ts`, `decide.ts`, `thresholds.ts`, `judge.ts`, `labels.ts`, `unitLabels.ts`, `apply.ts`, `profiles.ts`, `sourceWrites.ts`, `decisions.ts`, `regates.ts`) |
 | Model calls | `stories/model/` (`routes.ts`, `language.ts`, `cost.ts`), `stories/task/` (`run.ts`, `call.ts`, `judge.ts`, `log.ts`) |
 | Voices and memos | `stories/voice/` (`speakers.ts`, `memoSpeakers.ts`, `summarySpeakers.ts`, `credits.ts`, `relabel*.ts`, `notify.ts`), `stories/units/memos.ts`, `stories/sweep/memo.ts` |
@@ -49,6 +49,7 @@ flowchart LR
 | Edits and memories | `stories/edits/`, `stories/memory/` |
 | Brief | `stories/brief/` |
 | Scheduling | `stories/scheduling.ts` (`StoryScheduling`, also used by the backend) and `stories/jobs/` |
+| Imported history | `stories/provenance.ts` (`loadImportedConversations`, `isImportedOnly`, `isImportedHistoryStory`; see [Imported history](#imported-history)) |
 | Config | `stories/config.ts` |
 
 Every job, queue, trigger, idempotency key and kill switch is listed in
@@ -86,7 +87,9 @@ the title, where it stands, the Agreed statement, a Decision's title and the fir
 messages for a conversation; the title, headline and topics for a call; for a DM window, the pair's
 Agreed statement when its message falls in the window, then the window's messages (each line clipped
 at 240 characters); the title, latest summary, first prompt and final answer for an agent chat; the
-first three prompts the person wrote for a coding session.
+first three prompts the person wrote for a coding session. A person is a member, imported or
+external author (`units/authors.ts`), never an imported bot (a `ChatImportPerson` with `isBot`);
+the conversation version went to 3 when imported bots left the text.
 
 A coding session's repository and branch stay out of its text: nearly every session shares them, so
 they pulled unrelated sessions together. Its prompts are cleaned first (`units/codingPrompts.ts`,
@@ -147,6 +150,20 @@ room. When any feed has more to read, the run queues one continuation for the wo
 later, which runs every feed again. A second run for the same workspace while one holds the mutex
 logs and skips.
 
+The DM feed (`dmWindowSweepPage` in `sweep/dmWindows.ts`, over `dmWindowUnitPage` in
+`units/dm.ts`) pages messages by when they arrived: `GREATEST` of the message's `createdAt` and,
+for a message a chat import wrote, its `ChatImportDirectMessage.materializedAt`. DMs an import
+writes today with old timestamps therefore still land past the cursor, and the fan-out probe checks
+an import's materialized DMs the same way. For each pair on a page, the windows are rebuilt from
+the earliest new message: from the start of the newest stored window that began at or before it,
+when that window began less than 3 days (`DM_WINDOW_MAX_SPAN`) earlier, otherwise from 3 days back
+or the end of that window, whichever is later. The rebuild never reads a message that arrived after
+the page. A stored window whose first message now sits inside a
+rebuilt window under another key is superseded: `dropDmWindowUnits` deletes its unit, turns its
+active sources `gone` and marks the stories that held them dirty. The deletion feed and the voice
+memo rebuild rebuild a pair's windows from the affected window and drop superseded windows the same
+way; the embedding repair rebuilds from the window it repairs.
+
 The two deletion feeds (`sweep/deletions.ts`) queue the [evidence purge](/architecture/stories#deleted-evidence-always-goes)
 before the cursor moves: a deleted agent chat purges as `agentChat`, a message tombstone as
 `chatMessage`, a conversation tombstone as `conversation` (its unit rows go), and a DM message
@@ -177,7 +194,7 @@ dashboard devtools Crons panel.
 ## Theme edges
 
 Detection works on a weighted graph per room (`themes/features.ts` loads the signals, `edges.ts`
-fuses them). Each pair of units gets these terms:
+and `pairEdges.ts` fuse them). Each pair of units gets these terms:
 
 | Signal | Weight |
 | --- | --- |
@@ -200,8 +217,8 @@ The semantic weight has two mappings (`StorySemanticBar` in `edges.ts`):
   eval): neighbours with cosine at least 0.4, weighted by the larger of that same absolute term and
   a room-relative term
   `(z - 1.3) / 2.5`, where `z = (cos - mean) / sd` over every pair of embedded units in the room
-  (`nearestNeighbors` measures the mean and spread in the same pass). Similarity alone makes an edge
-  at `mean + 2.175 sd`.
+  (the kNN pass measures the mean and spread as it goes). Similarity alone makes an edge at
+  `mean + 2.175 sd`.
 
 The relative term exists because real pairs sit far below 0.675. On the 2026-10-25 snapshot the
 workspace room's 573 units have pairwise mean 0.329 and sd 0.100; mention-linked conversations have
@@ -216,13 +233,32 @@ because its score took the strongest single edge; its vote is a share of the uni
 [Assignment](#assignment)), so denser edges no longer push a unit over a bar and it uses the same
 relative mapping as detection.
 
+`roomNeighborhoods` (`edges.ts`) builds a room's graph and every unit's nearest list in one pass:
+`scanPairsFrom` (`knn.ts`) visits every pair once, keeping each unit's top neighbours and the pair
+moments for the baseline, and `pairEdge` (`pairEdges.ts`) fuses each pair's terms. The pass yields
+to the event loop as it goes (`makeSlicedPause` in `slices.ts`: every 8 units it checks the clock
+and sleeps for zero once 20 ms have passed since the last pause), so a large room doesn't hold the
+worker's event loop. `storyRoomNeighborhoods` is the same pass run synchronously for the themes
+eval and tests.
+
 ## Communities
 
 `themes/communities.ts` runs Leiden (`ngraph.leiden`, CPM quality, refinement on, at most 8 levels,
-communities of at most `max(12, ceil(0.25N))` units) over the units active in the last 120 days
-(`STORY_DETECTION_HORIZON`), plus the active units of live stories in the room whatever their age.
-It starts at resolution 0.35 and runs 5 seeds; when their mean pairwise adjusted Rand index is
+communities of at most `max(12, ceil(0.25N))` units) over the room's units active in the last 120
+days (`STORY_DETECTION_HORIZON`), plus the active units of live stories in the room whatever their
+age. It starts at resolution 0.35 and runs 5 seeds; when their mean pairwise adjusted Rand index is
 below 0.8 it steps down once to 0.3 and keeps that.
+
+Detection, assignment's vote room, the cross-room vectors and the pool re-score all load the same
+room: every eligible unit active in the horizon plus the live stories' active units, with no cap
+(`roomUnitsWhere` in `assign/crossRooms.ts`). Job limits protect the worker instead
+(`stories/jobs/limits.ts`). Assignment, detection and the pool re-score never build the same room's
+graph at once: they share the room mutex `stories-detect:<org>:<room>`. An assignment that can't
+take it, or a detection that finds it held, re-queues itself 60 to 90 seconds later
+(`STORY_ROOM_BUSY_DELAY` plus up to 30 seconds of jitter), and the re-score waits for each room in
+turn. Each worker runs at most 2 assignment jobs and 2 detection jobs at once. An assignment job
+has 10 minutes (`STORY_ASSIGN_JOB_BUDGET`) and a room detection 30 minutes
+(`STORY_DETECT_JOB_BUDGET`) before it fails with `StoryRoomJobTimeoutError` and retries.
 
 A community becomes a candidate when it has at least 2 unassigned units, at least 3 units or a call
 or a conversation with a Decision, and either activity in 2 ISO weeks or 2 unit kinds. A unit
@@ -241,8 +277,8 @@ write.
 The nightly detection (23:25 Los Angeles time) fans out the workspace room of every workspace with
 an eligible unit in the horizon; the workspace job then chains each private room. Pool growth (see
 [Assignment](#assignment)) triggers one room at a time. Each room's detection holds the Redis mutex
-`stories-detect:<org>:<room>` for the whole run, so a second run for the same room, such as a pool
-request during the nightly run, waits for it instead of skipping.
+`stories-detect:<org>:<room>` for the whole run, so a second detection job for the same room, such
+as a pool request during the nightly run, finds it held and re-queues itself instead of skipping.
 
 Pool growth waits for a workspace's first sweep. Until a sweep tick of the workspace ends with
 every feed at its horizon, `detect-story-themes` with trigger `pool` logs a line and does nothing
@@ -260,6 +296,15 @@ that row's id, and a feed whose version changes loses its cursor and reads from 
 rooms are already full. The nightly run doesn't wait for the row, so a workspace whose sweep keeps
 failing still gets its nightly detection. A workspace swept before the row existed gets it, and one
 full detection, on its next sweep.
+
+A chat import asks for its own detection. When its structure backfill completes,
+`requestImportStoryDetection` (`stories/jobs/importDetection.ts`) queues one workspace detection
+with trigger `import` 15 minutes later, keyed `<org>-workspace-import-<importId>`. Like `pool`, it
+logs and does nothing until the workspace's first sweep has finished, because the backfill
+detection covers everything then. Like the nightly and backfill runs, it chains every private room,
+those runs keyed per 15-minute bucket (`STORY_IMPORT_DETECTION_BUCKET`). Imported history the sweep
+turns into units after that run reaches stories through assignment, pool growth and the nightly
+run. Stories it creates ask for the `created` brief like any other detection.
 
 ## Matching, the theme judge and creation
 
@@ -356,17 +401,20 @@ themes in one story, while a missed one leaves a duplicate a person can merge.
 
 `themes/create.ts` creates the story with the room's audience, phase Discussing, `createdByKind`
 `agent`, a `StoryState` row and the cluster's units as sources (rule `cluster`, score = the
-judge's confidence), and opens an urgent write window. Its `phaseChangedAt` is the cluster's latest
+judge's confidence), and opens an urgent write window, or a normal one when every unit of the
+cluster is [imported history](#imported-history) (`isImportedOnly(unitProvenance(units))`). Its
+`phaseChangedAt` is the cluster's latest
 activity, not the creation time, so a theme whose material went quiet more than 14 days ago goes
 Quiet on the next sweep (see [Quiet and activity days](#quiet-and-activity-days)). The story and its
 `StoryState` row are one nested create with no interactive transaction; the sources follow, and
 when placing them fails the story is deleted again so a retried detection starts clean. The
 document itself is created lazily by the collab owner the first time anyone reads or writes it.
 
-When a run creates stories or joins units to them (any trigger: backfill, nightly or pool), the
-detection job re-scores pooled units against those stories (`stories/jobs/rescore.ts`): every
+When a run creates stories or joins units to them (any trigger: backfill, nightly, pool or import),
+the detection job re-scores pooled units against those stories (`stories/jobs/rescore.ts`): every
 eligible unit in the horizon with no active source, in every room of the workspace whose candidate
-stories (`loadCandidateStories`, the same gate rules as assignment) include one of them. For a
+stories (`loadCandidateStories`, the same gate rules as assignment) include one of them. It waits
+for each room's mutex before scoring that room (see [Communities](#communities)). For a
 workspace run that means DM windows, agent chats, coding sessions and private-circle posts as well
 as the workspace's own pool, which matters on the first backfill: the sweep scores every unit
 before any story exists, so everything starts pooled. Each room goes through the normal cascade
@@ -402,13 +450,13 @@ a re-judge instead of moving it.
 An unassigned unit joins a story by neighbourhood vote. The cascade builds the room's graph the way
 detection does (`assign/neighborhood.ts`): every eligible unit of the room active in the last 120
 days plus every candidate story's active units, fused with `STORY_DETECTION_SEMANTIC` (see
-[Theme edges](#theme-edges)). Pooled units are in that graph, so unclaimed neighbours count against
-every story. In `assign/vote.ts`:
+[Theme edges](#theme-edges)). Pooled units are in that graph,
+so unclaimed neighbours count against every story. In `assign/vote.ts`:
 
 - **Neighbourhood**: the unit's 10 heaviest neighbours (`STORY_ASSIGN_VOTE_NEIGHBORS`), drawn from
   its fused edges and its 10 nearest units by cosine at the semantic weight without the 0.35 edge
-  floor. `storyRoomNeighborhoods` (`themes/edges.ts`) returns both from detection's one kNN pass,
-  so detection's own edges don't change. Where both name a unit, the larger weight counts. A mention
+  floor. `roomNeighborhoods` (`themes/edges.ts`) returns both from detection's one kNN pass, so
+  detection's own edges don't change. Where both name a unit, the larger weight counts. A mention
   or an overlap pointer counts at weight 1.0 whatever its fused weight.
 - **Vote**: the weight of those edges that land on a story's active units, divided by the
   neighbourhood's total weight plus 1 (`STORY_ASSIGN_VOTE_PRIOR`, one full-weight neighbour that's in
@@ -480,14 +528,25 @@ room holding most coding sessions, 9 of the 12 sessions that clear 0.7 are detec
 members. Lift at 0.15 sent 134 workspace units to the judge in a cold start against 240 at 0.1, and
 admits 2 to 15 of the member room's 257 units per workspace story.
 
-Building the room costs the same O(n²) kNN pass as detection (about 780 units in the snapshot's
-workspace room), once per cascade run (`loadVoteRoom` in `assign/neighborhood.ts`). The pool
-re-score builds each room's graph once (`loadRoomEdges`) and the target rooms' vectors once
-(`loadCrossRooms`), and hands them to every 50-unit chunk (`voteRoom` on `runAssignCascade`);
-each chunk still reloads the candidate stories and recomputes the centroid medians, since earlier
-chunks move the stories' members and profiles. A cascade in a private room also loads the
-workspace room's vectors and measures its cosine baseline, one more O(n²) pass over about 780
-units per run; that's the cost to cache per room if private-room jobs get slow.
+The cascade only needs the edges of the units it assigns (the owners), so `loadRoomEdges`
+(`assign/neighborhood.ts`) picks between two ways of building them. When the room has at least 8
+times as many units as owners (`OWNER_PATH_ROOM_MULTIPLE`), the owner path
+(`storyOwnerNeighborhoods` in `themes/ownerNeighborhoods.ts`) computes one cosine row per owner
+against the whole room (`ownerRankingOf` in `ownerKnn.ts`), takes the room's cosine baseline from
+the vectors' first and second moments in one pass over the units (`cosineBaseline` in
+`moments.ts`) instead of from every pair, and fuses each owner's pair with every other unit. A unit
+outside the owner's top 8 still gets the semantic term when the owner is in that unit's own top 8,
+as in the full pass; that check runs only when the term would change the edge, and scans only as
+far as it needs to (`ranksAmongNearest`). The owner path gives the same
+neighbours and edges as the full pass, and a baseline that matches up to floating-point error. A smaller
+room, or a large batch of owners, runs the full `roomNeighborhoods` pass instead. Both yield to the
+event loop as they go. `loadVoteRoom` builds the room once per cascade run. The pool re-score builds
+each room's edges once (`loadRoomEdges`) and the target rooms' vectors once (`loadCrossRooms`),
+and hands them to every 50-unit chunk (`voteRoom` on `runAssignCascade`); each chunk still reloads
+the candidate stories and recomputes the centroid medians, since earlier chunks move the stories'
+members and profiles. A cascade in a private room also loads the workspace room's vectors, the
+same unit set detection loads (`roomUnitsWhere`), and measures its cosine baseline from the
+moments (`crossRooms.ts`).
 
 The judge sees each unit through its source label (`assign/labels.ts`). A coding session's label is
 its repository and branch everywhere, except in the judge input deciding that session
@@ -530,8 +589,9 @@ title or else its summary headline. A new moment title, Agreed, call or Decision
 the unit is ungated), so a row still held wider keeps its old title until its regate narrows it;
 clearing a moment always applies. Then
 `refreshStoryParticipants` rewrites `Story.participantMemberIds`: up to 8 active members from
-ungated sources (except on an external or connected circle's story, whose audience never covers
-ungated material) or sources gated exactly like the story's own audience, most recent first.
+ungated sources (except on the story of an external or connected circle, or of a circle imported
+with a shared channel, whose audience never covers ungated material) or sources gated exactly like
+the story's own audience, most recent first.
 
 Apart from those regates, the cascade enqueues nothing itself. `stories/jobs/assign.ts` turns its
 outcome into work: a write window per touched story (urgent for a new Decision, a phase move to
@@ -539,6 +599,10 @@ Waiting, Doing or Done, a person's phase correction or a call summary), the re-j
 Redis set per room until that room's next detection reads and clears them, and pool growth counted
 in Redis per room, which requests detection once 3 units are pooled, at most once per 30 minutes per
 room; detection resets the count when it starts.
+
+A conversation that is [imported history](#imported-history) fires none of those triggers
+(`assign/units.ts` checks the run's conversations with `loadImportedConversations`), so an import's
+cards never make a window urgent on their own.
 
 ## Model calls
 
@@ -719,7 +783,7 @@ pass, and numbers it `e1`, `e2` and on, newest first:
 
 | Kind | What and how much |
 | --- | --- |
-| `message` | Messages by people (members, imported and external authors), at most 60 per conversation and 60 overall, ranked by recency, replies, reactions, nearness to a moment and authors someone waits on. A message's ready voice memos add their headline, gist and transcript lines (no pending marker or asset id), and the entry lists the memo's speakers. A message whose memo voice was relabeled since the last pass comes back with its new speakers |
+| `message` | Messages by people (members, imported and external authors, never imported bots), at most 60 per conversation and 60 overall, ranked by recency, replies, reactions, nearness to a moment and authors someone waits on. A message's ready voice memos add their headline, gist and transcript lines (no pending marker or asset id), and the entry lists the memo's speakers. A message whose memo voice was relabeled since the last pass comes back with its new speakers. An author with no member, such as an imported person nobody has claimed, is named on the evidence line by their display name (`authorName`) |
 | `statusChange` | A conversation's phase moves with their why, at most 8 per conversation |
 | `cardLine` | One line per changed conversation card (title, phase, where it stands, waiting on), dated when its phase changed |
 | `decision` | The 5 newest Decisions of a source, removed ones skipped |
@@ -1003,10 +1067,34 @@ mirrors the title and emoji onto `Story`.
 The job captures `story_updated` (only when something applied, with `message_runs` counting the
 runs it added) and `story_phase_changed` with `analytics.forAgent`; no text goes into either.
 
+## Imported history
+
+A chat import brings in weeks of history at once, and none of it is news. `stories/provenance.ts`
+tells imported history from live material:
+
+- A conversation is imported history when its opening post or one of its messages came from a chat
+  import (it has a `ChatArchiveMessage` row) and nothing in it is live: no opening post a person
+  wrote outside chat that wasn't imported, and no published, non-internal message a person wrote
+  that wasn't imported (`loadImportedConversations`).
+- A DM window is imported history when the pair has no live published message, one without a
+  `ChatImportDirectMessage` row, between the window's start and its last activity.
+- A story is imported history when its active sources are all conversations and DM windows and
+  every one of them is imported history (`isImportedHistoryStory`). Any other source, such as a
+  call, an agent chat, a coding session or a Decision, makes it live.
+
+Imported history opens a normal write window instead of an urgent one when detection creates a
+story from it, fires no assignment triggers, and makes a story's phase moves historical and silent
+(see below).
+
 ## Quiet and activity days
 
-Quiet is the one phase code sets and the writer never does: `SetStatus` excludes it, and the prompt
-tells the model so.
+Quiet is the one phase the model never picks: `SetStatus` excludes it, and the prompt tells the
+model so. Code sets it in the sweep below and, for a story that is
+[imported history](#imported-history), in the writer's apply (`write/phase.ts`): when a pass sets an
+open phase (Discussing, Waiting or Doing) and the latest of the story's activity, its active
+sources' activity and the evidence the op cites is at least 14 days old, the story lands in Quiet
+instead, dated the way the sweep dates it, with no why. An op that cites nothing counts as activity
+now, so it never lands in Quiet.
 
 - **Going quiet.** On every fan-out tick of `sweep-story-units` (every 5 minutes),
   `sweepQuietStories` (`quiet/sweep.ts`) takes up to 100 live stories across workspaces that are
@@ -1015,7 +1103,10 @@ tells the model so.
   the latest activity from the active sources the story's audience covers
   (`coveredLastActivityAt`, the rule `mirror.ts` uses). When covered activity and the last phase
   move are both at least 14 days old, the story goes Quiet; otherwise only `lastActivityAt` moves
-  forward, which takes it out of the next tick's candidates. The move is guarded on the phase and
+  forward, which takes it out of the next tick's candidates. A move is dated now, except for an
+  imported-history story, whose move is dated when it really went quiet: 14 days after the later of
+  its last phase move and its covered activity, never later than now (`quietSince` in
+  `quiet/decide.ts`). The move is guarded on the phase and
   `phaseChangedAt` it read, so a phase the writer or a person set in the meantime wins, and it
   commits together with its `StoryPhaseChange` (`quiet/move.ts`). Done never goes
   Quiet. A phase a person set goes Quiet too, but only 14 days after they set it. Activity the
@@ -1026,13 +1117,22 @@ tells the model so.
 - **Waking.** Covered activity reaches a story through `write-story`, because every unit or source
   change marks it dirty. Before the first pass, `wakeQuietStory` (`quiet/wake.ts`) moves a Quiet
   story back to Discussing when covered activity is newer than its move to Quiet, with the same
-  guard, and the passes that follow refine the phase through the writer's normal `SetStatus`. That
-  can leave two phase changes seconds apart (Quiet to Discussing, then Discussing to Waiting), which
-  is what happened.
+  guard. An imported-history story wakes only when that activity is itself less than 14 days old,
+  so history arriving late never wakes it, and its wake is dated at that activity, never later than
+  now; any other wake is dated now. The passes that follow refine the phase through the writer's
+  normal `SetStatus`. That can leave two phase changes seconds apart (Quiet to Discussing, then
+  Discussing to Waiting), which is what happened.
 - Both moves set `phase`, `phaseRank`, `phaseSource` `machine` and `phaseChangedAt`, clear who the
-  story waits on (members, outside people and the label), write a `StoryPhaseChange` with source `machine` and no member, why or evidence,
-  capture `story_phase_changed` with `cause: "sweep"` (`$insert_id` `story_phase_changed:<change
-  id>`) and count toward the [brief](#the-stories-brief)'s phase-change trigger.
+  story waits on (members, outside people and the label), and write a `StoryPhaseChange` with
+  source `machine` and no member, why or evidence, at the move's date. A move of a live story is
+  announced: it captures `story_phase_changed` with `cause: "sweep"` (`$insert_id`
+  `story_phase_changed:<change id>`) and counts toward the [brief](#the-stories-brief)'s
+  phase-change trigger. A move of an imported-history story is recorded silently.
+- The writer's own phase moves follow the same rule. A live story's move is dated now and
+  announced. An imported-history story's move is dated by the latest evidence its op cites (now
+  when it cites none, never earlier than the last move, never later than now) or, when it lands in
+  Quiet, the way the sweep dates it; the `StoryPhaseChange` carries that date, and the move neither
+  captures `story_phase_changed` nor asks for a brief.
 
 `StoryActivityDay` is what the activity live block (`stories.activity`) and the computed
 `activityByWeek` chart read: one row per story, UTC day and gate. `refreshStoryActivityDays`
@@ -1044,7 +1144,7 @@ can cite:
 
 | Source | Counts |
 | --- | --- |
-| Conversation | The opening post, unless it started in chat, and every message that isn't internal or still being uploaded, by members, imported and external authors |
+| Conversation | The opening post, unless it started in chat, and every message that isn't internal or still being uploaded, by members, imported and external authors, never imported bots |
 | Call | One per call, on the day it started |
 | DM window | The pair's messages inside the window, tombstoned ones and ones still being uploaded left out |
 | Agent chat | Each completed answer, while the chat isn't deleted |

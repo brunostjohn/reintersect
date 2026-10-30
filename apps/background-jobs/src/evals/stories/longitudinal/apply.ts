@@ -1,13 +1,13 @@
 import type { StoryWriteOrigin } from "@reintersect/story-doc";
 import type { LongitudinalStatus } from "#evals/stories/longitudinal/types";
-import type { StoryOpDropped, StoryPassApplied, StoryStatusRow } from "#stories/write/applyTypes";
+import type { StoryOpDropped, StoryPassApplied } from "#stories/write/applyTypes";
 import type { StoryOp } from "#stories/write/contract";
 import type { StoryWriterPassResult } from "#stories/write/loopTypes";
 import { Array, DateTime, Effect, HashSet, Option } from "effect";
 import { NOTHING_APPLIED, storyWriteId } from "#stories/write/apply";
 import { applyByGate } from "#stories/write/applyReaders";
 import { compileOp } from "#stories/write/compile";
-import { decideStatus, StoryStatusDecision } from "#stories/write/phase";
+import { decideStatus, type LockedStoryStatus, StoryStatusDecision } from "#stories/write/phase";
 import { dropOf, settlePlans } from "#stories/write/settle";
 import { storyPassGate } from "#stories/write/simulate";
 import { ownershipDrops } from "#stories/write/validate/ownership";
@@ -26,7 +26,7 @@ export interface ApplyEvalPassOptions {
   readonly revisionId: string;
 }
 
-const statusRow = (status: LongitudinalStatus): StoryStatusRow => ({
+const statusRow = (status: LongitudinalStatus): LockedStoryStatus => ({
   phase: status.phase,
   phaseSource: status.phaseSource,
   phaseChangedAt: DateTime.toDateUtc(status.phaseChangedAt),
@@ -34,6 +34,8 @@ const statusRow = (status: LongitudinalStatus): StoryStatusRow => ({
   waitingOnPersonIds: [],
   waitingOnProbablePersonIds: [],
   waitingOnLabel: null,
+  activityAt: DateTime.toDateUtc(status.phaseChangedAt),
+  importedHistory: false,
 });
 
 const unchanged = (status: LongitudinalStatus) => ({ written: NOTHING_APPLIED, status });

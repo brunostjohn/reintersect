@@ -1,10 +1,11 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Prisma, PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Either, Option } from "effect";
+import { isImportedHistoryStory } from "#stories/provenance";
 import { loadStoryPassFacts } from "#stories/write/passes";
 import { lockedQuietActivity } from "./activity.ts";
 import { STORY_OPEN_PHASES, STORY_QUIET_SWEEP_LIMIT } from "./contract.ts";
-import { goesQuiet, storyQuietCutoff } from "./decide.ts";
+import { goesQuiet, quietSince, storyQuietCutoff } from "./decide.ts";
 import { StoryQuietSweepFailedError } from "./errors.ts";
 import { announceSweepPhaseMove, writeSweepPhaseMove } from "./move.ts";
 
@@ -44,26 +45,43 @@ const quietStory = Effect.fn("stories.quiet.story")(
     const quiet = Option.filter(Option.fromNullable(status), (current) =>
       goesQuiet({ status: current, coveredActivityAt: activity.decidingAt, nowMs }),
     );
+    const history = yield* Effect.if(Option.isSome(quiet), {
+      onTrue: () => isImportedHistoryStory(story.id),
+      onFalse: () => Effect.succeed(false),
+    });
     const move = yield* Effect.transposeMapOption(quiet, (current) =>
       writeSweepPhaseMove({
         storyId: story.id,
         status: current,
-        move: { changeId: createId(), from: current.phase, to: "quiet", at: new Date(nowMs) },
+        move: {
+          changeId: createId(),
+          from: current.phase,
+          to: "quiet",
+          at: history
+            ? quietSince({
+                phaseChangedAt: current.phaseChangedAt,
+                activityAt: activity.decidingAt,
+                nowMs,
+              })
+            : new Date(nowMs),
+        },
       }),
     ).pipe(Effect.map(Option.flatten));
 
-    yield* Effect.transposeMapOption(move, (moved) =>
-      announceSweepPhaseMove(
-        {
-          organizationId: story.organizationId,
-          storyId: story.id,
-          circleId: Option.filter(
-            Option.fromNullable(story.audienceTeamId),
-            () => story.audienceKind === "circle",
-          ),
-        },
-        moved,
-      ),
+    yield* Effect.transposeMapOption(
+      Option.filter(move, () => !history),
+      (moved) =>
+        announceSweepPhaseMove(
+          {
+            organizationId: story.organizationId,
+            storyId: story.id,
+            circleId: Option.filter(
+              Option.fromNullable(story.audienceTeamId),
+              () => story.audienceKind === "circle",
+            ),
+          },
+          moved,
+        ),
     );
 
     return Option.isSome(move);

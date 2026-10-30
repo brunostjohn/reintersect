@@ -17,7 +17,7 @@ import {
 } from "@reintersect/effect/schema";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, HashMap, HashSet, Option } from "effect";
-import { filterCovered } from "./covers.ts";
+import { circleSealed, filterCovered } from "./covers.ts";
 import {
   gateOfAgentChat,
   gateOfCall,
@@ -446,6 +446,64 @@ describe("gate loaders", () => {
           Option.some(Option.some(agentChatStoryGate(EMPTY_SHARE_CHAT_ID))),
         );
         expect(gateIn(gates, DELETED_CHAT_ID)).toEqual(Option.none());
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    ACCESS_TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "gates and seals a public circle that holds an imported Slack shared channel",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedAccessWorld;
+
+        const chatImport = yield* db.chatImport.create({
+          data: { organizationId: REINTERSECT_ORG_ID, provider: "slack", source: "oauth" },
+        });
+
+        yield* Effect.forEach(
+          [
+            { teamId: PUBLIC_CIRCLE_ID, sharedWithTeamIds: ["T_PARTNER"] },
+            { teamId: PUBLIC_POSTS_CIRCLE_ID, sharedWithTeamIds: [] },
+          ],
+          ({ teamId, sharedWithTeamIds }, position) =>
+            db.chatImportGroup.create({
+              data: {
+                importId: chatImport.id,
+                name: teamId,
+                emoji: "🧪",
+                position,
+                confirmed: true,
+                teamId,
+                channels: {
+                  create: {
+                    importId: chatImport.id,
+                    sourceChannelId: `C_${teamId}`,
+                    name: teamId,
+                    sharedWithTeamIds,
+                  },
+                },
+              },
+            }),
+        );
+
+        const ungated = yield* loadUngatedCircleIds({
+          organizationId: REINTERSECT_ORG_ID,
+          teamIds: [PUBLIC_CIRCLE_ID, PUBLIC_POSTS_CIRCLE_ID],
+        });
+        const sealed = yield* Effect.forEach([PUBLIC_CIRCLE_ID, PUBLIC_POSTS_CIRCLE_ID], (teamId) =>
+          circleSealed({ organizationId: REINTERSECT_ORG_ID, teamId }),
+        );
+        const workspaceCovered = yield* filterCovered({
+          organizationId: REINTERSECT_ORG_ID,
+          audience: StoryAudience.Workspace(),
+          gates: [Option.some(circleStoryGate(PUBLIC_CIRCLE_ID))],
+        });
+
+        expect(Array.fromIterable(ungated)).toStrictEqual([PUBLIC_POSTS_CIRCLE_ID]);
+        expect(sealed).toStrictEqual([true, false]);
+        expect(workspaceCovered).toStrictEqual([]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     ACCESS_TEST_TIMEOUT,
   );

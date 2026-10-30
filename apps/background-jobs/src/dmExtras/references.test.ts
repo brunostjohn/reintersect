@@ -15,7 +15,7 @@ import {
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Effect, Layer } from "effect";
+import { Array, Effect, Layer } from "effect";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { bindDirectMessageReferences } from "./references.ts";
 
@@ -90,14 +90,20 @@ const chip = (url: string): JSONContent => ({
   attrs: { provider: "web", identifier: normalizeLinkUrl(url), url, title: null },
 });
 
+const HISTORY_AT = new Date("2026-08-04T09:30:00.000Z");
+
+const IMPORT_ID = "dm-references-import";
+
 interface SeedMessageOptions {
   readonly content: JSONContent;
   readonly kind?: "message" | "call";
+  readonly createdAt?: Date;
 }
 
 const seedMessage = Effect.fn("test.seedMessage")(function* ({
   content,
   kind = "message",
+  createdAt,
 }: SeedMessageOptions) {
   const db = yield* PrismaService;
 
@@ -108,6 +114,7 @@ const seedMessage = Effect.fn("test.seedMessage")(function* ({
       toMemberId: FABIA_MEMBER_ID,
       kind,
       content,
+      createdAt,
     },
   });
 });
@@ -263,6 +270,65 @@ describe("bindDirectMessageReferences", () => {
 
         expect(yield* bindDirectMessageReferences(MESSAGE_ID)).toBe(0);
         expect(yield* occurrences()).toStrictEqual([]);
+      }).pipe(Effect.provide(testLayer())),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "dates an imported message's references at the message's own time",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const times = db.referenceOccurrence
+          .findMany({
+            where: { sourceKind: "direct_message", sourceId: MESSAGE_ID },
+            select: { createdAt: true },
+          })
+          .pipe(Effect.map((rows) => rows.map(({ createdAt }) => createdAt.toISOString())));
+
+        yield* seedMessage({
+          content: paragraph(linked(ARTICLE_URL), linked(PULL_REQUEST_URL)),
+          createdAt: HISTORY_AT,
+        });
+        yield* db.chatImport.create({
+          data: {
+            id: IMPORT_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            provider: "slack",
+            source: "export",
+          },
+        });
+        yield* db.chatImportDirectMessage.create({
+          data: {
+            id: "dm-references-imported",
+            importId: IMPORT_ID,
+            sourceDmId: "D_BRUNO_FABIA",
+            fromSourceUserId: "U_BRUNO",
+            toSourceUserId: "U_FABIA",
+            sourceMessageId: "1754299800.000100",
+            plainText: "Imported",
+            reactions: [],
+            createdAt: HISTORY_AT,
+            materializedMessageId: MESSAGE_ID,
+            materializedAt: HISTORY_AT,
+          },
+        });
+
+        expect(yield* bindDirectMessageReferences(MESSAGE_ID)).toBe(2);
+        expect(yield* bindDirectMessageReferences(MESSAGE_ID)).toBe(2);
+        expect(yield* times).toStrictEqual([HISTORY_AT.toISOString(), HISTORY_AT.toISOString()]);
+
+        yield* db.chatImportDirectMessage.delete({ where: { id: "dm-references-imported" } });
+        yield* db.referenceOccurrence.deleteMany({ where: { sourceId: MESSAGE_ID } });
+        yield* bindDirectMessageReferences(MESSAGE_ID);
+
+        const liveTimes = yield* times;
+
+        expect(liveTimes).toHaveLength(2);
+        expect(Array.every(liveTimes, (createdAt) => createdAt !== HISTORY_AT.toISOString())).toBe(
+          true,
+        );
       }).pipe(Effect.provide(testLayer())),
     TEST_TIMEOUT,
   );

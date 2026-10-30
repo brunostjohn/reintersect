@@ -1,46 +1,46 @@
 import type { JSONContent } from "@tiptap/core";
+import type { ChunkFile } from "#chatImport/slack/dmFiles";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
 import { conversationPairLockMemberId } from "@reintersect/database/locking";
-import { documentNode, textDocument } from "@reintersect/tiptap/isomorphic";
-import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
-import { Array, Clock, Effect, HashMap, Option, pipe, String } from "effect";
+import { dmPairOf } from "@reintersect/zero/mutations";
+import { Array, Clock, Effect, HashMap, Option, Order, Record } from "effect";
+import { documentWithFiles } from "#chatImport/promotionContent";
+import { recordDmConversation } from "#chatImport/slack/dmConversation";
+import { fileSection, lockChunkFiles, placeChunkFiles } from "#chatImport/slack/dmFiles";
+import { scheduleDirectMessageSearchSync } from "#chatImport/slack/dmSearch";
+import { holdDmHistoryCursor } from "#dmExtras/importHistory";
 
 export const DM_MATERIALIZE_CHUNK = 200;
 
-interface MessageDocumentSource {
-  readonly content: JSONContent | null;
-  readonly plainText: string;
-}
-
-interface StagedRow extends MessageDocumentSource {
+interface StagedRow {
   readonly id: string;
   readonly fromSourceUserId: string;
+  readonly content: JSONContent | null;
+  readonly plainText: string;
   readonly reactions: PrismaJson.ChatArchiveReactions;
+  readonly editedAt: Date | null;
   readonly createdAt: Date;
 }
 
 export interface DmPair {
   readonly importId: string;
+  readonly organizationId: string;
   readonly sourceUserIds: readonly [string, string];
   readonly memberIds: readonly [string, string];
   readonly members: HashMap.HashMap<string, string>;
 }
 
-const plainParagraphs = (plainText: string) =>
-  pipe(plainText.split(/\n+/), Array.map(String.trim), Array.filter(String.isNonEmpty));
+interface Chronological {
+  readonly id: string;
+  readonly createdAt: Date;
+}
 
-const messageDocument = ({ content, plainText }: MessageDocumentSource) =>
-  validateTiptapDocument({ type: "messages", document: documentNode(content?.content ?? []) }).pipe(
-    Effect.orElse(() =>
-      validateTiptapDocument({
-        type: "messages",
-        document: textDocument(plainParagraphs(plainText)),
-      }),
-    ),
-    Effect.option,
-  );
+const CHRONOLOGICAL = Order.combine(
+  Order.mapInput(Order.Date, ({ createdAt }: Chronological) => createdAt),
+  Order.mapInput(Order.string, ({ id }: Chronological) => id),
+);
 
 const pairWhere = ([left, right]: readonly [string, string]) => ({
   OR: [
@@ -49,9 +49,20 @@ const pairWhere = ([left, right]: readonly [string, string]) => ({
   ],
 });
 
-const chatMessageFor = (pair: DmPair, row: StagedRow) =>
+interface ChatMessageForOptions {
+  readonly pair: DmPair;
+  readonly row: StagedRow;
+  readonly files: ReadonlyArray<ChunkFile>;
+}
+
+const chatMessageFor = ({ pair, row, files }: ChatMessageForOptions) =>
   Effect.map(
-    messageDocument(row),
+    documentWithFiles({
+      type: "messages",
+      content: row.content,
+      plainText: row.plainText,
+      section: fileSection(files),
+    }),
     Option.map((content) => {
       const [leftSlackId] = pair.sourceUserIds;
       const [leftMemberId, rightMemberId] = pair.memberIds;
@@ -65,6 +76,7 @@ const chatMessageFor = (pair: DmPair, row: StagedRow) =>
         content,
         createdAt: row.createdAt,
         updatedAt: row.createdAt,
+        editedAt: row.editedAt,
         fromMemberId,
         toMemberId,
       };
@@ -75,78 +87,24 @@ interface ReactionRowsOptions {
   readonly row: StagedRow;
   readonly messageId: string;
   readonly members: HashMap.HashMap<string, string>;
-  readonly now: Date;
 }
 
-const reactionRows = ({ row, messageId, members, now }: ReactionRowsOptions) =>
+const reactionRows = ({ row, messageId, members }: ReactionRowsOptions) =>
   Array.flatMap(row.reactions, ({ unicode, sourceUserIds }) =>
     Array.filterMap(sourceUserIds, (sourceUserId) =>
       Option.all({
         emoji: Option.fromNullable(unicode),
         memberId: HashMap.get(members, sourceUserId),
-      }).pipe(Option.map((reaction) => ({ ...reaction, messageId, createdAt: now }))),
+      }).pipe(
+        Option.map((reaction) => ({
+          ...reaction,
+          messageId,
+          createdAt: row.createdAt,
+          updatedAt: row.createdAt,
+        })),
+      ),
     ),
   );
-
-interface RecordConversationOptions {
-  readonly pair: DmPair;
-  readonly newestMessageId: string;
-  readonly count: number;
-  readonly opened: boolean;
-}
-
-const recordConversation = Effect.fn("chatImport.recordDmConversation")(function* ({
-  pair,
-  newestMessageId,
-  count,
-  opened,
-}: RecordConversationOptions) {
-  const db = yield* PrismaService;
-
-  const [leftMemberId, rightMemberId] = pair.memberIds;
-  const directions = [
-    [leftMemberId, rightMemberId],
-    [rightMemberId, leftMemberId],
-  ] as const;
-  const conversations = opened ? 1 : 0;
-
-  yield* db.memberChatConversation.updateMany({
-    where: {
-      OR: Array.map(directions, ([fromMemberId, toMemberId]) => ({ fromMemberId, toMemberId })),
-      lastReadMessage: { chatImportDirectMessage: { isNot: null } },
-    },
-    data: { lastReadMessageId: newestMessageId },
-  });
-  yield* Effect.forEach(
-    directions,
-    ([fromMemberId, toMemberId]) =>
-      db.memberChatConversation.upsert({
-        where: { fromMemberId_toMemberId: { fromMemberId, toMemberId } },
-        create: {
-          fromMemberId,
-          toMemberId,
-          lastReadMessageId: newestMessageId,
-          unreadCount: 0,
-          messageCount: count,
-          eventCount: count,
-        },
-        update: {
-          messageCount: { increment: count },
-          eventCount: { increment: count },
-        },
-      }),
-    { discard: true },
-  );
-  yield* db.chatImport.update({
-    where: { id: pair.importId },
-    data: {
-      dmMessagesImported: { increment: count },
-      dmConversationsImported: { increment: conversations },
-    },
-  });
-
-  return conversations;
-});
 
 const materializeChunk = Effect.fn("chatImport.materializeDmChunk")(function* (pair: DmPair) {
   const db = yield* PrismaService;
@@ -155,7 +113,7 @@ const materializeChunk = Effect.fn("chatImport.materializeDmChunk")(function* (p
   const where = { importId: pair.importId, ...pairWhere(pair.sourceUserIds) };
   const lockMemberId = conversationPairLockMemberId(...pair.memberIds);
 
-  return yield* db.$transaction(
+  const chunk = yield* db.$transaction(
     Effect.gen(function* () {
       yield* db.$queryRaw(
         Prisma.sql`SELECT "id" FROM "member" WHERE "id" = ${lockMemberId} FOR NO KEY UPDATE`,
@@ -171,18 +129,31 @@ const materializeChunk = Effect.fn("chatImport.materializeDmChunk")(function* (p
           content: true,
           plainText: true,
           reactions: true,
+          editedAt: true,
           createdAt: true,
         },
       });
 
-      if (rows.length === 0) return { claimed: 0, conversations: 0, messages: 0 };
+      if (rows.length === 0) return { claimed: 0, conversations: 0, messageIds: [] };
 
       const earlier = yield* db.chatImportDirectMessage.findFirst({
         where: { ...where, materializedMessageId: { not: null } },
         select: { id: true },
       });
+      const files = yield* lockChunkFiles({
+        importId: pair.importId,
+        rowIds: Array.map(rows, ({ id }) => id),
+      });
+      const filesByRow = Array.groupBy(files, ({ firstMessageId }) => firstMessageId);
       const planned = yield* Effect.forEach(rows, (row) =>
-        Effect.map(chatMessageFor(pair, row), (message) => ({ row, message })),
+        Effect.map(
+          chatMessageFor({
+            pair,
+            row,
+            files: Option.getOrElse(Record.get(filesByRow, row.id), () => []),
+          }),
+          (message) => ({ row, message }),
+        ),
       );
       const messages = Array.getSomes(Array.map(planned, ({ message }) => message));
 
@@ -191,8 +162,18 @@ const materializeChunk = Effect.fn("chatImport.materializeDmChunk")(function* (p
         data: Array.flatMap(planned, ({ row, message }) =>
           Option.match(message, {
             onNone: () => [],
-            onSome: ({ id }) => reactionRows({ row, messageId: id, members: pair.members, now }),
+            onSome: ({ id }) => reactionRows({ row, messageId: id, members: pair.members }),
           }),
+        ),
+      });
+      yield* placeChunkFiles({
+        files,
+        placed: Array.filterMap(planned, ({ row, message }) =>
+          Option.map(message, ({ id, fromMemberId }) => ({
+            rowId: row.id,
+            messageId: id,
+            fromMemberId,
+          })),
         ),
       });
       yield* db.$executeRaw(Prisma.sql`
@@ -209,17 +190,35 @@ const materializeChunk = Effect.fn("chatImport.materializeDmChunk")(function* (p
       const conversations = yield* Option.match(Array.last(messages), {
         onNone: () => Effect.succeed(0),
         onSome: (newest) =>
-          recordConversation({
-            pair,
+          recordDmConversation({
+            importId: pair.importId,
+            memberIds: pair.memberIds,
             newestMessageId: newest.id,
             count: messages.length,
             opened: earlier === null,
           }),
       });
 
-      return { claimed: rows.length, conversations, messages: messages.length };
+      yield* Effect.transposeMapOption(Array.last(Array.sort(messages, CHRONOLOGICAL)), (newest) =>
+        holdDmHistoryCursor({
+          organizationId: pair.organizationId,
+          ...dmPairOf(...pair.memberIds),
+          throughAt: newest.createdAt,
+          throughId: newest.id,
+        }),
+      );
+
+      return {
+        claimed: rows.length,
+        conversations,
+        messageIds: Array.map(messages, ({ id }) => id),
+      };
     }),
   );
+
+  yield* scheduleDirectMessageSearchSync(chunk.messageIds);
+
+  return chunk;
 });
 
 export const materializePairChunks = (pair: DmPair) =>
@@ -231,7 +230,24 @@ export const materializePairChunks = (pair: DmPair) =>
         Effect.map(materializeChunk(pair), (chunk) => ({
           more: chunk.claimed === DM_MATERIALIZE_CHUNK,
           conversations: totals.conversations + chunk.conversations,
-          messages: totals.messages + chunk.messages,
+          messages: totals.messages + chunk.messageIds.length,
         })),
     },
   );
+
+export const pairHasImportedMessages = Effect.fn("chatImport.pairHasImportedDms")(function* (
+  pair: DmPair,
+) {
+  const db = yield* PrismaService;
+
+  const imported = yield* db.chatImportDirectMessage.findFirst({
+    where: {
+      importId: pair.importId,
+      ...pairWhere(pair.sourceUserIds),
+      materializedMessageId: { not: null },
+    },
+    select: { id: true },
+  });
+
+  return imported !== null;
+});

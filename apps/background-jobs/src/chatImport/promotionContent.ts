@@ -129,22 +129,49 @@ const plainParagraphs = (plainText: string) =>
 const validDocument = (type: TiptapContentType, document: JSONContent) =>
   validateTiptapDocument({ type, document });
 
+export interface DocumentWithFilesOptions {
+  readonly type: "posts" | "comments" | "messages";
+  readonly content: JSONContent | null;
+  readonly plainText: string;
+  readonly section: ReadonlyArray<JSONContent>;
+}
+
+export const documentWithFiles = ({
+  type,
+  content,
+  plainText,
+  section,
+}: DocumentWithFilesOptions) => {
+  const plain = validDocument(
+    type,
+    documentNode([...(textDocument(plainParagraphs(plainText)).content ?? []), ...section]),
+  );
+
+  return pipe(
+    Option.fromNullable(content?.content),
+    Option.filter((body) => Array.isNonEmptyReadonlyArray(body)),
+    Option.match({
+      onNone: () => plain,
+      onSome: (body) =>
+        validDocument(type, documentNode([...body, ...section])).pipe(Effect.orElse(() => plain)),
+    }),
+    Effect.option,
+  );
+};
+
 interface MessageDocumentOptions {
   readonly type: "posts" | "comments";
   readonly message: PromotionMessage;
   readonly files: ReadonlyArray<PromotionFile>;
 }
 
-export const messageDocument = ({ type, message, files }: MessageDocumentOptions) => {
-  const section = fileSection(message.id, files);
-  const body = message.content?.content ?? [];
-  const fallback = textDocument(plainParagraphs(message.plainText)).content ?? [];
-
-  return validDocument(type, documentNode([...body, ...section])).pipe(
-    Effect.orElse(() => validDocument(type, documentNode([...fallback, ...section]))),
-    Effect.option,
-  );
-};
+export const messageDocument = ({ type, message, files }: MessageDocumentOptions) =>
+  documentWithFiles({
+    type,
+    content: message.content,
+    plainText: message.plainText,
+    section: fileSection(message.id, files),
+  });
 
 export const validTitleDocument = (text: string) => validDocument("title", textDocument(text));
 

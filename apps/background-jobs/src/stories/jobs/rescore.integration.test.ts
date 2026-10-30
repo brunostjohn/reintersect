@@ -8,6 +8,7 @@ import {
 } from "@reintersect/database";
 import { pairStoryGate } from "@reintersect/effect/schema";
 import { AiObservabilityDisabled } from "@reintersect/effect/services";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, Layer, Order } from "effect";
 import { seedConversation } from "#circleChat/proactive/testFixtures";
@@ -75,6 +76,7 @@ describe("rescorePooledUnits", () => {
               openRouter.layer,
               AiObservabilityDisabled,
               BackgroundJobsTestLayer,
+              RedisTestLayer,
             ),
           ),
           Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
@@ -149,6 +151,7 @@ describe("rescorePooledUnits", () => {
               openRouter.layer,
               AiObservabilityDisabled,
               BackgroundJobsTestLayer,
+              RedisTestLayer,
             ),
           ),
           Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),

@@ -7,10 +7,10 @@ import { agentChatUnitPage } from "#stories/units/agentChat";
 import { callUnitPage } from "#stories/units/call";
 import { codingSessionUnitPage } from "#stories/units/codingSession";
 import { conversationUnitPage } from "#stories/units/conversation";
-import { dmWindowUnitPage } from "#stories/units/dm";
 import { finishBackfill, sweepBackfilled } from "./backfill.ts";
 import { loadSweepCursors } from "./cursors.ts";
 import { deletedAgentChatPage, tombstonePage } from "./deletions.ts";
+import { dmWindowSweepPage } from "./dmWindows.ts";
 import { sweepFeed } from "./feed.ts";
 import { repairUnitEmbeddings } from "./repair.ts";
 
@@ -47,7 +47,7 @@ export const sweepOrganizationUnits = Effect.fn("stories.sweep.organization")(fu
   const feeds = yield* Effect.all([
     sweep("conversation", conversationUnitPage),
     sweep("call", callUnitPage),
-    sweep("dmWindow", dmWindowUnitPage),
+    sweep("dmWindow", dmWindowSweepPage),
     sweep("agentChat", agentChatUnitPage),
     sweep("codingSession", codingSessionUnitPage),
     sweep("agentChatDeleted", deletedAgentChatPage),

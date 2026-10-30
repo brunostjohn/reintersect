@@ -2,10 +2,12 @@ import type { DmPair } from "#chatImport/slack/dmPair";
 import type { ChatImportRow } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Prisma } from "@reintersect/database/generatedClient";
+import { dmPairOf } from "@reintersect/zero/mutations";
 import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { importAnalyticsSession } from "#chatImport/runState";
 import { ChatImportScheduling } from "#chatImport/scheduling";
-import { materializePairChunks } from "#chatImport/slack/dmPair";
+import { materializePairChunks, pairHasImportedMessages } from "#chatImport/slack/dmPair";
+import { runImportedDmHistory } from "#dmExtras/importHistory";
 
 const MATERIALIZABLE_STATUSES = ["active", "completed"] as const;
 
@@ -57,10 +59,17 @@ const loadMatchedMembers = Effect.fn("chatImport.loadDmMatchedMembers")(function
   );
 });
 
-const captureDmsImported = Effect.fn("chatImport.captureDmsImported")(function* (
-  imported: ChatImportRow,
-) {
+interface FinishImportedDmsOptions {
+  readonly imported: ChatImportRow;
+  readonly wrote: boolean;
+}
+
+const finishImportedDms = Effect.fn("chatImport.finishImportedDms")(function* ({
+  imported,
+  wrote,
+}: FinishImportedDmsOptions) {
   const db = yield* PrismaService;
+  const scheduling = yield* ChatImportScheduling;
 
   const [{ pending }] = yield* db
     .$queryRaw(Prisma.sql`
@@ -85,6 +94,10 @@ const captureDmsImported = Effect.fn("chatImport.captureDmsImported")(function* 
     );
 
   if (pending) return;
+
+  yield* scheduling.bindReferences({ importId: imported.id, source: "dm" });
+
+  if (!wrote) return;
 
   const counters = yield* db.chatImport.findUnique({
     where: { id: imported.id },
@@ -130,21 +143,36 @@ export const materializeDmPair = Effect.fn("chatImport.materializeDmPair")(funct
   const pair = pipe(
     Option.all([HashMap.get(members, fromSourceUserId), HashMap.get(members, toSourceUserId)]),
     Option.filter(([left, right]) => left !== right),
-    Option.map((memberIds): DmPair => ({ importId, sourceUserIds, memberIds, members })),
+    Option.map(
+      (memberIds): DmPair => ({
+        importId,
+        organizationId: imported.value.organizationId,
+        sourceUserIds,
+        memberIds,
+        members,
+      }),
+    ),
   );
 
   if (Option.isNone(pair)) return;
 
   const written = yield* materializePairChunks(pair.value);
+  const wrote = written.messages > 0;
 
   yield* Effect.annotateCurrentSpan({
     "slack_import.dm.conversations": written.conversations,
     "slack_import.dm.messages": written.messages,
   });
+  yield* finishImportedDms({ imported: imported.value, wrote });
 
-  if (written.messages === 0) return;
+  const holdsHistory = wrote || (yield* pairHasImportedMessages(pair.value));
 
-  yield* captureDmsImported(imported.value);
+  if (!holdsHistory) return;
+
+  yield* runImportedDmHistory({
+    organizationId: imported.value.organizationId,
+    ...dmPairOf(...pair.value.memberIds),
+  });
 });
 
 export interface MaterializeDirectMessagesOptions {

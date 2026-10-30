@@ -20,8 +20,10 @@ export const bindDirectMessageReferences = Effect.fn("dmExtras.references.bind")
       select: {
         kind: true,
         content: true,
+        createdAt: true,
         fromMemberId: true,
         fromMember: { select: { organizationId: true } },
+        chatImportDirectMessage: { select: { id: true } },
       },
     })
     .pipe(
@@ -32,7 +34,7 @@ export const bindDirectMessageReferences = Effect.fn("dmExtras.references.bind")
 
   if (Option.isNone(message)) return 0;
 
-  const { content, fromMemberId, fromMember } = message.value;
+  const { chatImportDirectMessage, content, createdAt, fromMemberId, fromMember } = message.value;
   const { organizationId } = fromMember;
   const extracted = extractReferences({
     appOrigins: [appUrl],
@@ -48,6 +50,8 @@ export const bindDirectMessageReferences = Effect.fn("dmExtras.references.bind")
   ).pipe(Effect.map(Array.getSomes), Effect.provide(FetchHttpClient.layer));
   const references = settleReferences(canonical);
   const kept = HashSet.fromIterable(Array.map(references, ({ link }) => link.externalRef));
+  const imported = chatImportDirectMessage !== null;
+  const dated = imported ? { createdAt } : {};
 
   const removed = yield* db.$transaction(
     Effect.gen(function* () {
@@ -77,8 +81,15 @@ export const bindDirectMessageReferences = Effect.fn("dmExtras.references.bind")
               authorMemberId: fromMemberId,
               form,
               position,
+              ...dated,
             },
-            update: { provider: link.provider, authorMemberId: fromMemberId, form, position },
+            update: {
+              provider: link.provider,
+              authorMemberId: fromMemberId,
+              form,
+              position,
+              ...dated,
+            },
           }),
         { discard: true },
       );
@@ -94,6 +105,7 @@ export const bindDirectMessageReferences = Effect.fn("dmExtras.references.bind")
   );
 
   yield* Effect.annotateCurrentSpan({
+    "reference.imported": imported,
     "reference.occurrences": references.length,
     "reference.occurrences.removed": removed,
   });

@@ -2043,8 +2043,7 @@ The Circles step's confirm is a Zero server mutator (`src/mutations/server/chatI
 | Path | Owns |
 | --- | --- |
 | `src/chatImport/access.ts` | `requireImportAccess(provider)` and `loadImportForAdmin`: an owner or admin, and the provider's flag |
-| `src/chatImport/start.ts` | `ensureActiveImport`, which creates or reuses the workspace's one active import, sets its window from the plan, and captures `import_started` |
-| `src/chatImport/window.ts` | `planImportWindow`, the plan clamp for the history window, shared by import creation and `ConfirmChatImportOptions` |
+| `src/chatImport/start.ts` | `ensureActiveImport`, which creates or reuses the workspace's one active import, sets its window to 90 days, and captures `import_started` |
 | `src/chatImport/exportParts.ts` | Reserving and completing export parts for both providers |
 | `src/chatImport/options.ts` | `ConfirmChatImportOptions`, cancel, dismiss, and the proposal retry |
 | `src/chatImport/retry.ts` | `retryChatImport` and `reactivateChatImport`, which restart a failed stage |
@@ -2271,7 +2270,9 @@ owns their imported history.
    to them like an email claim (below). `completeMemberJoin` then runs with the
    `discordPersonCircles` list, so they join exactly the preview's circles, and like every other join
    it also joins the `everyone` and `default` circles and gives them a peek (`joinedAt` null) of
-   every other public circle, so they can read those circles and their memory. Members who claimed
+   every other public circle, so they can read those circles and their memory. Like every join, it
+   then requests a Stories regate for each circle it inserted or reactivated the member in (see
+   Claiming imported people below). Members who claimed
    before peeks were added here get theirs from the `public-circle-peek-rows`
    [Backfill Central](/reference/backfill-central#public-circle-peeks) definition. For an active member with a `memberMatch` person, the claim skips the link and
    allow-list checks, claims with `inviteStatus: "alreadyMember"`, and changes no membership or
@@ -2298,12 +2299,11 @@ owns their imported history.
   `partnerChannelIds` post the Connect invite into those channels (see
   [Connect](/architecture/connect#reconnecting-imported-slack-connect-channels)). Discord imports
   have no shared channels, so they never reach this step.
-- **History window.** `ensureActiveImport` sets `windowDays` when it creates an import, for both
-  providers, through `planImportWindow` (`src/chatImport/window.ts`): 90 days for a workspace with
-  an `active` or `past_due` subscription and 30 otherwise, a trial included, using
-  `clampImportWindow` from `@reintersect/effect`. The snapshot, the activity evidence, and the
-  inactive verdicts all run before the options step, so they read the plan's window from the start.
-  `ConfirmChatImportOptions` clamps the chosen window through the same helper.
+- **History window.** `ensureActiveImport` creates every import, for both providers and on every
+  plan, with `windowDays` 90 (`CHAT_IMPORT_DEFAULT_WINDOW_DAYS` in `src/chatImport/start.ts`). The
+  snapshot, the activity evidence, and the inactive verdicts all run before the options step, so
+  they read 90 days. `ConfirmChatImportOptions` saves the window the admin chose, 30 or 90, as it
+  is; nothing clamps it to the plan.
 - **Proposal retry.** `retryChatImportCircleProposal` (`src/chatImport/options.ts`) claims the next
   request number with a compare-and-set on `proposalRequestCount`, up to
   `CHAT_IMPORT_PROPOSAL_MAX_REQUESTS` (3), and queues `chat-import-propose-circles` for that
@@ -2337,14 +2337,29 @@ owns their imported history.
   the member's email. One transaction with a 30-second timeout then, when any of them has a
   placeholder actor, upserts the member's actor (`ensureMemberActor`) and hands the posts and
   comments authored by those placeholder actors to the member with two `updateManyAndReturn`
-  statements, and in every case marks the people matched with one
-  `updateMany` guarded on `matchedMemberId: null`, so a failure leaves neither half applied. The
-  statement count is fixed, so a large history does not grow the transaction. After the commit it
-  queues `index-chat-import-conversations` for the touched posts in chunks of
+  statements. In the same branch, `recordClaimedParticipants` (`src/chatImport/claimParticipants.ts`)
+  records the member as a participant of every handed-over conversation in two more statements: one
+  `INSERT … ON CONFLICT` into `ConversationMember` with the member's message count and last message
+  time (their opening post plus their published, non-internal comments), and one `UPDATE` that
+  touches each `ConversationCard` so Zero syncs it. In every case the transaction marks the people
+  matched with one `updateMany` guarded on `matchedMemberId: null`, so a failure leaves neither
+  half applied, and adds them to the import's circles they are admitted to
+  (`addClaimedPeopleToCircles` in `src/chatImport/claimCircles.ts`). The statement count is fixed,
+  so a large history does not grow the transaction. After the commit it invalidates the member's
+  Meilisearch tokens when it added them to a circle, and `regateJoinedCircles`
+  (`src/workspaceDomains/joinedCircles.ts`) publishes a story access change for the member and
+  requests a circle-scoped Stories regate for each circle the claim added them to, so stories
+  re-audit what the new member can read (see
+  [Regate never widens](/architecture/stories#regate-never-widens)). It then queues
+  `index-chat-import-conversations` for the touched posts in chunks of
   `CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE` (25), and `chat-import-materialize-dms` for each claimed
   person with staged direct messages in an active or completed import. `claimChatImportPeople`
   is the shared core: the join link and the admin's member matches call it with a person id and
-  the `inviteStatus` to record.
+  the `inviteStatus` to record. The join itself (an invite, a domain join, or Join with Discord)
+  goes through `completeMemberJoin` (`src/workspaceDomains/memberJoin.ts`), which calls
+  `regateJoinedCircles` the same way for each circle `addMemberToTeams` inserted or reactivated the
+  member in, before it runs the email claim. Both regate requests happen after their commits, so a
+  process that dies in between leaves the gap to the nightly `check-story-source-gates`.
 
 ## Build-scoped Redis caches
 

@@ -1,3 +1,4 @@
+import type { ChunkFile } from "#chatImport/chat/plan";
 import type { ChatCircleTarget, ChatSliceRow } from "#chatImport/chat/types";
 import { describe, expect, it } from "@effect/vitest";
 import { customReactionKey } from "@reintersect/effect/schema";
@@ -51,6 +52,23 @@ const idOf = (sourceMessageId: string, sourceChannelId = "C_ENG") =>
     sourceChannelId,
     sourceMessageId,
   });
+
+const chunkFile = (
+  file: Partial<ChunkFile> & Pick<ChunkFile, "messageId" | "sourceFileId" | "status">,
+): ChunkFile => ({
+  position: 0,
+  name: "screenshot.png",
+  mimetype: "image/png",
+  sizeBytes: 4096,
+  permalink: null,
+  fileUploadId: null,
+  ...file,
+});
+
+const placeholderDocument = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text, marks: [{ type: "italic" }] }] }],
+});
 
 const plan = (
   rows: ReadonlyArray<ChatSliceRow>,
@@ -256,6 +274,129 @@ describe("planChatChunk", () => {
         { fileUploadId: "upload-log", commentId: idOf("1785578400.000100") },
       ]);
       expect(planned.sourceFileIds).toEqual(["F_LOG", "F_LATER"]);
+    }),
+  );
+
+  it.effect("cannot write a file-only Discord message while its file is still downloading", () =>
+    Effect.gen(function* () {
+      const planned = yield* plan(
+        [
+          row({
+            sourceMessageId: "1785578400.000200",
+            provider: "discord",
+            content: null,
+            plainText: "",
+          }),
+        ],
+        {
+          files: [
+            {
+              messageId: "sam_1785578400.000200",
+              sourceFileId: "F_IMAGE",
+              position: 0,
+              name: "screenshot.png",
+              mimetype: "image/png",
+              sizeBytes: 4096,
+              permalink: null,
+              status: "pending",
+              fileUploadId: null,
+            },
+          ],
+        },
+      );
+
+      expect(planned.comments).toEqual([]);
+      expect(planned.uploads).toEqual([]);
+      expect(planned.unreadableArchiveIds).toEqual(["sam_1785578400.000200"]);
+    }),
+  );
+
+  it.effect(
+    "posts a placeholder by the author at the original time when no file of a file-only message can come over",
+    () =>
+      Effect.gen(function* () {
+        const gallery = row({
+          sourceMessageId: "1785578400.000300",
+          provider: "discord",
+          content: null,
+          plainText: "",
+          author: LIN,
+        });
+        const diagram = row({ sourceMessageId: "1785578460.000400", content: null, plainText: "" });
+        const planned = yield* plan([gallery, diagram], {
+          files: [
+            chunkFile({ messageId: gallery.id, sourceFileId: "A_GONE", status: "failed" }),
+            chunkFile({
+              messageId: gallery.id,
+              sourceFileId: "A_HUGE",
+              position: 1,
+              status: "skipped",
+            }),
+            chunkFile({ messageId: diagram.id, sourceFileId: "F_DIAGRAM", status: "failed" }),
+          ],
+        });
+
+        expect(planned.comments).toEqual([
+          {
+            id: idOf("1785578400.000300"),
+            archiveId: gallery.id,
+            content: placeholderDocument("These files couldn't be brought over from Discord."),
+            replyToMessageId: null,
+            authorId: "actor-lin",
+            createdAt: gallery.createdAt,
+            editedAt: null,
+          },
+          {
+            id: idOf("1785578460.000400"),
+            archiveId: diagram.id,
+            content: placeholderDocument("This file couldn't be brought over from Slack."),
+            replyToMessageId: null,
+            authorId: "actor-kai",
+            createdAt: diagram.createdAt,
+            editedAt: null,
+          },
+        ]);
+        expect(planned.uploads).toEqual([]);
+        expect(planned.unreadableArchiveIds).toEqual([]);
+      }),
+  );
+
+  it.effect("keeps a file-only message unreadable while one of its files can still come over", () =>
+    Effect.gen(function* () {
+      const message = row({
+        sourceMessageId: "1785578400.000500",
+        provider: "discord",
+        content: null,
+        plainText: "",
+      });
+      const planned = yield* plan([message], {
+        files: [
+          chunkFile({ messageId: message.id, sourceFileId: "A_GONE", status: "failed" }),
+          chunkFile({
+            messageId: message.id,
+            sourceFileId: "A_LATER",
+            position: 1,
+            status: "pending",
+          }),
+        ],
+      });
+
+      expect(planned.comments).toEqual([]);
+      expect(planned.unreadableArchiveIds).toEqual([message.id]);
+    }),
+  );
+
+  it.effect("keeps only the text of a message whose file can't come over", () =>
+    Effect.gen(function* () {
+      const message = row({ sourceMessageId: "1785578400.000600", provider: "discord" });
+      const planned = yield* plan([message], {
+        files: [chunkFile({ messageId: message.id, sourceFileId: "A_GONE", status: "failed" })],
+      });
+
+      expect(Array.map(planned.comments, ({ content }) => content)).toEqual([
+        textDocument("message 1785578400.000600"),
+      ]);
+      expect(planned.unreadableArchiveIds).toEqual([]);
     }),
   );
 });

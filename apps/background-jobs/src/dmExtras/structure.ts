@@ -153,6 +153,7 @@ export interface PromiseTargetsOptions extends PromiseScope {
   readonly acted: ReadonlyArray<ActedMessage>;
   readonly cursor: Option.Option<PromiseCursor>;
   readonly changeGate: PromiseChangeGate;
+  readonly within?: (message: ChatMessage) => boolean;
 }
 
 interface PromiseCandidate {
@@ -207,11 +208,18 @@ const agreesToRelease = (entry: ActedMessage, context: ReadonlyArray<ChatMessage
     (earlier) => earlier.authorId !== entry.message.authorId && releases(earlier),
   );
 
-const candidatesOf = ({ acted, cursor, open, conversationOf, changeGate }: PromiseTargetsOptions) =>
+const candidatesOf = ({
+  acted,
+  cursor,
+  open,
+  conversationOf,
+  changeGate,
+  within = () => true,
+}: PromiseTargetsOptions) =>
   Array.reduce(acted, Array.empty<PromiseCandidate>(), (candidates, entry, position) => {
     const { message } = entry;
 
-    if (!afterCursor(cursor)(message)) return candidates;
+    if (!(afterCursor(cursor)(message) && within(message))) return candidates;
 
     const conversationId = conversationIdOf(conversationOf, message.id);
     const context = pipe(

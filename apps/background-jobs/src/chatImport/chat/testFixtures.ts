@@ -17,6 +17,8 @@ import { runChatCircleStep } from "#chatImport/chat/run";
 import { ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { CardTaskModel } from "#circleChat/cards/model";
 import { DormantCardSearch } from "#circleChat/load/retrieval";
+import { CircleChatPeriodicSchedulingTest } from "#circleChat/periodicScheduling";
+import { BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 import { NotificationsTestLayer } from "#testFixtures/notifications";
 import { TypeSafeUnconfiguredTestLayer } from "#testFixtures/typeSafe";
 
@@ -47,6 +49,8 @@ export const ChatImportServicesTest = Layer.mergeAll(
   AiObservabilityDisabled,
   SilentCardModel,
   TypeSafeUnconfiguredTestLayer,
+  CircleChatPeriodicSchedulingTest,
+  BackgroundJobsTestLayer,
 );
 
 export const ChatImportTestLayer = Layer.mergeAll(

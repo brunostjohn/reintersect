@@ -1,5 +1,6 @@
+import type { Prisma } from "@reintersect/database";
 import { PrismaService } from "@reintersect/database";
-import { Array, Duration, Effect, HashSet, Option, pipe } from "effect";
+import { Array, Effect, HashSet, Option, pipe } from "effect";
 import { CHAT_IMPORT_MEMORY_MESSAGE_MAX_CHARS } from "#chatImport/constants";
 import { threadIdOf } from "#chatImport/threadId";
 import { safeChatText } from "#memory/rawChatSource";
@@ -7,14 +8,29 @@ import { UNNAMED_MEMBER } from "#memory/scopes";
 import { clip } from "#memory/transcript";
 import { MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
 
+export interface SlackMemoryWindowBound {
+  readonly at: number;
+  readonly id: string;
+}
+
 export interface SlackMemoryWindow {
   readonly day: string;
+  readonly part: number;
+  readonly from: SlackMemoryWindowBound;
+  readonly through: SlackMemoryWindowBound;
   readonly privateSource: boolean;
   readonly sourceChannelId: string;
   readonly teamId: string;
 }
 
-const DAY_MS = Duration.toMillis(Duration.days(1));
+export const windowRangeWhere = ({ from, through }: SlackMemoryWindow) =>
+  ({
+    createdAt: { gte: new Date(from.at), lte: new Date(through.at) },
+    AND: [
+      { OR: [{ createdAt: { gt: new Date(from.at) } }, { id: { gte: from.id } }] },
+      { OR: [{ createdAt: { lt: new Date(through.at) } }, { id: { lte: through.id } }] },
+    ],
+  }) satisfies Prisma.ChatArchiveMessageWhereInput;
 
 const WINDOW_PAGE_ROWS = 250;
 
@@ -84,7 +100,6 @@ const scanSlackWindowPage = Effect.fn("memory.chatArchive.windowPage")(function*
 }: ScanSlackWindowPageOptions) {
   const db = yield* PrismaService;
 
-  const dayStart = new Date(`${window.day}T00:00:00.000Z`);
   const rows = yield* db.chatArchiveMessage.findMany({
     where: {
       importId,
@@ -94,7 +109,7 @@ const scanSlackWindowPage = Effect.fn("memory.chatArchive.windowPage")(function*
       author: { is: { isBot: false } },
       teamId: window.teamId,
       sourceChannelId: window.sourceChannelId,
-      createdAt: { gte: dayStart, lt: new Date(dayStart.getTime() + DAY_MS) },
+      ...windowRangeWhere(window),
       OR: pipe(
         scan.after,
         Option.map(({ createdAt, id }) => [

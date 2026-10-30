@@ -5,8 +5,10 @@ import { GenericError } from "@reintersect/effect/errors";
 import { Array, Clock, Duration, Effect, HashSet, Option, pipe } from "effect";
 import { ensureMemberActor } from "#auth/memberActor";
 import { addClaimedPeopleToCircles } from "#chatImport/claimCircles";
+import { recordClaimedParticipants } from "#chatImport/claimParticipants";
 import { DbError } from "#errors/index";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { regateJoinedCircles } from "#workspaceDomains/joinedCircles";
 import { CHAT_IMPORT_JOB_ATTEMPTS, CHAT_IMPORT_JOB_BACKOFF } from "./jobOptions";
 
 export const CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE = 25;
@@ -63,7 +65,7 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
   const actorIds = Array.filterMap(people, ({ actorId }) => Option.fromNullable(actorId));
 
   const joinedAt = new Date(yield* Clock.currentTimeMillis);
-  const { postIds, circlesJoined } = yield* db
+  const { postIds, joinedTeamIds } = yield* db
     .$transaction(
       Effect.gen(function* () {
         const handedOver = yield* Array.match(actorIds, {
@@ -83,7 +85,7 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
                 select: { postId: true },
               });
 
-              return pipe(
+              const conversationIds = pipe(
                 Array.map(posts, ({ id }) => id),
                 Array.appendAll(
                   Array.filterMap(comments, ({ postId }) => Option.fromNullable(postId)),
@@ -91,6 +93,10 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
                 HashSet.fromIterable,
                 Array.fromIterable,
               );
+
+              yield* recordClaimedParticipants({ memberId, postIds: conversationIds });
+
+              return conversationIds;
             }),
         });
 
@@ -114,7 +120,7 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
           { discard: true },
         ).pipe(Effect.when(() => inviteStatus === "joined"));
 
-        return { postIds: handedOver, circlesJoined: joined };
+        return { postIds: handedOver, joinedTeamIds: joined };
       }),
       { timeout: Duration.toMillis(CHAT_IMPORT_CLAIM_TRANSACTION_TIMEOUT) },
     )
@@ -124,7 +130,14 @@ export const claimChatImportPeople = Effect.fn("chatImport.claimPeople")(functio
     "slack_import.claimed_people": people.length,
     "slack_import.claimed_posts": postIds.length,
   });
-  yield* invalidateMeilisearchTokens([memberId]).pipe(Effect.when(() => circlesJoined > 0));
+  yield* invalidateMeilisearchTokens([memberId]).pipe(
+    Effect.when(() => Array.isNonEmptyReadonlyArray(joinedTeamIds)),
+  );
+  yield* regateJoinedCircles({
+    organizationId: member.value.organizationId,
+    memberId,
+    teamIds: joinedTeamIds,
+  });
 
   yield* Effect.forEach(
     Array.chunksOf(postIds, CHAT_IMPORT_CLAIM_INDEX_CHUNK_SIZE),

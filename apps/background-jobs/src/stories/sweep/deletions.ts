@@ -11,7 +11,7 @@ import type {
   TombstonePageOptions,
 } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
-import { Array, Clock, Effect, Match, Option } from "effect";
+import { Array, Effect, Match, Option } from "effect";
 import { whenAny } from "#stories/assign/rows";
 import { StoryScheduling } from "#stories/scheduling";
 import { agentChatUnits } from "#stories/units/agentChat";
@@ -19,6 +19,7 @@ import { dmWindowUnits } from "#stories/units/dm";
 import { feedCursor, storyUnitPageOf } from "#stories/units/draft";
 import { conversationUnitKey } from "#stories/units/types";
 import { horizonCursor } from "./cursors.ts";
+import { dropDmWindowUnits } from "./dmWindows.ts";
 import { dmPairOfRoom } from "./pairs.ts";
 
 const evidenceKindOf = (kind: StructuringTombstoneKind) =>
@@ -98,43 +99,36 @@ const dropOrphanedDmWindows = Effect.fn("stories.sweep.dropDmWindows")(function*
   horizonMs,
 }: DropDmWindowsOptions) {
   const db = yield* PrismaService;
-  const scheduling = yield* StoryScheduling;
 
   const orphans = yield* whenAny(
     messageIds,
     db.storyUnit.findMany({
       where: { organizationId, kind: "dmWindow", sourceId: { in: [...messageIds] } },
-      select: { sourceKey: true, roomKey: true },
+      select: { sourceKey: true, sourceId: true, roomKey: true, startedAt: true },
     }),
   );
 
   if (!Array.isNonEmptyReadonlyArray(orphans)) return Array.empty<LoadedStoryUnit>();
 
-  const keys = Array.map(orphans, ({ sourceKey }) => sourceKey);
-  const changedAt = new Date(yield* Clock.currentTimeMillis);
-  const held = yield* db.storySource.findMany({
-    where: { organizationId, sourceKey: { in: keys }, state: "active" },
-    select: { storyId: true },
-  });
-
-  yield* Effect.forEach(
-    Array.dedupe(Array.map(held, ({ storyId }) => storyId)),
-    (storyId) => scheduling.markStoryDirty({ storyId, urgency: "normal" }),
-    { discard: true },
-  );
-
-  yield* db.storySource.updateMany({
-    where: { organizationId, sourceKey: { in: keys }, state: "active" },
-    data: { state: "gone", stateChangedAt: changedAt, stateChangedByMemberId: null },
-  });
-  yield* db.storyUnit.deleteMany({ where: { organizationId, sourceKey: { in: keys } } });
-
-  return yield* dmWindowUnits({
+  yield* dropDmWindowUnits({
     organizationId,
-    pairs: Array.filterMap(orphans, ({ roomKey }) => dmPairOfRoom(roomKey)),
-    after: Option.none(),
+    sourceKeys: Array.map(orphans, ({ sourceKey }) => sourceKey),
+  });
+
+  const rebuilt = yield* dmWindowUnits({
+    organizationId,
+    pairs: Array.filterMap(orphans, ({ roomKey, startedAt, sourceId }) =>
+      Option.map(dmPairOfRoom(roomKey), (pair) => ({
+        ...pair,
+        from: feedCursor(startedAt, sourceId),
+      })),
+    ),
     through: horizonCursor(horizonMs),
   });
+
+  yield* dropDmWindowUnits({ organizationId, sourceKeys: rebuilt.superseded });
+
+  return rebuilt.units;
 });
 
 export const tombstonePage = Effect.fn("stories.sweep.tombstones")(function* ({

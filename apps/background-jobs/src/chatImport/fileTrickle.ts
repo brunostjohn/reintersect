@@ -6,6 +6,7 @@ import type {
 import type { ChatImportRow } from "#chatImport/types";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Duration, Effect, Match, Option, Random } from "effect";
+import { materializeLateFileRows } from "#chatImport/chat/late";
 import {
   SLACK_FILE_PACE,
   SLACK_FILE_PACE_JITTER,
@@ -26,6 +27,7 @@ import {
 import { completeFileTrickle } from "#chatImport/finalize";
 import { failImport, importToken, loadActiveImport, transitionTrack } from "#chatImport/runState";
 import { ChatImportScheduling } from "#chatImport/scheduling";
+import { attachDirectMessageFile } from "#chatImport/slack/dmFiles";
 import { downloadSlackFile } from "#chatImport/slack/fileDownload";
 
 const PACE_MS = Duration.toMillis(SLACK_FILE_PACE);
@@ -116,15 +118,18 @@ const transferSlackFile = Effect.fn("chatImport.transferFile")(function* ({
 
   const importId = imported.id;
   const paused = Effect.gen(function* () {
-    yield* settleFile({ file, status: "pending" });
+    yield* settleFile({ imported, file, status: "pending" });
     yield* failImport({ importId, stage: "files", code: "authRevoked", track: "files" });
 
     return Option.none<number>();
   });
   const attemptFailed = (code: string) =>
-    chargeAttempt(file, code).pipe(Effect.zipRight(pacedDelay), Effect.map(Option.some));
+    chargeAttempt({ imported, file, lastErrorCode: code }).pipe(
+      Effect.zipRight(pacedDelay),
+      Effect.map(Option.some),
+    );
   const skipped = (skipReason: ChatImportFileSkipReason) =>
-    settleFile({ file, status: "skipped", skipReason }).pipe(Effect.as(Option.some(0)));
+    settleFile({ imported, file, status: "skipped", skipReason }).pipe(Effect.as(Option.some(0)));
 
   return yield* Effect.gen(function* () {
     const token = yield* importToken(importId);
@@ -137,6 +142,8 @@ const transferSlackFile = Effect.fn("chatImport.transferFile")(function* ({
     });
     const postIds = yield* commitDownloadedFile({ file: claimed, fileUploadId, sizeBytes });
 
+    yield* materializeLateFileRows({ chatImport: imported, sourceFileId: claimed.sourceFileId });
+    yield* attachDirectMessageFile({ file: claimed, fileUploadId, sizeBytes });
     yield* syncCommittedFile({ postIds, fileUploadId });
 
     return Option.some(yield* pacedDelay);
@@ -150,7 +157,7 @@ const transferSlackFile = Effect.fn("chatImport.transferFile")(function* ({
             Duration.toMillis(SLACK_RATE_LIMIT_MAX_WAIT),
           );
 
-          yield* settleFile({ file, status: "pending" });
+          yield* settleFile({ imported, file, status: "pending" });
           yield* db.chatImport.update({
             where: { id: importId },
             data: { rateLimitedUntil: new Date(now + waitMs) },
@@ -190,6 +197,7 @@ const processSlackFile = Effect.fn("chatImport.processFile")(function* (
 
   if (Option.isSome(skipReason) || Option.isNone(url)) {
     yield* settleFile({
+      imported,
       file,
       status: "skipped",
       skipReason: Option.getOrElse(skipReason, (): ChatImportFileSkipReason => "notFound"),

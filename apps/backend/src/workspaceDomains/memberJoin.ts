@@ -8,12 +8,13 @@ import {
   updateTeamMemberReadStateMany,
 } from "@reintersect/database/turnState";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Clock, Effect, Option } from "effect";
+import { Array, Clock, Effect, Option } from "effect";
 import { claimChatImportPerson } from "#chatImport/claim";
 import { DbError, InviteError } from "#errors/index";
 import { scheduleInviteAcceptedMarketing } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { regateJoinedCircles } from "#workspaceDomains/joinedCircles";
 
 interface AddMemberToTeamsOptions {
   readonly memberId: string;
@@ -59,7 +60,7 @@ const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
     })
     .pipe(Effect.mapError(() => new DbError({ message: "Failed to get public teams" })));
 
-  if (teams.length === 0) return;
+  if (teams.length === 0) return Array.empty<string>();
 
   const existingTeamMembers = yield* db.teamMember
     .findMany({
@@ -153,6 +154,11 @@ const addMemberToTeams = Effect.fn("invite.addMemberToTeams")(function* ({
         Effect.mapError(() => new DbError({ message: "Failed to add member to public teams" })),
       );
   }
+
+  return Array.appendAll(
+    Array.map(toReactivate, ({ teamId }) => teamId),
+    Array.map(toInsert, ({ id }) => id),
+  );
 });
 
 interface CompleteMemberJoinOptions {
@@ -174,7 +180,13 @@ export const completeMemberJoin = Effect.fn("workspaceDomains.completeMemberJoin
 
   yield* scheduleInviteAcceptedMarketing(userId, organizationId);
 
-  yield* addMemberToTeams({ memberId, orgId: organizationId, extraTeamIds: teamIds });
+  const joinedTeamIds = yield* addMemberToTeams({
+    memberId,
+    orgId: organizationId,
+    extraTeamIds: teamIds,
+  });
+
+  yield* regateJoinedCircles({ organizationId, memberId, teamIds: joinedTeamIds });
 
   yield* claimChatImportPerson({ memberId, userId, email: userEmail }).pipe(
     logAndIgnoreFailure({ label: "Failed to claim Slack import people", context: { memberId } }),

@@ -60,6 +60,8 @@ export const STORY_POOL_DETECTION_BUCKET = Duration.minutes(30);
 
 export const STORY_NIGHTLY_DETECTION_BUCKET = Duration.days(1);
 
+export const STORY_IMPORT_DETECTION_BUCKET = Duration.minutes(15);
+
 export const STORY_SWEEP_BUCKET = Duration.minutes(5);
 
 export const STORY_SWEEP_CONTINUE_DELAY = Duration.seconds(5);
@@ -95,6 +97,7 @@ const detectionBucket = (trigger: StoryDetectionTrigger) =>
   Match.value(trigger).pipe(
     Match.when("pool", () => STORY_POOL_DETECTION_BUCKET),
     Match.whenOr("nightly", "backfill", () => STORY_NIGHTLY_DETECTION_BUCKET),
+    Match.when("import", () => STORY_IMPORT_DETECTION_BUCKET),
     Match.exhaustive,
   );
 

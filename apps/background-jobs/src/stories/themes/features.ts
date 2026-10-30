@@ -1,7 +1,7 @@
 import type { StorySourceKind } from "@reintersect/database/generatedClient";
 import type { EdgeSignals, StoryExplicitLinkKind } from "./types.ts";
 import { type Prisma, PrismaService } from "@reintersect/database";
-import { Array, Effect, HashMap, Option } from "effect";
+import { Array, Effect, HashMap, HashSet, Option } from "effect";
 import { storyEmbeddingModel } from "#stories/config";
 import { STORY_EMBEDDING_DIMENSIONS } from "./types.ts";
 
@@ -69,7 +69,11 @@ export const loadEdgeSignals = Effect.fn("stories.themes.edgeSignals")(function*
   const rows = yield* whenPresent(
     [unitKeys],
     db.storyUnit.findMany({
-      where: { organizationId, roomKey, sourceKey: { in: Array.dedupe(unitKeys) } },
+      where: {
+        organizationId,
+        roomKey,
+        sourceKey: { in: Array.fromIterable(HashSet.fromIterable(unitKeys)) },
+      },
       select: EDGE_UNIT_SELECT,
     }),
   );

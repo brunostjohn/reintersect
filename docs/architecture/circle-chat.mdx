@@ -2378,6 +2378,8 @@ prints its estimate and stops unless it gets `--allow-paid`.
 | --- | --- | --- |
 | `validate` | No | Decoding, gold coverage, determinism, the interleave corpus, the IRC checksum, and metric parity with Kummerfeld's script |
 | `assign run [--corpus=fixtures\|interleave\|irc] [--split=train\|dev\|test] [--pipeline=frontier\|cascade\|both] [--offline] [--allow-paid] [--weights=<tune.json>] [--out=<dir>] [--scorer-dir=<dir>] [--parity]` | Unless it's `--pipeline=cascade --offline` | Placement quality per pipeline. The defaults are `fixtures`, `test` (IRC only) and `cascade` |
+| `assign run --pipeline=frontier --backfill-batch=<1..50> [--stream-window=<n..200>] [--route=subscription:<provider>:<model>:<effort>\|openrouter] [--dry-run] [--allow-paid] [--concurrency=<1..8>]` | Unless `--dry-run`, or OpenRouter without `--allow-paid` | The frontier through the chat import backfill's request shape instead of the live windows. See [Import backfill replay](#import-backfill-replay) |
+| `assign compare --a=<run.json> --b=<run.json>` | No | Two backfill artifacts side by side, quality and calls, tokens, cost and latency, with deltas |
 | `assign tune-scorer [--corpus=…] [--split=…] [--max-escalation=<0..1>] [--out=<file>] [--closed-loop [--train-files=<n>] [--sweeps=<n>]]` | No | Tunes the tier 1 weights and thresholds that `--weights` reads |
 | `status run`, `settled run`, `cards run` with `[--pipeline=rules\|frontier] [--allow-paid] [--out=<dir>]` | With `--pipeline=frontier` | A frontier `status run` folds each conversation's snapshots in time order through a simulated card: hard events apply as they happen, and each snapshot is a card refresh with the status answer and, wherever `settledCandidate` asks given the carried state, the settled answer. Settled calls are planned wherever `latestAgreement` or `latestExplicitAgreement` exists at the snapshot, a superset of what the stateful path asks, so the estimate matches what runs; the settled prompt doesn't name the candidate, so one answer serves either path. Runs also score the agreed anchor against the gold agreed moment. The rules pipeline runs the same simulation with a refresh at every message and reaction, the rule-derived Waiting on as the status answer and the candidate as the settled answer. The identity carries `resolution`, so runs from before `production-stateful-2026-10-11` aren't comparable. Settled positives come from the 85 Decision fixtures and the corpus's agreed moments; negatives are synthetic. `cards run` grades titles and lines with a judge pinned to `openai/gpt-5.6-sol` at low reasoning |
 | `status rescore`, `settled rescore` with `<run.json>` | No | Reads a frontier artifact and rescores its recorded answers with today's code, with no network call. `settled rescore` recomputes the production gate with today's rules |
@@ -2393,7 +2395,8 @@ with any `:floor` or `:nitro` suffix and `AI_STRUCTURING_<TASK>_TIER` stripped
 (`evals/structuring/routes.ts`), so a model bake-off arm is one env override and no eval ever runs
 on the flex, priority or ultrafast tiers.
 
-There is no `golden` corpus, no `compare`, and no `interleave build` for internal threads yet.
+There is no `golden` corpus, no `compare` for live-window assign runs (only for backfill artifacts),
+and no `interleave build` for internal threads yet.
 
 ### Structuring lane evals
 
@@ -2483,6 +2486,47 @@ pnpm stack exec -- pnpm --filter @reintersect/background-jobs evals structuring 
 
 After the first baseline, every gate becomes "no regression of more than 2 points". Never gate on
 synthetic data alone.
+
+### Import backfill replay
+
+`assign run --pipeline=frontier --backfill-batch=<n>` measures placement in the shape the chat
+import backfill sends (`chatImport/structure/pass.ts`), so a change to `STRUCTURE_PLACE_BATCH` (15
+in production) can be judged on gold before it ships. The code is in `evals/structuring/backfill/`.
+Each script is one import and each circle one lane:
+
+- Weeks are 7-day windows back from the newest message in the script, newest week first, at most
+  13 (the 90-day window). Inside a week the replay takes the oldest `n` messages that have never
+  been a place target, plus any unplaced reply parent from an older week, as
+  `loadBackfillTargets` does.
+- Each request follows `loadBackfillContext`: the stream is the 45 newest lines up to the batch's
+  last message (`STRUCTURE_STREAM_WINDOW`, the default) with the targets merged in, so a batch of
+  `n` leaves about `45 - n` lines of earlier chat, and `--stream-window=<n..200>` changes the
+  window in the replay; labels come only from filed lines in that window, never from the targets;
+  live cards are conversations active within 2 hours before the first target and started by 48
+  hours after the last, plus any conversation a label names, dated no later than the last target;
+  the rest go through the TF-IDF dormant retrieval the live eval uses. `atMs` is the last target's
+  time.
+- The place call uses the production prompt with promise acts off, as the backfill sends it, and
+  the same parser, repair and inline reply prior as `runFrontier`. A new conversation is minted per
+  request and `N<n>` key and takes the model's title hint as its card title.
+- Then one recheck of the first `n` unsettled targets (unplaced or provisional), keeping only
+  those that are unplaced or small talk, since a message filed in a conversation has a post and
+  `loadRecheckTargets` skips it. It sends the next 20 lines as lookahead, at
+  `AI_STRUCTURING_ASSIGN_RECHECK_REASONING`. Every answer applies, because the targets carry no
+  label in their own request.
+
+It runs on the local Codex subscription by default (`subscription:OpenAICodex:gpt-6.1-sol:low`,
+the production assign route's model), with `--route=openrouter` as the paid escape hatch that keeps
+the estimate-then-`--allow-paid` rule. `--dry-run` replays with the offline cascade standing in for
+the model and prints the calls and tokens; the place count is exact, the recheck count isn't. The
+artifact (`<corpus>-frontier-backfill<n>-w<window>-<ms>/run.json`) adds the batch, the stream
+window, the route, calls by pass, repairs, unparseable and invalid answers, tokens, provider cost,
+per-call latency p50 and p90 and recheck counts to the usual metrics. `assign compare` prints two
+of them side by side.
+
+The replay doesn't model the search index lag (production's dormant search only finds imported
+conversations after the cards phase has indexed them), card refreshes between weeks, the source of
+imported messages (fixtures keep `native`), person corrections, or lane retries.
 
 ### Shadow report
 
@@ -2979,6 +3023,35 @@ DMs reach circle chat parity behind the same `circle-chat` flag. The worker code
   structuring run (`source: machine`, with the run's `requestKey`, the settled task log and the
   window's message ids). `dm.dismissAgreed` appends one with `source: person` and the actor, so a
   cleared Agreed stays a label.
+- **Imported history.** A Slack import writes the DMs between two matched members as ordinary
+  `MemberChatMessage` rows linked to their `ChatImportDirectMessage` (see
+  [Imported direct messages](/apps/background-jobs#imported-direct-messages)). Each message and its
+  reactions keep the original time, so imported reactions never read as new. History is never
+  news, so the pair lanes run in one of two modes (`StructureTiming`, `live` or `history`):
+  - **Holding the cursor.** While each chunk is written, `holdDmHistoryCursor`
+    (`dmExtras/importHistory.ts`) moves the pair's `promisesThroughAt` and `promisesThroughId`, and
+    its `settledAskAt` and `settledHeardThroughAt`, up to the newest imported message, creating the
+    `DmPairState` row if needed and never moving any of them backwards.
+  - **History mode.** After the pair is written, `runImportedDmHistory` runs once per import state
+    of the pair (request key `dm-import-history:<pair>:<newest id>:<count>`, skipped when a
+    `DmPairStateRun` already has it, and skipped in shadow mode). It extracts promises from the
+    pair's imported messages of the last 14 days, keeping only those whose due date hasn't passed
+    (`historyPromiseAllowed`) and dating each at its message, with `from_history: true` on their
+    events. Unless a live run is already past the imported history, it then runs `structurePair`
+    with `timing: "history"` over the window that ends at the newest imported message: Waiting on
+    starts at its earliest evidence, Agreed is dated when it was reached, Waiting on evidence whose
+    latest message is imported and older than `QUIET_AFTER` (5 days) is dropped, and no settled ask
+    is recorded. It calls no Activity seam, closes no follow-up and runs no live promise pass.
+  - **The first live DM after an import.** The next live run reads the newest
+    `DM_STRUCTURE_WINDOW_MESSAGES` as usual, imported ones included, so the act tagger and the
+    settled check see the history as context. The held settled ask covers the history, so
+    agreement signals inside it count as heard; a settled candidate from history can still be asked
+    about, since the live message is something new. Waiting on evidence whose latest message is
+    imported and older than 5 days is dropped, an Agreed reached at or before the newest imported
+    message in the window keeps its historical time (`agreedAtOf` in `dmExtras/timing.ts`), and
+    `liveMarks` keeps `markDmWaiting` away from evidence that is an imported message. The live
+    promise pass reads only lines past the held cursor that aren't imported, so no history line
+    becomes a live promise.
 - **Deletes.** `message.delete.server` writes two rows in the deleting transaction, before the
   delete: a `lineDeleted` event for each promise on the message, and a `StructuringTombstone`
   with kind `dmMessage` and no circle. A refused delete rolls both back.

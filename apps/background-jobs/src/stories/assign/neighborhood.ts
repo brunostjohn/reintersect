@@ -2,8 +2,10 @@ import type { StoryExplicitLink } from "#stories/themes/types";
 import type { CandidateStory, CascadeEdge, CascadeLink, VoteRoom } from "./types.ts";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, HashMap, HashSet, Option, Order, pipe, Record } from "effect";
-import { STORY_DETECTION_SEMANTIC, storyRoomNeighborhoods } from "#stories/themes/edges";
+import { roomNeighborhoods, STORY_DETECTION_SEMANTIC } from "#stories/themes/edges";
 import { loadEdgeSignals } from "#stories/themes/features";
+import { storyOwnerNeighborhoods } from "#stories/themes/ownerNeighborhoods";
+import { makeSlicedPause } from "#stories/themes/slices";
 import { crossRoomKeysOf, loadCrossRooms, roomUnitsWhere } from "./crossRooms.ts";
 import { STORY_ASSIGN_VOTE_NEIGHBORS } from "./thresholds.ts";
 import { STORY_STRUCTURAL_LINK_KINDS } from "./types.ts";
@@ -30,6 +32,8 @@ interface OwnedEdge {
 }
 
 const STRUCTURAL_KINDS = HashSet.fromIterable<string>(STORY_STRUCTURAL_LINK_KINDS);
+
+const OWNER_PATH_ROOM_MULTIPLE = 8;
 
 const pairKey = (left: string, right: string) =>
   Array.join(Array.sort([left, right], Order.string), "\u0000");
@@ -62,7 +66,8 @@ export const anchorKeysOf = (candidates: ReadonlyArray<CandidateStory>) =>
   pipe(
     candidates,
     Array.flatMap(({ activeUnitKeys }) => HashSet.toValues(activeUnitKeys)),
-    Array.dedupe,
+    HashSet.fromIterable,
+    Array.fromIterable,
   );
 
 export const loadRoomEdges = Effect.fn("stories.assign.roomEdges")(function* ({
@@ -83,13 +88,21 @@ export const loadRoomEdges = Effect.fn("stories.assign.roomEdges")(function* ({
     roomKey,
     unitKeys: [...unitKeys, ...Array.map(roomRows, ({ sourceKey }) => sourceKey)],
   });
+  const pause = yield* makeSlicedPause;
 
   const owners = HashSet.fromIterable(unitKeys);
   const roles = linkRolesOf(signals.explicit);
-  const { graph, nearest } = storyRoomNeighborhoods({
+  const ownerPath = HashSet.size(owners) * OWNER_PATH_ROOM_MULTIPLE <= signals.units.length;
+  const neighborhoodOptions = {
     signals,
     semantic: STORY_DETECTION_SEMANTIC,
     nearestCount: STORY_ASSIGN_VOTE_NEIGHBORS,
+    pause,
+  };
+  const { graph, nearest } = yield* Effect.if(ownerPath, {
+    onTrue: () =>
+      storyOwnerNeighborhoods({ ...neighborhoodOptions, owners: HashSet.toValues(owners) }),
+    onFalse: () => roomNeighborhoods(neighborhoodOptions),
   });
   const graphEdges = pipe(
     graph.edges,
@@ -123,7 +136,10 @@ export const loadRoomEdges = Effect.fn("stories.assign.roomEdges")(function* ({
     ),
   );
 
-  yield* Effect.annotateCurrentSpan({ "stories.assign.room_units": signals.units.length });
+  yield* Effect.annotateCurrentSpan({
+    "stories.assign.room_units": signals.units.length,
+    "stories.assign.owner_path": ownerPath,
+  });
 
   return {
     edgesByUnit: pipe(

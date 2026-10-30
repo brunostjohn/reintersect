@@ -33,6 +33,7 @@ const DONE: HomeCardDoneView = {
   dmMessages: 0,
   dmConversations: 0,
   memories: 12,
+  remembering: null,
   channelsFolded: 0,
   windowDays: 90,
 };

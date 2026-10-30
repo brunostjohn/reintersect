@@ -39,6 +39,7 @@ const AGREEMENT: DmAgreement = {
   candidate: PROPOSAL,
   statement: "Ship the pricing page on Tuesday",
   evidenceMessageIds: ["dm-proposal", "dm-accept"],
+  agreedAtMs: FIRST_AT,
 };
 
 const FlagOn = Layer.succeed(
@@ -78,6 +79,7 @@ const write = Effect.fn("test.writePairState")(function* ({
     agreement,
     settledAsk,
     run: { requestKey: `run-${nowMs}`, settledTaskLogId: null, messageIds: ["dm-question"] },
+    waitingFromMs: nowMs,
     nowMs,
   });
 });
@@ -248,7 +250,7 @@ describe("writePairState", () => {
         yield* write({
           evidence: [],
           nowMs: FIRST_AT + 20 * MINUTE,
-          agreement: Option.some(AGREEMENT),
+          agreement: Option.some({ ...AGREEMENT, agreedAtMs: FIRST_AT + 20 * MINUTE }),
         });
 
         expect(yield* pairRow).toMatchObject({

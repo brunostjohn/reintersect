@@ -916,6 +916,7 @@ export interface BackendAnalyticsEventProperties {
     promise_id: string;
     source: PromiseAnalyticsSource;
     has_due: boolean;
+    from_history?: boolean;
   };
   promise_done: {
     promise_id: string;
@@ -927,11 +928,13 @@ export interface BackendAnalyticsEventProperties {
     source: PromiseAnalyticsSource;
     due_changed: boolean;
     has_due: boolean;
+    from_history?: boolean;
   };
   promise_withdrawn: {
     promise_id: string;
     source: PromiseAnalyticsSource;
     by: PromiseWithdrawnAnalyticsBy;
+    from_history?: boolean;
   };
   promise_rechecked: {
     promise_id: string;

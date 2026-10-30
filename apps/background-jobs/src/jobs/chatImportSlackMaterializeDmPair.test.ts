@@ -1,15 +1,40 @@
+import { OpenRouterClient } from "@effect/ai-openrouter";
+import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { AiObservabilityDisabled } from "@reintersect/effect/services";
+import { RedisTestLayer } from "@reintersect/effect/test/redis";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
-import { Array, Cause, Effect, Either, Layer, Logger, Option, Schema } from "effect";
+import { Array, Cause, Effect, Either, Layer, Logger, Option, Redacted, Schema } from "effect";
+import { vi } from "vitest";
+import { ChatImportSchedulingTest } from "#chatImport/scheduling";
 import { ChatImportSlackMaterializeDmPair } from "#jobs/chatImportSlackMaterializeDmPair";
+import { BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
+
+vi.mock("#dmExtras/importHistory", async () => {
+  const { Effect: EffectModule } = await import("effect");
+
+  return {
+    holdDmHistoryCursor: () => EffectModule.void,
+    runImportedDmHistory: () => EffectModule.void,
+  };
+});
 
 const IMPORT_ID = "slack-import-dm-pair-job";
 
 const PAYLOAD = { importId: IMPORT_ID, fromSourceUserId: "U1", toSourceUserId: "U2" };
 
-const testLayer = createAllDbsLayer({ seed: true });
+const testLayer = Layer.mergeAll(
+  createAllDbsLayer({ seed: true }),
+  ChatImportSchedulingTest,
+  BackgroundJobsTestLayer,
+  RedisTestLayer,
+  AiObservabilityDisabled,
+  OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
+    Layer.provide(FetchHttpClient.layer),
+  ),
+);
 
 interface CapturedLog {
   readonly level: string;

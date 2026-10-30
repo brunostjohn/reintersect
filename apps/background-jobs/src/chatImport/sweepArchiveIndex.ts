@@ -35,14 +35,41 @@ export const restartStalledArchiveIndexes = Effect.fn(
         p."archiveIndexAfterId" AS "afterId"
       FROM "ChatImport" AS i
       LEFT JOIN "ChatImportPrivate" AS p ON p."importId" = i."id"
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(
+          p."archiveIndexProgressAt",
+          CASE
+            WHEN i."historyMode" = 'chat' THEN (
+              SELECT max(g."promotionCompletedAt")
+              FROM "ChatImportGroup" AS g
+              WHERE g."importId" = i."id"
+            )
+            ELSE i."followUpsScheduledAt"
+          END
+        ) AS "at"
+      ) AS "indexing"
       WHERE i."status" IN ('active', 'completed')
         AND i."followUpsScheduledAt" IS NOT NULL
         AND p."archiveIndexCompletedAt" IS NULL
-        AND COALESCE(p."archiveIndexProgressAt", i."followUpsScheduledAt")
-          < ${cutoff}::timestamp(3)
-        AND COALESCE(p."archiveIndexProgressAt", i."followUpsScheduledAt")
-          >= ${giveUpBefore}::timestamp(3)
-      ORDER BY COALESCE(p."archiveIndexProgressAt", i."followUpsScheduledAt"), i."id"
+        AND (
+          i."historyMode" <> 'chat'
+          OR NOT EXISTS (
+            SELECT 1
+            FROM "ChatImportGroup" AS g
+            WHERE g."importId" = i."id"
+              AND g."confirmed"
+              AND g."teamId" IS NOT NULL
+              AND g."promotionCompletedAt" IS NULL
+              AND EXISTS (
+                SELECT 1
+                FROM "ChatArchiveMessage" AS m
+                WHERE m."teamId" = g."teamId" AND m."importId" = i."id"
+              )
+          )
+        )
+        AND "indexing"."at" < ${cutoff}::timestamp(3)
+        AND "indexing"."at" >= ${giveUpBefore}::timestamp(3)
+      ORDER BY "indexing"."at", i."id"
       LIMIT ${SWEEP_BATCH_SIZE}
     `)
     .pipe(

@@ -5,7 +5,7 @@ import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { isIntegrationProvider, reintersectPostRef } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
-import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { scheduleBoundWorkStarted } from "#circleChat/status/work";
 import { referenceContextHostKey } from "#exports/memorySync";
 import {
@@ -17,10 +17,12 @@ import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { ensureConnectorResources } from "#memory/connectorResourceFetch";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 import { memoryExtrasOn } from "#memory/extrasFlag";
-import { scheduleMentionWriteBacks } from "#memory/mentionWriteBacks";
+import { type BoundResourceRef, scheduleMentionWriteBacks } from "#memory/mentionWriteBacks";
 import { canonicalMessageReferences, extractMessageReferences } from "#memory/referenceExtraction";
 import {
   afterPostReferencesBound,
+  type HistoricalSources,
+  loadHistoricalOnlyRefs,
   pruneReferenceContexts,
   replacePostOccurrences,
 } from "#memory/referenceOccurrences";
@@ -111,25 +113,76 @@ const syncPostResources = Effect.fn("jobs.bindPostResources.postResources")(func
 
   yield* Effect.annotateCurrentSpan("reference.post_resources", bound.length);
 
-  return [
-    ...Array.filter(bound, ({ externalRef }) => !Array.contains(existingRefs, externalRef)),
-    ...Array.filter(
+  const [added, kept] = Array.partition(bound, ({ externalRef }) =>
+    Array.contains(existingRefs, externalRef),
+  );
+
+  return {
+    added,
+    kept,
+    removed: Array.filter(
       existing,
       ({ boundBy, externalRef }) => boundBy === "post" && !Array.contains(boundRefs, externalRef),
     ),
-  ];
+  };
 });
+
+interface PostResourceChanges {
+  readonly added: ReadonlyArray<BoundResourceRef>;
+  readonly kept: ReadonlyArray<BoundResourceRef>;
+  readonly removed: ReadonlyArray<BoundResourceRef>;
+}
+
+interface LiveChangesOptions {
+  readonly changes: PostResourceChanges;
+  readonly historicalAt: HistoricalSources;
+  readonly historicalOnly: HashSet.HashSet<string>;
+  readonly messages: ReadonlyArray<MessageReferences>;
+}
+
+const liveChanges = ({ changes, historicalAt, historicalOnly, messages }: LiveChangesOptions) => {
+  const carriedLive = HashSet.fromIterable(
+    pipe(
+      messages,
+      Array.filter(({ sourceId }) => !HashMap.has(historicalAt, sourceId)),
+      Array.flatMap(({ references }) => Array.map(references, ({ link }) => link.externalRef)),
+    ),
+  );
+
+  return [
+    ...Array.filter(changes.added, ({ externalRef }) => HashSet.has(carriedLive, externalRef)),
+    ...Array.filter(
+      changes.kept,
+      ({ externalRef }) =>
+        HashSet.has(carriedLive, externalRef) && HashSet.has(historicalOnly, externalRef),
+    ),
+    ...Array.filter(
+      changes.removed,
+      ({ externalRef }) => !HashSet.has(historicalOnly, externalRef),
+    ),
+  ];
+};
 
 const AUTHOR_MEMBER_SELECT = { select: { memberId: true } } satisfies Prisma.ActorDefaultArgs;
 
+const ARCHIVED_SELECT = { select: { id: true } } satisfies Prisma.ChatArchiveMessageDefaultArgs;
+
 const BOUND_POST_SELECT = {
   author: AUTHOR_MEMBER_SELECT,
+  chatArchiveMessage: ARCHIVED_SELECT,
   content: true,
+  createdAt: true,
   teamId: true,
   title: true,
   comments: {
     where: PUBLISHED_COMMENT,
-    select: { author: AUTHOR_MEMBER_SELECT, content: true, id: true },
+    select: {
+      author: AUTHOR_MEMBER_SELECT,
+      chatArchiveMessage: ARCHIVED_SELECT,
+      content: true,
+      createdAt: true,
+      id: true,
+    },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   },
   team: { select: { orgId: true } },
@@ -181,6 +234,17 @@ export const BindPostResources = implementJob(BindPostResourcesDefinition, {
     const forms = Array.flatMap(messages, ({ references }) =>
       Array.map(references, ({ form }) => form),
     );
+    const historicalAt = HashMap.fromIterable(
+      Array.filterMap(
+        [
+          { chatArchiveMessage: post.chatArchiveMessage, createdAt: post.createdAt, id: postId },
+          ...post.comments,
+        ],
+        ({ chatArchiveMessage, createdAt, id }) =>
+          Option.map(Option.fromNullable(chatArchiveMessage), () => [id, createdAt] as const),
+      ),
+    );
+    const historicalOnly = yield* loadHistoricalOnlyRefs({ postId, historicalAt });
 
     yield* Effect.annotateCurrentSpan({
       "post.team_id": post.teamId,
@@ -188,10 +252,13 @@ export const BindPostResources = implementJob(BindPostResourcesDefinition, {
       "reference.links": Array.filter(forms, (form) => form === "link").length,
       "reference.chips": Array.filter(forms, (form) => form === "chip").length,
       "reference.blocks": Array.filter(forms, (form) => form === "block").length,
+      "reference.historical_sources": HashMap.size(historicalAt),
     });
 
-    const changed = yield* syncPostResources({ messages, organizationId, postId });
+    const changes = yield* syncPostResources({ messages, organizationId, postId });
+    const changed = liveChanges({ changes, historicalAt, historicalOnly, messages });
 
+    yield* Effect.annotateCurrentSpan("reference.post_resources.live_changes", changed.length);
     yield* scheduleBoundWorkStarted({
       organizationId,
       postId,
@@ -203,6 +270,7 @@ export const BindPostResources = implementJob(BindPostResourcesDefinition, {
       organizationId,
       postId,
       teamId: post.teamId,
+      historicalAt,
     });
 
     yield* Effect.forEach(

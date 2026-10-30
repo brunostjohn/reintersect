@@ -146,6 +146,7 @@ export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
   "apps/background-jobs/src/connect/chat/standInClip.ts",
   "apps/background-jobs/src/connect/chat/standInRepair.ts",
   "apps/background-jobs/src/chatImport/promotionContent.ts",
+  "apps/background-jobs/src/chatImport/chat/document.ts",
   "apps/background-jobs/src/notifications/circleChat/inlineReply.ts",
   "apps/background-jobs/src/notifications/circleChat/messageMention.ts",
   "apps/background-jobs/src/notifications/circleChat/waitingOnYou.ts",

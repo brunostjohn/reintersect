@@ -28,6 +28,7 @@
         dmConversations: 0,
         channelsFolded: 0,
         memories: 0,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}
@@ -50,6 +51,7 @@
         dmConversations: 0,
         channelsFolded: 3,
         memories: 214,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}
@@ -72,6 +74,99 @@
         dmConversations: 0,
         channelsFolded: 0,
         memories: 214,
+        remembering: null,
+        windowDays: 90,
+      }}
+      circles={CIRCLES}
+      passportEligible={false}
+    />
+  </div>
+</Story>
+
+<Story asChild name="Memory still running">
+  <div class="w-[560px]">
+    <HomeCardDone
+      view={{
+        kind: "done", provider: "slack", historySource: "export",
+        messages: 1204,
+        conversations: 88,
+        files: 412,
+        customEmoji: 0,
+        customEmojiSkipped: 0,
+        dmMessages: 0,
+        dmConversations: 0,
+        channelsFolded: 0,
+        memories: 96,
+        remembering: { done: 40, planned: 180 },
+        windowDays: 90,
+      }}
+      circles={CIRCLES}
+      passportEligible={false}
+    />
+  </div>
+</Story>
+
+<Story asChild name="Memory still running at phone width">
+  <div class="w-[343px]">
+    <HomeCardDone
+      view={{
+        kind: "done", provider: "slack", historySource: "export",
+        messages: 1204,
+        conversations: 88,
+        files: 412,
+        customEmoji: 0,
+        customEmojiSkipped: 0,
+        dmMessages: 0,
+        dmConversations: 0,
+        channelsFolded: 0,
+        memories: 96,
+        remembering: { done: 40, planned: 180 },
+        windowDays: 90,
+      }}
+      circles={CIRCLES}
+      passportEligible={false}
+    />
+  </div>
+</Story>
+
+<Story asChild name="Memory still queued">
+  <div class="w-[560px]">
+    <HomeCardDone
+      view={{
+        kind: "done", provider: "slack", historySource: "export",
+        messages: 1204,
+        conversations: 88,
+        files: 412,
+        customEmoji: 0,
+        customEmojiSkipped: 0,
+        dmMessages: 0,
+        dmConversations: 0,
+        channelsFolded: 0,
+        memories: 0,
+        remembering: { done: 0, planned: 0 },
+        windowDays: 90,
+      }}
+      circles={CIRCLES}
+      passportEligible={false}
+    />
+  </div>
+</Story>
+
+<Story asChild name="Memory done">
+  <div class="w-[560px]">
+    <HomeCardDone
+      view={{
+        kind: "done", provider: "slack", historySource: "export",
+        messages: 1204,
+        conversations: 88,
+        files: 412,
+        customEmoji: 0,
+        customEmojiSkipped: 0,
+        dmMessages: 0,
+        dmConversations: 0,
+        channelsFolded: 0,
+        memories: 312,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}
@@ -94,6 +189,7 @@
         dmConversations: 0,
         channelsFolded: 0,
         memories: 0,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}
@@ -116,6 +212,7 @@
         dmConversations: 24,
         channelsFolded: 0,
         memories: 0,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}
@@ -138,6 +235,7 @@
         dmConversations: 3,
         channelsFolded: 0,
         memories: 0,
+        remembering: null,
         windowDays: 90,
       }}
       circles={[]}
@@ -160,6 +258,7 @@
         dmConversations: 0,
         channelsFolded: 0,
         memories: 0,
+        remembering: null,
         windowDays: 90,
       }}
       circles={[]}
@@ -182,6 +281,7 @@
         dmConversations: 0,
         channelsFolded: 0,
         memories: 0,
+        remembering: null,
         windowDays: 30,
       }}
       circles={[]}
@@ -206,6 +306,7 @@
         dmConversations: 0,
         channelsFolded: 1,
         memories: 96,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}
@@ -230,6 +331,7 @@
         dmConversations: 0,
         channelsFolded: 0,
         memories: 0,
+        remembering: null,
         windowDays: 30,
       }}
       circles={[]}
@@ -252,6 +354,7 @@
         dmConversations: 24,
         channelsFolded: 0,
         memories: 214,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}
@@ -274,6 +377,7 @@
         dmConversations: 0,
         channelsFolded: 0,
         memories: 214,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}
@@ -298,6 +402,7 @@
         dmConversations: 0,
         channelsFolded: 1,
         memories: 96,
+        remembering: null,
         windowDays: 90,
       }}
       circles={CIRCLES}

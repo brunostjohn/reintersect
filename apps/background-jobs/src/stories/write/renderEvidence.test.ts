@@ -95,6 +95,21 @@ describe("renderEvidence", () => {
     ]);
   });
 
+  it("names an imported or outside author who has no member id", () => {
+    expect(
+      render([
+        evidence("e1", { authorMemberId: null, authorName: "Priya from Slack" }),
+        evidence("e2", { authorMemberId: "member_kai", authorName: "Kai from Slack" }),
+      ]),
+    ).toStrictEqual([
+      "New since the last update:",
+      'e1 · message · Priya from Slack · 23 Oct · "The launch moved to Friday."',
+      'e2 · message · Kai · 23 Oct · "The launch moved to Friday."',
+      "",
+      "Already cited in the story: none.",
+    ]);
+  });
+
   it("leaves out evidence the pass doesn't cover", () => {
     const lines = render(
       [

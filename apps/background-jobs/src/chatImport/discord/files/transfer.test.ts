@@ -6,13 +6,9 @@ import { buildZip } from "@reintersect/chat-import/testing";
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { S3Test, S3TestLayer } from "@reintersect/effect/test";
-import {
-  BRUNO_MEMBER_ID,
-  BRUNO_TEAM_ID,
-  createAllDbsLayer,
-  REINTERSECT_ORG_ID,
-} from "@reintersect/zero/test";
+import { BRUNO_MEMBER_ID, BRUNO_TEAM_ID, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Array, Context, Effect, Layer, Ref, Stream } from "effect";
+import { ChatImportTestLayer } from "#chatImport/chat/testFixtures";
 import { discordStubLayer, ok, wireMessage } from "#chatImport/discord/crawl/testDiscord";
 import { archiveMediaRef } from "#chatImport/discord/files/archiveMedia";
 import { transferDiscordFiles } from "#chatImport/discord/files/transfer";
@@ -98,7 +94,7 @@ const discordLayer = discordStubLayer(({ path }) =>
 );
 
 const testLayer = Layer.mergeAll(
-  createAllDbsLayer({ seed: true }),
+  ChatImportTestLayer,
   discordLayer,
   httpLayer,
   objectStore,

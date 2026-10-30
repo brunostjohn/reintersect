@@ -1,4 +1,4 @@
-import type { ActorKind } from "@reintersect/database/generatedClient";
+import type { StoryAuthorRow } from "#stories/units/authors";
 import type { StoryEvidenceSpeaker } from "#stories/voice/types";
 import type { StoryReadFacts } from "#stories/write/loopTypes";
 import { PrismaService } from "@reintersect/database";
@@ -11,16 +11,11 @@ import {
 import { Array, DateTime, Effect, HashMap, Option } from "effect";
 import { PUBLISHED_COMMENT } from "#lib/publishedMessages";
 import { gateOfConversation, loadUngatedCircleIds } from "#stories/access/gateOf";
+import { authorNameOf, STORY_AUTHOR_SELECT, STORY_PERSON_AUTHOR } from "#stories/units/authors";
 import { memoMessageSpeakers, STORY_MEMO_SELECT } from "#stories/voice/memoSpeakers";
 import { provenanceKey } from "#stories/write/blockList";
 import { commentProvenanceKind, provenanceGate } from "#stories/write/evidence/draft";
 import { storyPhaseOfConversation } from "#stories/write/evidence/phase";
-
-const PERSON_ACTOR_KINDS = [
-  "member",
-  "imported",
-  "external",
-] as const satisfies ReadonlyArray<ActorKind>;
 
 export interface ReadFactsOptions {
   readonly organizationId: string;
@@ -51,7 +46,7 @@ interface MessageFactsInput {
   readonly provenanceKind: "post" | "reply" | "chat_message";
   readonly gate: StoryGate | null;
   readonly createdAt: Date;
-  readonly authorMemberId: string | null;
+  readonly author: StoryAuthorRow;
   readonly postId: Option.Option<string>;
   readonly speakers: ReadonlyArray<StoryEvidenceSpeaker>;
 }
@@ -61,7 +56,7 @@ const messageFacts = ({
   provenanceKind,
   gate,
   createdAt,
-  authorMemberId,
+  author,
   postId,
   speakers,
 }: MessageFactsInput) => {
@@ -72,7 +67,8 @@ const messageFacts = ({
     provenance,
     gate,
     at: DateTime.unsafeFromDate(createdAt),
-    authorMemberId,
+    authorMemberId: author.memberId,
+    ...authorNameOf(author),
     sourceKey: Option.match(postId, {
       onNone: () => provenanceKey(provenance),
       onSome: conversationSourceKey,
@@ -91,17 +87,21 @@ export const loadMessageFacts = Effect.fn("stories.write.read.messages")(functio
   if (!Array.isNonEmptyReadonlyArray(ids)) return HashMap.empty<string, StoryReadFacts>();
 
   const unique = Array.dedupe(ids);
-  const person = { kind: { in: [...PERSON_ACTOR_KINDS] } };
   const posts = yield* db.teamMessageBoardPost.findMany({
-    where: { id: { in: unique }, fromChat: false, team: { orgId: organizationId }, author: person },
-    select: { id: true, teamId: true, createdAt: true, author: { select: { memberId: true } } },
+    where: {
+      id: { in: unique },
+      fromChat: false,
+      team: { orgId: organizationId },
+      author: STORY_PERSON_AUTHOR,
+    },
+    select: { id: true, teamId: true, createdAt: true, author: { select: STORY_AUTHOR_SELECT } },
   });
   const comments = yield* db.teamMessageBoardPostComment.findMany({
     where: {
       ...PUBLISHED_COMMENT,
       id: { in: unique },
       internal: false,
-      author: person,
+      author: STORY_PERSON_AUTHOR,
       OR: [{ team: { orgId: organizationId } }, { post: { team: { orgId: organizationId } } }],
     },
     select: {
@@ -110,7 +110,7 @@ export const loadMessageFacts = Effect.fn("stories.write.read.messages")(functio
       teamId: true,
       content: true,
       createdAt: true,
-      author: { select: { memberId: true } },
+      author: { select: STORY_AUTHOR_SELECT },
       post: { select: { teamId: true } },
       streamEntry: { select: { id: true } },
       voiceMemos: { select: STORY_MEMO_SELECT },
@@ -141,7 +141,7 @@ export const loadMessageFacts = Effect.fn("stories.write.read.messages")(functio
             provenanceKind: "post",
             gate: gateOf(post.teamId),
             createdAt: post.createdAt,
-            authorMemberId: post.author.memberId,
+            author: post.author,
             postId: Option.some(post.id),
             speakers: [],
           }),
@@ -157,7 +157,7 @@ export const loadMessageFacts = Effect.fn("stories.write.read.messages")(functio
             provenanceKind: commentProvenanceKind(comment.streamEntry),
             gate: gateOf(teamId),
             createdAt: comment.createdAt,
-            authorMemberId: comment.author.memberId,
+            author: comment.author,
             postId: Option.fromNullable(comment.postId),
             speakers: memoMessageSpeakers({
               content: comment.content,
