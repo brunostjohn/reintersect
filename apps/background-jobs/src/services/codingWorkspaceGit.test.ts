@@ -9,7 +9,7 @@ import {
   type VercelSandboxInstance,
 } from "@reintersect/effect/services";
 import { S3TestLayer } from "@reintersect/effect/test";
-import { ConfigProvider, Effect, Layer, Option, Redacted, Ref } from "effect";
+import { ConfigProvider, Effect, Array as EffectArray, Layer, Option, Redacted, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError, CodingProtectedBranchError } from "#ai/tools/coding/errors";
 import { COMMIT_FILE_LIMIT } from "#ai/tools/coding/schemas";
@@ -33,12 +33,18 @@ interface CommandResponse {
   readonly stderr?: string;
 }
 
-type CommandRouter = (command: string) => CommandResponse | undefined;
+type CommandRouter = (command: string, cwd?: string) => CommandResponse | undefined;
 
 const commandSandbox = (route: CommandRouter, commands: Array<string> = []) => {
-  const executeCommand = ({ command }: { readonly command: string }) => {
+  const executeCommand = ({
+    command,
+    cwd,
+  }: {
+    readonly command: string;
+    readonly cwd?: string;
+  }) => {
     commands.push(command);
-    const response = route(command) ?? {};
+    const response = route(command, cwd) ?? {};
     const stdout = response.stdout ?? "";
     const stderr = response.stderr ?? "";
 
@@ -68,10 +74,12 @@ const commandSandbox = (route: CommandRouter, commands: Array<string> = []) => {
     runCommand: ({
       command,
       args = [],
+      cwd,
     }: {
       readonly command: string;
       readonly args?: ReadonlyArray<string>;
-    }) => executeCommand({ command: [command, ...args].join(" ") }),
+      readonly cwd?: string;
+    }) => executeCommand({ command: [command, ...args].join(" "), cwd }),
   } as unknown as VercelSandboxInstance;
 };
 
@@ -115,11 +123,13 @@ const repositoryRow = {
 };
 
 const prismaLayer = (
-  repository: Record<string, unknown> = repositoryRow,
+  repository: Record<string, unknown> | ReadonlyArray<Record<string, unknown>> = repositoryRow,
   runningCommands = 0,
   updates: Array<unknown> = [],
-) =>
-  Layer.succeed(PrismaService, {
+) => {
+  const repositories = EffectArray.ensure(repository);
+
+  return Layer.succeed(PrismaService, {
     memberAgentConversationCodingCommand: {
       count: () => Effect.succeed(runningCommands),
     },
@@ -143,16 +153,33 @@ const prismaLayer = (
       findUniqueOrThrow: () => Effect.succeed(sandboxRow),
     },
     memberAgentConversationCodingRepository: {
-      findUnique: () => Effect.succeed(repository),
-      findMany: () => Effect.succeed([repository]),
-      update: (input: unknown) =>
+      findUnique: ({
+        where: { sandboxId_githubRepositoryId: selector },
+      }: {
+        readonly where: {
+          readonly sandboxId_githubRepositoryId: {
+            readonly sandboxId: string;
+            readonly githubRepositoryId: string;
+          };
+        };
+      }) =>
+        Effect.succeed(
+          repositories.find(
+            (row) =>
+              row.sandboxId === selector.sandboxId &&
+              row.githubRepositoryId === selector.githubRepositoryId,
+          ) ?? null,
+        ),
+      findMany: () => Effect.succeed(repositories),
+      update: (input: { readonly where: { readonly id: string }; readonly data: unknown }) =>
         Effect.sync(() => {
           updates.push(input);
 
-          return repository;
+          return repositories.find((row) => row.id === input.where.id);
         }),
     },
   } as unknown as PrismaService);
+};
 
 const touchedRepositories = () =>
   Ref.unsafeMake<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
@@ -510,6 +537,161 @@ const pushedTarget = {
   remoteHead: Option.some("head-sha"),
   baseHead: Option.none(),
 };
+
+describe("cross-repository pull request publication", () => {
+  const repositories = [
+    { ...repositoryRow, pullRequestNumber: 42 },
+    {
+      ...repositoryRow,
+      id: "second-repository-row",
+      githubRepositoryId: "456",
+      name: "gadget",
+      localPath: "/reintersect/sandbox/repositories/acme-gadget",
+      branchName: "reintersect/fix-gadget-streaming",
+      pullRequestNumber: 73,
+    },
+  ];
+
+  it.effect.each([
+    { publication: "explicit", status: "created" },
+    { publication: "explicit", status: "updated" },
+    { publication: "automatic", status: "created" },
+    { publication: "automatic", status: "updated" },
+  ] as const)(
+    "$publication publication keeps branches and $status pull requests scoped to each repository",
+    ({ publication, status }) => {
+      const submissions: Array<Parameters<GithubCoding["submitDraftPullRequest"]>[0]> = [];
+      const targets: Array<Parameters<GithubCoding["pushTarget"]>[0]> = [];
+      const updates: Array<unknown> = [];
+      const workingDirectories: Array<string | undefined> = [];
+      const touched = touchedRepositories();
+      const openedRepositories = repositories.map((row) => ({
+        ...row,
+        pullRequestNumber: status === "created" ? null : row.pullRequestNumber,
+      }));
+      const githubRepository = (repositoryId: string) => {
+        const row = repositories.find((candidate) => candidate.githubRepositoryId === repositoryId);
+        if (row === undefined) throw new Error(`Unexpected repository: ${repositoryId}`);
+
+        return {
+          ...pushedTarget.repository,
+          repositoryId,
+          name: row.name,
+          fullName: `${row.owner}/${row.name}`,
+        };
+      };
+      const layer = Layer.mergeAll(
+        workspaceLayer((command, cwd) => {
+          if (command.includes("rev-parse --verify HEAD^{commit}")) workingDirectories.push(cwd);
+
+          return publishedRoute(command);
+        }),
+        prismaLayer(openedRepositories, 0, updates),
+        Layer.succeed(CodingTouchedRepositories, touched),
+        Layer.succeed(GithubCoding, {
+          accessRepository: () => Effect.succeed({}),
+          agentIdentity: () => Effect.succeed({ name: "Reintersect Agent", email: BOT_EMAIL }),
+          sandboxCredential: () => Effect.succeed(Option.none()),
+          inspectDefaultBranch: ({ repositoryId }: { readonly repositoryId: string }) =>
+            Effect.succeed({
+              repository: githubRepository(repositoryId),
+              baseSha: "base-sha",
+              configurationPresent: true,
+            }),
+          pushTarget: (options: Parameters<GithubCoding["pushTarget"]>[0]) =>
+            Effect.sync(() => {
+              targets.push(options);
+
+              return { ...pushedTarget, repository: githubRepository(options.repositoryId) };
+            }),
+          submitDraftPullRequest: (
+            options: Parameters<GithubCoding["submitDraftPullRequest"]>[0],
+          ) =>
+            Effect.sync(() => {
+              submissions.push(options);
+              const number = options.repository.repositoryId === "123" ? 42 : 73;
+
+              return {
+                repository: options.repository.fullName,
+                number,
+                title: options.title,
+                url: `https://github.com/${options.repository.fullName}/pull/${number}`,
+                draft: true,
+                state: "open",
+                branch: options.branch,
+                status,
+              };
+            }),
+        } as unknown as GithubCoding),
+      );
+
+      return Effect.gen(function* () {
+        const expected =
+          publication === "explicit" ? EffectArray.reverse(repositories) : repositories;
+        const published =
+          publication === "explicit"
+            ? yield* Effect.forEach(
+                [repositories[1].githubRepositoryId, repositories[0].localPath],
+                (repositoryId) =>
+                  submitDraftPullRequest({
+                    repositoryId,
+                    title: "Fix streaming",
+                    body: "Summary",
+                  }),
+              )
+            : yield* publishOpenedRepositories;
+
+        expect(published).toMatchObject(
+          expected.map((row) => ({
+            repository: `${row.owner}/${row.name}`,
+            number: row.pullRequestNumber,
+            url: `https://github.com/${row.owner}/${row.name}/pull/${row.pullRequestNumber}`,
+            status,
+          })),
+        );
+        expect(targets).toHaveLength(2);
+        expect(targets).toMatchObject(
+          expected.map((row) => ({
+            repositoryId: row.githubRepositoryId,
+            branch: row.branchName,
+          })),
+        );
+        expect(submissions).toHaveLength(2);
+        expect(submissions).toMatchObject(
+          expected.map((row) => ({
+            repository: {
+              repositoryId: row.githubRepositoryId,
+              fullName: `${row.owner}/${row.name}`,
+            },
+            branch: row.branchName,
+            pullRequestNumber: status === "created" ? null : row.pullRequestNumber,
+            updateContent: publication === "explicit",
+          })),
+        );
+        expect(updates).toStrictEqual(
+          expected.flatMap((row) => [
+            {
+              where: { id: row.id },
+              data: { publishedHeadSha: "head-sha", publishedSourceHeadSha: "head-sha" },
+            },
+            {
+              where: { id: row.id },
+              data: {
+                pullRequestNumber: row.pullRequestNumber,
+                pullRequestUrl: `https://github.com/${row.owner}/${row.name}/pull/${row.pullRequestNumber}`,
+                pullRequestState: "draft",
+              },
+            },
+          ]),
+        );
+        expect(workingDirectories).toStrictEqual(expected.map((row) => row.localPath));
+        expect((yield* Ref.get(touched)).get("conversation-1")).toStrictEqual(
+          new Set(["123", "456"]),
+        );
+      }).pipe(Effect.scoped, Effect.provide(layer));
+    },
+  );
+});
 
 describe("submitDraftPullRequest", () => {
   it.effect("sends the resolved repository id to GitHub for a workDir selector", () => {

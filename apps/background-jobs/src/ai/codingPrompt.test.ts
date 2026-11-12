@@ -5,8 +5,39 @@ import {
   workspaceConfigurationApprovalQuestion,
 } from "#services/codingWorkspaceConfigurationPullRequest";
 import { CODING_AGENT_PROMPT, CODING_GITHUB_ACCESS_PROMPT } from "./codingPrompt";
+import { HARNESS_SANDBOX_SECTION } from "./prompts";
 
 describe("CODING_AGENT_PROMPT", () => {
+  it("explains separate PRs, clean default-branch ancestry, and returning to an older PR", () => {
+    for (const prompt of [CODING_AGENT_PROMPT, HARNESS_SANDBOX_SECTION]) {
+      const flattened = prompt.replace(/`/g, "").replace(/\s+/g, " ");
+
+      expect(flattened).toContain("startNewBranch: true and a fresh branchName");
+      expect(flattened).toContain("Earlier PRs stay open");
+      expect(flattened).toContain("chat tracks the current PR for each repository");
+      expect(flattened).toMatch(/older (?:PR's number|one with its number)/);
+      expect(flattened).toMatch(/when the (?:person|user) asks/);
+      expect(flattened).toContain("latest default branch, not the previous PR's commits");
+      expect(flattened).toContain("foreground commands");
+    }
+  });
+
+  it("explains independent repositories and explicit Git and PR targets in one chat", () => {
+    for (const prompt of [CODING_AGENT_PROMPT, HARNESS_SANDBOX_SECTION]) {
+      const flattened = prompt.replace(/`/g, "").replace(/\s+/g, " ");
+
+      expect(flattened).toContain(
+        "One chat can work in multiple repositories, each with its own checkout, branch, and PR",
+      );
+      expect(flattened).toContain("Open each repository separately");
+      expect(flattened).toContain(
+        "pass its repositoryId or workDir to Git and pull request tools when several are open",
+      );
+      expect(flattened).toContain("Starting a new branch affects only the selected repository");
+      expect(flattened).toContain("the others keep their current branches and PRs");
+    }
+  });
+
   it("describes the baked sandbox image and its headless browser", () => {
     const flattened = CODING_AGENT_PROMPT.replace(/\s+/g, " ");
 

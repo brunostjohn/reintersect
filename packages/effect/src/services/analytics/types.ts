@@ -1411,6 +1411,11 @@ export interface BackendAnalyticsEventProperties {
     setup_duration_ms?: number;
     setup_warning_count?: number;
   };
+  agent_coding_branch_started: {
+    conversation_id: string;
+    repository_id: string;
+    previous_pull_request: boolean;
+  };
   agent_task_completed: {
     conversation_id: string;
     task_id: string;

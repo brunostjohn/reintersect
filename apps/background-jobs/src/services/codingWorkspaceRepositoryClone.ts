@@ -1,3 +1,4 @@
+import type { MemberAgentConversationCodingRepository } from "@reintersect/database";
 import type { VercelSandboxInstance } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect } from "effect";
@@ -66,6 +67,7 @@ interface StartTaskBranchOptions {
   readonly localPath: string;
   readonly fullName: string;
   readonly branch: string;
+  readonly startPoint?: string;
 }
 
 const startTaskBranch = Effect.fn("codingWorkspace.startTaskBranch")(function* ({
@@ -73,11 +75,12 @@ const startTaskBranch = Effect.fn("codingWorkspace.startTaskBranch")(function* (
   localPath,
   fullName,
   branch,
+  startPoint,
 }: StartTaskBranchOptions) {
   const prepared = yield* wrapper
     .executeCommand({
       cwd: localPath,
-      command: `git remote set-url origin ${shellQuote(`https://github.com/${fullName}.git`)} && git checkout -b ${shellQuote(branch)}`,
+      command: `git remote set-url origin ${shellQuote(`https://github.com/${fullName}.git`)} && git -c core.hooksPath=/dev/null checkout -b ${shellQuote(branch)} --no-track${startPoint === undefined ? "" : ` ${shellQuote(startPoint)}`}`,
     })
     .pipe(environmentFailure("create the branch for this task"));
   if (prepared.exitCode !== 0) {
@@ -103,6 +106,8 @@ interface ClaimRepositoryBranchOptions {
   readonly localPath: string;
   readonly sandboxId: string;
   readonly wrapper: VercelSandboxInstance;
+  readonly existing?: MemberAgentConversationCodingRepository;
+  readonly startPoint?: string;
 }
 
 export const claimRepositoryBranch = Effect.fn("codingWorkspace.claimRepositoryBranch")(function* ({
@@ -113,6 +118,8 @@ export const claimRepositoryBranch = Effect.fn("codingWorkspace.claimRepositoryB
   localPath,
   sandboxId,
   wrapper,
+  existing,
+  startPoint,
 }: ClaimRepositoryBranchOptions) {
   const db = yield* PrismaService;
 
@@ -177,22 +184,41 @@ export const claimRepositoryBranch = Effect.fn("codingWorkspace.claimRepositoryB
             localPath,
             fullName: access.repository.fullName,
             branch,
+            startPoint,
           }),
       });
 
-      return yield* db.memberAgentConversationCodingRepository.create({
-        data: {
-          sandboxId,
-          cacheBypassed: bypassCache,
-          githubInstallationId: access.installationId,
-          githubRepositoryId: access.repository.repositoryId,
-          owner: access.repository.owner,
-          name: access.repository.name,
-          localPath,
-          defaultBranch: access.repository.defaultBranch,
-          baseSha,
-          branchName: branch,
-        },
+      const data = {
+        sandboxId,
+        cacheBypassed: bypassCache,
+        githubInstallationId: access.installationId,
+        githubRepositoryId: access.repository.repositoryId,
+        owner: access.repository.owner,
+        name: access.repository.name,
+        localPath,
+        defaultBranch: access.repository.defaultBranch,
+        baseSha,
+        branchName: branch,
+        branchHanded: false,
+        publishedHeadSha: null,
+        publishedSourceHeadSha: null,
+        pullRequestNumber: null,
+        pullRequestUrl: null,
+        pullRequestState: null,
+        configurationOfferedAt: null,
+      };
+
+      if (existing === undefined) {
+        return yield* db.memberAgentConversationCodingRepository.create({ data });
+      }
+
+      yield* db.memberAgentConversationCodingReviewSnapshot.deleteMany({
+        where: { repositoryId: existing.id },
+      });
+
+      return yield* db.memberAgentConversationCodingRepository.update({
+        where: { id: existing.id },
+        data,
       });
     }),
   );

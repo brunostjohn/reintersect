@@ -100,6 +100,34 @@ describe("OpenRepository cache contract", () => {
   });
 });
 
+describe("OpenRepository new-branch contract", () => {
+  it("describes independent repositories and repository-scoped PR tracking", () => {
+    const { description } = CodingToolkit.tools.OpenRepository;
+
+    expect(description).toContain(
+      "One chat can work in multiple repositories, each with its own checkout, branch, and PR",
+    );
+    expect(description).toContain(
+      "pass its repositoryId or workDir to Git and pull request tools when several are open",
+    );
+    expect(description).toContain("Starting a new branch affects only the selected repository");
+    expect(description).toContain("chat tracks the current PR for each repository");
+  });
+
+  it("accepts an optional explicit new-branch request and rejects non-booleans", () => {
+    const input = { repositoryId: "123", branchName: "reintersect/add-product-search" };
+    const schema = CodingToolkit.tools.OpenRepository.parametersSchema;
+
+    expect(Schema.is(schema)(input)).toBe(true);
+    expect(Schema.is(schema)({ ...input, startNewBranch: true })).toBe(true);
+    expect(Schema.is(schema)({ ...input, startNewBranch: false })).toBe(true);
+    expect(Schema.is(schema)({ ...input, startNewBranch: "true" })).toBe(false);
+    expect(toolJsonSchema(schema).properties.startNewBranch?.description).toContain(
+      "Earlier pull requests stay open",
+    );
+  });
+});
+
 describe("task tool contract", () => {
   it("bounds the wait and the number of task ids", () => {
     const awaitTasks = CodingToolkit.tools.AwaitTasks.parametersSchema;

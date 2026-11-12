@@ -34,6 +34,7 @@ import {
   resolveRepositoryClaim,
 } from "./codingWorkspaceHandedBranch";
 import { environmentFailure, fileChangeSet, shellQuote } from "./codingWorkspaceHelpers";
+import { newBranchChoice, switchToNewBranch } from "./codingWorkspaceNewBranch";
 import {
   claimRepositoryBranch,
   cloneRepository,
@@ -255,6 +256,7 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
   {
     repositoryId,
     branchName,
+    startNewBranch = false,
     continueBranch,
     pullRequest,
     bypassCache,
@@ -265,6 +267,12 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
   const db = yield* PrismaService;
   const { conversationId } = yield* CodingConversationContext;
 
+  const newBranch = yield* newBranchChoice({
+    startNewBranch,
+    branchName,
+    continueBranch,
+    pullRequest,
+  });
   const { row, wrapper } = yield* sandbox();
   const existing = yield* db.memberAgentConversationCodingRepository.findUnique({
     where: {
@@ -278,11 +286,9 @@ export const openRepository = Effect.fn("codingWorkspace.openRepository")(functi
   if (existing !== null) {
     yield* assertRepositoryAccess(repositoryId);
 
-    const claimed = yield* continueOpenRepository({
-      existing,
-      continueBranch,
-      pullRequest,
-      wrapper,
+    const claimed = yield* Option.match(newBranch, {
+      onSome: (requested) => switchToNewBranch({ existing, branchName: requested, wrapper }),
+      onNone: () => continueOpenRepository({ existing, continueBranch, pullRequest, wrapper }),
     });
     const cacheBypassed = bypassCache ?? claimed.cacheBypassed;
     if (bypassCache !== undefined) {

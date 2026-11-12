@@ -50,6 +50,12 @@ export const OpenRepository = Tool.make("OpenRepository", {
         }),
       ),
     ),
+    startNewBranch: Schema.optional(
+      Schema.Boolean.annotations({
+        description:
+          "Set true with branchName to start a separate change in an already-open repository. Fetches the latest default branch and creates a fresh branch once current work is published and foreground commands and setup have finished. Earlier pull requests stay open. Omit to keep the current branch.",
+      }),
+    ),
     continueBranch: optionalArgument(
       Schema.String.pipe(Schema.minLength(1), Schema.maxLength(255)),
       "An existing branch in this repository to keep working on. Set it only when the person explicitly asked you to continue that branch; the tool refuses a branch no one in this conversation named in a message. Never the default branch.",
@@ -68,7 +74,7 @@ export const OpenRepository = Tool.make("OpenRepository", {
     ),
   },
   description:
-    "Clone an accessible repository's default branch, apply its workspace configuration, and prepare a semantic agent branch. To continue an existing branch or pull request the person explicitly handed you, pass continueBranch or pullRequest instead of branchName: the tool fetches enough history to rebase or merge, checks the branch out, and publishes to it from then on (continued in the result). Repository setup is asynchronous by default: setup.state is running while a background task finishes it, and completed once setup has run inline. Reopening an already-open repository keeps its existing branch regardless of the requested branchName and reports alreadyOpen: true; reopening it with continueBranch or pullRequest switches to that branch once the current branch's work is published. Default and protected branches are valid read-only bases but can never be published to, with one exception: an empty repository with no commits on GitHub is initialized locally on its default branch instead of cloned, the result says so in emptyRepository, and its first SubmitDraftPullRequest creates the default branch. Repository setup appears as one collapsed activity while sandbox orchestration stays hidden.",
+    "Clone an accessible repository's default branch, apply its workspace configuration, and prepare a semantic agent branch. One chat can work in multiple repositories, each with its own checkout, branch, and PR. Open each repository separately and pass its repositoryId or workDir to Git and pull request tools when several are open. Starting a new branch affects only the selected repository; the others keep their current branches and PRs. To continue an existing branch or pull request the person explicitly handed you, pass continueBranch or pullRequest instead of branchName: the tool fetches enough history to rebase or merge, checks the branch out, and publishes to it from then on (continued in the result). Repository setup is asynchronous by default: setup.state is running while a background task finishes it, and completed once setup has run inline. Reopening an already-open repository keeps its branch and reports alreadyOpen: true, unless startNewBranch is true or continueBranch or pullRequest is set. For a separate change in the same chat, pass startNewBranch: true with a fresh branchName: earlier PRs stay open, while the chat tracks the current PR for each repository. Pass an older PR's number to return to it when the person asks. Branch changes require current work to be published. Default and protected branches are valid read-only bases but can never be published to, with one exception: an empty repository with no commits on GitHub is initialized locally on its default branch instead of cloned, the result says so in emptyRepository, and its first SubmitDraftPullRequest creates the default branch. Repository setup appears as one collapsed activity while sandbox orchestration stays hidden.",
   success: OpenedRepository,
   failure: CodingToolFailure,
 })

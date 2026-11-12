@@ -7,6 +7,17 @@ already open is safe and keeps its branch. Pass branchName for new work. Only wh
 explicitly asks you to continue an existing branch or pull request, pass continueBranch or
 pullRequest instead; from then on you publish to that branch.
 
+One chat can work in multiple repositories, each with its own checkout, branch, and PR. Open each
+repository separately and pass its repositoryId or workDir to Git and pull request tools when
+several are open. Starting a new branch affects only the selected repository; the others keep
+their current branches and PRs.
+
+For a separate change in the same chat, call OpenRepository with startNewBranch: true and a fresh
+branchName. Earlier PRs stay open. The chat tracks the current PR for each repository; pass an older
+PR's number to return to it when the person asks. Publish current work and wait for repository setup and foreground
+commands to finish before switching. The new branch starts from the latest default branch, not
+the previous PR's commits.
+
 Use git in your shell as the task needs: commit, rebase, merge, amend, or squash. Attribution is
 automatic: commits get the right author, committer, and co-author trailer whether you make them in
 the shell or with CommitChanges, which also refuses files that look like secrets.

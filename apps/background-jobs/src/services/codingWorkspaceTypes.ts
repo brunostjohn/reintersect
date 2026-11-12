@@ -56,6 +56,7 @@ export interface OpenRepositoryOptions extends RepositoryOptions {
   readonly repositoryId: string;
   readonly bypassCache?: boolean;
   readonly branchName?: string;
+  readonly startNewBranch?: boolean;
   readonly continueBranch?: string;
   readonly pullRequest?: string;
   readonly async?: boolean;

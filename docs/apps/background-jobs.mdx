@@ -2175,6 +2175,33 @@ carried; otherwise it is left untouched and only its stored row is refreshed. Th
 as current for any of them, so a clean tree whose head is already published ends the turn without
 a new pull request.
 
+One chat can work in multiple repositories, each with its own checkout, branch, and PR. Open each
+repository separately and pass its `repositoryId` or `workDir` to Git and pull request tools when
+several are open. Starting a new branch affects only the selected repository; the others keep
+their current branches and PRs.
+
+An agent chat can create multiple PRs for the same repository, one active branch at a time.
+`OpenRepository` with `startNewBranch: true` and `branchName` starts a separate change from the
+latest remote default branch. Normal reopening keeps the current branch, including when a
+requested name was previously suffixed to avoid a collision. Switching refuses unpublished
+changes, running repository setup, and running foreground commands in the repository or without
+a repository association. Empty repositories must complete their first publication before switching.
+It leaves earlier PRs open,
+claims a collision-free branch, clears the current PR and review snapshot, and preserves the
+checkout and completed setup. The chat tracks the current PR for each repository; when the member
+asks to return to an older PR, pass its number through `pullRequest`. Starting from the latest default branch
+also avoids carrying old commits into a new PR after a squash merge.
+Managed branch creation suppresses repository hooks and default-branch upstream tracking. A failed
+claim restores the previous checkout before reporting the failure, keeping publication aimed at
+the previous PR rather than silently publishing a different branch to it.
+Claim settlement and failure compensation mask interruption because the database adapter's
+transaction can keep running after its caller is interrupted. Cancellation after a committed
+switch leaves the new checkout and claim together rather than restoring only the checkout.
+
+The worker records `agent_coding_branch_started` after committing the new claim, with the
+conversation and repository IDs and whether a previous PR existed. Analytics failure does not
+fail the branch switch; branch names, paths, and message content are not captured.
+
 Publication is a real `git push` that the worker runs in the sandbox (`codingWorkspacePush.ts`):
 
 - **Claim.** It pushes only to the repository row's `branchName`: a `reintersect/` branch

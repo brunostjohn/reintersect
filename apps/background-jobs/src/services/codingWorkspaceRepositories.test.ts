@@ -28,6 +28,7 @@ import { CodingWorkspace } from "./codingWorkspace";
 import { diff, listRepositories, openRepository } from "./codingWorkspaceRepositories";
 import { repository, resolveWorkspacePath } from "./codingWorkspaceRepositoryResolution";
 import { CodingRepositoryAccessCache } from "./codingWorkspaceTypes";
+import { assertBranchWritable } from "./githubCodingBranches";
 
 const SANDBOX_IMAGE = "registry.example.com/reintersect-sandbox:test";
 const PROBE_STDOUT = `reintersect-boot image=test dbus=1 avahi=1 docker=1 immutable=1\n${Buffer.from(
@@ -58,6 +59,12 @@ const repositoryRow = {
   defaultBranch: "main",
   baseSha: "base-sha",
   branchName: "reintersect/fix-command-streaming",
+  branchHanded: false,
+  publishedHeadSha: null,
+  publishedSourceHeadSha: null,
+  pullRequestNumber: null,
+  pullRequestUrl: null,
+  pullRequestState: null,
   cacheBypassed: false,
 };
 
@@ -133,6 +140,7 @@ const openFixture = (options: FixtureOptions = {}) => {
   const commandStdout = (command: string) => {
     if (command.includes(BOOT_SCRIPT_PATH)) return options.probe ?? PROBE_STDOUT;
     if (command.startsWith("printf")) return `${globalIdentity.name}\n${globalIdentity.email}\n`;
+    if (command === "git rev-parse HEAD") return "base-sha\n";
 
     return "";
   };
@@ -189,6 +197,7 @@ const openFixture = (options: FixtureOptions = {}) => {
     },
   } as unknown as VercelSandboxInstance;
   const github = {
+    assertBranchWritable,
     agentIdentity: () =>
       Effect.succeed({
         name: "Reintersect Agent",
@@ -273,6 +282,8 @@ const openFixture = (options: FixtureOptions = {}) => {
           Ref.updateAndGet(persisted, (row) => ({ ...row, ...data })).pipe(
             Effect.tap(() => Ref.set(exists, true)),
           ),
+        update: ({ data }: { readonly data: Partial<typeof repositoryRow> }) =>
+          Ref.updateAndGet(persisted, (row) => ({ ...row, ...data })),
         updateMany: ({ data }: { readonly data: { readonly cacheBypassed: boolean } }) =>
           Effect.gen(function* () {
             const current = yield* Ref.get(persisted);
@@ -282,6 +293,12 @@ const openFixture = (options: FixtureOptions = {}) => {
             yield* Ref.set(persisted, { ...current, ...data });
             return { count: 1 };
           }),
+      },
+      memberAgentConversationCodingReviewSnapshot: {
+        deleteMany: () => Effect.succeed({ count: 0 }),
+      },
+      memberAgentConversationCodingCommand: {
+        count: () => Effect.succeed(0),
       },
       memberAgentConversationTask: {
         create: ({ data }: { readonly data: Record<string, unknown> }) =>
@@ -296,7 +313,12 @@ const openFixture = (options: FixtureOptions = {}) => {
 
             return row;
           }),
-        findFirst: () => Effect.succeed(latestSetupTask),
+        findFirst: ({ where }: { readonly where: { readonly state?: string } }) =>
+          Effect.succeed(
+            where.state === undefined || latestSetupTask?.state === where.state
+              ? latestSetupTask
+              : null,
+          ),
         findUniqueOrThrow: ({ where }: { readonly where: { readonly id: string } }) =>
           Effect.succeed(tasks.find((task) => task.id === where.id)),
         updateMany: ({
@@ -718,6 +740,62 @@ describe("openRepository", () => {
     }).pipe(Effect.scoped, Effect.provide(fixture.layer));
   });
 
+  it.effect(
+    "starts a separate branch only when explicitly requested, without repeating setup",
+    () => {
+      const fixture = openFixture();
+
+      return Effect.gen(function* () {
+        const input = { repositoryId: "123", branchName: "reintersect/add-product-search" };
+        const unchanged = yield* openRepository(input);
+        expect(unchanged.branch).toBe(repositoryRow.branchName);
+
+        const opened = yield* openRepository({ ...input, startNewBranch: true });
+        expect(opened).toMatchObject({ branch: input.branchName, alreadyOpen: true });
+        expect(opened.continued).toBeUndefined();
+        expect(fixture.clones).toEqual([]);
+        expect(fixture.prepared).toEqual([]);
+        expect(fixture.scheduled).toEqual([]);
+        expect(fixture.commands).toContain(
+          "git remote set-url origin 'https://github.com/acme/widget.git' && git -c core.hooksPath=/dev/null checkout -b 'reintersect/add-product-search' --no-track 'refs/remotes/origin/main'",
+        );
+        expect(fixture.events).toEqual([
+          {
+            event: "agent_coding_branch_started",
+            properties: {
+              conversation_id: "conversation-1",
+              repository_id: "123",
+              previous_pull_request: false,
+            },
+          },
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+    },
+  );
+
+  it.effect("rejects missing or conflicting new-branch choices before touching the sandbox", () => {
+    const fixture = openFixture();
+
+    return Effect.gen(function* () {
+      for (const choice of [
+        {},
+        { branchName: "reintersect/add-product-search", continueBranch: "feature/search" },
+        { branchName: "reintersect/add-product-search", pullRequest: "1940" },
+      ]) {
+        const failure = yield* openRepository({
+          repositoryId: "123",
+          startNewBranch: true,
+          ...choice,
+        }).pipe(Effect.flip);
+        expect(failure).toMatchObject({ code: "BRANCH_REJECTED" });
+      }
+
+      expect(fixture.commands).toEqual([]);
+      expect(fixture.accessed).toEqual([]);
+      expect(fixture.events).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(fixture.layer));
+  });
+
   it.effect("schedules setup as a background task and reports it as running", () => {
     const fixture = openFixture({ initiallyOpen: false });
 
@@ -825,7 +903,7 @@ describe("openRepository", () => {
       expect(fixture.commands).toContain(
         "git init --quiet --initial-branch='main' '/reintersect/sandbox/repositories/acme-widget' && git -C '/reintersect/sandbox/repositories/acme-widget' remote add origin 'https://github.com/acme/widget.git'",
       );
-      expect(fixture.commands.some((command) => command.includes("git checkout -b"))).toBe(false);
+      expect(fixture.commands.some((command) => command.includes(" checkout -b"))).toBe(false);
       expect(fixture.commands).not.toContain("git rev-parse HEAD");
       expect(yield* Ref.get(fixture.persisted)).toMatchObject({
         baseSha: null,
