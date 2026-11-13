@@ -11,6 +11,7 @@ import * as Sentry from "@sentry/node";
 import { Worker } from "bullmq";
 import { Cause, Clock, Effect, Option, Runtime, Schema } from "effect";
 import { CreateWorkerError } from "#exports/errors/index";
+import { JOB_RETENTION } from "#lib/jobs/retention";
 import { withActiveOtelSpanContext } from "#lib/telemetry/withActiveOtelSpanContext";
 import { createWorkerTelemetry } from "./workerTelemetry";
 import { runInRootTraceContext } from "./workerTraceContext";
@@ -92,12 +93,7 @@ export const makeNotificationWorker = <R>(
               createNotificationProcessor(runtime, processJob),
               {
                 connection: redis.getConnection,
-                removeOnComplete: {
-                  count: 1000,
-                },
-                removeOnFail: {
-                  count: 5000,
-                },
+                ...JOB_RETENTION,
                 concurrency: 10,
                 telemetry: createWorkerTelemetry("background-jobs-notifications"),
               },

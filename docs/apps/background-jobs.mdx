@@ -63,6 +63,14 @@ Dev-only CLIs live in `src/scripts` and run inside the worktree stack with the w
 pnpm stack exec -- sh -c 'cd apps/background-jobs && APP_ENV=development APP_STAGE=local-dev infisical run --env=dev -- sh -c "env DATABASE_URL=\"\$STACK_DATABASE_URL\" REDIS_URL=\"\$STACK_REDIS_URL\" DASHBOARD_URL=\"\$STACK_DASHBOARD_URL\" bun run src/scripts/circleAgentShowcase.ts"'
 ```
 
+## BullMQ job history
+
+Registered job workers and the notification worker default to keeping up to seven days of history, capped at 500 completed jobs and 50 failed jobs per queue. BullMQ applies the finishing job's retention settings to that queue and state. Failed history is trimmed when another job fails, and completed history when another job completes. Idle queues can retain older records until an operator cleans them.
+
+From `apps/background-jobs`, run `infisical run --env=prod -- bun run src/scripts/cleanFinishedJobs.ts 48` to delete completed and failed jobs older than 48 hours across the database's `bull:` queues. The command runs BullMQ's cleanup script in batches of 100 with the Redis 7+ `allow-oom` flag. This lets the script write its cleanup event even when Redis is over `maxmemory`. Media backfills look up terminal jobs by ID and request 48 hours of history. Passing `0` also deletes recent terminal records, including failed jobs available for manual retry.
+
+The command also scans job hashes for finished records missing from BullMQ's state indexes. It checks the finish timestamp and current state atomically before calling BullMQ's removal script. Locked jobs and current scheduler jobs are preserved. The cleanup leaves queue event streams on their own retention policy.
+
 ## Worker trace lifetimes
 
 Both job and notification workers are constructed under the root OpenTelemetry context. The

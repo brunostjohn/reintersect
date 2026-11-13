@@ -7,6 +7,7 @@ import { createWorkerTelemetry } from "#services/workerTelemetry";
 import { runInRootTraceContext } from "#services/workerTraceContext";
 import { trackActiveJob } from "./activeJobs";
 import { createJobProcessor, processQueuedJob } from "./processor";
+import { JOB_RETENTION } from "./retention";
 import { withStallDefaults } from "./stallOptions";
 
 export const makeJobWorker = Effect.fn("worker.make")(function* <
@@ -39,8 +40,7 @@ export const makeJobWorker = Effect.fn("worker.make")(function* <
             new Worker(`background-jobs#job-{${id}}`, processor, {
               connection: redisClient.getConnection,
               concurrency: 10,
-              removeOnComplete: { count: 1000 },
-              removeOnFail: { count: 5000 },
+              ...JOB_RETENTION,
               telemetry: createWorkerTelemetry(`background-jobs-${id}`),
               ...withStallDefaults(options),
             }),

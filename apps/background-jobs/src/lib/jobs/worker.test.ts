@@ -47,8 +47,8 @@ describe("makeJobWorker", () => {
         expect.any(Function),
         expect.objectContaining({
           concurrency: 10,
-          removeOnComplete: { count: 1000 },
-          removeOnFail: { count: 5000 },
+          removeOnComplete: { age: 604_800, count: 500 },
+          removeOnFail: { age: 604_800, count: 50 },
         }),
       );
       expect(workerMocks.close).toHaveBeenCalledOnce();
