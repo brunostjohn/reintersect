@@ -1,569 +1,314 @@
+<a id="readme-top"></a>
+
+<div align="center">
+  <a href="https://github.com/brunostjohn/reintersect">
+    <img src="assets/app-icon.png" alt="Reintersect logo" width="96" height="96">
+  </a>
+
+  <h3 align="center">Reintersect</h3>
+
+  <p align="center">
+    Team chat built for post-AI work.
+    <br />
+    Reintersect has shut down. The full monorepo is public here so people can read it and learn from it.
+    <br />
+    <br />
+    <strong>Archived &middot; Source-available, read-only</strong>
+    <br />
+    <br />
+    <a href="#about-the-project">About</a>
+    &middot;
+    <a href="#what-we-built">What we built</a>
+    &middot;
+    <a href="#architecture">Architecture</a>
+    &middot;
+    <a href="#repo-map">Repo map</a>
+    &middot;
+    <a href="#can-i-run-this">Can I run this?</a>
+    &middot;
+    <a href="#license">License</a>
+  </p>
+</div>
+
+<details>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li><a href="#about-the-project">About the project</a></li>
+    <li><a href="#what-we-built">What we built</a></li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#repo-map">Repo map</a></li>
+    <li><a href="#can-i-run-this">Can I run this?</a></li>
+    <li><a href="#license">License</a></li>
+    <li><a href="#contact">Contact</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ol>
+</details>
+
+## About the project
+
 <p align="center">
-  <img src="icon.icon/Assets/asdasLogo.svg" width="80" alt="Reintersect Logo" />
+  <img src="assets/screenshot-landing.png" alt="Reintersect landing page" width="840">
 </p>
 
-<h1 align="center">Reintersect</h1>
+[Fabia](https://www.linkedin.com/in/fabiabecaus/), [Austin](https://www.linkedin.com/in/austinpowersdev/), and I built Reintersect between early 2025 and late 2026 because we noticed post-AI work looks very different from how it used to. When everyone on a team is working with agents, normal team chat breaks down fast: conversations pile up, decisions get buried in threads, nobody remembers what was agreed yesterday, and half the day goes to copying context between Slack, docs, tickets, and agent prompts.
 
-## What is this?
+We built Reintersect to fix that. You talked in a group chat the way you already do, and the product structured the stream in the background into tracked conversations, cited decision records, living documents, and a shared workspace context graph that both teammates and agents could read.
 
-This is the company monorepo. It contains _all_ of our code.
+In the end, we built some really impressive technology, but we couldn't turn it into a sustainable business and had to wind the company down. I'm honestly proud that three people built all of this: 12 apps, 42 packages, 317 database models, sync across web, desktop, and mobile, multiplayer agent-maintained documents, live call transcription, and an apps runtime. I'm putting the repo out in the open so people can dig through it and learn from how it was put together.
 
-## Development flow
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-Before you submit a PR:
+## What we built
 
-- If you changed the DB schema, make sure there are migrations and they apply correctly to your local database.
-- PR against `dev`, not `main`. `main` is the production branch so if your PR breaks shit, it breaks it for everyone. Praise be to staging.
+### Structured chat
 
-## How to get started
+<p align="center">
+  <img src="assets/screenshot-circle-chat.png" alt="Reintersect circle chat stream with inline structured topic chips" width="840">
+</p>
 
-1. Install Corepack, Node.JS, Bun, and Docker (or OrbStack, if on macOS) on your machine (likely already on your work machine).
-2. Run `corepack enable`.
-3. Run `pnpm -w security:enable` to enable Socket's package-manager wrapper. This scans `pnpm install`, `pnpm add`, and `pnpm dlx` before they pull sketchy packages onto your machine.
-4. In the project directory, run `pnpm -w infisical login` to get access to the secrets you'll _need_ to work in this repo.
-5. Run `pnpm -w containers:reset` to start postgres, redis, and all that dev container shit.
-6. Run `pnpm -w dev` to start _all_ the dev servers.
-7. Good luck!
+Every circle works like a normal group chat, and a background structuring pipeline turns that stream into tracked conversations. Messages get filed into topics automatically, each conversation gets a title, a "where it stands" line, and a live status (Discussing, Waiting on someone, Agreed, Doing, Decided, Done, Quiet), and the same data powers Chat, List, Table, and Board views.
 
-## Tools you might find useful
+- **Structuring pipeline:** [`packages/chat-structuring`](packages/chat-structuring) holds the pure, browser-safe core; [`apps/background-jobs/src/circleChat`](apps/background-jobs/src/circleChat) runs the quiet-window placement cascade, card refreshes, and proactive nudges.
+- **UI & optimistic placement:** [`packages/zero/src/mutations/circleChat`](packages/zero/src/mutations/circleChat) and [`apps/dashboard/src/lib/components/circleChat`](apps/dashboard/src/lib/components/circleChat).
 
-- Stripe CLI for forwarding webhooks.
+### Decisions
 
-## Repo structure
+<p align="center">
+  <img src="assets/screenshot-decisions.png" alt="Reintersect circle chat and Decision card in the conversation pane" width="840">
+</p>
 
-The main branch is the production branch. The moment your PR is merged into main, that shit goes to production. Be careful with it. The dev branch goes onto staging. The URL is:
-https://dev.dashboard-internal.corp.reintersect.com
+When a conversation reaches agreement, Reintersect drafts a Decision attached to the thread. It records what was chosen, what was ruled out, who owns the follow-up, and inline citations back to the messages and files that led there, with revision and superseding history when the team changes its mind later.
 
-```
-.
-└── reintersect
-    ├── .agents/ ─ agent skills and configuration
-    ├── .claude/ ─ claude code settings
-    ├── .cursor/ ─ cursor settings
-    ├── .github/ ─ github actions and workflows
-    ├── .husky/  ─ git hooks (commit linting, pre-commit checks)
-    ├── apps/
-    │   ├── backend/ ─ the main API server (Elysia + Effect)
-    │   ├── background-jobs/ ─ background job workers (BullMQ)
-    │   ├── dashboard/ ─ main SaaS app, bulk of the code is here (SvelteKit)
-    │   ├── desktop/ ─ Electron wrapper for the SaaS app
-    │   ├── landing/ ─ marketing site (SvelteKit)
-    │   ├── mobile/ ─ React Native app
-    │   └── motion-videos/ ─ Remotion video generation
-    ├── packages/
-    │   ├── database/ ─ Drizzle schema and database utilities
-    │   ├── drizzle-prisma-generator/ ─ generates Drizzle schema from Prisma
-    │   ├── effect/ ─ shared Effect services and utilities
-    │   ├── effect-atom-svelte/ ─ Effect atoms for Svelte
-    │   ├── emails/ ─ email templates (React Email)
-    │   ├── frecency/ ─ frecency sorting algorithm
-    │   ├── rivetkit-effect/ ─ RivetKit bindings for Effect
-    │   ├── rivetkit-svelte/ ─ RivetKit bindings for Svelte
-    │   ├── tiptap/ ─ TipTap editor extensions and utilities
-    │   └── ui/ ─ shared UI components (Svelte)
-    ├── config/
-    │   ├── tailwind-config/ ─ shared Tailwind configuration
-    │   └── typescript-config/ ─ shared TypeScript configurations
-    ├── lints/ ─ custom GritQL lint rules for Biome
-    └── turbo/ ─ Turborepo task generators
-```
+- **Domain & worker pipeline:** [`packages/decisions`](packages/decisions) and [`apps/background-jobs/src/decisions`](apps/background-jobs/src/decisions).
+- **Viewer & blocks:** [`apps/dashboard/src/lib/components/teams/postView`](apps/dashboard/src/lib/components/teams/postView) and [`apps/dashboard/src/lib/components/circleChat/pane`](apps/dashboard/src/lib/components/circleChat/pane).
 
-## PR flow
+### Stories
 
-We use automated code review to catch issues early. Before requesting human review:
+<p align="center">
+  <img src="assets/screenshot-stories.png" alt="Reintersect living Story document with live blocks and activity" width="840">
+</p>
 
-1. Run Cursor's Bugbot or Claude's GitHub bot on your PR to catch obvious issues.
-2. Address any feedback from the bots before requesting human review.
-3. **Reference the Linear ticket ID** in your PR title or description (e.g., `RIN-123`). This links everything together and keeps tracking clean.
+Stories string related conversations from multiple circles, calls, Decisions, DMs, agent chats, and coding sessions into one living document per theme (like "Mobile app launch" or "Pricing v2"). A background writer keeps each story current, and anyone with access can edit it live with multiplayer cursors, run `/agent` inside the document, or steer a selection. Private sections stay gated per reader group using invisible anchors in the Yjs document so everyone sees one coherent doc without leaking private circles.
 
-**Nothing gets merged until all checks pass.** This means:
+- **Document lens & collab server:** [`packages/story-doc`](packages/story-doc), [`packages/hocuspocus-svelte`](packages/hocuspocus-svelte), and [`apps/backend/src/collab`](apps/backend/src/collab).
+- **Theme detection & background writer:** [`apps/background-jobs/src/stories`](apps/background-jobs/src/stories).
 
-- All unit & E2E tests pass
-- Type checks pass (`pnpm -w typecheck:ci`)
-- Lints pass (`pnpm -w lint`)
-- Build succeeds (`pnpm -w build`)
+### Calls, recordings & in-call context
 
-We can't afford to break shit anymore. The CI is the gatekeeper. If it fails, fix it before asking for review.
+<p align="center">
+  <img src="assets/screenshot-calls.png" alt="Reintersect live video call with live captions and real-time in-call Context panel" width="840">
+</p>
 
-## Committing changes
+Every conversation can open a live LiveKit video call (with guest join links) or record voice memos straight in chat, panes, and DMs. While a call runs, a hidden server-side listener joins the room, streams each microphone track to Deepgram for live transcription, and runs a minute-by-minute structured pass that powers an in-call Context panel: surfacing relevant past decisions and open commitments as people talk, Rewind and Echo, absent-seat catch-ups, and one-tap gestures ("On the record", "Do it now", ticking off agreed items). When the call ends, a cited summary with owners and next steps files back into the conversation and renders publicly via [`packages/recap-svelte`](packages/recap-svelte).
 
-After staging your changes, run:
+For recordings, voice memos, and multi-speaker rooms, we built a custom speaker diarization and voice recognition service on Modal ([`machine-learning/voice-id`](machine-learning/voice-id)) running NVIDIA Nemotron 3 Diarization (both low-latency streaming and offline modes) alongside WeSpeaker ResNet34-LM 256-d ONNX embeddings to match speakers against stored voiceprints. Voice memos transcribe, attribute speakers, summarize, and file their topics into conversations automatically.
 
-```bash
-pnpm -w commit
-```
+- **Calls lifecycle & recaps:** [`packages/calls`](packages/calls), [`packages/effect/src/calls`](packages/effect/src/calls), [`apps/background-jobs/src/calls`](apps/background-jobs/src/calls), and [`docs/architecture/calls.mdx`](docs/architecture/calls.mdx).
+- **Voice recognition & memos:** [`machine-learning/voice-id`](machine-learning/voice-id), [`packages/voice`](packages/voice), and [`docs/architecture/voice.mdx`](docs/architecture/voice.mdx).
 
-This will:
+### Connect
 
-1. Run lints and formatters with autofix
-2. Walk you through creating a conventional commit message
+<p align="center">
+  <img src="assets/screenshot-connect.png" alt="Reintersect Connect circle connections across Slack and Reintersect workspaces with read-only link" width="840">
+</p>
 
-Conventional commits help everyone understand what happened in the repo at a glance. The format is `type(scope): description` (e.g., `feat(dashboard): add dark mode toggle`). The CLI will guide you through it.
+Connect lets a team share a circle with another Reintersect workspace, an external Slack channel, or a Discord channel (text, announcement, forum, or media) without forcing partners to switch tools. Each Reintersect side keeps its own circle; Postgres capture triggers write origin mutations once into a `ConnectDelivery` outbox, and per-peer leased worker lanes fan out posts, replies, reactions, Decisions, and mirrored calls (`ConnectCallMirror`) without forwarding loops. Internal replies stay on their own side and never cross.
 
-## Claude Code
+External Slack and Discord participants get an HMAC-keyed read-only viewer on [`apps/shared`](apps/shared) gated by the synced channel roster, and teams moving over can run a 90-day Slack or Discord archive import straight through the structuring, memory, and Stories pipelines.
 
-If you want a Claude subscription for Claude Code, hit up Bruno. We have a team plan.
+- **Replication & bridges:** [`packages/database/src/dbObjects`](packages/database/src/dbObjects), [`apps/backend/src/connect`](apps/backend/src/connect), [`apps/background-jobs/src/connect`](apps/background-jobs/src/connect), [`packages/connect-svelte`](packages/connect-svelte), and [`docs/architecture/connect.mdx`](docs/architecture/connect.mdx).
+- **History imports:** [`packages/chat-import`](packages/chat-import), [`packages/slack-export`](packages/slack-export), and [`packages/discord-export`](packages/discord-export).
 
-## How we write code
+### SDK & apps platform
 
-Before writing any code, take a look at the existing codebase. It's a good idea to get a sense of the codebase and how it's structured. This will also give you a vibe for what conventions we use. It's okay to ask questions if you're not sure. It's also okay if you mess up. We're all learning.
+<p align="center">
+  <img src="assets/screenshot-apps.png" alt="Reintersect app streams showing Deploy Bot, Linear, and GitHub events grouped by thread" width="840">
+</p>
 
-### Use Turbo
+Developers can extend Reintersect with interactive blocks, link references, slash commands, message actions, event subscriptions, custom routes, and MCP servers using `@reintersect/sdk` (available in both Promise and Effect flavours). Blocks are authored with a custom JSX runtime (`@reintersect/jsx`) that compiles components into typed block UI trees rendered inside TipTap across chat, DMs, Connect mirrors, and Slack.
 
-Turborepo is our monorepo management tool. It's great and will cache outputs for you. It understands the dependencies between packages and will only run the necessary tasks. Avoid using `pnpm run` directly. Use `pnpm turbo` or scripts that use Turbo instead.
+Apps can run self-hosted over signed webhook deliveries or deploy directly to Reintersect's hosted Cloudflare Workers runtime (`apps/app-runtime`, with a dispatcher and egress gateway), backed by versioned manifests, OAuth install consent, sealed per-environment secrets, a `reintersect` CLI (`reintersect dev` plus a testing kit), project scaffolding, and GitHub OIDC deploys.
 
-### Coding agents
+- **SDK, JSX & tooling:** [`packages/api`](packages/api), [`packages/sdk`](packages/sdk), [`packages/jsx`](packages/jsx), [`packages/create-reintersect`](packages/create-reintersect), and [`packages/deploy-action`](packages/deploy-action).
+- **Hosted runtime & docs:** [`apps/app-runtime`](apps/app-runtime), [`docs/architecture/apps-platform.mdx`](docs/architecture/apps-platform.mdx), and customer docs in [`docs-public/`](docs-public/).
 
-Look, they're not all bad. But they're not good at everything either.
+### Cloud agents
 
-**Don't use them for:**
+<p align="center">
+  <img src="assets/screenshot-cloud-agents.png" alt="Reintersect multiplayer cloud coding agent editing files while teammates steer it live" width="840">
+</p>
 
-- Building new features from scratch
-- Foundational architecture decisions
-- Writing frameworks or core abstractions
-- Anything where you need to deeply understand the "why"
+Teams can spin up cloud coding agents directly from a chat or conversation (`@Reintersect`, execute runs on a post, or a dedicated agent chat) and run either Reintersect's own agent or the real **Claude Code** and **Codex** CLIs inside per-conversation Vercel Sandboxes. An `@ai-sdk/harness` WebSocket bridge streams tool activity, subagents, compaction, and file diffs back through resumable streams, persists CLI session state across worker restarts, and supports opening multiple pull requests from a single conversation.
 
-**It's fine to use them for:**
+Agent conversations are multiplayer: teammates with access can watch runs live, steer mid-turn, answer interactive agent questions, approve sensitive tool calls, and use connected MCP servers and workspace apps. Each turn runs on the triggering member's own linked Claude or ChatGPT accounts (with per-user failover across multiple accounts), while credentials, memory recall tokens, and git pushes to GitHub or `code.storage` are brokered outside the sandbox so the container never holds raw secrets.
 
-- Refactors (especially boring mechanical ones)
-- Menial shit that's tedious but straightforward
-- Migrations (like updating imports across the codebase)
-- Writing boilerplate you've written a thousand times
-- Anything where you can quickly verify the output
+- **Agent runtime & harnesses:** [`apps/background-jobs/src/ai`](apps/background-jobs/src/ai), [`apps/background-jobs/src/ai/harness`](apps/background-jobs/src/ai/harness), [`apps/background-jobs/src/hostedRepositories`](apps/background-jobs/src/hostedRepositories), and [`apps/backend/src/agentApprovals`](apps/backend/src/agentApprovals).
+- **Dashboard & docs:** [`apps/dashboard/src/lib/components/agents`](apps/dashboard/src/lib/components/agents), [`docs/architecture/ai.mdx`](docs/architecture/ai.mdx), [`docs/architecture/agent-collaboration.mdx`](docs/architecture/agent-collaboration.mdx), and [`docs/architecture/hosted-repositories.mdx`](docs/architecture/hosted-repositories.mdx).
 
-The goal is to improve your output on boring shit so you have more energy for the interesting problems. Just don't let them write the interesting parts.
+### Context graph, local coding agents & evals
 
-#### Useful coding agent tidbits
+- **Context graph & agent memory:** [`packages/agent-memory`](packages/agent-memory) and [`apps/background-jobs/src/ai`](apps/background-jobs/src/ai) extract facts from conversations, calls, and connected tools so answers, Meilisearch multimodal search, cloud agents, and local coding agents stay current with what the team decided.
+- **Local coding agent MCP & plugin:** Local Claude Code, Codex, Cursor, and OpenCode sessions connect over Better Auth OAuth + MCP to recall scoped workspace and repository memory on each prompt and ship redacted session summaries back for extraction. See [`docs/architecture/coding-agents.mdx`](docs/architecture/coding-agents.mdx) and [`docs/architecture/mcp.mdx`](docs/architecture/mcp.mdx).
+- **AI eval suite:** [`apps/background-jobs/src/evals`](apps/background-jobs/src/evals) covers structuring, Stories, Decisions, memory, call summaries, voice, chat imports, and coding runs.
 
-If you wanna use Firecrawl to have Claude read docs etc, run:
-```
-bun add -g firecrawl-cli
-firecrawl login --browser
-```
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-### Keep the codebase agent-friendly
+## Architecture
 
-Since we do use agents for some tasks, we should make sure the codebase is easy for them to work with:
+Everything shares one domain model across a Bun + Effect backend, a Rocicorp Zero sync layer, BullMQ workers, and Svelte 5 / React Native / Electron clients. For the full engineering handbook, start in [`docs/architecture/system.mdx`](docs/architecture/system.mdx) and the 42 deep dives under [`docs/architecture/`](docs/architecture/).
 
-- **Lean on the type system.** Strong types help agents understand what's expected. If a function takes `userId: string`, an agent can figure out what to pass. If it takes `any`, good luck.
-- **Add skills for things we use.** The `.agents/skills/` directory contains documentation that agents can reference. If we use a library in a specific way, document it there.
-- **Write things in an easy to comprehend way.** Clear variable names, small functions, obvious data flow. If a human would struggle to understand it, an agent definitely will.
-- **Keep things explicit.** Avoid magic. Avoid implicit behavior. If something happens, it should be obvious why.
+```mermaid
+flowchart TD
+  Dashboard[Dashboard: Svelte 5 SPA]
+  Desktop[Desktop: Electron Forge]
+  Mobile[Mobile: Expo / React Native]
+  Share[Share app: SvelteKit SSR]
+  Backend[Backend: Bun + Effect Platform]
+  Zero[Zero cache & sync]
+  Worker[Workers: Bun + Effect + BullMQ]
+  DB[(Postgres)]
+  Redis[(Redis)]
+  Search[(Meilisearch)]
+  Storage[(R2 / S3)]
 
-### Use the pnpm catalog
-
-Dependency management in JavaScript is hell. Especially in monorepos where you can have thousands of dependencies in a terrifying tree. Inside `pnpm-workspace.yaml`, there is a `catalog:` section. This sets the versions of packages that are shared across the monorepo. This is a good way to ensure that we're using the same version of a package across the monorepo. If it's in more than one place, it should be in the catalog. To add something to the catalog, just add it to the `catalog:` section like so:
-
-```yaml
-catalog:
-  elysia: ^1.1.19
+  Desktop --> Dashboard
+  Dashboard --> Backend
+  Dashboard --> Zero
+  Mobile --> Backend
+  Mobile --> Zero
+  Share --> Backend
+  Backend --> DB
+  Backend --> Redis
+  Backend --> Search
+  Backend --> Storage
+  Zero --> DB
+  Zero --> Redis
+  Worker --> DB
+  Worker --> Redis
+  Worker --> Search
 ```
 
-You can then use it in `package.json` like this:
+### Stack choices worth looking at
 
-```json
-"dependencies": {
-  "elysia": "catalog:"
-}
+- **Effect everywhere on the server:** [`apps/backend`](apps/backend), [`apps/background-jobs`](apps/background-jobs), and [`packages/effect`](packages/effect) are written in Effect on Bun. Services compose via `Effect.Service` and layers, domain errors use serializable `Schema.TaggedError`, and routes use `@effect/platform` HttpApi and Effect RPC. Background jobs split cheap payload definitions (`jobDefinitions/`) from handler code (`jobs/`) so schedulers never import worker internals.
+- **Local-first sync with Zero:** Dashboard and mobile reads go through [Rocicorp Zero](https://zero.rocicorp.dev) ([`packages/zero`](packages/zero), [`packages/zero-svelte`](packages/zero-svelte), [`packages/zero-virtual-list`](packages/zero-virtual-list)). Queries are registered with Effect Schema arg validation and shared ZQL authorization helpers, and mutations split into optimistic client mutators (`packages/zero/src/mutations`) and authoritative Effect server overrides (`apps/backend/src/mutations/server`) that run side effects after commit.
+- **Three layers of data transport:** Zero for synced reads and optimistic mutations, Effect RPC for server-side logic and streaming (consumed via TanStack Query and `@effect-atom/atom`), and Effect HTTP API for multipart uploads, binary assets, and public customer endpoints.
+- **One schema, four generated targets:** [`packages/database/prisma`](packages/database/prisma) owns 317 models across 39 Prisma files (299 migrations). One `prisma generate` pass emits Prisma Client, a custom Drizzle schema for hot SQL paths ([`packages/drizzle-prisma-generator`](packages/drizzle-prisma-generator)), Effect Prisma bindings, and the Zero sync schema.
+- **Clients sharing one core:** [`apps/dashboard`](apps/dashboard) is a pure Svelte 5 SPA (`ssr = false`) bundled into both the PWA and [`apps/desktop`](apps/desktop) (Electron Forge). [`apps/mobile`](apps/mobile) is an Expo / React Native app on the same Better Auth + Zero layer. [`apps/shared`](apps/shared) is a separate SSR SvelteKit app for public call recaps, public stories, guest RSVPs, and Connect viewers so link unfurls and OG cards stay fast and unauthenticated.
+- **Monorepo tooling:** pnpm workspaces with named catalogs (`effect`, `ai`, `react-native`), Turborepo, Biome with custom GritQL lint rules in [`lints/`](lints/), ICU message catalogs in [`packages/copy`](packages/copy), and worktree-isolated local stacks in [`packages/dev-stack`](packages/dev-stack).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Repo map
+
+### Apps (`apps/`)
+
+| Path                                               | What it is                                                                                                                                                                     |
+| :------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`apps/backend`](apps/backend)                     | Bun + Effect API server: Effect HttpApi & RPC, Better Auth, Zero query/mutation server, Yjs/Hocuspocus collab, file routes, and public `/v0` API                               |
+| [`apps/background-jobs`](apps/background-jobs)     | Bun + Effect BullMQ worker: chat structuring, Stories writer, Decisions, memory extraction, live call listener, Connect gateways, search indexing, notifications, and AI evals |
+| [`apps/dashboard`](apps/dashboard)                 | Main Svelte 5 / SvelteKit SPA (`adapter-static`) with Storybook stories covering most screens and component states                                                             |
+| [`apps/desktop`](apps/desktop)                     | Electron Forge desktop wrapper around the dashboard build with custom protocol auth, IPC, and auto-updater                                                                     |
+| [`apps/mobile`](apps/mobile)                       | Expo / React Native app (Expo Router, NativeWind, Zero, Better Auth)                                                                                                           |
+| [`apps/shared`](apps/shared)                       | Public SSR SvelteKit app for call recaps, shared stories, guest RSVPs, Connect viewers, and OG images                                                                          |
+| [`apps/landing`](apps/landing)                     | Marketing site (SvelteKit, interactive product scenes, WebGL dither effects)                                                                                                   |
+| [`apps/app-runtime`](apps/app-runtime)             | Cloudflare Workers dispatcher and egress gateway for Reintersect-hosted apps                                                                                                   |
+| [`apps/memo`](apps/memo)                           | Prerendered investor memo SvelteKit site                                                                                                                                       |
+| [`apps/motion-videos`](apps/motion-videos)         | Remotion project for product motion videos                                                                                                                                     |
+| [`apps/preview-url-proxy`](apps/preview-url-proxy) | Proxy worker for preview URLs                                                                                                                                                  |
+| [`apps/rsvp-mail-worker`](apps/rsvp-mail-worker)   | Inbound calendar RSVP mail worker                                                                                                                                              |
+
+### Notable packages (`packages/`)
+
+| Path                                                                                                                                         | What it is                                                                                                        |
+| :------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| [`packages/database`](packages/database)                                                                                                     | Prisma schema (39 files, 317 models), migrations, and generated Prisma, Drizzle, Effect, and Zero clients         |
+| [`packages/effect`](packages/effect)                                                                                                         | Shared Effect services, layers, schemas, tagged errors, and test fixtures                                         |
+| [`packages/zero`](packages/zero) / [`zero-svelte`](packages/zero-svelte) / [`zero-virtual-list`](packages/zero-virtual-list)                 | Shared Zero queries, optimistic client mutators, ZQL auth helpers, Svelte 5 bindings, and virtualized list engine |
+| [`packages/chat-structuring`](packages/chat-structuring)                                                                                     | Pure, Effect-only core for structuring chat streams into conversations                                            |
+| [`packages/story-doc`](packages/story-doc) / [`hocuspocus-svelte`](packages/hocuspocus-svelte)                                               | Story document lens, per-reader gating, and Yjs/Hocuspocus Svelte bindings                                        |
+| [`packages/decisions`](packages/decisions) / [`agent-memory`](packages/agent-memory) / [`calls`](packages/calls) / [`voice`](packages/voice) | Shared domain logic and schemas for Decisions, workspace memory, live calls, and voice memos                      |
+| [`machine-learning/voice-id`](machine-learning/voice-id)                                                                                     | Modal GPU service for speaker diarization (NVIDIA Nemotron 3) and voiceprint matching (WeSpeaker ResNet34-LM)     |
+| [`packages/tiptap`](packages/tiptap) / [`tiptap-svelte`](packages/tiptap-svelte)                                                             | Cross-platform TipTap schema, static renderers, React Native support, and Svelte 5 editor node views              |
+| [`packages/api`](packages/api) / [`sdk`](packages/sdk) / [`jsx`](packages/jsx)                                                               | Customer API contract, `@reintersect/sdk`, document JSX runtime, CLI, and app testing kit                         |
+| [`packages/chat-import`](packages/chat-import) / [`slack-export`](packages/slack-export) / [`discord-export`](packages/discord-export)       | Slack and Discord archive parsers and provider-neutral history import                                             |
+| [`packages/ui`](packages/ui) / [`ui-react-native`](packages/ui-react-native)                                                                 | Shared Svelte 5 (Bits UI) and React Native component libraries                                                    |
+| [`packages/dev-stack`](packages/dev-stack)                                                                                                   | Worktree-scoped local dev stack controller (Docker Compose, Portless HTTPS aliases, tmux, Playwright)             |
+
+See [`docs/repo-map.mdx`](docs/repo-map.mdx) for the rest of the 42 packages and config directories, and [`docs/architecture/`](docs/architecture/) for subsystem docs.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+## Can I run this?
+
+The short answer is **not the whole product out of the box**.
+
+Runtime secrets lived in Infisical (which is no longer active), and booting the full app end-to-end depends on external accounts and keys: Postgres, Redis, Meilisearch, Zero, R2/S3 storage, OpenRouter / LLM providers, Deepgram, LiveKit, Stripe, Resend, PostHog, Sentry, and Slack/Discord app credentials.
+
+That said, several parts still run locally with just Node, Bun, and pnpm (`11.15.1`):
+
+```sh
+corepack enable
+pnpm install
+pnpm --filter @reintersect/database db:generate
 ```
 
-There are also **named catalogs** under the `catalogs:` key, for groups of packages that only work
-as a matched set. Reference them with `catalog:<name>`:
+- **Browse the UI in Storybook (no backend or secrets):**
 
-```json
-"dependencies": {
-  "effect": "catalog:effect",
-  "@effect/platform": "catalog:effect"
-}
-```
+  ```sh
+  pnpm --filter @reintersect/dashboard storybook
+  ```
 
-`effect` holds `effect`, every `@effect/*` package, `@effect-atom/*` and `effect-query` — they
-peer-depend on each other, so a partial bump breaks the graph. `ai` and `react-native` work the
-same way. Everything else belongs in the default catalog. See
-`docs/reference/dependency-catalog.mdx`.
+  Most dashboard screens and components (Circle Chat, Board, Stories, Decisions, Activity, Agents, Settings) have Svelte Storybook stories backed by fake Zero providers and fixtures.
 
-### Use exact package versions
+- **Run the marketing site locally:**
+  ```sh
+  DEV_NOVALIDATE_ENV=1 pnpm --filter @reintersect/landing exec vite dev
+  ```
+- **Run service-free unit tests:**
+  Pure packages like `@reintersect/chat-structuring`, `@reintersect/story-doc`, `@reintersect/decisions`, `@reintersect/zero`, and `@reintersect/effect` run with Vitest without Docker or Infisical:
+  ```sh
+  pnpm --filter @reintersect/chat-structuring test
+  pnpm --filter @reintersect/story-doc test
+  ```
+- **Read the engineering docs:**
+  [`docs/`](docs/) is a Mintlify site covering architecture, Zero patterns, Effect conventions, calls, Stories, and the apps platform. You can read the `.mdx` files straight on GitHub.
 
-When adding packages to the catalog, prefer exact versions (e.g., `1.2.3`) over ranges (e.g., `^1.2.3`) whenever possible. This prevents surprise breakages when a dependency releases a buggy patch. We control when we upgrade, not npm.
+If you do want to wire up the full backend and worker against your own keys, [`compose.yml`](compose.yml), [`packages/dev-stack`](packages/dev-stack), and [`docs/reference/env-vars.mdx`](docs/reference/env-vars.mdx) document every service and environment variable.
 
-### Write modern code
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-Don't `pnpm install` JQuery. Don't `pnpm install` Bootstrap. Don't use `var`. Etc, etc. We're not using any of that shit. We're using modern tools and libraries.
+## License
 
-### Fuck object oriented programming
+**Source-available, read-only. All rights reserved.**
 
-Please avoid writing classes. Use DTOs and arrow functions. Only use a non-arrow function if you need to use `this`. Also, unless writing Svelte 5 reactive stores (or some other good engineering reason), don't write classes. This makes it much easier to model data flow and state without dealing with hundreds of layers of abstraction.
+This repository is archived and read-only. Issues and pull requests are not being accepted. The source code is published so people can read it and learn from it; no license is granted to redistribute, host, or use this codebase commercially.
 
-### Use arrow functions
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-Already mentioned, but it's worth repeating. Use arrow functions (whenever possible).
+## Contact
 
-### Prefer const
+- **Bruno St John:** [@brunostjohn](https://x.com/brunostjohn) on X
+- **Fabia Becaus:** [LinkedIn](https://www.linkedin.com/in/fabiabecaus/)
+- **Austin Powers:** [LinkedIn](https://www.linkedin.com/in/austinpowersdev/) · [austinpowers.dev](https://austinpowers.dev/)
 
-Mutability should be the last resort. Only use `let` if you need to mutate a value in Svelte 5 state.
+Project link: [github.com/brunostjohn/reintersect](https://github.com/brunostjohn/reintersect)
 
-### Fuck a `while` or `for` loop
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-Prefer to use `Array.prototype.map`, `Array.prototype.filter`, `Array.prototype.reduce`, and `Array.prototype.find` over `while` or `for` loops. This applies to most situations (like using reduce or whatever). It's easier to read a method chain than a hell nested loop. It's only worth using loops in hot regions once they come up or if you're in a weird async situation. If you're not sure, use a method chain.
+## Acknowledgments
 
-### Use TypeScript
+Built by Bruno St John, Fabia Becaus, and Austin Powers, with support from Jeff Dean and Leah Culver.
 
-This is an industry standard. Sometimes you will be tempted to use `any` or `unknown` but don't. Use `unknown` if you're not sure what the type is, and `any` if you're sure it's safe. For the rest, use actual types. Yes, even if it means generics. If you waste a lot of time fixing some type (hello `useEdenWebSocket`), don't be afraid to just use `any`. But be aware that we'll need to fix it later.
+Reintersect stood on a lot of great open-source work:
 
-### Use Effect
+- [Effect](https://effect.website) and [`@effect/platform`](https://github.com/Effect-TS/effect)
+- [Rocicorp Zero](https://zero.rocicorp.dev)
+- [Svelte 5](https://svelte.dev), [SvelteKit](https://kit.svelte.dev), and [Bits UI](https://bits-ui.com)
+- [Bun](https://bun.sh), [Turborepo](https://turbo.build), and [Biome](https://biomejs.dev)
+- [Prisma](https://www.prisma.io), [Drizzle](https://orm.drizzle.team), [Better Auth](https://www.better-auth.com), [BullMQ](https://docs.bullmq.io), and [Meilisearch](https://www.meilisearch.com)
+- [TipTap](https://tiptap.dev), [Yjs](https://yjs.dev), and [Hocuspocus](https://tiptap.dev/product/hocuspocus)
+- [Expo](https://expo.dev), [React Native](https://reactnative.dev), and [Electron](https://www.electronjs.org)
+- [LiveKit](https://livekit.io), [Deepgram](https://deepgram.com), [Modal](https://modal.com), [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox), [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization), and [WeSpeaker](https://github.com/wenet-e2e/wespeaker)
 
-Effect is our standard for writing backend code and complex logic. It's a functional programming library that gives us:
-
-- **Type-safe error handling.** No more `try/catch` everywhere. Errors are part of the type signature, so you know exactly what can fail and handle it explicitly.
-- **Dependency injection.** Services are declared as dependencies and provided at the edge. This makes testing trivial and keeps your code decoupled.
-- **Composability.** Small functions compose into bigger functions. No inheritance hierarchies. No "AbstractFactoryBuilderManager" bullshit.
-- **Structured concurrency.** Async code that's actually manageable. Interruption, timeouts, and resource cleanup that just works.
-
-Effect re-exports better versions of standard library stuff. Use them:
-
-```typescript
-import { Array, Option, pipe, Effect } from "effect";
-
-// Instead of array.map().filter().reduce()
-const result = pipe(
-  users,
-  Array.map((u) => u.name),
-  Array.filter((name) => name.startsWith("A")),
-  Array.join(", ")
-);
-
-// Instead of nullable checks everywhere
-const maybeUser = pipe(
-  Option.fromNullable(users.find((u) => u.id === id)),
-  Option.map((u) => u.name),
-  Option.getOrElse(() => "Unknown")
-);
-```
-
-The `packages/effect/` directory has our shared services (database, redis, email, etc.). Use them. Extend them. Don't reinvent them. There also are test fixtures in there so that you can easily write tests without writing the n-th reimplementation of the same shit.
-
-### Don't write Svelte 4 components
-
-These things are in the past now. Use Svelte 5. This means more work down the line refactoring old components out. Let's avoid that.
-
-### Stick to the casing
-
-We might change the casing of some files in the future because the web dev meta constantly changes. But for now, stick to the casing:
-
-- `camelCase` for files, routes, variables, and basically everything else.
-- `PascalCase` for types, classes, components, etc.
-- `BIG_ASS_SNAKE_CASE` for env variables, shared constants, etc.
-
-### Avoid writing code that is not needed
-
-I mean that. If there's a library, use the library. If there's a wrapper in the codebase, use the wrapper. Your first instinct should be to find a commonality in the codebase and use that or extend it. Only write new code when there's a reason.
-
-## Testing
-
-We're writing tests now. Let's fucking go.
-
-### E2E tests
-
-Every critical user flow should have an E2E test. If a user can do something important (sign up, create a thing, pay for something), there should be a test that does that thing and verifies it worked. These live in `e2e/` directories and run with Playwright.
-
-### Unit tests
-
-Every critical code path should have unit tests. If a function does something important (calculates pricing, validates input, transforms data), it should have tests. These use Vitest.
-
-**Within reason.** We're not asking you to test that a button renders. Test the stuff that matters. Test the stuff that would be embarrassing to break. Test the stuff that's hard/annoying to manually verify.
-
-## Backend patterns
-
-### Services
-
-Backend services follow the Effect Service pattern. Define a service, implement it, compose it with layers:
-
-```typescript
-export class MyService extends Effect.Service<MyService>()("@reintersect/MyService", {
-  effect: Effect.gen(function* () {
-    const db = yield* Drizzle;
-    return {
-      doThing: (id: string) => Effect.gen(function* () {
-        // implementation
-      }),
-    };
-  }),
-}) {}
-```
-
-### Errors
-
-All errors use `Schema.TaggedError`. This makes them part of the type signature:
-
-```typescript
-export class NotFoundError extends Schema.TaggedError<NotFoundError>("NotFoundError")(
-  "NotFoundError",
-  { message: Schema.String },
-  HttpApiSchema.annotations({ status: 404 }),
-) {}
-```
-
-We're using the `Schema` one because they're easy to send over the wire. `Data.TaggedError` can't be serialised easily, so avoid them.
-
-### API endpoints
-
-APIs are defined declaratively using `@effect/platform` HttpApi:
-
-```typescript
-export const MyApi = HttpApiGroup.make("MyGroup")
-  .add(
-    HttpApiEndpoint.post("createThing", "/thing")
-      .setPayload(CreateThingSchema)
-      .addSuccess(ThingSchema)
-      .addError(NotFoundError)
-      .middleware(AuthMiddleware),
-  );
-```
-
-### Middleware
-
-Three auth middleware levels, each extending the previous:
-
-1. **AuthMiddleware** - Basic session/user authentication
-2. **OrgMiddleware** - Organization context
-3. **PaidMiddleware** - Paid subscription verification
-
-### Background jobs
-
-Each background job has a definition and a handler. The definition (id, payload schema and worker
-options) lives in `apps/background-jobs/src/jobDefinitions/` and must not import handler code, so
-schedulers can load it cheaply:
-
-```typescript
-import { Schema } from "effect";
-import { defineJob } from "#lib/jobs/defineJob";
-
-export const SendMagicLinkEmailDefinition = defineJob({
-  id: "send-magic-link-email",
-  payload: Schema.Struct({
-    email: Schema.String,
-    url: Schema.String,
-  }),
-});
-```
-
-The handler lives in `apps/background-jobs/src/jobs/` and implements that definition:
-
-```typescript
-import { Resend } from "@reintersect/effect/services";
-import { Effect } from "effect";
-import { SendMagicLinkEmailDefinition } from "#jobDefinitions/sendMagicLinkEmail";
-import { implementJob } from "#lib/jobs/index";
-
-export const SendMagicLinkEmail = implementJob(SendMagicLinkEmailDefinition, {
-  run: Effect.fn("SendMagicLinkEmailJob.run")(function* ({ email, url }) {
-    const resend = yield* Resend;
-    yield* resend.emails.send({
-      from: "Reintersect <hello@reintersect.com>",
-      to: email,
-      subject: "Your login link",
-      react: createMagicLinkEmail({ url }),
-    });
-  }),
-});
-```
-
-Register the definition in `src/jobDefinitionsList.ts` and the handler in `src/jobsList.ts`.
-
-Schedule jobs from backend code:
-
-```typescript
-const schedule = yield* BackgroundJobs;
-yield* schedule("send-magic-link-email", {
-  payload: { email, url },
-  idempotencyKey: uniqueId,
-});
-```
-
-## Database
-
-### Schema source of truth
-
-Prisma schema is the source of truth. It generates:
-
-1. Prisma Client (traditional ORM)
-2. Drizzle schema (via custom generator)
-3. Zero schema (real-time sync)
-
-After changing the schema, run `pnpm codegen` to regenerate everything.
-
-### Prisma vs Drizzle
-
-We use both:
-
-- **Drizzle** for hot codepaths. It's fast and compiles to minimal SQL. Use it when performance matters.
-- **Prisma** for everything else. It's more ergonomic, has better relations handling, and is easier to write complex queries with.
-
-When in doubt, start with Prisma. Move to Drizzle if you hit performance issues.
-
-### Migrations
-
-Generate migrations with Prisma, verify they apply locally before PR.
-
-## How we move data
-
-We have three ways to move data between client and server. Use them in this order of preference:
-
-### 1. Zero (first choice)
-
-Zero is a local-first sync engine. Data lives on the client and syncs in the background. This gives you instant reads, optimistic mutations, offline support, and reactive queries that update automatically. It's the best UX you can give a user -- everything feels instant because it is.
-
-Use Zero for anything that fits its model: reading data, writing data, real-time updates. This covers the vast majority of what the app does.
-
-Queries are defined in `apps/backend/src/queries/` using `defineQuery` with Effect Schema:
-
-```typescript
-import { Schema } from "effect";
-import { defineQuery } from "@/zero/effect/query";
-
-export const postQueries = {
-  thisPost: defineQuery(
-    Schema.Struct({ memberId: Schema.String, postId: Schema.String }),
-    ({ args: { memberId, postId } }) =>
-      builder.teamMessageBoardPost
-        .where("id", "=", postId)
-        .related("author", (q) => q.related("user").one())
-        .one(),
-  ),
-};
-```
-
-Use `useZeroQuery` in Svelte components for reactive data:
-
-```typescript
-const postsQuery = useZeroQuery((ctx) =>
-  queries.circles.postsInCircle({ memberId: ctx.memberId, circleSlug: slug })
-);
-```
-
-Mutations have a client/server split. Client mutations run optimistically, server mutations add side effects:
-
-```typescript
-// Client mutation (apps/backend/src/mutations/client/)
-export const postClientMutators = {
-  create: defineEffectMutator(
-    Schema.Struct({ title: Schema.Unknown, content: Schema.Unknown, teamSlug: Schema.String, id: Schema.String }),
-    Effect.fn("post.create.client")(function* ({ args, ctx: { memberId } }) {
-      const tx = yield* TransactionService;
-      yield* tx.mutate.teamMessageBoardPost.insert({ ... });
-    }),
-  ),
-};
-
-// Server mutation (apps/backend/src/mutations/server/)
-export const postServerMutators = {
-  create: defineServerEffectMutator(
-    Schema.Struct({ ... }),
-    Effect.fn("post.create.server")(function* ({ args, ctx }) {
-      yield* postClientMutators.create.effect({ args, ctx }); // Run client logic
-      yield* posthog.capture({ ... }); // Analytics
-      yield* schedule("create-ai-summary", { ... }); // Background job
-    }),
-  ),
-};
-```
-
-Use mutations in components with `useZero`:
-
-```typescript
-const z = useZero();
-z.mutate(mutators.post.create({ title, content, teamSlug, id }));
-```
-
-### 2. Effect RPC (second choice)
-
-Some things don't fit Zero's sync model. Maybe you need to call an external service, compute something server-side, stream data over a WebSocket, or the operation doesn't map cleanly to a CRUD mutation. For these, use Effect RPC.
-
-RPC gives you typed, schema-validated procedure calls with full error typing. The DX is excellent -- you define the RPC once and get a type-safe client for free. It's just not as instant as Zero because it's a network round-trip.
-
-RPCs are defined in `apps/backend/src/rpc.ts`:
-
-```typescript
-export class MemberRPC extends RpcGroup.make("MemberRPC")(
-  Rpc.make("GetAllTokens", {
-    success: Schema.Struct({ ... }),
-    error: NotFoundError,
-  }).middleware(OrgRpcMiddleware),
-) {}
-```
-
-Consumed on the frontend with TanStack Query:
-
-```typescript
-import { createQuery } from "@tanstack/svelte-query";
-import { eq, PostRPCClient } from "$lib/effect";
-
-const query = createQuery(() =>
-  eq.queryOptions({
-    queryKey: ["posts", postId],
-    queryFn: Effect.fnUntraced(function* () {
-      const client = yield* PostRPCClient;
-      return yield* client.GetPost({ postId });
-    }),
-  }),
-);
-```
-
-WebSocket streaming (e.g., notifications) also uses RPC:
-
-```typescript
-const [events, startSubscription] = useAtom(notificationSubscriptionAtom);
-onMount(() => startSubscription());
-```
-
-### 3. Effect HTTP API (last resort)
-
-Some things are genuinely hard to do with RPC. File uploads, multipart form data, serving binary assets, redirects -- these are inherently HTTP concepts. For those, use the Effect HTTP API.
-
-The HTTP API is declaratively defined in `apps/backend/src/api.ts` with typed schemas for requests, responses, and errors. It's powerful, but it's the most ceremony and the worst UX (loading spinners, no optimistic updates, no offline).
-
-```typescript
-export const WorkspaceApi = HttpApiGroup.make("Workspaces")
-  .add(
-    HttpApiEndpoint.patch("updateImage", "/workspace/image")
-      .setPayload(HttpApiSchema.Multipart(
-        Schema.Struct({ file: Multipart.FilesSchema })
-      ))
-      .addSuccess(Schema.Struct({ url: Schema.String }))
-      .middleware(AuthMiddleware),
-  );
-```
-
-### TL;DR
-
-| Approach | When to use | UX |
-|---|---|---|
-| **Zero** | Reading/writing data, real-time, anything that fits sync | Instant, offline-capable, reactive |
-| **Effect RPC** | Server-side logic, external services, WebSocket streams | Fast, type-safe, requires network |
-| **Effect HTTP API** | File uploads, binary data, redirects, inherently HTTP things | Standard request/response |
-
-This ordering gives you the best UX and DX. Start with Zero. Fall back to RPC. Use HTTP only when you have to.
-
-## Frontend patterns
-
-### No SSR
-
-The dashboard is a pure SPA (`ssr = false`). Don't expect server-side rendering. (Only landing SSRs).
-
-### Auth context
-
-`AuthGuard.svelte` wraps authenticated routes and provides auth context with `memberId`, `orgId`, `userId`, and tokens.
-
-## Gotchas
-
-- **Infisical for secrets** - Run `pnpm infisical login` before dev
-- **Catalog deps** - All shared deps must use `catalog:` in package.json, or `catalog:effect` / `catalog:ai` / `catalog:react-native` for the named catalogs
-- **Codegen after schema changes** - Run `pnpm codegen`, but Turbo should also just do that for you.
-- **Branch strategy** - `dev` -> staging, `main` -> production (immediate deploy)
-- **Special test ports** - Playwright uses ports 5177, 3007, 4747
-
-## Things we know we're fucking up and are okay with doing badly until there's time to fix them
-
-### Tailwind
-
-We're using Tailwind 3. Tailwind 4 is out now. It's a big change we don't have the time for. For now. It'll be a fun month fixing it.
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
